@@ -646,6 +646,7 @@ def renamed_children_file(data: bytes, members: list[Member], renames: dict[Key,
 
 
 _HEADING = re.compile(r"^\[[^\]]*\] .+ \d+$")
+_RECORD_KIND = re.compile(r"^\[[^\]]*\] (.+) \d+$")      # a record's heading: "[<date>] <kind> <n>"
 _LINE = re.compile(r"^(?P<indent> +)(?P<label>[^:]+): ?(?P<value>.*)$")
 PERSON_LABELS = ("Name", "Child", "Mother", "Father", "Family member", "Married", "Divorced", "Parent",
                  "Parent (married in)", "New name")
@@ -677,15 +678,18 @@ def _by_looks(renames: dict[Key, str], name: str, looks: dict) -> str | None:
     return found[0] if len(set(found)) == 1 else None
 
 
-def renamed_log(text: str, renames: dict[Key, str], plain: dict[str, str]) -> str:
+def renamed_log(text: str, renames: dict[Key, str], plain: dict[str, str], skip: tuple[str, ...] = ()) -> str:
     """A Family History file's text with every renamed person put under their new name: a line naming them with
     their sex, head and body (one step in under the name, or beside it in a record about them alone), and a line
     that names them by name alone (``plain``): "Current spouse of <name>: <name>", "Earlier spouse", "Family
-    members". Headings, the file's first line and every other line stay exactly as they are."""
+    members". A record of a kind in ``skip`` ("Death"...) is left as it is. Headings, the file's first line and every
+    other line stay exactly as they are."""
     lines = text.split("\n")
     starts = [i for i, line in enumerate(lines) if _HEADING.match(line.rstrip("\r"))] + [len(lines)]
     out = list(lines)
     for a, b in zip(starts, starts[1:]):
+        if skip and _RECORD_KIND.match(lines[a].rstrip("\r")).group(1) in skip:
+            continue
         parsed = []
         for i in range(a + 1, b):
             raw = lines[i]
@@ -813,6 +817,7 @@ class Result:
     backup: object | None
     changed: list[Path] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    parents: dict = field(default_factory=dict)     # key -> [(child, "father" / "mother")]: parent names in the save
 
 
 def renamed_fields(family: Family, renames: dict[Key, str]) -> list[tuple[str, str, object, str, int, int]]:
