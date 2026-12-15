@@ -209,7 +209,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    as a normal pickup adds one (a copy the Collection already has is sold,
    as usual). The others run over and bend down for it; that is only for
    show, so a child who is interrupted keeps the copy. The item stays until
-   the child you dropped picks it up. Nobody gets two of one item, adults never get one, and fossils still need the Rock Hound
+   the child you dropped picks it up. A child dropped when no other child
+   is there gets one the same way, at once. Nobody gets two of one item, adults never get one, and fossils still need the Rock Hound
    Certificate. A Family History log gets a record of each drop.
 
    Custom Events (on by default): adds Custom Events to the store's Special
@@ -474,9 +475,10 @@ Family, Copy Player Slot, Last Names, Skin Tones, Game Speed, the Family Tree
 Maker) also shows a read-only reconciliation line: it follows every family
 member through the save, the game's previous save and the Family History log,
 and says whether anyone is lost, renamed or changed with no record. Two family
-members of one name are told apart by their looks. Its report (Check writes it
-too) is Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation; Copy and Move
-leave it out. Nothing else is written.
+members of one name are told apart by their looks. Repair Saves & Logs asks
+about each one it finds. Its report (Check writes it too) is Virtual Families 2
+Patcher\Save <N>\Logs\Reconciliation; Copy and Move leave it out. Nothing
+else is written.
 Repair Saves & Logs puts right only what can be put right safely, only what you
 tick: it ends cut-off Family History records, sets damaged data files aside
 (never deletes them), restores whole names the Names file lost when the log
@@ -508,6 +510,12 @@ every number used is kept in Virtual Families 2 Patcher\Save N\Data\Number
 Names. Number family members who share a name automatically (on unless you
 untick it) is each save's own setting: off, no baby of that save is numbered
 and the duplicate names row is ticked only if you tick it.
+The read-only reconciliation's questions are asked in Repair Saves & Logs:
+Answer the questions... gives each its choices and "Don't know (leave it)".
+Any other answer is kept (in Virtual Families 2 Patcher\Save <N>\Data\Log
+Checks) and not asked again; Answered questions... lists every answer, to
+change it or clear it (asked again). An answer changes nothing in the save or
+the logs; the Run Log lists it.
 Check logs automatically (on by default) makes a game you patch while it is
 ticked check the families you played each time it closes. Only if Repair Saves
 & Logs could put something right, you are asked Repair or Not now; Not now
