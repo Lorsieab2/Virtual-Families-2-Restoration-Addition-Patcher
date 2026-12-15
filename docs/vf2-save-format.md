@@ -55,6 +55,8 @@ the install's `Virtual Families 2 Patcher Files`), but Choose Time Skip Amount's
 `<save folder>\Virtual Families 2 Patcher Data\Time Skip\<save file name>.dat`
 (`runtime/native/b200time/b200time_time.inc` `SkipFilePath`), moved and deleted with the slot but never copied
 (`src/vf2_copy_slot.py`).
+This file used to say "The Time Controls DLL keeps nothing per slot". That was wrong: it missed the time
+skip file above. A per-slot check must not take it as a settings file either (`src/vf2_log_tools.py`).
 
 ### Where the Back Up / Restore tool's rule differs (`feat/tools-tab`, `src/vf2_save_backup.py`)
 
