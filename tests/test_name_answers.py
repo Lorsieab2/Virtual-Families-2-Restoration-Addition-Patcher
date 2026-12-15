@@ -703,3 +703,112 @@ def test_a_failure_after_the_expecting_father_is_written_puts_every_file_back(wi
         aq.answer(widow, 1, rec.family, asked, {FATHER: FATHER_GIVE_BACK}, processes=Processes(), now=NOW)
     assert calls[0] == SAVE1
     assert {k: v for k, v in tree(widow).items() if "/Reconciliation/" not in k} == before
+
+
+# ---------------------------------------------------------------------------
+# A name given back to a living family member at home: the father a living mother at home is expecting by follows it
+# too (Codex on #764), as the parents' names do (_bio_renames; VV's plan_renames renames its living villagers' father,
+# mother and expecting fields alike, src/vv_last_names.py:1499-1506)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def living_father(folder):
+    """Paulolo (male, head 24, body 1) is living at home; Elsa, at home, is expecting by him (her expecting father field
+    names him by name and looks), as is a record away from home. The log calls him Paulo."""
+    import struct
+    data = bytearray(fixture())
+    data[r.gs_to_file(r.GS_VILLAGERS) + EXPECTING_AWAY * r.VILLAGER_RECORD_SIZE + 1] = 1         # left home
+    for slot in (EXPECTING_AT_HOME, EXPECTING_AWAY):
+        at = expecting_at(slot)
+        data[at:at + 24] = b"Paulolo".ljust(24, b"\0")
+        struct.pack_into("<ii", data, at - 0x7C + 0x98, 1, 24)      # bio +0x98 body, +0x9C head
+    (folder / SAVE1).write_bytes(bytes(data))
+    history_file(folder).write_bytes(history_text(FATHER_RECORDS.split("[2026-10-26")[0]))
+    return folder
+
+
+def test_a_living_fathers_name_given_back_renames_the_expecting_father_too(living_father):
+    rec, asked = asked_of(living_father)
+    assert next(q for q in asked if q.qid == FATHER).rename == ("Paulolo", 24, 1, 0, "Paulo")
+    aq.answer(living_father, 1, rec.family, asked, {FATHER: FATHER_GIVE_BACK}, processes=Processes(), now=NOW)
+    after = (living_father / SAVE1).read_bytes()
+    assert "Paulo" in names_in_save(living_father / SAVE1)
+    # Every record that names him by name and looks follows him, as the father and mother fields do.
+    assert expecting_name(after, EXPECTING_AT_HOME) == "Paulo"
+    assert expecting_name(after, EXPECTING_AWAY) == "Paulo"
+    assert aq.answered(living_father, 1) == {FATHER: FATHER_GIVE_BACK}
+
+
+def test_the_expecting_father_follows_only_by_name_and_looks():
+    """_bio_renames: a field with the name but other looks (another person) keeps the name."""
+    import struct
+    data = bytearray(fixture())
+    at = expecting_at(EXPECTING_AT_HOME)
+    data[at:at + 24] = b"Paulolo".ljust(24, b"\0")
+    struct.pack_into("<ii", data, at - 0x7C + 0x98, 2, 24)          # body 2: not him
+    stored = {PAULOLO: "Paulo"}
+    assert expecting_name(tln.renamed_save(bytes(data), stored, lambda text: text), EXPECTING_AT_HOME) == "Paulolo"
+    struct.pack_into("<ii", data, at - 0x7C + 0x98, 1, 24)
+    assert expecting_name(tln.renamed_save(bytes(data), stored, lambda text: text), EXPECTING_AT_HOME) == "Paulo"
+
+
+# ---------------------------------------------------------------------------
+# An answer kept under a family member's older name (an alias: the name given back) and matched to the question now
+# through it (listing: Row.ident the old id, Row.live.qid the new one) is changed and cleared under the question now,
+# and replaces the old entry (Codex on #764)
+# ---------------------------------------------------------------------------
+
+SEX_OLD = "sex|('Snap', 11, 48)"
+SEX_NOW = "sex|('Snip', 11, 48)"
+SEX_KEEP = "Keep as is: Snip is right"
+SEX_RECORD = "Snip was right"
+LATER = datetime(2026, 12, 15, 10, 0, 0)
+
+
+def aliased_sex_answer(folder):
+    """A sex answer kept under Snap's id, the alias the give-back kept (Snap -> Snip), and a reconciliation holding the
+    same question back now under Snip's id (its answer found through the alias)."""
+    import types
+    options = [SEX_KEEP, SEX_RECORD, rc.DONT_KNOW]
+    aq.keep(folder, 1, "Lorsieab2", [aq.Question(SEX_OLD, "Which sex?", options, "Which sex?", options)],
+            {SEX_OLD: SEX_KEEP}, now=NOW, renamed={("Snap", 11, 48, 0): "Snip"})
+    note = rc.Finding("note", "sex", SEX_NOW, lambda tr: "Which sex? You answered.",
+                      [lambda tr: SEX_KEEP, lambda tr: SEX_RECORD], SEX_KEEP, lambda tr: "Which sex?")
+    return types.SimpleNamespace(answered=[note], family="Lorsieab2")
+
+
+def edit_aliased_answer(app, folder, rec, clear: bool):
+    import types
+    asked, answers, state = [], {}, {"changed": {}, "cleared": set()}
+    window = app._answered_questions_dialog(app.root, folder, types.SimpleNamespace(slot=1, name=b"Lorsieab2"), rec,
+                                            asked, answers, state)
+    [row] = window._vf2_rows
+    assert (row.ident, row.live.qid, row.answer) == (SEX_OLD, SEX_NOW, SEX_KEEP)
+    if clear:
+        window._vf2_clears[row.ident].set(True)
+    else:
+        window._vf2_choices[row.ident].set(row.shown(SEX_RECORD))
+    window._vf2_keep()
+    return asked, answers, state
+
+
+def test_an_answer_kept_under_an_older_name_is_changed_under_the_question_now(app, renamed):
+    rec = aliased_sex_answer(renamed)
+    asked, answers, state = edit_aliased_answer(app, renamed, rec, clear=False)
+    # Asked again under the question's id now, with the new answer chosen, as a first answer is.
+    assert [q.qid for q in asked] == [SEX_NOW] and answers == {SEX_NOW: SEX_RECORD}
+    lines = aq.keep(renamed, 1, rec.family, asked, answers, state["changed"], state["cleared"], now=LATER)
+    assert lines == [f"Answer changed: Which sex? -- {SEX_RECORD} (was: {SEX_KEEP})"]
+    # The new answer replaces the one kept under the older name: one answer, used for the question now.
+    assert aq.answered(renamed, 1) == {SEX_NOW: SEX_RECORD}
+    assert [(r.ident, r.answer, r.matches) for r in aq.listing(renamed, 1, rec)] == [(SEX_NOW, SEX_RECORD, True)]
+    assert aq.aliases(renamed, 1) == {("Snap", 11, 48): ("Snip", 11, 48)}
+
+
+def test_an_answer_kept_under_an_older_name_is_cleared(app, renamed):
+    rec = aliased_sex_answer(renamed)
+    asked, answers, state = edit_aliased_answer(app, renamed, rec, clear=True)
+    assert [q.qid for q in asked] == [SEX_NOW] and answers == {SEX_NOW: rc.DONT_KNOW}
+    lines = aq.keep(renamed, 1, rec.family, asked, answers, state["changed"], state["cleared"], now=LATER)
+    assert lines == [f"Answer cleared (asked again): Which sex? -- was: {SEX_KEEP}"]
+    assert aq.answered(renamed, 1) == {} and aq.listing(renamed, 1, rec) == []

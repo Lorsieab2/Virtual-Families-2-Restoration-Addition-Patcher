@@ -2380,9 +2380,12 @@ class ToolsTabMixin:
                 state["cleared"].discard(row.ident)
                 if row.live is not None and (cleared or new != row.answer):
                     # Asked again in this Repair, the new answer chosen: kept as a first answer is.
-                    if not any(q.qid == row.ident for q in asked):
+                    # Under the question's id now (an answer kept under a family member's older name matches it
+                    # through an alias, and answered_questions.keep replaces that entry), as Answer the questions and
+                    # Repair read it (Codex on #764).
+                    if not any(q.qid == row.live.qid for q in asked):
                         asked.append(row.live)
-                    answers[row.ident] = vf2_reconcile.DONT_KNOW if cleared else new
+                    answers[row.live.qid] = vf2_reconcile.DONT_KNOW if cleared else new
                     asked_again.add(row.ident)
                     if cleared:
                         state["cleared"].add(row.ident)

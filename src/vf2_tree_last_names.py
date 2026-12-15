@@ -229,15 +229,17 @@ def _put(buf: bytearray, at: int, width: int, name: str) -> None:
 
 
 def _bio_renames(buf: bytearray, data: bytes, bio: int, stored: dict, by_looks: dict, whole) -> None:
-    """A villager bio (in the save or a Revive snapshot) with its own name and its parents' names renamed."""
+    """A villager bio (in the save or a Revive snapshot) with its own name, its parents' names and the father of the
+    baby it expects renamed (PARENT_FIELDS, by name and looks: the Virtual Villagers patcher's plan_renames renames the
+    father, mother and expecting fields alike, its src/vv_last_names.py:1499-1506; Codex on #764)."""
     key = (whole(_text(data, bio + 0x10, ln.FIELD)), _i32(data, bio + 0x2C), _i32(data, bio + 0x30),
            {0: "Male", 1: "Female"}.get(_i32(data, bio + 4)))
     if key in stored:
         _put(buf, bio + 0x10, ln.FIELD, stored[key])
-    for at, looks in ((0x34, 0x68), (0x4E, 0x70)):
-        new = by_looks.get((whole(_text(data, bio + at, ln.FIELD)), _i32(data, bio + looks), _i32(data, bio + looks + 4)))
+    for at, width, head, body, _relation in PARENT_FIELDS:
+        new = by_looks.get((whole(_text(data, bio + at, width)), _i32(data, bio + head), _i32(data, bio + body)))
         if new is not None:
-            _put(buf, bio + at, ln.FIELD, new)
+            _put(buf, bio + at, width, new)
 
 
 def renamed_save(data: bytes, stored: dict[tuple, str], whole) -> bytes:
