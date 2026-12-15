@@ -336,6 +336,7 @@ WINDOWS = {
     "skin-tones": lambda p: p.app.skin_tones(),
     "check-saves-and-logs": lambda p: p.app.check_saves_and_logs(),
     "repair-saves-and-logs": lambda p: p.app.repair_saves_and_logs(),
+    "write-family-roster": lambda p: p.app.write_family_roster(),
     "how-to-use": lambda p: p.app.show_how_to_use_guide(),
     "how-to-use-one": lambda p: p.app._show_how_to_use("skin_tones_window"),
 }

@@ -564,3 +564,13 @@ def test_nothing_to_repair_is_said(folder):
 def test_the_backup_label_is_known_to_back_up_saves():
     assert sb.BEFORE_REPAIR == lt.BACKUP_LABEL == "(before repair)"
     assert sb._parse_backup_name("Backup 2026-12-04 12-00-00 (2) (before repair)")[2] == "(before repair)"
+
+
+def test_the_save_format_doc_records_the_old_no_per_slot_file_claim_as_wrong():
+    # AGENTS.md section 11: a corrected claim stays written down as wrong, so it is not re-derived.
+    doc = (ROOT / "docs" / "vf2-save-format.md").read_text(encoding="utf-8")
+    section = doc[doc.index("**The patcher's per-slot files**"):doc.index("### Where the Back Up / Restore tool's rule")]
+    flat = " ".join(section.split())
+    assert "Time Skip\\<save file name>.dat" in flat                   # the corrected claim
+    assert '"The Time Controls DLL keeps nothing per slot"' in flat     # the superseded one, quoted
+    assert "was wrong" in flat
