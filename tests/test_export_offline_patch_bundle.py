@@ -4092,6 +4092,27 @@ class MobileFurnitureCrashWarningScopeTests(unittest.TestCase):
                 )
 
 
+class TransparencyLogDescribesTheHdArtInstall(unittest.TestCase):
+    """HD Graphics' install: the HDScale line and its file, what "HD Art\\<k>x" holds (listing.json, index.txt, the
+    checked PNGs, the BC3 .dds, the stitched and tile files), where the art comes from, and what Disabled or unticking
+    removes."""
+
+    def test_the_log_names_what_the_hd_art_install_writes_and_removes(self):
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td)
+            exporter.write_transparency_log(bundle, {"export_summary": {}, "source_build": {}, "settings": []})
+            text = " ".join((bundle / exporter.TRANSPARENCY_LOG_NAME).read_text(encoding="utf-8").split())
+        folder = patcher.SKIN_TONES_FOLDER
+        hd_art = patcher.HD_ART_REL.replace("/", "\\")
+        for words in (f"{folder}\\{patcher.SHARP_PICTURE_INI}", "HDScale=2 or HDScale=4",
+                      "no HDScale line when HD Graphics is Disabled", f"{hd_art}\\2x or \\4x",
+                      f'"{exporter.PATCHER_FILES_FOLDER}\\hd_art\\<k>x"', "listing.json", "index.txt", ".dds",
+                      "made when the patcher was built", "<name>.tile<row>_<column>.png",
+                      f"removes {hd_art}\\2x and \\4x", "HD Art is not in the run's backup"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+
+
 class EverySelectableSettingGatesSomethingTests(unittest.TestCase):
     """A checkbox must change something, or say that it cannot.
 
