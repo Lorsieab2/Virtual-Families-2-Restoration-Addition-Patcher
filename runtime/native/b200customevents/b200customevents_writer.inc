@@ -274,6 +274,16 @@ static unsigned CeEventFilters(const CeEvent &e) {
     return bits;
 }
 
+// The refusal for an event or a draft whose effects carry the ticked Content Filters `blocked`, translated: `sick`
+// when only F08 keeps it out (its Sick effect), `lasting` when only F27 does (its Presentation effect), `both` when
+// both do. So the player is told which effect to remove or which filter to untick (Codex on #765: an event with only
+// a Presentation effect was refused as sickness).
+static const wchar_t *CeFilteredWhy(unsigned blocked, const wchar_t *sick, const wchar_t *lasting,
+                                    const wchar_t *both) {
+    const bool f08 = (blocked & CE_FILTER_F08) != 0, f27 = (blocked & CE_FILTER_F27) != 0;
+    return TRW(f08 && f27 ? both : f27 ? lasting : sick);
+}
+
 // ---------------------------------------------------------------- the file: the compiled lines (compile_events)
 struct CeBytes {
     char *p; size_t n, cap; bool ok;
@@ -1250,8 +1260,14 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                             blocked |= CeEffectFilters(s->e.answers[a].outcomes[o].effects[x]) & gContentFilters;
                 // the Custom Event editor refuses it among the purchase's checks (CeEditorQueue: it is logged)
                 if (blocked && !s->purchase)
-                    refused = TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical "
-                                  L"emergencies): remove the Sick effect, or untick that filter in the patcher.");
+                    refused = CeFilteredWhy(blocked,
+                        TRN(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies): "
+                            L"remove the Sick effect, or untick that filter in the patcher."),
+                        TRN(L"Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
+                            L"villager): remove the Presentation effect, or untick that filter in the patcher."),
+                        TRN(L"Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious "
+                            L"illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and "
+                            L"Presentation effects, or untick those filters in the patcher."));
             }
             if (refused) { free(title); free(text); CeRefuse(dlg, refused); return TRUE; }
             free(s->e.title); free(s->e.text);

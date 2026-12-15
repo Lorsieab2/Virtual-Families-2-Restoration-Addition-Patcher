@@ -16627,6 +16627,42 @@
    "is_format": null
   },
   {
+   "name": "customevents.this_event_has_a_presentation_effect_and",
+   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.this_event_has_a_presentation_effect_and_2",
+   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 555 letters",
+   "max_length": 555,
+   "is_format": null
+  },
+  {
+   "name": "customevents.this_event_has_a_sick_effect_and_a_prese",
+   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher. Your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.this_event_has_a_sick_effect_and_a_prese_2",
+   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
    "name": "customevents.this_event_has_a_sick_effect_and_your_co",
    "english": "This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back.",
    "wide": true,
@@ -17092,6 +17128,33 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 558 letters",
    "max_length": 558,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_out_lasting_ch",
+   "english": "your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 288 letters",
+   "max_length": 288,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_out_lasting_ch_2",
+   "english": "Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager): remove the Presentation effect, or untick that filter in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 498 letters",
+   "max_length": 498,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_sickness_and_l",
+   "english": "Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and Presentation effects, or untick those filters in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {
