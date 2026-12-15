@@ -27,12 +27,13 @@ PARTS = [f"{ROOT_NAME}-HD-Art-vf2-4x-part-{n}-of-2.zip" for n in (1, 2)]
 README = "README-B999-PATCHER.txt"
 
 
-def _art(bundle: Path, scale: int, sizes: dict[str, int]) -> list[str]:
+def _art(bundle: Path, scale: int, sizes: dict[str, int], make=None) -> list[str]:
+    """The scale's art and listing.json; make(size): a file's bytes (default: one repeated byte)."""
     art = bundle / "hd_art" / f"{scale}x"
     art.mkdir(parents=True)
     pictures = []
     for n, (name, size) in enumerate(sorted(sizes.items())):
-        (art / name).write_bytes(bytes([n + scale]) * size)
+        (art / name).write_bytes(make(size) if make else bytes([n + scale]) * size)
         pictures.append({"source": f"Images/{name}", "file": name, "kind": "grid", "logical_w": 8, "logical_h": 8,
                          "texture_w": 8 * scale, "texture_h": 8 * scale,
                          "png_sha256": hashlib.sha256((art / name).read_bytes()).hexdigest()})
@@ -304,3 +305,37 @@ def test_the_upscaling_tab_shows_art_not_downloaded_under_hd_graphics(tmp_path, 
 def test_the_twins_stay_byte_for_byte():
     for name in ("offline_vf2_patcher.py", "offline_vf2_patcher_gui.py"):
         assert (ROOT / "src" / name).read_bytes() == (ROOT / "work" / name).read_bytes(), name
+
+
+def test_the_plan_counts_the_manifest_and_readme_the_zips_add(tmp_path, monkeypatch):
+    """The release manifest's hd_art_downloads (a size and SHA-256 for every file moved out) and the README's notes
+    make the patcher zip bigger than the plan's first look: at a gate that its first look accepts with 2x inside, the
+    package still comes in under the gate (2x moves out too), never a zip that the size check then deletes."""
+    import random
+    files, manifest, _exe = synth._synthetic_bundle()
+    folder = tmp_path / "out" / ROOT_NAME
+    for name, data in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+    noise = random.Random(751)
+    art = []
+    for scale, count, size in ((2, 1, 100000), (4, 400, 600)):                  # 4x: many files, many records
+        sizes = {f"Images__{n:03}.png.png": size for n in range(count)}
+        art += _art(folder, scale, sizes, noise.randbytes)                     # data that does not compress
+    manifest["export_summary"]["runner_files"] = sorted(manifest["export_summary"]["runner_files"] + art)
+    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    monkeypatch.setattr(packager, "validate_executable_inventory", lambda source_dir, files: None)
+    inside = {f"{ROOT_NAME}/{p.relative_to(folder).as_posix()}": p.stat().st_size for p in folder.rglob("*")
+              if p.is_file() and "/hd_art/4x/" not in "/" + p.relative_to(folder).as_posix()}
+    gate = hz.zip_bound(inside) + 1                                           # the first look keeps 2x inside
+    monkeypatch.setattr(hz, "GATE", gate)
+    art_sizes = {p.relative_to(folder).as_posix(): p.stat().st_size
+                 for p in (folder / "hd_art").rglob("*") if p.is_file()}
+    others = {k: v for k, v in inside.items() if "/hd_art/" not in k}
+    assert {z["scale"] for z in hz.plan(others, art_sizes, ROOT_NAME, "vf2", f"{ROOT_NAME}/")["zips"]} == {4}
+    archive = folder.parent / f"{ROOT_NAME}.zip"
+    packager.package(folder, archive, compresslevel=0)
+    assert archive.stat().st_size < gate
+    rows = json.loads(_read(archive, f"{ROOT_NAME}/manifest.json"))["hd_art_downloads"]
+    assert sorted({r["scale"] for r in rows}) == [2, 4]
+    assert verifier.verify_archive(archive)["hd_art"]["2"] == {"inside": 0, "zips": [f"{ROOT_NAME}-HD-Art-vf2-2x.zip"]}

@@ -174,6 +174,35 @@ README_PATTERN = re.compile(r"^README-[^/]*-PATCHER\.txt$")
 HD_ART_DOWNLOADS = "hd_art_downloads"
 
 
+def generated_files(source_dir: Path, others: list[Path], records: list[dict]) -> dict[Path, bytes]:
+    """What the patcher zip holds in place of manifest.json and the README when HD art zips are moved out (nothing
+    when none are): the manifest with hd_art_downloads, the README with the notes saying to download them."""
+    changed: dict[Path, bytes] = {}
+    if not records:
+        return changed
+    base = manifest_dir(source_dir)
+    manifest = load_manifest(source_dir)
+    manifest[HD_ART_DOWNLOADS] = records
+    changed[base / "manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    folder = f'"{base.name}", the folder that holds manifest.json'
+    for path in others:
+        if path.parent == source_dir and README_PATTERN.match(path.name):
+            text = path.read_bytes().decode("utf-8").rstrip("\r\n")
+            changed[path] = (text + "\n\n" + hd_art_zips.notes(records, folder) + "\n").replace(
+                "\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    return changed
+
+
+def largest_records(plan: dict, art_sizes: dict[str, int]) -> list[dict]:
+    """The records hd_art_zips.write will give for this plan, before the zips are written: every file's size as it
+    is, each zip's size the largest under the gate and every SHA-256 the same length, so their JSON is never shorter
+    than the real records'."""
+    digest = "0" * 64
+    return [{"name": z["name"], "scale": z["scale"], "size": hd_art_zips.GATE - 1, "sha256": digest,
+             "files": {rel: {"size": art_sizes[rel], "sha256": digest} for rel in z["members"]}}
+            for z in plan["zips"]]
+
+
 def package(source_dir: Path, archive: Path, compresslevel: int = 9) -> int:
     """The bundle as one ZIP, under the size gate (work/hd_art_zips.py; the owner's release rule): HD Graphics' art
     (hd_art/<k>x beside manifest.json) ships inside, unless it would take the ZIP to the gate; then the largest scale
@@ -194,21 +223,22 @@ def package(source_dir: Path, archive: Path, compresslevel: int = 9) -> int:
     others = [path for path in files if path not in art.values()]
     hd_art_zips.clear(archive.parent, archive.stem)
     archive.unlink(missing_ok=True)          # an earlier build's, never left looking like this one
-    plan = hd_art_zips.plan({f"{source_dir.name}/{path.relative_to(source_dir).as_posix()}": path.stat().st_size
-                             for path in others},
-                            {rel: path.stat().st_size for rel, path in art.items()}, archive.stem, "vf2", prefix)
+    member = {path: f"{source_dir.name}/{path.relative_to(source_dir).as_posix()}" for path in others}
+    members = {member[path]: path.stat().st_size for path in others}
+    art_sizes = {rel: path.stat().st_size for rel, path in art.items()}
+    # The zips the plan moves out make manifest.json and the README bigger (a record for every file moved out, the
+    # notes), so the plan is made again with them at their generated size until it moves out no other scale.
+    moved: list[int] | None = None
+    while True:
+        plan = hd_art_zips.plan(members, art_sizes, archive.stem, "vf2", prefix)
+        scales = sorted({z["scale"] for z in plan["zips"]})
+        if scales == moved:
+            break
+        moved = scales
+        for path, data in generated_files(source_dir, others, largest_records(plan, art_sizes)).items():
+            members[member[path]] = len(data)
     records = hd_art_zips.write(plan, art, archive.parent) if plan["zips"] else []
-    changed: dict[Path, bytes] = {}
-    if records:
-        manifest = load_manifest(source_dir)
-        manifest[HD_ART_DOWNLOADS] = records
-        changed[base / "manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
-        folder = f'"{base.name}", the folder that holds manifest.json'
-        for path in others:
-            if path.parent == source_dir and README_PATTERN.match(path.name):
-                text = path.read_bytes().decode("utf-8").rstrip("\r\n")
-                changed[path] = (text + "\n\n" + hd_art_zips.notes(records, folder) + "\n").replace(
-                    "\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    changed = generated_files(source_dir, others, records)
     inside = {art[rel] for rel in plan["inside"]}
     try:
         with zipfile.ZipFile(
