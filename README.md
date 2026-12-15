@@ -1986,8 +1986,10 @@ real Documents is at run time and **refuses** (exit 2, nothing copied or launche
 no Documents found, a scratch folder that is or overlaps Documents or the game folder (or holds files it did not
 make), a save root the companion could not use, an executable without the Custom Save Folder loader (built before
 it), or no companion. While the game runs it **stops it at once** (exit 3) if the companion is not loaded within
-`--proof-seconds`, if the companion logs (it logs only when it cannot redirect), or if the real `Documents\LDW`
-changes; after the run it compares the real `Documents\LDW\<exe name>` with its state before (read only).
+`--proof-seconds`, if the companion's log changes at all (it logs only when it cannot redirect; a log past 256 KiB is
+emptied first, so a shorter log counts), or if the real `Documents\LDW` or any file or folder in the real
+`Documents\LDW\<exe name>` changes (every name, size and time there is compared at each check: an overwritten file
+changes no folder's time); after the run it makes the same comparison once more (read only).
 `tests/test_live_check.py` checks all of it without launching the game.
 
 Three suites exist in both `work/` and `tests/`, and a test asserts the two
