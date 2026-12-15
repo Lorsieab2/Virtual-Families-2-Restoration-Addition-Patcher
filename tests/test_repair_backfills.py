@@ -560,6 +560,26 @@ def test_a_kept_answer_is_not_asked_again_and_is_carried_out_as_given(tmp_path):
     assert fix.found == 1 and fix.lines[0].endswith("(your answer)")
 
 
+def test_a_kept_yes_cleared_while_another_mother_is_answered_yes_is_not_undone_by_the_check_after(tmp_path):
+    """One mother's kept Yes cleared ("Don't know") and another's answered Yes in the same Repair: only the second is
+    added, and the check read back after repairing uses the same answers, so the cleared kept Yes on disk is not taken
+    for something still to add (which would put every file back; Codex on VF1 #315, the same here)."""
+    import vf2_answered_questions as aq
+    folder = make_folder(tmp_path, family())
+    log = write_log(folder, BIRTH + conception(1, ZOE, 25) + mother_death(1, ZOE, 26)
+                    + conception(2, "Ivy", 25, head=7, body=7) + mother_death(2, "Ivy", 26, head=7, body=7))
+    asked = aq.log_questions(lt.check(folder, 1))
+    ivy = next(q.qid for q in asked if q.qid != QID)
+    assert QID in [q.qid for q in asked]
+    aq.keep(folder, 1, "Testfamily", asked, {QID: YES_26}, now=NOW)
+    assert [q.qid for q in lt.check(folder, 1).questions] == [ivy], "the kept Yes is used, not asked"
+    lt.repair(folder, 1, {lt.LOST_ID}, processes=Processes(), now=NOW,
+              answers={QID: "Don't know (add nothing)", ivy: YES_26})
+    text = log.read_bytes().decode("utf-8")
+    assert text.count("] Lost before birth ") == 1 and "] Lost before birth 1\r\n  Mother: Ivy\r\n" in text
+    assert text.count("Nursing: yes, 2 babies") == 1 and "Nursing: yes" in text[text.index("] Death 2\r\n"):]
+
+
 def test_a_death_with_its_nursing_line_but_no_lost_record_is_still_asked_and_answered():
     """Her Death record has its Nursing line but no Lost before birth record follows it: her Conception is still open,
     as the Virtual Villagers patcher's plan_lost reads it (only a Birth or a Lost before birth record closes it), so

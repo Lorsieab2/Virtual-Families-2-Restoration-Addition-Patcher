@@ -1926,8 +1926,10 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
             path, before, after = add
             done.append(Change(path, before, after))
             _write(path, after)
-        # Read the result back through the checker: what was repaired is not offered again.
-        left = {r.id for r in check(folder, slot, number_order).repairs}
+        # Read the result back through the checker: what was repaired is not offered again. The answers given in this
+        # Repair are read with it, as the repairs were planned: a kept answer changed or cleared here is still in the
+        # answers file until the caller keeps the change (Codex on VF1 #315; the same here).
+        left = {r.id for r in check(folder, slot, number_order, answers).repairs}
         still = [fix.title for fix in planned if fix.id in left]
         if still:
             raise LogToolError("After repairing, the check still finds: " + "; ".join(still) + ".")
