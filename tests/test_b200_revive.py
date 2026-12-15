@@ -224,6 +224,73 @@ def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path):
     assert any("load 3" in line for line in out)
 
 
+# ---- one folder per save (owner #38): the DLL asks the one native router (runtime/native/common/save_layout.h)
+OLDER = "Virtual Families 2 Patcher Data"
+
+
+def _move_in(g: Game, number: int) -> Path:
+    """What "Move Files to Save Folders" will do for one Revive file: into the save's own folder, nothing left."""
+    old = g.saves / OLDER / "Revive" / f"Virtual Families 2{number}.ldw.dat"
+    new = g.saves / "Virtual Families 2 Patcher" / f"Save {number % 20}" / "Data" / "Revive" / old.name
+    new.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(old, new)
+    return new
+
+
+def test_a_moved_file_is_read_and_written_in_the_saves_own_folder(built, tmp_path):
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"             # read where it was moved
+    g.run("load", "1", "kill", "3", "0", "save", "1")                  # written there, and rotated there
+    assert not any((g.saves / OLDER / "Revive").iterdir())             # nothing in the older place
+    assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21   # the patcher agrees
+    assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}
+    assert {s.name_text for s in g.snapshots(21).entries} == {"Bob"}
+    assert g.describes(1) and g.describes(21)
+
+
+def test_a_new_file_starts_in_the_saves_own_folder_once_it_is_there(built, tmp_path):
+    g = Game(built, tmp_path)
+    own = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    own.mkdir(parents=True)                                            # the move made it (empty)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == own / "Virtual Families 21.ldw.dat" and g.describes(1)
+    assert not (g.saves / OLDER).exists()                              # the older place is never made
+
+
+def test_without_the_saves_own_folder_the_file_stays_in_the_older_place(built, tmp_path):
+    g = Game(built, tmp_path)
+    (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Last Names").mkdir(parents=True)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+    assert g.describes(1)
+    assert not (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive").exists()
+
+
+def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp_path):
+    """A junction at Save 1\\Data\\Revive: nothing is written through it; the file goes to the older place, and the
+    DLL's log says where, in the patcher's words."""
+    g = Game(built, tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    link.parent.mkdir(parents=True)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+        older = g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+        assert older.is_file() and not any(outside.iterdir())
+        assert rv.sidecar_path(g.saves, 1) == older and g.describes(1)
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert f"a link was found at {link} and the file was written at {older} instead" in log, log
+    finally:
+        os.rmdir(link)
+
+
 def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, tmp_path):
     g = Game(built, tmp_path)
     out = g.run("family", "save", "1", "load", "1", "age", "3", "399", "kill", "3", "0", "age", "2", "400",

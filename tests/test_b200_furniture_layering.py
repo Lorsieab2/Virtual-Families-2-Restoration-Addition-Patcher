@@ -69,10 +69,11 @@ def test_the_names_agree_everywhere():
     import vf2_copy_slot as cs
     import vf2_save_backup as sb
     import vf2_save_layout as layout
+    import test_save_layout as layout_native
     assert S.DLL_NAME == "vf2layers_b200.dll" and S.STARTUP_EXPORT == "B200Layers_Startup"
     cpp = (SRC / "b200layers.cpp").read_text(encoding="utf-8")
     assert f'"C" __declspec(dllexport) int __cdecl {S.STARTUP_EXPORT}()' in cpp
-    for needle in ('"Virtual Families 2 Patcher Data\\\\Furniture Layers\\\\"', '"VF2LAYER"',
+    for needle in ("vf2_layout_place(save, VF2_KIND_FURNITURE_LAYERS,", '"VF2LAYER"',
                    "'V', 'F', '2', 'L', 'A', 'Y', 'E', 'R'", "GetAsyncKeyState", "GetForegroundWindow"):
         assert needle in cpp, needle
     outfits = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
@@ -88,7 +89,8 @@ def test_the_names_agree_everywhere():
     assert cs.LAYERS_MAGIC == S.SIDECAR_MAGIC and cs.LAYERS_HEADER == S.SIDECAR_HEADER
     assert cs.LAYERS_RECORD == S.SIDECAR_RECORD and cs.LAYERS_LIST_PLACES == S.FM_MAX_RECORDS
     assert cs.LAYERS_STEP_LIMIT == S.STEP_LIMIT and cs.SIDECAR_TAG == S.SIDECAR_GAME_TAG
-    assert S.DATA_FOLDER == layout.DATA
+    assert (S.SIDECAR_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_FURNITURE_LAYERS"]
+    assert S.SIDECAR_FOLDER in layout.KINDS
     for name in ("vf2_copy_slot.py", "vf2_save_backup.py", "vf2_how_to_use.json"):
         assert (ROOT / "work" / name).read_bytes() == (ROOT / "src" / name).read_bytes(), name
 
@@ -233,6 +235,11 @@ class FakeFiles:
             "FlushFileBuffers": lambda em: (1, 4), "MoveFileExA": self.move, "DeleteFileA": self.delete,
             "CreateDirectoryA": self.mkdir, "GetLastError": lambda em: (self.error, 0), "Sleep": lambda em: (0, 4),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        from b200_time_emu import find_first_file_seams
+        e.imports.update(find_first_file_seams(
+            lambda p: "file" if self.key(p) in self.files else "folder" if self.key(p) in self.dirs else None,
+            lambda code: setattr(self, "error", code)))
 
     @staticmethod
     def key(path: str) -> str:

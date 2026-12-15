@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_kids_sites as S  # noqa: E402
 import gen_b200_kids_sites as G  # noqa: E402
 
-from b200_time_emu import Emu, EmuError  # noqa: E402
+from b200_time_emu import Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESP  # noqa: E402
 
 STRIDE = S.VILLAGER_STRIDE
@@ -219,6 +219,10 @@ class FileSystem:
             "DeleteFileA": delete, "GetLastError": lambda e: (fs.last_error, 0),
             "Sleep": lambda e: (fs.sleeps.append(e.arg(0)), 0)[1:] + (4,),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class KidsWorld:

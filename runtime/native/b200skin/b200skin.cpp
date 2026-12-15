@@ -49,6 +49,9 @@
 //
 //   <save folder>\Virtual Families 2 Patcher Data\Skin Tones\<save file>.dat
 //
+// or, once the player moved it, the same name in the save's own Virtual Families 2 Patcher\Save <S>\Data\Skin Tones
+// (SidecarPath asks the one native router, ../common/save_layout.h).
+//
 // One entry per person, the Virtual Villagers patcher's two bytes (value: 0 none, 1..10 the tone, 15 Default/Base Game
 // chosen; birth: the tone they were born with or first given), keyed by the villager slot + sex + name (a rename
 // follows the game's CFamilyTree::ChangeName), with up to two Family Tree places (generation, place). The patcher's
@@ -82,6 +85,7 @@
 #include <math.h>
 
 #include "b200skin_sites.h"
+#include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
 #include "b200skin_spawn.h"
 #include "../b200lastnames/b200lastnames_staff.h"     // the visiting workers' site (runtime/b200_staff_sites.py)      // the random new people's site (runtime/b200_skin_spawn_sites.py)
 #include "skin_masks.h"
@@ -166,13 +170,17 @@ static void Append(wchar_t *out, unsigned cap, const wchar_t *a, const wchar_t *
 
 // ---------------------------------------------------------------- the DLL's own log (vf2skin.log beside it)
 static bool LogStarted;
-static void Log(const char *fmt, unsigned a = 0) {
+// fmt: %u = a; %s = text.
+static void Log(const char *fmt, unsigned a = 0, unsigned = 0, const char *text = 0) {
     wchar_t path[MAX_PATH];
     Append(path, MAX_PATH, Folder, L"vf2skin.log");
-    char line[200];
+    char line[800];
     unsigned len = 0;
     for (const char *f = fmt; *f && len + 14 < sizeof(line); ++f) {
-        if (f[0] == '%' && f[1] == 'u') {
+        if (f[0] == '%' && f[1] == 's') {
+            for (const char *t = text; t && *t && len + 3 < sizeof(line); ++t) line[len++] = *t;
+            ++f;
+        } else if (f[0] == '%' && f[1] == 'u') {
             char d[12];
             unsigned k = 0, v = a;
             do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 11);
@@ -2709,7 +2717,8 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
 
 static const unsigned kSidecarPathCap = MAX_PATH + 64;
 
-static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder) {
+static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder,
+                        char *link = 0) {
     if (!state) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[SKIN_LDW_PATH_VSLOT / 4])(state, slot);
@@ -2717,21 +2726,21 @@ static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *sa
     unsigned n = Length(save);
     if (n == 0 || n + 1 >= MAX_PATH) return false;
     if (saveOut) Copy(saveOut, save, n + 1);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    if (cut == 0 || cut == n) return false;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Skin Tones\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n + m + 5 >= cap) return false;
-    Copy(out, save, cut);
-    Copy(out + cut, middle, m);
+    if (!vf2_layout_place(save, VF2_KIND_SKIN_TONES, out, cap, 0, link, link ? kSidecarPathCap : 0)) return false;
     if (folder) {
-        Copy(folder, out, cut + m - 1);
-        folder[cut + m - 1] = 0;
+        unsigned cut = Length(out);
+        while (cut > 0 && out[cut - 1] != '\\') --cut;
+        if (cut < 2) return false;
+        Copy(folder, out, cut - 1);
+        folder[cut - 1] = 0;
     }
-    Copy(out + cut + m, save + cut, n - cut);
-    Copy(out + cut + m + (n - cut), ".dat", 5);
     return true;
+}
+
+// A link kept the file out of the save's own folder: the writer says where it went (save_layout.h).
+static void LogLink(const char *link, const char *written) {
+    char note[2 * kSidecarPathCap + 64];
+    Log("%s", 0, 0, vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
 static void EnsureFolders(const char *tones) {
@@ -2743,7 +2752,7 @@ static void EnsureFolders(const char *tones) {
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder (an existing one is fine)
+        CreateDirectoryA(path, 0);       // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
     CreateDirectoryA(path, 0);
@@ -2959,9 +2968,9 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
         B200Skin_Status.lastSave = 4;
         return NextSave(state, slot);
     }
-    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap];
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], link[kSidecarPathCap];
     char backup[kSidecarPathCap], backupSave[MAX_PATH];
-    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder)
+    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder, link)
         && SidecarPath(state, slot + (int)SKIN_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
     bool writable = named && RotateSidecars(path, save, backup, backupSave);
     bool saved = NextSave(state, slot);
@@ -2973,6 +2982,7 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
     unsigned size = 0;
     if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size)) {
         B200Skin_Status.lastSave = 1;
+        if (link[0]) LogLink(link, path);
     } else {
         B200Skin_Status.lastSave = 3;
         Log("slot %u: the skin tones' file could not be written", (unsigned)slot);

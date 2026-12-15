@@ -79,26 +79,25 @@ static unsigned CurrentSlot() {
 
 typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
 
-// <save folder>\Virtual Families 2 Patcher Data\Names\<save file>.txt; folder (optional) gets the Names folder.
-static bool NamesPath(unsigned slot, char *out, unsigned cap, char *folder) {
+// The slot's Names file, where the router says it is read and written (../common/save_layout.h): <save folder>\Virtual
+// Families 2 Patcher Data\Names\<save file>.txt, or the same name in the save's own Virtual Families 2 Patcher\Save
+// <S>\Data\Names. folder (optional) gets the folder it is in; link (optional, cap too) the link that kept it out of
+// the save's own folder ("" none).
+static bool NamesPath(unsigned slot, char *out, unsigned cap, char *folder, char *link = 0) {
     unsigned gs = GameStateNow();
     if (!gs || slot < 1 || slot > 5) return false;
     const unsigned *vtable = *(const unsigned *const *)gs;
     if (!vtable) return false;
     const char *save = ((MakePathFn)vtable[UNI_GS_PATH_VSLOT / 4])((void *)gs, (int)slot);
     if (!save) return false;
-    unsigned n = ut::Length((const unsigned char *)save);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Names\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n == 0 || cut == 0 || cut == n || n + m + 5 >= cap) return false;
-    unsigned k = 0;
-    for (unsigned i = 0; i < cut; ++i) out[k++] = save[i];
-    for (unsigned i = 0; i < m; ++i) out[k++] = middle[i];
-    if (folder) { for (unsigned i = 0; i < k - 1; ++i) folder[i] = out[i]; folder[k - 1] = 0; }
-    for (unsigned i = cut; i < n; ++i) out[k++] = save[i];
-    out[k++] = '.'; out[k++] = 't'; out[k++] = 'x'; out[k++] = 't'; out[k] = 0;
+    if (!vf2_layout_place(save, VF2_KIND_NAMES, out, cap, 0, link, link ? cap : 0)) return false;
+    if (folder) {
+        unsigned k = ut::Length((const unsigned char *)out);
+        while (k > 0 && out[k - 1] != '\\') --k;
+        if (k < 2) return false;
+        for (unsigned i = 0; i < k - 1; ++i) folder[i] = out[i];
+        folder[k - 1] = 0;
+    }
     return true;
 }
 
@@ -263,8 +262,8 @@ static void MakeFolders(const char *names) {
 }
 
 static bool SaveSlot(unsigned slot) {
-    char path[MAX_PATH + 64], folder[MAX_PATH + 64], temp[MAX_PATH + 72];
-    if (!NamesPath(slot, path, sizeof(path), folder)) return false;
+    char path[MAX_PATH + 64], folder[MAX_PATH + 64], temp[MAX_PATH + 72], link[MAX_PATH + 64];
+    if (!NamesPath(slot, path, sizeof(path), folder, link)) return false;
     unsigned size = 16;
     for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) size += 4 * (Names[i].shortLen + Names[i].wholeLen) + 32;
     unsigned char *buf = (unsigned char *)Alloc(size);
@@ -306,6 +305,11 @@ static bool SaveSlot(unsigned slot) {
     if (ok) {
         ++B200Unicode_Status.namesWritten;
         for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) Names[i].pending = false;
+        if (link[0]) {
+            // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
+            char note[2 * (MAX_PATH + 64) + 64];
+            Log(vf2_layout_link_note(link, path, note, sizeof(note)));
+        }
     } else {
         Log("a Names file could not be written");
     }

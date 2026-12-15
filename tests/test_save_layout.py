@@ -263,16 +263,34 @@ def test_fits_counts_the_ansi_bytes_the_dlls_build(monkeypatch):
 LITERAL = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
 
 
+NATIVE_ROUTER = ROOT / "runtime" / "native" / "common" / "save_layout.h"
+NATIVE_KIND = re.compile(r"X\((VF2_KIND_\w+), \"([^\"]+)\", \"([^\"]+)\"\)")
+
+
+def native_router_kinds() -> dict[str, tuple[str, str]]:
+    """The one native router's kinds (runtime/native/common/save_layout.h VF2_LAYOUT_KINDS): the name a DLL passes,
+    then the kind folder and the extension."""
+    text = NATIVE_ROUTER.read_text(encoding="utf-8")
+    return {m.group(1): (m.group(2), m.group(3)) for m in NATIVE_KIND.finditer(text)}
+
+
 def native_kinds() -> dict[str, list[str]]:
     """Every kind folder (and file) a native source names under the patcher's data folder: a string literal that
     goes on from "Patcher Data\\\\" or, in a source that names that folder, one that is only "\\\\<Kind>[\\\\]" or
-    "\\\\<file>.ini"."""
+    "\\\\<file>.ini"; and every kind a DLL asks the one native router for (a VF2_KIND_<name> it uses)."""
     found: dict[str, list[str]] = {}
+    router = native_router_kinds()
     for path in sorted((ROOT / "runtime" / "native").rglob("*")):
         if path.suffix.lower() not in (".c", ".cpp", ".h", ".inc") or "harness" in path.name:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "Patcher Data" not in text:
+        if path != NATIVE_ROUTER:
+            for number, line in enumerate(text.splitlines(), 1):
+                code = line.split("//")[0]
+                for name in re.findall(r"\bVF2_KIND_\w+", code):
+                    if name in router:
+                        found.setdefault(router[name][0], []).append(f"{path.relative_to(ROOT).as_posix()}:{number}")
+        if "Patcher Data" not in text or path == NATIVE_ROUTER:
             continue
         for number, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith(("//", "/*", "*")):
@@ -358,16 +376,10 @@ import ast  # noqa: E402
 
 PYTHON_FOLDERS = ("src", "work", "runtime", "scripts", "tools")
 ROUTER = ("src/vf2_save_layout.py", "work/vf2_save_layout.py")
-# Modules that may name the older layout's folder themselves, each with the reason (keep this short):
-NAMES_THE_FOLDER = {
-    # The site tables of the DLLs that still build the older path themselves (b200kids, b200layers, b200outfits,
-    # b200skin, b200slots): the DLL's own literal, not a path the patcher opens. They go with the native step.
-    "runtime/b200_kids_sites.py": "b200kids' literal",
-    "runtime/b200_layers_sites.py": "b200layers' literal",
-    "runtime/b200_outfits_sites.py": "b200outfits' literal",
-    "runtime/b200_skin_sites.py": "b200skin's literal",
-    "runtime/b200_slots_sites.py": "b200slots' literal",
-}
+# Modules that may name the older layout's folder themselves, each with the reason (keep this short). None now: the
+# DLLs' site tables name only their kind folders, and each DLL asks the one native router
+# (runtime/native/common/save_layout.h; tests/test_save_layout_native.py).
+NAMES_THE_FOLDER: dict[str, str] = {}
 # Modules that may call older_place (the older layout's path, never routed), each with the reason:
 OLDER_PLACE = {
     "src/vf2_revive.py": "Revive\\Before backfill <date>",         # several saves' copies in one folder: never moves

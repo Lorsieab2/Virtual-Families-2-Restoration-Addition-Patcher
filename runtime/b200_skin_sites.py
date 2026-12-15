@@ -62,8 +62,7 @@ STARTUP_EXPORT = "B200Skin_Startup"
 STATUS_EXPORT = "B200Skin_Status"
 STATUS_MAGIC = 0x4E4B5332                # '2SKN'
 MASK_FOLDER = "Skin Masks"               # beside the DLL
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
-TONES_FOLDER = "Skin Tones"              # <save folder>\<DATA_FOLDER>\<TONES_FOLDER>\<save file>.dat
+TONES_FOLDER = "Skin Tones"              # its kind folder (runtime/native/common/save_layout.h VF2_KIND_SKIN_TONES)
 
 # Layout constants (each proved by an operand of the pinned code, see the prover's cross-checks).
 TREE_GENERATIONS_FIELD = 0x04            # CFamilyTree+4: records in use (1-based; 0 = no family)

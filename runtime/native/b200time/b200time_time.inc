@@ -650,6 +650,7 @@ static struct {
     bool pending;           // read at a load, not yet compared with the family at home
     SkipFile f;
     char path[MAX_PATH + 64];
+    char older[MAX_PATH + 64];  // its older-layout path (a removal takes it from both places)
 } Restore;
 
 static unsigned SkipHash(const unsigned char *p, unsigned n) {
@@ -665,9 +666,15 @@ static unsigned Get32(const unsigned char *p) {
     return (unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24;
 }
 
-// The file of the save the game uses for `slot` (the game's own MakeGameStatePath, theGameState's vtable +0Ch); with
-// `folders` the Patcher Data and Time Skip folders are made (an existing one is fine). False when it does not fit.
-static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool folders) {
+// The file of the save the game uses for `slot` (the game's own MakeGameStatePath, theGameState's vtable +0Ch), where
+// the router says it is read and written (../common/save_layout.h): <save folder>\Virtual Families 2 Patcher
+// Data\Time Skip\<save file>.dat, or the same name in the save's own Virtual Families 2 Patcher\Save <S>\Data\Time
+// Skip. With `folders` the Patcher Data and Time Skip folders are made when the file is in the older place (an
+// existing one is fine; the save's own folder is there already). `older` (optional, cap too) gets the older path and
+// `link` (optional, cap too) the link that kept the file out of the save's own folder ("" none). False when it does
+// not fit.
+static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool folders, char *older = 0,
+                         char *link = 0) {
     if (!state || slot <= 0) return false;
     void **vtable = *(void ***)state;
     if (!vtable) return false;
@@ -675,22 +682,31 @@ static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool fo
     if (!save) return false;
     unsigned n = 0;
     while (save[n]) { if (++n >= MAX_PATH) return false; }
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    if (cut == 0 || cut == n) return false;
-    static const char data[] = "Virtual Families 2 Patcher Data", sub[] = "\\Time Skip\\";
-    unsigned d = sizeof(data) - 1, s = sizeof(sub) - 1;
-    if (cut + d + s + (n - cut) + 5 > cap) return false;
-    unsigned at = 0;
-    for (unsigned i = 0; i < cut; ++i) out[at++] = save[i];
-    for (unsigned i = 0; i < d; ++i) out[at++] = data[i];
-    if (folders) { out[at] = 0; CreateDirectoryA(out, 0); }
-    for (unsigned i = 0; i < s; ++i) out[at++] = sub[i];
-    if (folders) { out[at - 1] = 0; CreateDirectoryA(out, 0); out[at - 1] = '\\'; }
-    for (unsigned i = cut; i < n; ++i) out[at++] = save[i];
-    out[at++] = '.'; out[at++] = 'd'; out[at++] = 'a'; out[at++] = 't';
-    out[at] = 0;
+    char first[MAX_PATH + 64];
+    if (!vf2_layout_older(save, VF2_KIND_TIME_SKIP, first, sizeof(first))) return false;
+    int where = vf2_layout_route(first, out, cap, link, link ? cap : 0);   // fails when the older path does not fit
+    if (where == VF2_LAYOUT_FAILED) return false;
+    if (older) { unsigned i = 0; do { older[i] = first[i]; } while (first[i++]); }
+    if (folders && where == VF2_LAYOUT_OLDER) {
+        unsigned at = 0;
+        while (out[at]) ++at;
+        while (at > 0 && out[at - 1] != '\\') --at;          // the Time Skip folder ...
+        out[at - 1] = 0;
+        unsigned kind = at - 1;
+        while (kind > 0 && out[kind - 1] != '\\') --kind;    // ... in the Patcher Data folder
+        out[kind - 1] = 0;
+        CreateDirectoryA(out, 0);
+        out[kind - 1] = '\\';
+        CreateDirectoryA(out, 0);
+        out[at - 1] = '\\';
+    }
     return true;
+}
+
+// A link kept the file out of the save's own folder: the writer says where it went (save_layout.h).
+static void SkipLogLink(const char *link, const char *written) {
+    char note[2 * (MAX_PATH + 64) + 64];
+    Log("%s", vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
 // The whole file, or nothing (a damaged, short, long or wrong file is never used).
@@ -750,9 +766,9 @@ static bool SkipFileWrite(const char *path, const SkipFile &f) {
 // removes the file. A file read at the last load and not yet compared with the family stays as it is.
 static void SkipSaved(void *state, int slot) {
     if (Restore.pending) return;
-    char path[MAX_PATH + 64];
-    if (!SkipFilePath(state, slot, path, sizeof(path), Skip.active && Skip.charged)) return;
-    if (!(Skip.active && Skip.charged)) { DeleteFileA(path); return; }
+    char path[MAX_PATH + 64], older[MAX_PATH + 64], link[MAX_PATH + 64];
+    if (!SkipFilePath(state, slot, path, sizeof(path), Skip.active && Skip.charged, older, link)) return;
+    if (!(Skip.active && Skip.charged)) { vf2_layout_remove(older); return; }   // from both places
     SkipFile f;
     unsigned pending = WarpUnderWay() ? WarpPending & Skip.members : 0;
     f.stepYears = pending ? Skip.stepYears : 0;
@@ -763,14 +779,14 @@ static void SkipSaved(void *state, int slot) {
     f.charged = Skip.price;
     f.free = Skip.free ? 1 : 0;
     for (int i = 0; i < 30; ++i) f.age[i] = Eligible(i) ? AgeOf(i) : -1;
-    SkipFileWrite(path, f);
+    if (SkipFileWrite(path, f) && link[0]) SkipLogLink(link, path);
 }
 
 // theGameState::Load of `slot` has read the save: the slot's file, if any, waits for the first aging call (the family
 // is then at home as the save holds it) to be compared (SkipRestore).
 static void SkipLoaded(void *state, int slot) {
     Restore.pending = false;
-    if (!SkipFilePath(state, slot, Restore.path, sizeof(Restore.path), false)) return;
+    if (!SkipFilePath(state, slot, Restore.path, sizeof(Restore.path), false, Restore.older)) return;
     Restore.pending = SkipFileRead(Restore.path, Restore.f);
 }
 
@@ -794,7 +810,7 @@ static void SkipRestore() {
     }
     if (!named || 2 * same <= named) {
         SkipRecord(f.years, 0, f.done, LOG_TEXT("stopped early. Another family was loaded."));
-        DeleteFileA(Restore.path);
+        vf2_layout_remove(Restore.older);                // from both places
         return;
     }
     TimeSkipDrop();

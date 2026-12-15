@@ -50,7 +50,7 @@ import vf2_family_history as FH  # noqa: E402
 import vf2_game_text as T  # noqa: E402
 import vf2_names as N  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX,  # noqa: E402
                                UC_X86_REG_EDX, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 from unicorn import UC_HOOK_CODE  # noqa: E402
@@ -248,8 +248,15 @@ class FileSystem:
             e.w32(out, 0x10 if is_dir else 0x80)
             e.write(out + 44, name.encode("latin-1") + b"\0")
 
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at an exact path
+        exact = find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code))["FindFirstFileA"]
+
         def find_first(e):
             pattern, out = e.cstr(e.arg(0)), e.arg(1)
+            if "*" not in pattern:
+                return exact(e)
             assert pattern.endswith("\\*"), pattern
             folder = fs.key(pattern[:-2])
             if folder not in fs.dirs:
