@@ -980,7 +980,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     w.forget()
     widest = max(font.stock_rect(b)[2] - font.stock_rect(b)[0] for b in range(0x20, 0x7F))
     room = 18 * (widest + font.kerning) - font.kerning
-    for text in (short, f"{short} and Zoë", f"Baby of {short}"):
+    # an added event's words hold the stored name ({name}, {spouse}): its whole name is drawn there once
+    for text in (short, f"{short} and Zoë", f"Baby of {short}", f"Ann and {short} renew their vows."):
         drawn = text.replace(short, _fit(font, whole, room))
         game = w.draw(fname, T.encode(text))
         mine = []
@@ -995,6 +996,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     got = e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 1))
     assert e.cstr(got).encode("latin-1") == T.encode(_fit(font, whole, T.get_width(font, T.encode(short))))
     e.write(raw, b"No name here...\0")
+    assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
+    e.write(raw, T.encode(f"{whole} smiles.") + b"\0")    # a whole name already in the text: never expanded again
     assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
 
 

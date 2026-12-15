@@ -1868,6 +1868,24 @@ static int gInLoad;
 static int gTreeSlot;        // the slot whose family the game's Family Tree in memory is (its evicted flag too):
                              // set by a load of that slot, its Start Over, its eviction and its new family
 
+// Skin Tones' answer for an event's conception (owner items #8 and #9; the owner: everything is logged): why its
+// babies get no tones from their parents (B200Skin_EventTonesRefused: 1 the mother was already expecting when the
+// event began, 2 someone else in the house is expecting too, 3 a baby already had a tone), for the Conception's
+// "Babies' skin tones" line; 0 when Skin Tones is not in the game or refuses nothing.
+static const char *SkinEventRefusal(int motherSlot) {
+    static const char *const kWhy[3] = {
+        "Their own, given when first shown, not from their parents (the mother was already expecting when the event "
+        "began)",
+        "Their own, given when first shown, not from their parents (someone else in the house is expecting too)",
+        "Not from their parents (a baby already had a skin tone and keeps it; any other gets its own when first "
+        "shown)" };
+    typedef int (__cdecl *RefusedFn)(int motherSlot);
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    RefusedFn of = skin ? (RefusedFn)GetProcAddress(skin, "B200Skin_EventTonesRefused") : 0;
+    const int why = of && motherSlot >= 0 ? of(motherSlot) : 0;
+    return why >= 1 && why <= 3 ? kWhy[why - 1] : 0;
+}
+
 // ---- conception (the babies expected: one, twins or triplets)
 // The father: the household villager whose head and body are the ones Impregnate was given (both of its callers
 // pass the father's own), the mother's spouse in the Family Tree first.
@@ -1931,6 +1949,7 @@ static void OnConception(const unsigned char *mother, const unsigned char *fathe
     if (father) Member(t, "  ", "Father", f, "Age at conception");
     else Field(t, "  ", "Father", "(unknown)");
     t.S("  Babies ").S(Word(HIST_STR_NURSING)).S(": ").I(I32(mother, HIST_VILLAGER_CARRIED)).NL();
+    if (const char *why = SkinEventRefusal(m.slot)) t.S("  Babies' skin tones: ").S(why).NL();
     // twins or triplets: Skin Tones' outcome for their tones, rolled for this conception
     if (I32(mother, HIST_VILLAGER_CARRIED) > 1)
         if (const char *how = SkinTwinsWord("B200Skin_ConceptionTwins", m.slot))

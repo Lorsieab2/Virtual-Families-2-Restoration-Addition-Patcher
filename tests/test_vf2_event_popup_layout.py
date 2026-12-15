@@ -22,7 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
-VCVARS = os.environ.get("VF2_VCVARS32", r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat")
+VCVARS = os.environ.get("VF2_VCVARS32")   # nothing is compiled unless it is set (Visual Studio may be updating)
 PURE_START = "// ---- Event popup: the pure part"
 PURE_END = "// ---- end of the pure event-popup part"
 
@@ -82,6 +82,22 @@ int main() {
     printf("G");
     for (int i = 0; i < mn; ++i) printf("|%.*s", ml[i], marks + ms[i]);
     printf("\n");
+    // the longest word a text box gives (a name box's 1,200 bytes with no space), broken into box-wide pieces (as
+    // VF2EventPopupBreakWords does, the box 616 wide), every line in the box
+    static char named[1400];
+    int q = 0;
+    for (const char *h = "Hi "; *h; ++h) named[q++] = *h;
+    for (int k = 0; k < 1200; ++k) {
+        if (k && k % 61 == 0) named[q++] = ' ';
+        named[q++] = (char)('a' + k % 26);
+    }
+    for (const char *h = ", welcome home."; *h; ++h) named[q++] = *h;
+    named[q] = 0;
+    int ns[64], nl[64];
+    int nn = VF2PopupWrap(named, 616, &Measure, 0, ns, nl, 64);
+    printf("N|%d", nn);
+    for (int i = 0; i < nn; ++i) printf("|%.*s", nl[i], named + ns[i]);
+    printf("\n");
     // answers too tall for the screen: their labels in the text, the buttons only their letters
     const char *labels[4] = { "Go to the very long party", "Stay", "Call a friend", "Sleep" };
     int need = VF2PopupLetteredText("What now?", labels, 4, 0, 0);
@@ -139,6 +155,16 @@ def pure(tmp_path_factory) -> dict[str, list[list[str]]]:
     return rows
 
 
+def test_nothing_is_compiled_unless_vf2_vcvars32_is_set():
+    """No test guesses where Visual Studio is: a harness is built only with VF2_VCVARS32 set (skipped otherwise), so
+    a run while Visual Studio updates compiles nothing."""
+    assert VCVARS == os.environ.get("VF2_VCVARS32")
+    guessed = re.compile(r'environ\.get\(\s*"VF2_VCVARS32"\s*,')
+    for path in sorted((ROOT / "tests").glob("*.py")):
+        text = path.read_text(encoding="utf-8")
+        assert not guessed.search(text) and "Visual Studio\\18\\Community" not in text, path.name
+
+
 # ===================================================================== the pure part
 def test_a_closing_quote_or_stop_never_starts_a_line_alone(pure):
     spaced, attached, dots, curly, paragraphs, short = pure["W"]
@@ -161,6 +187,16 @@ def test_a_run_of_closing_marks_never_takes_a_line_past_the_box(pure):
     assert all(len(line) * 10 <= 200 for line in row), row
     assert "".join(row).replace(" ", "") == "Hello" + "." * 300
     assert row[0].startswith("Hello")
+
+
+def test_the_longest_word_stays_in_the_box(pure):
+    """A word as long as a name box holds (1,200 bytes, no space): broken into box-wide pieces, every line stays in
+    the box and nothing is dropped; the text scrolls."""
+    ((count, *row),) = pure["N"]
+    assert int(count) == len(row) < 64
+    assert all(len(line) * 10 <= 616 for line in row), row
+    name = "".join(chr(ord("a") + k % 26) for k in range(1200))
+    assert "".join(row).replace(" ", "") == "Hi" + name + ",welcomehome."
 
 
 def test_answers_too_tall_for_the_screen_go_in_the_text_with_their_letters(pure):

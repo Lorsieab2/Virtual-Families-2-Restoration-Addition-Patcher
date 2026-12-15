@@ -235,10 +235,33 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   <N>.json` (the Virtual Villagers patcher's Log Decisions format, kind `reconcile`) and the question is not asked
   again: the reconciliation shows it as a note, "You answered: ...". **Answered questions...** lists every answer
   kept, newest first, with its date and whether it matches a question now; an answer may be changed or cleared
-  (asked again). Answering writes only that file (no backup is needed: the save, its previous save and every log
-  are left as they are; an answer such as "give the name back" is kept, not carried out), and the Run Log lists
-  every answer kept, changed or cleared. The module is `src/vf2_answered_questions.py`, tested in
-  `tests/test_answered_questions.py`.
+  (asked again). One answer is carried out as the Virtual Villagers patcher carries it out (the owner's answer to
+  Q59, 2026-12-14; its `vv_log_tools.approve_repair` and `vv_reconcile.remember` / `give_names_back`): "<the
+  record's name> is right (give the name back)" to a rename question. Then the save folder is backed up first
+  ("(before last names)"), and a living family member at home gets the name back in the save, the data files
+  matched to it, every Family History line naming them with their looks (and one `Renamed` record, How "Repair
+  Saves & Logs (your answer: the name given back)"), the Family Tree Maker's files, the Names file and the Last
+  Names file (the Last Names machinery, `vf2_tree_last_names.give_names`). Someone who is not a living family
+  member at home gets it in the Family History log, never a Death or Left Home record, and in the save only as the
+  father's or mother's name (bio +0x34 / +0x4E, char[25]; `docs/vf2-save-format.md`) in each living child's record
+  at home, and as the father a living mother at home is expecting by (bio +0x7C, char[24]; VV's "expecting"
+  field), that names them by name and looks, the data files re-matched to the save; their own records are untouched
+  (VV's renames with `dead=False`: its `src/vv_last_names.py` rewrites every living villager's parent and
+  expecting-father names that name the renamed person; the owner's answer to Q59, "Match VV";
+  `vf2_tree_last_names.give_names_in_logs`). Its `Renamed` record has an "In the save" line per field changed and
+  How "... in the logs and as a parent's name in the save: not a living family member at home" ("... in the logs
+  only: ..." when no field named them); the Run Log lists the fields too. Only then is every answer kept, each name
+  given back with it as an `answered_alias` entry (VV's Log Decisions alias kind), so an answer follows the family
+  member it renamed; a file without the kind reads as before. A rename that fails (the backup failing, a file that
+  changed) changes nothing and keeps no answer: every question is asked again. Every other answer leaves the save
+  and its previous save as they are, with no backup. Every answer kept, changed or cleared is written in the Family
+  History log's `Repaired` record ("Checked: ...", one "Answered: <question> -- <answer>" line each, "How: Repair
+  Saves & Logs", the backup when one was made; VV writes them in its Repairs log), so the answers are kept only
+  while the game is closed. The Run Log lists every name given back, every file changed, the backup and every answer
+  kept, changed or cleared. (Until 2026-12-14 this said: "Answering writes only that file (no backup is needed: the
+  save, its previous save and every log are left as they are; an answer such as "give the name back" is kept, not
+  carried out)".) The module is `src/vf2_answered_questions.py`, tested in `tests/test_answered_questions.py` and
+  `tests/test_name_answers.py`.
 - **Check Saves & Logs...** and **Repair Saves & Logs...** are the Virtual Villagers patcher's two log tools, ported
   through the Virtual Families 1 patcher (`src/vf2_log_tools.py`; tests: `tests/test_log_tools.py`). Check only reads:
   for one family it marks each file OK, WRONG, NOTE or UNCHECKED against the save (the save and its previous save at
@@ -1032,7 +1055,14 @@ release bundle, like almost everything else)
   checks and compiler (a file works in both games): a title, text, up to 4 choices, weighted random outcomes and pages
   that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
   "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
-  promotion, house mess, weeds, cleaning). The patcher compiles the accepted ones into `Custom Events.dat` and, while
+  promotion, house mess, weeds, cleaning), plus the Virtual Villagers patcher's gender presentation: `Presentation:
+  other` dresses the person in the other sex's style (the recorded sex stays) and `Presentation: own` brings their own
+  style back, through vf2gender_b200.dll's `B200Gender_SetPresentation` (Change Sex and Gender Presentation; without
+  that row the change is not made and the outcome says so; Content Filter F27 drops such an outcome). An outcome with
+  `If: presentation available` comes only while that row is on, and another outcome of its choice comes otherwise.
+  An event with either line has `Version: 2` under its `Event:` line, so an older patcher leaves it out instead of
+  reading it wrongly.
+  The patcher compiles the accepted ones into `Custom Events.dat` and, while
   Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
@@ -1607,7 +1637,7 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
 | Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 0-100 (the game's own setters keep them at 1 or more, so 0 asks OK / Cancel first and is written into the field directly; the game raises it again at its next change, and nothing the game does divides by them), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
-| Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default), listing every change and that the Brokerage Account's rate drops to 1% when it is turned off, then makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
+| Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default): each upgrade turned off on its own, "Remove X? It is not refunded, and you can buy it again later." (the Brokerage Account's adds that its rate drops to 1%), and once it is gone "X was removed. No refund was issued."; then one question listing every upgrade turned on. It makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 
 **Stock Flea Market ownership toggles**
@@ -1978,6 +2008,35 @@ The release-only tests are listed in `scripts/release_only.py`; plain `pytest` s
 `--release` (or `VF2_RELEASE=1`). CI runs `pytest tests/ --release` as one job. The tests that share files
 in the checkout, the measured timings, and running the matrix build and the other release steps in parallel
 (`work/build_matrix_parallel.ps1`, `work/release_parallel.ps1`) are in `docs/parallel-tests.md`.
+
+### Live checks: everything outside Documents\LDW
+
+Every live check runs through `tools/vf2_live_check.py` (the owner, Q65: "VF live tests keep everything outside
+Documents\LDW (Documents redirected to a scratch folder)"). It copies the patched game folder into
+`<scratch>\Game` (the source is only read), picks `<scratch>\Documents` as that copy's Custom Save Folder (its
+`Virtual Families 2 Patcher Files\VF2 Save Folder.txt`), and runs the copy with TEMP and TMP at `<scratch>\Temp`.
+The save folder companion then answers every Documents lookup of the game's process with `<scratch>\Documents`, so
+the saves, `ldwLog.txt` and every companion's files land in `<scratch>\Documents\LDW\<exe name>`. A per-process
+USERPROFILE override is not used: the game resolves Documents from the user's shell folders, so the harness could not
+prove it.
+
+```powershell
+python tools\vf2_live_check.py --game <patched game folder> --scratch <scratch folder> --plan
+python tools\vf2_live_check.py --game <patched game folder> --scratch <scratch folder> [--companion "runtime\build\VF2 Save Folder.dll"]
+```
+
+`--plan` prints every path it would write and the launch, and writes nothing. A playtest build
+(`work/build_playtest.ps1`) has no patcher step and so no companion: pass the built one with `--companion`
+(`runtime\native\build_save_folder.bat`); it is copied into the scratch copy only. The harness asks Windows where the
+real Documents is at run time and **refuses** (exit 2, nothing copied or launched) when it cannot prove the redirect:
+no Documents found, a scratch folder that is or overlaps Documents or the game folder (or holds files it did not
+make, or, reused, holds a link, a junction or a hard-linked file the copy would write through), a save root the companion could not use, an executable without the Custom Save Folder loader (built before
+it), or no companion. While the game runs it **stops it at once** (exit 3) if the companion is not loaded within
+`--proof-seconds`, if the companion's log changes at all (it logs only when it cannot redirect; a log past 256 KiB is
+emptied first, so a shorter log counts), or if the real `Documents\LDW` or any file or folder in the real
+`Documents\LDW\<exe name>` changes (every name, size and time there is compared at each check: an overwritten file
+changes no folder's time); after the run it makes the same comparison once more (read only).
+`tests/test_live_check.py` checks all of it without launching the game.
 
 Three suites exist in both `work/` and `tests/`, and a test asserts the two
 copies stay identical -- `tests/` differs only in importing the shipped `src/`

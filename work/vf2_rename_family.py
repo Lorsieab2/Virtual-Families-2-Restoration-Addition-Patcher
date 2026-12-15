@@ -460,6 +460,9 @@ def rename_family(
     old_full = names.Book(folder).full(slot, shown(old))       # the old name as the player knows it
     sidecars = plan_sidecar_changes(folder, slot, changes)
     changes = changes[:-1] + sidecars + changes[-1:]        # the settings file stays last
+    link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names file among them
+    if link is not None:
+        raise RenameError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:

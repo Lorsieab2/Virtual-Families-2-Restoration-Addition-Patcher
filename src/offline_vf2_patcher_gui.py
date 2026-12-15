@@ -1408,6 +1408,7 @@ def install_window_behaviour(root: tk.Misc) -> None:
 class VF2PatcherGUI(ToolsTabMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
+        self.root._vf2_run_log = self._append_log      # vf2_reconcile_view.RUN_LOG: a report refused for a link
         install_window_behaviour(root)
         self.root.title(APP_DISPLAY_NAME)
         self.root.geometry("920x720")
