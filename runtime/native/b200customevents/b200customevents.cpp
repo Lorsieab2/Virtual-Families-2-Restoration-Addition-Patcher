@@ -2160,9 +2160,14 @@ static wchar_t *MeFill(const wchar_t *text, int person) {
         she ? TRW(L"herself") : TRW(L"himself"),
     };
     const int count = (int)(sizeof(keys) / sizeof(keys[0]));
-    size_t longest = 2;
-    for (int k = 0; k < count; ++k) if (wcslen(words[k]) > longest) longest = wcslen(words[k]);
-    size_t cap = wcslen(text) * (longest + 2) + 1;   // a placeholder is at least 4 letters; a line break 2
+    size_t cap = 1;   // the filled text's exact length: each placeholder's word, a line break 2, and its end
+    for (const wchar_t *p = text; *p;) {
+        int k = 0;
+        while (k < count && wcsncmp(p, keys[k], wcslen(keys[k])) != 0) ++k;
+        if (k < count) { cap += wcslen(words[k]); p += wcslen(keys[k]); continue; }
+        cap += *p == L'\n' && (p == text || p[-1] != L'\r') ? 2 : 1;
+        ++p;
+    }
     wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));
     if (!out) return 0;
     wchar_t *o = out;

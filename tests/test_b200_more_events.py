@@ -1556,6 +1556,10 @@ def test_name_and_spouse_are_the_stored_names_the_unicode_dll_draws_whole():
     assert "[64]" not in fill and "MeNames(person, name, family, CE_WHOLE_NAME)" in fill
     assert "[64]" not in func(src, "static wchar_t *CeWithName(") and "[128]" not in func(src, "static wchar_t *CeWithName(")
     assert re.search(r"enum \{ CE_WHOLE_NAME = 1300 \};", src)
+    # the filled text is allocated at its exact length (each placeholder's word, a line break 2), never the text's
+    # length times the longest word
+    assert "wcslen(text) * (longest + 2)" not in fill and "longest" not in fill
+    assert fill.index("size_t cap = 1;") < fill.index("wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));")
 
 
 def test_a_spouse_at_home_is_one_rule_in_every_generation_in_the_dll(harness):
