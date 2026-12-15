@@ -96,8 +96,8 @@ def main() -> int:
                         default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
                         help="Built vf2stats_b200.dll shipped behind the family_statistics setting")
     # Random Events Scale With Money: the Family History DLL loads it (build_b200moneyevents.bat); no executable byte of
-    # its own. No default: its pins are NOT PROVEN (runtime/b200_money_events_sites.py), and the exporter refuses the
-    # DLL until they are, so a release passes it only once the main PC has proved them and set this default.
+    # its own. Its pins are proven on the B200 and B209 core executables (runtime/b200_money_events_sites.py), so the
+    # exporter accepts the DLL; still no default, so a release ships it only when --money-events-dll is given.
     parser.add_argument("--money-events-dll", default=None,
                         help="Built vf2moneyevents_b200.dll shipped behind the events_scale_with_money setting "
                              "(only once its pins are proved)")
@@ -310,7 +310,7 @@ def main() -> int:
             print(f"exporter has no {flag}; the companion DLL would be absent", file=sys.stderr)
             return 1
         argv += [flag, str(Path(value).resolve())]
-    if args.money_events_dll:              # passed only when given (NOT PROVEN until the main PC proves its pins)
+    if args.money_events_dll:              # passed only when given (no default yet)
         argv += ["--money-events-dll", str(Path(args.money_events_dll).resolve())]
     unwired = []
     for v in variants:

@@ -2,7 +2,7 @@
 rem Build runtime\build\vf2moneyevents_b200.dll (32-bit, static CRT, no runtime DLL dependency): Random Events Scale
 rem With Money for the B200 executable. It holds no game address and the executable never loads it: the Family
 rem History DLL (vf2history_b200.dll) loads it while vf2moneyevents.ini says EventsScaleWithMoney=1.
-rem NOT PROVEN: its pins (runtime\b200_money_events_sites.py) are not yet checked on a B200 core executable.
+rem PROVEN: its pins (runtime\b200_money_events_sites.py) are proved on the B200 and B209 core executables.
 setlocal
 set ROOT=%~dp0..
 if not exist "%ROOT%\build" mkdir "%ROOT%\build"

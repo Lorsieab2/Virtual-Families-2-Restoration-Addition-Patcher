@@ -1,14 +1,19 @@
 """Random Events Scale With Money: every site in the B200 Virtual Families 2 executable that vf2moneyevents_b200.dll
 reads or retargets.
 
-*** NOT PROVEN. *** Every pin below was taken from the disassembly of the desktop IslandEvents.obj
-(work/IslandEvents_dump.txt, dumpbin /disasm with its relocations), not from a B200 core executable: the second
-laptop that wrote them has none. Each relocated field (a global's address, a call's displacement) is a wildcard, so
-the runs should be found in the linked executable, and three of them overlap runs Family History already proved on
-B200 (ie_dialog_ctor, ied_handle_message, ie_scan, ev_talent_scout in runtime/b200_history_sites.py: the same bytes
-where both have them). Until runtime/tools/gen_b200_money_events_sites.py --exe proves every pin on the B200 and B209
-core executables (each found exactly once, every derivation agreeing), PROVEN stays False and the DLL must not be
-shipped. The expected addresses (`va`) are only what Family History's proven pins imply; None where nothing does.
+PROVEN. The pins were written from the disassembly of the desktop IslandEvents.obj (work/IslandEvents_dump.txt,
+dumpbin /disasm with its relocations) and proved on 2026-12-15: runtime/tools/gen_b200_money_events_sites.py --exe
+exited 0 on the B200 and B209 core executables and on the B213 core. Every pin was found exactly once in each, and every derivation agreed (one CMoney, one mEventList, one UpdateInterest, The
+Broken Window's money call the same as The Talent Scout's, one compose routine). The capstone disassembly at each
+address matched the pin's meaning, and the four that overlap Family History's proven pins (ie_dialog_ctor,
+ied_handle_message, ie_scan, ev_talent_scout in runtime/b200_history_sites.py) resolve to the same addresses. Where
+the B200 and B209 core executables put them (the same in both; `va` below):
+
+    ied_open_compose 0x46CA47   ied_click_compose 0x470A88   ie_event_list 0x46F371
+    ev_bill_money    0x46E440   ev_scout_pay      0x471F40   ev_window_pay 0x4713E0
+
+The B213 core resolves too, each 40h or 50h later (the same shift as Family History's B213 pins): 0x46CA97,
+0x470AC8, 0x46F3B1, 0x46E480, 0x471F80, 0x471420.
 
 The owner's decision Q55 ("Scale by money only", 2026-12-15) is the Virtual Families 1 patcher's
 EventsScaleWithMoney (native/vf1fun/money_events.inc), itself the Virtual Villagers Fun Patcher's "Island Events
@@ -46,7 +51,7 @@ from __future__ import annotations
 
 import re
 
-PROVEN = False                           # NOT PROVEN: no pin has been checked on a B200 core executable yet
+PROVEN = True                            # proved on the B200 and B209 core executables (and B213), 2026-12-15
 DLL_NAME = "vf2moneyevents_b200.dll"
 HOST_DLL = "vf2history_b200.dll"         # loads this DLL while vf2moneyevents.ini says EventsScaleWithMoney=1
 INI_NAME = "vf2moneyevents.ini"
@@ -106,7 +111,7 @@ BROKEN_WINDOW_DESCRIPTION = 2295         # its money is rolled in ImpactGame: ev
 
 class Pin:
     """One run of the executable's code. `hexbytes`: the bytes, "??" for a wildcard byte (a relocated field or a call's
-    displacement). `va`: where Family History's proven pins put it, or None (NOT PROVEN either way). `hook`: offset of
+    displacement). `va`: where the B200 core executable has it (proved). `hook`: offset of
     the E8 call the DLL retargets. `fields`: {name: offset} of the 4-byte relocated fields the DLL reads. `calls`:
     {name: offset} of E8 calls whose targets the DLL compares. `count`: offset of the event count's imm8."""
 
@@ -166,7 +171,7 @@ EV_BILL_MONEY = Pin(
     "ev_bill_money",
     "566A148BF1E8????????83C00583C40489460C85C07E36B9????????E8????????8B460C660F6EC0F30FE6C0660F2F05????????"
     "7615B9????????E8????????F20F2C05????????89460C85C07507C7460C000000005EC3",
-    None,
+    0x46E440,   # proved on the B200 and B209 core executables
     "CEventTheElectricBillError::CalcAward(): award = rand(20) + 5, then no more than the money "
     "(CMoney::UpdateInterest, then the balance at CMoney+0 compared and truncated). Read only: the CMoney global "
     "(+18h, +30h, +37h, +44h, all the same) and CMoney::UpdateInterest (the calls at +1Ch and +3Bh, the same target).",
@@ -187,7 +192,7 @@ EV_SCOUT_PAY = Pin(
 EV_WINDOW_PAY = Pin(
     "ev_window_pay",
     "6A1EE8????????4083C404660F6EC00F5BC06A0151B9????????F30F110424E8????????C3",
-    None,
+    0x4713E0,   # proved on the B200 and B209 core executables
     "CEventTheBrokenWindow::ImpactGame(): the money call with rand(30) + 1 dollars (float, then bool 1) on the CMoney "
     "global (+16h). Retargeted at +1Fh: the amount scaled, then the call it made (the same as The Talent Scout's).",
     hook=0x1F,

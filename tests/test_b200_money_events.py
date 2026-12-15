@@ -1,13 +1,13 @@
 """Random Events Scale With Money (vf2moneyevents_b200.dll, runtime/b200_money_events_sites.py; the owner's Q55).
 
-* always: the sites' own checks and the header as a fresh render; every pin marked NOT PROVEN (and the exporter
-  refusing the DLL while they are); the pins that overlap Family History's proven pins agree with its bytes; the
+* always: the sites' own checks and the header as a fresh render; every pin marked PROVEN with its B200 address (and
+  the exporter accepting the DLL, then checking the file itself); the pins that overlap Family History's proven pins agree with its bytes; the
   events listed print the amount they scale; the setting row (off in Default Patches and Owner's Defaults, ticked by
   Select All, needing the Family History log) and its records; the Family History DLL starting it only after its own
   pins were proved; More Events scaled through the DLL and Custom Events not; no game address in the new DLL; the
   guides, Game Mechanics, README and Transparency Log;
-* with the B200 core executable (VF2_B200_CORE_EXE): every pin found exactly once, every derivation agreeing, and the
-  runs where Family History's proven pins put them (skipped on this laptop: no core executable here);
+* with the B200 and B209 core executables (VF2_B200_CORE_EXE, VF2_B209_CORE_EXE): every pin found exactly once, every
+  derivation agreeing, and each run at its proven address (the same in both); skipped where they are not set;
 * with VF2_VCVARS32: the DLL builds with /W4 /WX and exports its entry points.
 """
 from __future__ import annotations
@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "runtime"
 SRC = RUNTIME / "native" / "b200moneyevents"
 VCVARS = os.environ.get("VF2_VCVARS32")
-CORE_EXE = os.environ.get("VF2_B200_CORE_EXE")
 sys.path.insert(0, str(RUNTIME))
 sys.path.insert(0, str(RUNTIME / "tools"))
 sys.path.insert(0, str(ROOT / "work"))
@@ -54,14 +53,21 @@ def test_the_sites_check_and_the_header_is_a_fresh_render():
     assert G.render_header() == text(SRC / "b200moneyevents_sites.h")
 
 
-def test_every_pin_is_marked_not_proven():
+PROVEN_B200 = {"ied_open_compose": 0x46CA47, "ied_click_compose": 0x470A88, "ie_event_list": 0x46F371,
+               "ev_bill_money": 0x46E440, "ev_scout_pay": 0x471F40, "ev_window_pay": 0x4713E0}
+
+
+def test_every_pin_is_marked_proven():
     import export_offline_patch_bundle as X
-    assert S.PROVEN is False and X.MONEY_EVENTS_PINS_PROVEN is S.PROVEN
-    assert "*** NOT PROVEN. ***" in S.__doc__
-    assert "#define ME_PROVEN 0" in text(SRC / "b200moneyevents_sites.h")
-    assert "*** NOT PROVEN ***" in text(SRC / "b200moneyevents.cpp")
-    assert "NOT PROVEN" in text(RUNTIME / "native" / "build_b200moneyevents.bat")
-    assert "NOT PROVEN" in (G.__doc__ or "")
+    assert S.PROVEN is True and X.MONEY_EVENTS_PINS_PROVEN is S.PROVEN
+    assert {p.name: p.va for p in S.PINS} == PROVEN_B200
+    assert "\nPROVEN. " in S.__doc__
+    assert "#define ME_PROVEN 1" in text(SRC / "b200moneyevents_sites.h")
+    assert "// PROVEN (ME_PROVEN 1)" in text(SRC / "b200moneyevents.cpp")
+    assert "rem PROVEN:" in text(RUNTIME / "native" / "build_b200moneyevents.bat")
+    assert "\nPROVEN: " in (G.__doc__ or "")
+    for name in ("b200moneyevents.cpp", "b200moneyevents_sites.h"):
+        assert "NOT PROVEN" not in text(SRC / name), name
 
 
 def _same_where_both_fixed(ours: S.Pin, theirs: bytes, at: int) -> None:
@@ -148,8 +154,11 @@ def test_the_records_need_the_family_history_log_and_proven_pins(tmp_path):
     dll = tmp_path / S.DLL_NAME
     dll.write_bytes(b"MZ")
     assert X.money_events_asset_patches(tmp_path, dll, {}) == [], "no Family History loader: no records"
-    with pytest.raises(ValueError, match="NOT PROVEN"):
+    # The pins are proven, so the exporter goes on to check the DLL itself: a file that is not a PE32 is refused.
+    with pytest.raises(ValueError, match="is not a valid PE32 executable"):
         X.money_events_asset_patches(tmp_path / "bundle", dll, {"FamilyHistory": {}})
+    with pytest.raises(ValueError, match="must be an existing vf2moneyevents_b200.dll"):
+        X.money_events_asset_patches(tmp_path / "bundle", tmp_path / "missing" / S.DLL_NAME, {"FamilyHistory": {}})
     body = text(ROOT / "work" / "export_offline_patch_bundle.py")
     assert X.MONEY_EVENTS_REQUIRES == ["core_executable", "family_history", "events_scale_with_money"]
     assert '"requires": list(MONEY_EVENTS_REQUIRES),' in body
@@ -222,13 +231,16 @@ def test_guides_mechanics_and_docs_describe_it():
 
 
 # ===================================================================== with the core executable
-def test_the_pins_are_proved_on_the_core_executable():
-    if not CORE_EXE or not Path(CORE_EXE).is_file():
-        pytest.skip("VF2_B200_CORE_EXE is not set to the B200 core executable")
-    sites = G.resolve(Path(CORE_EXE))
+@pytest.mark.parametrize("env", ["VF2_B200_CORE_EXE", "VF2_B209_CORE_EXE"])
+def test_the_pins_are_proved_on_the_core_executable(env):
+    exe = os.environ.get(env)
+    if not exe or not Path(exe).is_file():
+        pytest.skip(f"{env} is not set to a core executable")
+    sites = G.resolve(Path(exe))
     assert 1 <= sites["event_count"] <= S.EVENT_LIST_MAX
-    if "B200" in Path(CORE_EXE).name:
+    if "B200" in Path(exe).name or "B209" in Path(exe).name:   # B200 and B209 link every pin at the same address
         assert G.expected_mismatches(sites) == []
+        assert {name: sites[name] for name in PROVEN_B200} == PROVEN_B200
 
 
 # ===================================================================== built

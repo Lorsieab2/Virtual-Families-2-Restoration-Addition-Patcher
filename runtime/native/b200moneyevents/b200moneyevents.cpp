@@ -22,8 +22,8 @@
 // compose, HandleMessage's result compose and The Broken Window's money call. Each handler does its part and then
 // calls what the call called before. The money routine itself is never changed. Nothing is saved.
 //
-// *** NOT PROVEN ***: the pins come from the desktop IslandEvents.obj (ME_PROVEN 0); the B200 and B209 core
-// executables must prove them (runtime/tools/gen_b200_money_events_sites.py --exe) before this DLL ships.
+// PROVEN (ME_PROVEN 1): runtime/tools/gen_b200_money_events_sites.py --exe found every pin exactly once, with every
+// derivation agreeing, on the B200 and B209 core executables (and the B213 core).
 //
 // Loaded by vf2history_b200.dll (the Family History log's DLL) while vf2moneyevents.ini beside it says [Patches]
 // EventsScaleWithMoney=1; that DLL calls B200MoneyEvents_Startup once, before the game loop starts.

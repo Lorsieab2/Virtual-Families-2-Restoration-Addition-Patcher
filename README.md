@@ -1413,8 +1413,9 @@ release bundle, like almost everything else)
   game's. More Events are scaled the same way (vf2customevents_b200.dll asks the DLL; The Family Trip's price is
   not); Custom Events are not. `vf2moneyevents_b200.dll` holds no game address: `vf2history_b200.dll` loads it
   (switch `vf2moneyevents.ini`) after its own pins are proved, and it retargets three calls (the event dialog's two
-  compose calls and The Broken Window's money call). **Its pins (`runtime/b200_money_events_sites.py`) are NOT PROVEN
-  on a B200 core executable yet; the exporter refuses the DLL until they are. Not live tested.**
+  compose calls and The Broken Window's money call). Its pins (`runtime/b200_money_events_sites.py`) are
+  proven on the B200 and B209 core executables (and the B213 core): each found exactly once, every derivation agreeing.
+  **Not live tested.**
 
 - **Original Looks** (`original_looks`, an Optional patch, **on by default**, **needs Fix Vanilla Game Bugs** and, since
   the owner's answer of 2026-12-13, no Cheat Upgrades; DLL only) -

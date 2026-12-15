@@ -3,14 +3,14 @@
 // wildcard: a relocated field or a call displacement), reads the globals and call targets out of the runs it
 // found, and retargets three calls. It installs nothing unless every pin is found exactly once and every
 // derivation agrees.
-// *** NOT PROVEN ***: the pins come from the desktop IslandEvents.obj, not yet checked on a B200 core executable.
+// PROVEN: every pin found exactly once, every derivation agreeing, on the B200 and B209 core executables.
 #pragma once
 
 struct MoneyPin { const char *name; unsigned len; const unsigned char *bytes; const unsigned char *mask; };
 struct MoneyEvent { unsigned description; unsigned when; };
 
 #define ME_STATUS_MAGIC 0x4D453242u
-#define ME_PROVEN 0
+#define ME_PROVEN 1
 #define ME_DIALOG_EVENT 0x50u
 #define ME_DIALOG_CHOICE 0x830u
 #define ME_EVENT_AWARD 0xCu

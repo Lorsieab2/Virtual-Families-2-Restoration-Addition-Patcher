@@ -971,7 +971,7 @@ SETTINGS = [
         # with the family's money. Off in Default Patches AND Owner's Defaults (VV's STORED row is off there; the main
         # PC, 2026-12-15); Select All ticks it like any other non-experimental row. DLL only: vf2history_b200.dll loads
         # vf2moneyevents_b200.dll (runtime/native/b200moneyevents), so no executable byte changes; its records require
-        # family_history too (setting_dependencies). NOT PROVEN: runtime/b200_money_events_sites.py.
+        # family_history too (setting_dependencies). Pins proven on B200 and B209: runtime/b200_money_events_sites.py.
         "default": False,
         "category": "optional",
     },
@@ -2080,9 +2080,9 @@ MONEY_EVENTS_INI_TEXT = "[Patches]\r\nEventsScaleWithMoney=1\r\n"
 # Each record needs the Family History log too (its DLL loads this one), so the patcher ticks the log with the row and
 # unticks the row with the log (setting_dependencies), as Family Statistics.
 MONEY_EVENTS_REQUIRES = ["core_executable", "family_history", "events_scale_with_money"]
-# runtime/b200_money_events_sites.py PROVEN: its pins come from the desktop IslandEvents.obj and are NOT PROVEN on a
-# B200 core executable yet; no bundle ships the DLL until they are (tests/test_b200_money_events.py keeps both equal).
-MONEY_EVENTS_PINS_PROVEN = False
+# runtime/b200_money_events_sites.py PROVEN: its pins are proved on the B200 and B209 core executables, so a bundle may
+# ship the DLL (tests/test_b200_money_events.py keeps both equal; a DLL is refused while they are not proven).
+MONEY_EVENTS_PINS_PROVEN = True
 
 
 def money_events_asset_patches(
@@ -2094,7 +2094,7 @@ def money_events_asset_patches(
     History log are on. No executable byte: the Family History DLL (itself loaded by the executable's .vf2hist loader)
     loads vf2moneyevents_b200.dll when vf2moneyevents.ini says EventsScaleWithMoney=1, after its own pins are proved.
     A build without the Family History loader (no FamilyHistory contract), or no --money-events-dll, gets no records
-    (the row is then not offered); a DLL whose pins are NOT PROVEN is refused."""
+    (the row is then not offered); a DLL whose pins are not proven (MONEY_EVENTS_PINS_PROVEN) is refused."""
     if not isinstance(build_manifest_data.get("FamilyHistory"), dict) or dll_path is None:
         return []
     if not MONEY_EVENTS_PINS_PROVEN:
@@ -8228,7 +8228,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
-    parser.add_argument("--money-events-dll", help="The built vf2moneyevents_b200.dll (runtime\\native\\build_b200moneyevents.bat) to ship behind the events_scale_with_money setting (the Family History DLL loads it, so it also needs family_history). Refused while its pins are NOT PROVEN.")
+    parser.add_argument("--money-events-dll", help="The built vf2moneyevents_b200.dll (runtime\\native\\build_b200moneyevents.bat) to ship behind the events_scale_with_money setting (the Family History DLL loads it, so it also needs family_history). Its pins are proven on the B200 and B209 core executables.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")
     parser.add_argument("--up-to-28-children-dll", help="The built vf2kids_b200.dll (runtime\\native\\build_b200kids.bat) to ship behind the up_to_28_children setting. Required when the build has the Up to 28 Children loader.")

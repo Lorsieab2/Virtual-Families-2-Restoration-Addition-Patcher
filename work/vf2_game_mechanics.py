@@ -1109,7 +1109,7 @@ def facts() -> list[Fact]:
             ("the Tax Audit gift: no money check;", E),
             ("the Electric Bill Correction: no money check.", C)):
         add(_f(EVENTS, text, label, "CanFire run as linked (E) or read (C)", sub=True))
-    # Random Events Scale With Money (the owner's Q55, 2026-12-15; runtime/b200_money_events_sites.py, NOT PROVEN).
+    # Random Events Scale With Money (the owner's Q55, 2026-12-15; runtime/b200_money_events_sites.py, proven on B200 and B209).
     add(_f(EVENTS, WITH_PATCHER + "Random Events Scale With Money (off by default and in Owner's Defaults; needs the "
                    "Family History log) makes a Random Event's money gain or loss the game's own amount plus a tenth "
                    "of the family's money at that moment (whole dollars, rounded down; nothing added at $0 or less), "
@@ -1122,7 +1122,7 @@ def facts() -> list[Fact]:
                    "and the career pay that Professional Network, Professional Association Award and Professional "
                    "Career Training bring (the Salary Payouts slider's).", C,
            "runtime/native/b200moneyevents/b200moneyevents.cpp: the dialog's two ComposeStringFromTemplate calls and "
-           "The Broken Window's money call retargeted; pins from the desktop IslandEvents.obj, NOT PROVEN on B200"))
+           "The Broken Window's money call retargeted; pins proven on the B200 and B209 core executables"))
     # More Events (src/vf2_more_events.py): the patcher's own events, each line as the patcher builds it.
     import vf2_more_events as more_events
     me_events, me_mixers = more_events.events_for("VF2"), more_events.mixers_for("VF2")
