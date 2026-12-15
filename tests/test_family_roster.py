@@ -24,11 +24,13 @@ import vf2_genealogy as gen  # noqa: E402
 import vf2_long_paths as lp  # noqa: E402
 import vf2_save_reader as reader  # noqa: E402
 import vf2_skin_tones as skin  # noqa: E402
+import vf2_tree_memory as tree_memory  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "vf2_saves"
 GOLDEN = ROOT / "tests" / "fixtures" / "family_roster" / "vf2_ten_generations.txt"
 WHEN = datetime(2026, 12, 14, 9, 30, 0)
 FOLDER = "Virtual Families 2 - Modded B209"
+SLOT = 4
 
 
 def make_save_folder(base: Path) -> Path:
@@ -244,6 +246,62 @@ def test_a_write_that_fails_part_way_publishes_nothing(tmp_path, monkeypatch):
     assert [re.sub(r"\.[0-9]+-[0-9]+-[0-9]+\.tmp$", ".tmp", name) for name in calls] == \
         ["Family Roster.txt.tmp", "Family Roster 2.txt.tmp"]
     assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
+
+
+def test_a_replace_that_fails_part_way_puts_the_earlier_files_back(tmp_path, monkeypatch):
+    """File 2 open in another program: file 1, already replaced, gets its old text back."""
+    roster.write_roster(tmp_path, 1, when=WHEN, village=synthetic(300))
+    folder = roster.roster_folder(tmp_path, 1)
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    real = os.replace
+    replaced = []
+
+    def second_locked(source, destination):
+        replaced.append(os.path.basename(destination))
+        if len(replaced) == 2:
+            raise PermissionError(13, "The file is open in another program")
+        return real(source, destination)
+    monkeypatch.setattr(roster.os, "replace", second_locked)
+    with pytest.raises(PermissionError):
+        roster.write_roster(tmp_path, 1, when=datetime(2026, 12, 15, 8, 0, 0), village=synthetic(400))
+    monkeypatch.undo()
+    assert replaced[:2] == ["Family Roster.txt", "Family Roster 2.txt"]
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
+
+
+def test_a_first_roster_that_fails_part_way_leaves_no_file(tmp_path, monkeypatch):
+    real = os.replace
+    replaced = []
+
+    def second_locked(source, destination):
+        replaced.append(os.path.basename(destination))
+        if len(replaced) == 2:
+            raise PermissionError(13, "The file is open in another program")
+        return real(source, destination)
+    monkeypatch.setattr(roster.os, "replace", second_locked)
+    with pytest.raises(PermissionError):
+        roster.write_roster(tmp_path, 1, when=WHEN, village=synthetic(300))
+    monkeypatch.undo()
+    assert list(roster.roster_folder(tmp_path, 1).iterdir()) == []
+
+
+def test_generations_the_save_dropped_are_counted_as_the_family_tree_counts_them(tmp_path):
+    """Past 30 generations the game drops the oldest record (MakeRoomInTree); the Family Tree Maker's tree file
+    remembers them, so its generations go on counting. The roster counts as the tree does (here two generations the
+    save no longer holds: Marcino's X is XII), and the tree file is only read."""
+    folder = make_save_folder(tmp_path)
+    gen.load_village(folder, gen.GAME, SLOT, remember=True)                # the tree opened once: its file
+    path = tree_memory.tree_file(folder, SLOT)
+    data = tree_memory.read_tree_file(path)
+    for m in data["members"]["list"]:
+        m["seat"] = re.sub(r"^g(\d+)\.", lambda g: f"g{int(g[1]) + 2}.", m["seat"])
+    tree_memory.write_tree_file(path, data)
+    kept = lp.long_path(path).read_bytes()
+    text = text_of(roster.write_roster(folder, SLOT, when=WHEN).paths[0])
+    by_name = {b.split("\n")[1][len("  Name: "):]: b for b in blocks(text)}
+    assert "  Generation: XII\n" in by_name["Marcino"] + "\n", by_name["Marcino"]
+    assert len(by_name) == 30
+    assert lp.long_path(path).read_bytes() == kept
 
 
 def test_an_unreadable_save_writes_nothing(tmp_path):
