@@ -1992,15 +1992,23 @@ class ToolsTabMixin:
             window.destroy()
             self._regrab(parent)
 
+        # The setting as the save keeps it, read again at each Repair: a change kept by an earlier Repair (or elsewhere)
+        # is not reported again.
+        numbering_now = {"on": auto_on}
+
         def keep_auto() -> str | None:
-            """The numbering setting, when it was changed: its line for the report, or None (unchanged or refused)."""
-            if auto_var.get() == auto_on:
+            """The numbering setting, when it was changed: its line for the report and the Run Log (also when it could
+            not be kept: why), or None (unchanged)."""
+            if auto_var.get() == numbering_now["on"]:
                 return None
             try:
-                vf2_log_tools.save_number_auto(folder, info.slot, auto_var.get())
+                changed = vf2_log_tools.save_number_auto(folder, info.slot, auto_var.get())
             except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
-                messagebox.showerror("Repair Saves & Logs", f"The numbering setting was not kept. {lp.shown_path(exc)}",
-                                     parent=window)
+                not_kept = f"The numbering setting was not kept. {lp.shown_path(exc)}"
+                messagebox.showerror("Repair Saves & Logs", not_kept, parent=window)
+                return not_kept
+            numbering_now["on"] = auto_var.get()
+            if not changed:
                 return None
             return ("Number family members who share a name automatically: "
                     + ("on." if auto_var.get() else "off."))
@@ -2013,6 +2021,7 @@ class ToolsTabMixin:
             # A Repair as the Virtual Villagers patcher's: it always runs, whatever is ticked or answered, and backs
             # the save folder up first (vv_log_tools.approve_repair); the setting and the answers are kept after it.
             ids = [fix_id for fix_id, var in ticks if var.get()]
+            numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
             try:
                 if ids:
                     done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",

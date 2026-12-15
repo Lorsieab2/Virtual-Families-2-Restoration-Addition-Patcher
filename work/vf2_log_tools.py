@@ -1664,6 +1664,10 @@ def save_number_auto(folder: Path, slot: int, on: bool,
     if on == number_names.read_auto(folder, slot):
         return False
     path = number_names.setting_path(folder, slot)
+    link = number_names.link_to(folder, slot)
+    if link is not None:
+        raise LogToolError(f"{link} is a link (a junction or a symbolic link) to another place, and nothing is ever "
+                           "written through a link, so the setting was not kept.")
     if lp.long_path(path).exists() and number_names.read_lines(folder, slot) is None:
         raise LogToolError(f"{path.name} is not this patcher's file, so it was not changed.")
     _write(path, number_names.render(on, number_names.read_used(folder, slot)))

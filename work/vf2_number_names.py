@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import vf2_genealogy as gen
+import vf2_long_paths as lp
 import vf2_names as names
 
 KIND_ID = "number_names"
@@ -147,6 +148,12 @@ def setting_path(folder: Path, slot: int) -> Path:
             / f"Virtual Families 2 Number Names - Save {slot}.dat")
 
 
+def link_to(folder: Path, slot: int) -> Path | None:
+    """The first link (a junction or a symbolic link) on the way from the save folder down to the file, the file
+    included: the file is never written through one (it would land outside the save folder). None: no link."""
+    return lp.link_on_the_way(Path(folder), setting_path(folder, slot).relative_to(Path(folder)))
+
+
 def read_lines(folder: Path, slot: int) -> list[str] | None:
     try:
         text = setting_path(folder, slot).read_bytes().decode("utf-8-sig")
@@ -199,13 +206,13 @@ def render(on: bool, used: dict[str, set[int]]) -> bytes:
 
 def file_after(folder: Path, slot: int, wanted: Numbering) -> tuple[Path, bytes | None, bytes | None]:
     """The file once a numbering is made: (its path, its bytes now (None: none), its bytes after (None: unchanged)).
-    A file that is not this patcher's is never replaced."""
+    A file that is not this patcher's, or one behind a link (link_to), is never replaced."""
     path = setting_path(folder, slot)
     try:
         before = path.read_bytes()
     except OSError:
         before = None
-    if before is not None and read_lines(folder, slot) is None:
+    if (before is not None and read_lines(folder, slot) is None) or link_to(folder, slot) is not None:
         return path, before, None
     after = render(read_auto(folder, slot), wanted.used)
     return path, before, (None if after == before else after)

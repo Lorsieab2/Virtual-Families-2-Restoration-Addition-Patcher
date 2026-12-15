@@ -1,8 +1,8 @@
 """A release ships the accepted translations of the repository's public translations/ folder, each listed as scanned
 clean in the record, and never a "(TEST)" one.
 
-The record, translations/manifest.json, is written by scripts/translation_record.py (.github/workflows/translation-record.yml
-and translations.yml's accept job) for every translations/*.tsv that passed the VirusTotal scan and the validator, with
+The record, translations/manifest.json, is written by scripts/translation_record.py
+(.github/workflows/translation-record.yml, on main after a merge) for every translations/*.tsv that passed the VirusTotal scan and the validator, with
 its exact SHA-256; a flagged or unscanned file is left out of it. The bundle exporter (work/export_offline_patch_bundle.py,
 shipped_translation_files / write_bundle_runner_files) copies every .tsv directly in the folder into
 "<Patcher Files>/translations/vf2/", where the Translations window lists it as one that came with the patcher, except a
