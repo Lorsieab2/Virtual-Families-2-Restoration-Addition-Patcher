@@ -1119,7 +1119,7 @@ def facts() -> list[Fact]:
                    "amount their words fix (a price a button names, as The Ice Cream Truck's $15, Fix-It Afternoon's "
                    "$20 call and The Lost Tooth's dollar, or a small amount the words name: Lost Tooth's coin under "
                    "the pillow, Lost Cat Found's small thank-you, the Yard Sale's loose change, the library's "
-                   "forgiven late fee); "
+                   "forgiven late fee, The Big Game's ice cream after a loss); "
                    "Custom Events never. Not scaled: a price the words name before you choose (the $20 lottery "
                    "ticket, the $10 contest entries and the contests' named prizes, the cleaning and landscaping "
                    "services, the career training, the trainer, and the sellers and the fundraiser at the door), "

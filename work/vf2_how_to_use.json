@@ -469,7 +469,7 @@
         "For example, with $5,000 a gain of $50 becomes $550 and a loss of $50 becomes $550. Popups show the scaled amount: the 29 events whose words show it are scaled, and The Broken Window.",
         "Unscaled: a price the words name before you choose (the $20 lottery ticket, contest entries and named prizes, the services, the career training, the trainer, the sellers at the door).",
         "Also unscaled: the career pay Professional Network, Professional Association Award and Professional Career Training bring (the Salary Payouts slider's).",
-        "More Events grow the same way, except The Family Trip's price and amounts their words fix: a button's price (the ice cream's $15) or a small amount (a coin, a small thank-you, loose change).",
+        "More Events grow the same way, except The Family Trip's price and amounts their words fix: a button's price ($15 ice cream) or a small amount (a coin, loose change, ice cream after a lost game).",
         "Custom Events keep their own amounts.",
         "Needs the Family History log. Off by default and in Owner's Defaults; Select All Patches ticks it. Not yet tested in a running game."
       ]

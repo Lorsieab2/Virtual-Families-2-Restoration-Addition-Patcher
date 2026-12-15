@@ -676,13 +676,19 @@ static bool gMePlaying;     // a More Event or mixer is being played (MeHappen)
 static bool gMeTripPrice;   // The Family Trip is being drawn (MxPlay)
 static bool gMeKeptAmount;  // an outcome whose words fix its money is being drawn (MePlay)
 
-static int MeMoneyScaled(int amount) {
-    if (!gMePlaying || gMeTripPrice) return amount;
-    if (gMeKeptAmount) return amount;   // its words fix the amount (MeKeepsItsAmount)
+// The amount as the money DLL grows it now (B200MoneyEvents_Scale), or as it is when that DLL is not loaded (the
+// setting off): what an event that plays now will make, so MeCost can ask it before the event happens.
+static int MeMoneyGrown(int amount) {
     HMODULE money = GetModuleHandleW(L"vf2moneyevents_b200.dll");
     typedef int(__cdecl *MoneyScaleFn)(int);
     MoneyScaleFn scale = money ? (MoneyScaleFn)GetProcAddress(money, "B200MoneyEvents_Scale") : 0;
     return scale ? scale(amount) : amount;
+}
+
+static int MeMoneyScaled(int amount) {
+    if (!gMePlaying || gMeTripPrice) return amount;
+    if (gMeKeptAmount) return amount;   // its words fix the amount (MeKeepsItsAmount)
+    return MeMoneyGrown(amount);
 }
 
 // A line is cut at this many letters (a translation that long is a mistake; the line is still shown, never the
@@ -1755,17 +1761,24 @@ static bool MeKeepsItsAmount(const MeInfo &m, int c, int o) {
     return k < 32 && ((m.kept >> k) & 1u) != 0;
 }
 
-// The dollars the event's dearest choice or outcome takes (0: none; src/vf2_more_events.py money_needed).
+// The dollars the event's dearest choice or outcome takes now (0: none; src/vf2_more_events.py money_needed): each
+// loss as it will be made (the Virtual Families 1 patcher's MeCostNow), the amount its words fix (MeKeepsItsAmount)
+// as they say and any other grown by Random Events Scale With Money (MeMoneyGrown), so an event the family cannot pay
+// for never happens.
 static int MeCost(const MeInfo &m) {
     const CePage &p = m.page[0];
     int cost = 0;
     for (int c = 0; c < p.choiceCount; ++c)
-        for (int o = 0; o < p.choices[c].outcomeCount; ++o)
+        for (int o = 0; o < p.choices[c].outcomeCount; ++o) {
+            bool named = MeKeepsItsAmount(m, c, o);
             for (int k = 0; k < p.choices[c].outcomes[o].effectCount; ++k) {
                 const CeEffect &f = p.choices[c].outcomes[o].effects[k];
                 int least = f.b < f.a ? f.b : f.a;
-                if (f.code == CE_MONEY && -least > cost) cost = -least;
+                if (f.code != CE_MONEY || least >= 0) continue;
+                int take = named ? -least : -MeMoneyGrown(least);
+                if (take > cost) cost = take;
             }
+        }
     return cost;
 }
 
