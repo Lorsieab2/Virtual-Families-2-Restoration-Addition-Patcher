@@ -58,6 +58,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import vf2_picture_image as pi
+import vf2_save_layout as layout
 from picture_kit import studio as kit_studio  # Picture Studio's Upscaled Art 4x
 
 LINKS_FILE = Path(__file__).resolve().parent / "vf2_people_links.json"
@@ -898,7 +899,7 @@ MALE_OUTFIT, FEMALE_OUTFIT = 0x49, 0x4A
 GS_TOOL_TRAY = 0x168CC                      # theGameState::Save: CToolTray::SaveState (9 places of item, uses)
 GS_INVENTORY = 0x16410                      # theGameState::Save: CInventoryManager::SaveState
 INV_MALE_PICTURE, INV_FEMALE_PICTURE = 0x468, 0x46C
-OUTFITS_FOLDER = "Virtual Families 2 Patcher Data\\Outfits"
+OUTFITS_KIND = "Outfits"                    # b200outfits.cpp SidecarPath: a kind of vf2_save_layout
 SIDECAR_SIZE = 36 + TRAY_PLACES * 8 + 9 * 4 + TRAY_PLACES * 4 + 8
 
 
@@ -956,4 +957,6 @@ def tray_outfits(save: bytes, sidecar: bytes | None) -> list[TrayOutfit]:
 
 
 def outfit_sidecar_path(save_folder: Path, slot: int) -> Path:
-    return Path(save_folder) / OUTFITS_FOLDER / f"Virtual Families 2{slot}.ldw.dat"
+    """Where the save's Outfit Pictures file is read: the older layout's Outfits folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(save_folder, OUTFITS_KIND, f"Virtual Families 2{slot}.ldw.dat")

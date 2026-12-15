@@ -65,6 +65,7 @@ import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_revive as revive
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 KIND_ID = "tree_last_names"
@@ -442,26 +443,28 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
                in copy_slot.sidecar_rekeys(folder, slot, [(data, updated)])}
     for kind in copy_slot.SIDECAR_FOLDERS:
         for number in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            path = copy_slot.sidecar_path(folder, kind, number)
-            if path in rekeyed:
-                _kind, before, after = rekeyed[path]
-            elif number != slot:
-                # the previous save's own file: that save is left as it is, so its file is too (the game matches
-                # its entries by name)
-                continue
-            else:
-                try:
-                    before = after = lp.long_path(path).read_bytes()
-                except OSError:
+            # where the router reads it (vf2_save_layout.place): a copy in the other place is left as it is, since
+            # rewriting it too would write it last, and the router would then read that one
+            for path in [layout.place(folder, kind, copy_slot.sidecar_name(number))]:
+                if path in rekeyed:
+                    _kind, before, after = rekeyed[path]
+                elif number != slot:
+                    # the previous save's own file: that save is left as it is, so its file is too (the game matches
+                    # its entries by name)
                     continue
-            if kind == "Children":
-                after = renamed_children(after, stored, whole)
-            elif kind == "Revive":
-                after = renamed_revive(after, stored, renamed, whole)
-            elif kind == "Skin Tones":
-                after = renamed_skin(after, stored, whole)
-            if after != before:
-                out.changes.append(rename.FileChange(path, before, after))
+                else:
+                    try:
+                        before = after = lp.long_path(path).read_bytes()
+                    except OSError:
+                        continue
+                if kind == "Children":
+                    after = renamed_children(after, stored, whole)
+                elif kind == "Revive":
+                    after = renamed_revive(after, stored, renamed, whole)
+                elif kind == "Skin Tones":
+                    after = renamed_skin(after, stored, whole)
+                if after != before:
+                    out.changes.append(rename.FileChange(path, before, after))
     # the logs: by name and looks; by name alone only for a name nobody else the records know has
     known: dict[str, set] = {}
     for key in renamed:
