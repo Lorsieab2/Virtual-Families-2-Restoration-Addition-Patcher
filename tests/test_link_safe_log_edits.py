@@ -269,6 +269,29 @@ def test_a_single_linked_log_file_is_named_as_skipped_not_the_whole_log(save, mo
                      "(it would be numbered without the records behind the link).\n"]
 
 
+def test_a_log_after_linked_logs_is_read_and_not_called_lost(family, outside, junction):
+    """Family History 1 and 2 are links (left out), 3 is a real file: 3 is read, so it is no file after a gap."""
+    base = fh.history_folder(family, 1)
+    third = base / "Family History 3.txt"
+    os.replace(base / "Family History 1.txt", third)
+    junction(base / "Family History 1.txt", outside)
+    junction(base / "Family History 2.txt", outside)
+    assert fh.files(family, 1) == [third]
+    assert not [q.qid for q in rc.reconcile(family, 1).questions if q.qid.startswith("missing|")]
+
+
+def test_a_gap_after_linked_logs_names_the_number_really_missing(family, outside, junction):
+    """Links 1 and 2, real files 3 and 5: Family History 4 is the one missing, and only 5 is never read."""
+    base = fh.history_folder(family, 1)
+    os.replace(base / "Family History 1.txt", base / "Family History 3.txt")
+    (base / "Family History 5.txt").write_bytes(b"Family: Testfamily (Save 1)\r\n\r\n")
+    junction(base / "Family History 1.txt", outside)
+    junction(base / "Family History 2.txt", outside)
+    [q] = [q for q in rc.reconcile(family, 1).questions if q.qid.startswith("missing|")]
+    assert q.qid == "missing|Family History 5.txt"
+    assert "Family History 4.txt is not" in q.text(rc.E)
+
+
 def test_each_skipped_log_gets_a_run_log_line(save, outside, junction):
     import vf2_tools_gui as tools_gui
     link = junction(fh.history_folder(save, 1), outside)
