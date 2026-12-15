@@ -178,8 +178,11 @@ def test_repair_with_a_failed_backup_says_so_and_changes_nothing(app, renamed, m
     checklist._vf2_start()
     assert {k: v for k, v in tree(renamed).items() if "/Reconciliation/" not in k} == before
     assert not aq.path(renamed, 1).exists()
-    assert app.shown[-1][0] == "showerror" and "could not be given back" in app.shown[-1][1][1]
-    assert "the names were not given back" in app.log_text.get("1.0", "end")
+    # Every Repair backs the save folder up first, whatever is ticked or answered (vv_log_tools.approve_repair), so a
+    # failed backup stops it before any name is given back: nothing given back, nothing changed, no answer kept.
+    assert app.shown[-1][0] == "showerror" and "The backup before repairing failed" in app.shown[-1][1][1]
+    assert "disk full" in app.shown[-1][1][1]
+    assert app.status_var.get() == "Repair Saves & Logs: nothing was repaired."
     dialog.destroy()
 
 
