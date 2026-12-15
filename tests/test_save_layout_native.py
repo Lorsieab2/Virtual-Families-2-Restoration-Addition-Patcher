@@ -101,10 +101,17 @@ def test_the_header_tables_are_the_python_routers():
                          ("VF2_LAYOUT_MAX_PATH", str(layout.MAX_PATH)),
                          ("VF2_LAYOUT_HELPER_ROOM", str(layout.HELPER_ROOM))):
         assert re.search(rf"^#define {macro} {re.escape(value)}(?=\s)", text, re.M), macro
-    # nothing is made, moved or written by the router itself (a removal is the caller's own, asked by name)
+    # nothing is made, moved or written by the router itself (a removal is the caller's own, asked by name; a writer's
+    # temporary file kept out of a link has the older layout's two folders made for it, asked by vf2_layout_temp)
     code = "\n".join(line for _n, line in code_lines(text))
+    helper = re.search(r"static __inline int vf2_layout_helper_at\(.*?\n}\n", code, re.S)
+    assert helper and helper.group(0).count("CreateDirectoryA(") == 1 and "if (make)" in helper.group(0)
+    rest = code.replace(helper.group(0), "")
     for word in ("CreateDirectory", "MoveFile", "CreateFile", "WriteFile", "RemoveDirectory"):
-        assert word not in code, word
+        assert word not in rest, word
+    for name, make in (("vf2_layout_temp", "1"), ("vf2_layout_helper", "0")):
+        body = re.search(rf"static __inline int {name}\(const char \*path.*?\n}}(?:\n|$)", code, re.S)
+        assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
     assert code.count("DeleteFileA(") == 2 and "vf2_layout_remove(const char *older)" in code
 
 
@@ -152,6 +159,66 @@ def test_the_time_skip_is_removed_from_both_places():
     code = "\n".join(line for _n, line in code_lines((NATIVE / "b200time" / "b200time_time.inc").read_text()))
     assert "DeleteFileA(path)" not in code and "DeleteFileA(Restore.path)" not in code
     assert code.count("vf2_layout_remove(") == 2
+
+
+# Every routed writer (CALLERS that write) and the name of the temporary file it writes before moving it over its file.
+WRITER_TEMPS = {
+    "b200kids/b200kids.cpp": ".tmp",
+    "b200outfits/b200outfits.cpp": ".tmp",
+    "b200skin/b200skin.cpp": ".tmp",
+    "b200slots/b200slots.cpp": ".tmp",
+    "b200layers/b200layers.cpp": ".tmp",
+    "b200revive/b200revive.cpp": ".revive-tmp",
+    "b200time/b200time_time.inc": ".new",
+    "b200unicode/b200names.inc": ".tmp",
+}
+
+
+def temp_offenders(sources) -> list[str]:
+    """Every writer (relative, text, its temporary file's suffix) that builds "<file><suffix>" itself instead of asking
+    vf2_layout_temp (with the file's own link), or that does not log the helper's line after it: a temporary file
+    whose own place in the save's own folder is a link would be written through it."""
+    out = []
+    for relative, text, suffix in sources:
+        lines = list(code_lines(text))
+        asks = 0
+        for number, code in lines:
+            if f'"{suffix}"' in code or re.search(r"\b(?:temp|tmp)\[[^\]]*\]\s*=\s*'\.'", code):
+                if re.search(rf'vf2_layout_temp\(\w+, \w+, "{re.escape(suffix)}", \w+, ', code):
+                    asks += 1
+                else:
+                    out.append(f"{relative}:{number}: {code.strip()}")
+        logged = sum(len(re.findall(r"(?:LogLink|vf2_layout_link_note)\(helperLink, \w+", code)) for _n, code in lines)
+        if not asks:
+            out.append(f"{relative}: never asks vf2_layout_temp")
+        elif logged != asks:
+            out.append(f"{relative}: {asks} temporary files, {logged} helper lines logged")
+    return out
+
+
+def test_every_writer_asks_the_router_for_its_temporary_file():
+    """A writer's temporary file is never built beside its file by hand: it asks vf2_layout_temp (beside the file, or
+    the older place when the temporary file's own place in the save's own folder is itself a link: Python's _link_at),
+    and logs the helper's line (vf2_save_layout.log_written of that helper) after the move."""
+    assert set(WRITER_TEMPS) == {relative for relative, (_kind, writes) in CALLERS.items() if writes}
+    sources = [(relative, (NATIVE / relative).read_text(encoding="utf-8"), suffix)
+               for relative, suffix in WRITER_TEMPS.items()]
+    offenders = temp_offenders(sources)
+    assert offenders == [], "ask vf2_layout_temp for these temporary files:\n" + "\n".join(offenders)
+
+
+def test_the_temporary_file_scan_finds_a_writer_that_builds_it_itself():
+    bad = [
+        ("a.cpp", 'Copy(temp + n, ".tmp", 5);\n', ".tmp"),
+        ("b.inc", "temp[n++] = '.'; temp[n++] = 'n'; temp[n++] = 'e'; temp[n++] = 'w'; temp[n] = 0;\n", ".new"),
+        ("c.cpp", 'if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, 9)) return;\n', ".tmp"),
+        ("d.cpp", 'if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, 9)) return;\n'
+                  "if (helperLink[0]) LogLink(helperLink, temp);\n", ".tmp"),
+    ]
+    assert temp_offenders(bad) == ["a.cpp:1: Copy(temp + n, \".tmp\", 5);", "a.cpp: never asks vf2_layout_temp",
+                                   "b.inc:1: temp[n++] = '.'; temp[n++] = 'n'; temp[n++] = 'e'; temp[n++] = 'w'; "
+                                   "temp[n] = 0;", "b.inc: never asks vf2_layout_temp",
+                                   "c.cpp: 1 temporary files, 0 helper lines logged"]
 
 
 def test_the_writers_log_lines_hold_the_whole_note():
@@ -213,21 +280,57 @@ int main() {
 '''
 
 
-@pytest.fixture(scope="module")
-def router(tmp_path_factory):
-    """The header compiled into the harness (/W4 /WX, the DLLs' warnings), answering on stdin."""
+HELPER_HARNESS = r'''// The test harness of save_layout.h's helper files (tests/test_save_layout_native.py). Never shipped.
+// One question a line on stdin, its fields separated by tabs; one answer a line on stdout.
+//   helper <path> <file's link> <suffix>   vf2_layout_helper: the helper's place <tab> the link ("" none)
+//   temp <path> <file's link> <suffix>     vf2_layout_temp (a writer's: the older folders made when it is there)
+//   note <link> <written>                  the writer's log line
+#include "save_layout.h"
+#include <stdio.h>
+
+static char Line[4096];
+
+int main() {
+    while (fgets(Line, sizeof(Line), stdin)) {
+        char *field[4] = {Line, 0, 0, 0};
+        int count = 1;
+        for (char *p = Line; *p; ++p) {
+            if (*p == '\r' || *p == '\n') { *p = 0; break; }
+            if (*p == '\t' && count < 4) { *p = 0; field[count++] = p + 1; }
+        }
+        char out[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM], link[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM];
+        if ((!lstrcmpA(field[0], "helper") || !lstrcmpA(field[0], "temp")) && count == 4) {
+            int ok = !lstrcmpA(field[0], "temp")
+                ? vf2_layout_temp(field[1], field[2], field[3], out, sizeof(out), link, sizeof(link))
+                : vf2_layout_helper(field[1], field[2], field[3], out, sizeof(out), link, sizeof(link));
+            printf("%s\t%s\n", ok ? out : "FAILED", ok ? link : "");
+        } else if (!lstrcmpA(field[0], "note") && count == 3) {
+            char note[2 * VF2_LAYOUT_CAP + 128];
+            printf("%s\n", vf2_layout_link_note(field[1], field[2], note, sizeof(note)));
+        } else {
+            printf("?\n");
+        }
+        fflush(stdout);
+    }
+    return 0;
+}
+'''
+
+
+def build_harness(tmp_path_factory, name: str, source: str):
+    """`source` compiled with the header (/W4 /WX, the DLLs' warnings) into `name`.exe, answering on stdin."""
     if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
         pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
-    build = tmp_path_factory.mktemp("save_layout_harness")
-    (build / "save_layout_harness.cpp").write_text(HARNESS, encoding="ascii")
+    build = tmp_path_factory.mktemp(name)
+    (build / f"{name}.cpp").write_text(source, encoding="ascii")
     (build / "build.bat").write_text(
         "@echo off\r\n"
         f'call "{VCVARS}" >nul || exit /b 1\r\n'
-        f'cl /nologo /O2 /MT /EHsc /W4 /WX /I "{ROUTER.parent}" save_layout_harness.cpp '
-        "/Fesave_layout_harness.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /I "{ROUTER.parent}" {name}.cpp '
+        f"/Fe{name}.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
     r = subprocess.run(["cmd.exe", "/c", str(build / "build.bat")], cwd=build, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    exe = build / "save_layout_harness.exe"
+    exe = build / f"{name}.exe"
 
     def ask(*questions: str) -> list[str]:
         text = "".join(q + "\n" for q in questions).encode("mbcs")
@@ -235,6 +338,18 @@ def router(tmp_path_factory):
         assert out.returncode == 0, out.stderr
         return out.stdout.decode("mbcs").splitlines()
     return ask
+
+
+@pytest.fixture(scope="module")
+def router(tmp_path_factory):
+    """The header compiled into the harness, answering on stdin."""
+    return build_harness(tmp_path_factory, "save_layout_harness", HARNESS)
+
+
+@pytest.fixture(scope="module")
+def helpers(tmp_path_factory):
+    """The header compiled into the helper files' harness (vf2_layout_helper, vf2_layout_temp), answering on stdin."""
+    return build_harness(tmp_path_factory, "save_layout_helpers", HELPER_HARNESS)
 
 
 def put(path: Path, data: bytes = b"x", written_ns: int | None = None) -> Path:
@@ -255,15 +370,16 @@ def new_children(save: Path, slot: int = 1, number: int = 1) -> Path:
 
 
 def agree(router, old: Path) -> tuple[str, str]:
-    """The native answer for `old`, checked against vf2_save_layout.route (and link_in_the_way for the link):
-    (OLDER or OWN, the link)."""
+    """The native answer for `old`, checked against vf2_save_layout.route (and, for the link, the one log_written
+    names: the first on the way to the file's own place, else a helper file's own place that is itself a link, at
+    any length): (OLDER or OWN, the link)."""
     where, path, link = (router(f"route\t{old}")[0].split("\t") + ["", ""])[:3]
     python = layout.route(old)
     assert Path(path) == python, (where, path, python)
     assert where == ("OLDER" if python == old else "OWN")
     own = layout.per_save_place(old)
     unit = own.with_name(layout._unit_name(old.name, layout.KINDS[own.parent.name])) if own is not None else None
-    expected = layout.link_in_the_way(unit) if unit is not None and layout._fits(unit) else None
+    expected = layout._link_at(own, unit) if own is not None else None
     assert (Path(link) if link else None) == expected, (link, expected)
     return where, link
 
@@ -484,3 +600,149 @@ def test_the_link_note_is_the_python_routers_line(router, tmp_path, junction, li
     assert router(f"note\t{link}\t{save / DATA / 'Children' / 'Virtual Families 23.ldw.dat'}")[0] == (
         f"A link (a junction or a symbolic link) was found at {link.relative_to(save)}, so Virtual Families 23.ldw.dat "
         f"was written in the older place, {DATA}\\Children, instead.")
+
+
+# ---- a helper file whose own place in the save's own folder is itself a link (vf2_save_layout._link_at)
+SUFFIXES = (".tmp", ".new", ".revive-tmp")
+
+
+def plus(path: Path, suffix: str) -> Path:
+    return path.with_name(path.name + suffix)
+
+
+def make_link(how: str, link: Path, tmp_path: Path, junction) -> Path:
+    """`link` made a REAL junction (to a folder outside) or a symbolic link (to a file outside; skipped without the
+    privilege)."""
+    if how == "junction":
+        return junction(link, tmp_path / "Outside")
+    outside = put(tmp_path / "Outside.dat")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(outside, link)
+    except OSError as exc:
+        pytest.skip(f"a symbolic link cannot be made here: {exc}")
+    assert lp.is_link(link)
+    return link
+
+
+def helper_place(helpers, command: str, path: Path, suffix: str, file_link: str = "") -> tuple[str, str]:
+    """vf2_layout_helper or vf2_layout_temp: (the helper's place, the link for its line, "" none)."""
+    (line,) = helpers(f"{command}\t{path}\t{file_link}\t{suffix}")
+    place, link = line.split("\t")
+    assert place != "FAILED"
+    return place, link
+
+
+@pytest.mark.parametrize("suffix", SUFFIXES)
+@pytest.mark.parametrize("how", ["junction", "symbolic-link"])
+def test_a_helper_file_that_is_a_link_is_never_used(router, helpers, tmp_path, junction, how, suffix):
+    """The file is ordinary and routed to the save's own place, but its helper there (".tmp", ".new", ".revive-tmp")
+    is a REAL link: the native router gives the helper's older place (Python's route of the helper), never anything
+    through the link, and names the link, and the writer's line is log_written's of the helper, word for word. The
+    file itself still routes to the save's own place, as Python's does."""
+    save = tmp_path / "save"
+    put(new_children(save), written_ns=T3)
+    old = put(old_children(save), written_ns=T1)
+    link = make_link(how, plus(new_children(save), suffix), tmp_path, junction)
+    assert agree(router, old) == ("OWN", "")                                    # the file: the save's own place
+    assert agree(router, plus(old, suffix)) == ("OLDER", str(link))             # its helper: the older place
+    (line,) = router(f"note\t{link}\t{plus(old, suffix)}")
+    assert line == layout.log_written(plus(old, suffix))
+    assert line == (f"A link (a junction or a symbolic link) was found at {link.relative_to(save)}, so Virtual "
+                    f"Families 21.ldw.dat{suffix} was written in the older place, {DATA}\\Children, instead.")
+    assert layout.log_written(old) is None                                      # the file's own way has no link
+    for command in ("helper", "temp"):                                          # from the path the writer writes
+        assert helper_place(helpers, command, new_children(save), suffix) == (str(plus(old, suffix)), str(link))
+    (note,) = helpers(f"note\t{link}\t{plus(old, suffix)}")
+    assert note == line
+
+
+def test_a_helper_file_that_is_a_link_beside_a_file_only_in_the_older_place(router, helpers, tmp_path, junction):
+    """Only the older place has the file (the save's own kind folder is there): the helper is beside it in the older
+    place either way, but a link at its own place is still named and logged, as log_written does."""
+    save = tmp_path / "save"
+    old = put(old_children(save))
+    link = junction(plus(new_children(save), ".tmp"), tmp_path / "Outside")
+    assert agree(router, old) == ("OLDER", "")
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    assert helper_place(helpers, "temp", old, ".tmp") == (str(plus(old, ".tmp")), str(link))
+    (line,) = router(f"note\t{link}\t{plus(old, '.tmp')}")
+    assert line == layout.log_written(plus(old, ".tmp"))
+
+
+def test_a_writers_temporary_file_is_never_written_through_a_link(helpers, tmp_path, junction):
+    """vf2_layout_temp works from the path the writer writes (no new answer of the router): the file is in the save's
+    own place (the older layout never made), its ".tmp" there is a junction: the temporary file's place is the older
+    one, whose two folders are made for it, nothing is made behind the link, and the link is named."""
+    save = tmp_path / "save"
+    new = put(new_children(save))
+    link = junction(plus(new, ".tmp"), tmp_path / "Outside")
+    assert not (save / DATA).exists()
+    assert helper_place(helpers, "helper", new, ".tmp") == (str(plus(old_children(save), ".tmp")), str(link))
+    assert not (save / DATA).exists()                                           # vf2_layout_helper makes nothing
+    assert helper_place(helpers, "temp", new, ".tmp") == (str(plus(old_children(save), ".tmp")), str(link))
+    assert (save / DATA / "Children").is_dir() and not any((save / DATA / "Children").iterdir())
+    assert not any((tmp_path / "Outside").iterdir())
+    assert layout.route(plus(old_children(save), ".tmp")) == plus(old_children(save), ".tmp")
+
+
+@pytest.mark.parametrize("older_ns, own_ns", [(T2, T1), (T1, T2), (None, T1), (T1, None)],
+                         ids=["older-written-last", "own-written-last", "only-own", "only-older"])
+def test_a_helper_file_goes_where_its_file_goes(router, helpers, tmp_path, older_ns, own_ns):
+    """No link: the helper is beside the file, wherever the router puts it, as the Python router says, and no line."""
+    if older_ns is not None:
+        put(old_children(tmp_path), written_ns=older_ns)
+    if own_ns is not None:
+        put(new_children(tmp_path), written_ns=own_ns)
+    old = old_children(tmp_path)
+    agree(router, old)
+    routed = layout.route(old)
+    for suffix in SUFFIXES:
+        assert agree(router, plus(old, suffix)) == ("OLDER" if routed == old else "OWN", "")
+        for command in ("helper", "temp"):
+            assert helper_place(helpers, command, routed, suffix) == (str(plus(routed, suffix)), "")
+            assert Path(helper_place(helpers, command, routed, suffix)[0]) == layout.route(plus(old, suffix))
+
+
+def test_a_link_on_the_files_way_is_the_helpers_too(router, helpers, tmp_path, junction):
+    """A link on the way to the file's own place (its kind folder): the file and its helper are in the older place, the
+    helper's line names the file's link (Python's _link_at: the file's first); a writer that logs the file's line
+    (vf2_layout_temp with the file's link) puts the helper beside it and logs no second line."""
+    save = tmp_path / "save"
+    link = junction(new_children(save).parent, tmp_path / "Outside")
+    old = old_children(save)
+    assert agree(router, old) == ("OLDER", str(link))
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    assert helper_place(helpers, "helper", old, ".tmp", str(link)) == (str(plus(old, ".tmp")), str(link))
+    (line,) = router(f"note\t{link}\t{plus(old, '.tmp')}")
+    assert line == layout.log_written(plus(old, ".tmp"))
+    assert helper_place(helpers, "temp", old, ".tmp", str(link)) == (str(plus(old, ".tmp")), "")
+
+
+@pytest.mark.parametrize("where", ["at-save-1", "at-the-helper"])
+def test_a_link_on_the_way_to_a_place_too_long_is_still_logged(router, helpers, tmp_path, junction, where):
+    """The save's own place is too long by one (never used: the older place), but a link is on the way to it, at
+    Save 1 or at the helper file's own place: Python's log_written looks at links only, whatever the length, so the
+    native router still names the link and its writer logs the very same line, for the file and for its helper."""
+    room = layout.MAX_PATH - layout.HELPER_ROOM - len(str(new_children(tmp_path))) - 1
+    save = tmp_path / ("d" * room)
+    new = new_children(save)
+    assert not layout._fits(new) and layout._fits(new.with_name(new.name[:-1]))
+    old = put(old_children(save))
+    if where == "at-save-1":
+        link = junction(save / OWN / "Save 1", tmp_path / "Outside")
+        (link / "Data" / "Children").mkdir(parents=True)
+        file_link = str(link)
+    else:
+        put(new, written_ns=T3)
+        link = junction(plus(new, ".tmp"), tmp_path / "Outside")
+        file_link = ""
+    assert agree(router, old) == ("OLDER", file_link)
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    for written in (old, plus(old, ".tmp")):
+        expected = layout.log_written(written)
+        if expected is not None:
+            (line,) = router(f"note\t{link}\t{written}")
+            assert line == expected
+    assert (layout.log_written(old) is None) == (where == "at-the-helper")
+    assert helper_place(helpers, "helper", old, ".tmp", file_link) == (str(plus(old, ".tmp")), str(link))

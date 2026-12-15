@@ -712,8 +712,8 @@ static unsigned Collect(LayerRecord *out) {
     return n;
 }
 
-static bool WriteSidecar(const char *path, const char *folder, unsigned long long saveHash, unsigned saveSize,
-                         const LayerRecord *records, unsigned count) {
+static bool WriteSidecar(const char *path, const char *folder, const char *link, unsigned long long saveHash,
+                         unsigned saveSize, const LayerRecord *records, unsigned count) {
     unsigned size = kRecords + count * LY_SIDECAR_RECORD + 8;
     Zero(FileBuffer, kRecords);
     Copy(FileBuffer, "VF2LAYER", 8);
@@ -737,11 +737,9 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     Put32(FileBuffer + size - 8, (unsigned)sum);
     Put32(FileBuffer + size - 4, (unsigned)(sum >> 32));
     EnsureFolders(folder);
-    char temp[kSidecarPathCap + 8];
-    unsigned n = Length(path);
-    if (n + 5 > sizeof(temp)) return false;
-    Copy(temp, path, n);
-    Copy(temp + n, ".tmp", 5);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
@@ -750,6 +748,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
     if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
 
@@ -900,7 +899,7 @@ static bool __fastcall SaveHook(void *state, void *, int slot) {
     if (!count) { B200Layers_Status.lastSave = 2; return saved; }
     unsigned long long hash = 0;
     unsigned size = 0;
-    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size, Collected, count)) {
+    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, link, hash, size, Collected, count)) {
         B200Layers_Status.lastSave = 1;
         if (link[0]) LogLink(link, path);
         Log("slot %u: %u furniture layers written", (unsigned)slot, count);

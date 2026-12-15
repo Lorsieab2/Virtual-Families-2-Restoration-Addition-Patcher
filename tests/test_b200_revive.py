@@ -294,6 +294,39 @@ def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp
         os.rmdir(link)
 
 
+def test_a_temporary_file_that_is_a_link_is_never_written_through(built, tmp_path):
+    """The file is in the save's own folder, but its temporary file's own place there (".revive-tmp") is a junction:
+    the DLL writes the temporary file in the older place (vf2_layout_temp), moves it over the file in the save's own
+    folder, opens nothing through the junction, leaves no temporary file, and its log has log_written's line for the
+    temporary file, word for word."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = new1.with_name(new1.name + ".revive-tmp")
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("load", "1", "kill", "3", "0", "save", "1")
+        assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21
+        assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}   # written in the save's own folder
+        assert g.describes(1) and g.describes(21)
+        assert not any(outside.iterdir())                                       # nothing through the junction
+        older = g.saves / OLDER / "Revive"
+        assert not any(older.iterdir())                                         # no temporary file left
+        helper = older / "Virtual Families 21.ldw.dat.revive-tmp"
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        line = rv.layout.log_written(helper)
+        assert line == ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\"
+                        "Revive\\Virtual Families 21.ldw.dat.revive-tmp, so Virtual Families 21.ldw.dat.revive-tmp was "
+                        "written in the older place, Virtual Families 2 Patcher Data\\Revive, instead.")
+        assert line in log, log
+    finally:
+        os.rmdir(link)
+
+
 def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, tmp_path):
     g = Game(built, tmp_path)
     out = g.run("family", "save", "1", "load", "1", "age", "3", "399", "kill", "3", "0", "age", "2", "400",

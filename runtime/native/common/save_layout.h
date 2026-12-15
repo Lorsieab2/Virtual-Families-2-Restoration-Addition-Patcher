@@ -13,13 +13,18 @@
         counts it), or that a link (a junction or a symbolic link) is on the way to -- Virtual Families 2 Patcher,
         Save <S>, Data, <Kind> or the file itself -- is never used: the older place. A writer then logs
         vf2_layout_link_note (src/vf2_save_layout.py LINK_WRITTEN: "A link (a junction or a symbolic link) was found
-        at ..., so ... was written in the older place, ..., instead.");
+        at ..., so ... was written in the older place, ..., instead."). A link on the way to a place too long to use
+        is still named, as the Python writer's log_written looks at links only, whatever the length. A helper file's
+        own place there that is a link counts too, for that helper (vf2_save_layout._link_at): its older place, even
+        when its file is ordinary and stays in the save's own place; a writer asks vf2_layout_temp for its temporary
+        file and logs it;
      2. only one place has the file: that one;
      3. both have it: the one written last; a tie: the save's own;
      4. neither has it: the save's own place once its Save <S>\Data\<Kind> folder exists, else the older place.
    A file that does not move (not a save's file of a kind below) is used where it is.
 
-   NOTHING IS MOVED, MADE OR WRITTEN HERE: only the player's "Move Files to Save Folders..." moves files. With no
+   NOTHING IS MOVED, MADE OR WRITTEN HERE (but the older layout's two folders, made by vf2_layout_temp for a writer's
+   temporary file kept out of a link): only the player's "Move Files to Save Folders..." moves files. With no
    save's own folder of a kind, every answer is the older path, exactly as each DLL built it before.
 
    The paths are ANSI, as the game's MakeGameStatePath builds them: their length in bytes is what the patcher's
@@ -229,7 +234,7 @@ static __inline int vf2_layout_own(const char *older, unsigned base, int kind, i
 static __inline int vf2_layout_route(const char *older, char *out, unsigned cap, char *link, unsigned linkCap) {
     char unit[VF2_LAYOUT_CAP], own[VF2_LAYOUT_CAP], step[VF2_LAYOUT_CAP], olderUnit[VF2_LAYOUT_CAP];
     unsigned base = 0, name = 0, n = vf2_layout_len(older), at = 0, depth;
-    int kind = -1, slot = 0, olderThere, ownThere, isLink;
+    int kind = -1, slot = 0, olderThere, ownThere, isLink, fits;
     ULONGLONG olderWritten = 0, ownWritten = 0;
     if (link && linkCap) link[0] = 0;
     if (n + 1 > cap) return VF2_LAYOUT_FAILED;
@@ -237,8 +242,9 @@ static __inline int vf2_layout_route(const char *older, char *out, unsigned cap,
     if (!vf2_layout_parts(older, &base, &kind, &name, unit, &slot)) return VF2_LAYOUT_OLDER;
     /* the file's own place in the save's folder, the length the rule checks (a helper file: its file's) */
     if (!vf2_layout_own(older, base, kind, slot, unit, 5, own, sizeof(own))) return VF2_LAYOUT_OLDER;
-    if (vf2_layout_len(own) + VF2_LAYOUT_HELPER_ROOM >= VF2_LAYOUT_MAX_PATH) return VF2_LAYOUT_OLDER;
-    /* a link on the way, the file included: the save's own place is outside the save folder */
+    fits = vf2_layout_len(own) + VF2_LAYOUT_HELPER_ROOM < VF2_LAYOUT_MAX_PATH;
+    /* a link on the way, the file included: the save's own place is outside the save folder (looked at even when it
+       does not fit: the link is named, and a writer logs it, as log_written does whatever the length) */
     for (depth = 1; depth <= 5; ++depth) {
         const char *probe = own;
         if (depth < 5) {
@@ -254,6 +260,18 @@ static __inline int vf2_layout_route(const char *older, char *out, unsigned cap,
             return VF2_LAYOUT_OLDER;
         }
     }
+    /* a helper file's own place that is itself a link (vf2_save_layout._link_at): it would be written through even
+       when its file is ordinary, so it is never used either */
+    if (!vf2_layout_is(older + name, n - name, unit) &&
+        vf2_layout_own(older, base, kind, slot, older + name, 5, step, sizeof(step)) &&
+        vf2_layout_stat(step, 0, &isLink) != VF2_LAYOUT_ABSENT && isLink) {
+        if (link && linkCap) {
+            at = 0;
+            vf2_layout_put(link, &at, linkCap, step, vf2_layout_len(step));
+        }
+        return VF2_LAYOUT_OLDER;
+    }
+    if (!fits) return VF2_LAYOUT_OLDER;                   /* too long: never used */
     at = 0;
     if (!vf2_layout_put(olderUnit, &at, sizeof(olderUnit), older, name) ||
         !vf2_layout_put(olderUnit, &at, sizeof(olderUnit), unit, vf2_layout_len(unit)))
@@ -360,4 +378,106 @@ static __inline const char *vf2_layout_link_note(const char *link, const char *w
     vf2_layout_put(out, &at, cap, written + base, name > base ? name - base - 1 : 0);
     vf2_layout_put(out, &at, cap, instead, sizeof(instead) - 1);
     return out;
+}
+
+/* The place of a helper file (its name plus `suffix`: ".tmp", ".new", ".revive-tmp") of the file at `path`, a place
+   vf2_layout_route gave (either one), into out (cap, the nul included): beside the file, except when the helper's own
+   place in the save's own folder is itself a link (a junction or a symbolic link; vf2_save_layout._link_at): it would
+   be written through even when its file is ordinary. Then its older place, that link into `link` (linkCap; else ""),
+   and with `make` the older layout's two folders made for it. Only `path`'s names are used (never a new answer of
+   the router: the file may have moved since), and one question is asked: what is at the helper's own place. */
+static __inline int vf2_layout_helper_at(const char *path, const char *suffix, char *out, unsigned cap, char *link,
+                                         unsigned linkCap, int make) {
+    char older[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM], own[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM];
+    char name[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM], unit[VF2_LAYOUT_CAP];
+    unsigned n, s, cut[5] = { 0, 0, 0, 0, 0 }, k = 0, i, at = 0, base = 0, nameAt = 0, inOwn = 0;
+    int kind = -1, slot = 0, isLink = 0;
+    if (!path || !suffix || !out || !link || !cap || !linkCap) return 0;
+    out[0] = link[0] = 0;
+    n = vf2_layout_len(path);
+    s = vf2_layout_len(suffix);
+    for (i = n; i > 0 && k < 5; --i)
+        if (vf2_layout_sep(path[i - 1])) cut[k++] = i - 1;
+    /* the file's older path: `path` itself, or, for "<save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<file>",
+       "<save>\Virtual Families 2 Patcher Data\<Kind>\<file>" */
+    if (k == 5 && vf2_layout_is(path + cut[2] + 1, cut[1] - cut[2] - 1, VF2_LAYOUT_SAVE_DATA) &&
+        cut[2] - cut[3] == 7 && vf2_layout_starts(path + cut[3] + 1, 6, "Save ") &&
+        vf2_layout_is(path + cut[4] + 1, cut[3] - cut[4] - 1, VF2_LAYOUT_SAVES)) {
+        inOwn = 1;
+        if (!vf2_layout_put(older, &at, sizeof(older), path, cut[4] + 1) ||
+            !vf2_layout_put(older, &at, sizeof(older), VF2_LAYOUT_DATA, sizeof(VF2_LAYOUT_DATA) - 1) ||
+            !vf2_layout_put(older, &at, sizeof(older), path + cut[1], n - cut[1]))
+            return 0;
+    } else if (!vf2_layout_put(older, &at, sizeof(older), path, n)) {
+        return 0;
+    }
+    if (vf2_layout_parts(older, &base, &kind, &nameAt, unit, &slot) &&
+        (!inOwn || path[cut[3] + 6] == (char)('0' + slot))) {
+        /* the helper's own place in the save's own folder */
+        at = 0;
+        if (inOwn) {
+            if (!vf2_layout_put(own, &at, sizeof(own), path, n) || !vf2_layout_put(own, &at, sizeof(own), suffix, s))
+                return 0;
+        } else if (!vf2_layout_put(name, &at, sizeof(name), older + nameAt, vf2_layout_len(older + nameAt)) ||
+                   !vf2_layout_put(name, &at, sizeof(name), suffix, s) ||
+                   !vf2_layout_own(older, base, kind, slot, name, 5, own, sizeof(own))) {
+            return 0;
+        }
+        if (vf2_layout_stat(own, 0, &isLink) != VF2_LAYOUT_ABSENT && isLink) {
+            at = 0;
+            if (!vf2_layout_put(link, &at, linkCap, own, vf2_layout_len(own))) return 0;
+            if (make) {                                   /* the older layout's folder, then its kind's */
+                for (i = 0; i < 2; ++i) {
+                    unsigned end = i ? nameAt - 1 : base + sizeof(VF2_LAYOUT_DATA) - 1;
+                    char kept = older[end];
+                    older[end] = 0;
+                    CreateDirectoryA(older, 0);
+                    older[end] = kept;
+                }
+            }
+            at = 0;
+            return vf2_layout_put(out, &at, cap, older, vf2_layout_len(older)) &&
+                   vf2_layout_put(out, &at, cap, suffix, s);
+        }
+    }
+    at = 0;
+    return vf2_layout_put(out, &at, cap, path, n) && vf2_layout_put(out, &at, cap, suffix, s);
+}
+
+/* A writer's temporary file (its name plus `suffix`) of the file at `path` (where the writer writes it, as
+   vf2_layout_route gave it; `fileLink` the link the router gave for the file, or ""), into out (cap, the nul
+   included): beside the file, or in the older place when the temporary file's own place in the save's own folder is
+   itself a link: then the older layout's two folders are made, and `link` (linkCap) gets that link, else "". After
+   writing it and moving it over `path`, the writer logs vf2_layout_link_note(link, out): the Python writer's line for
+   that helper (log_written); nothing without a link. With `fileLink` (the file itself is in the older place because
+   of it, and the writer logs that) the temporary file is beside it and `link` is "". 0 when a path does not fit; out
+   must not be used then. */
+static __inline int vf2_layout_temp(const char *path, const char *fileLink, const char *suffix, char *out,
+                                    unsigned cap, char *link, unsigned linkCap) {
+    unsigned at = 0;
+    if (!path || !suffix || !out || !link || !cap || !linkCap) return 0;
+    if (fileLink && fileLink[0]) {
+        out[0] = link[0] = 0;
+        return vf2_layout_put(out, &at, cap, path, vf2_layout_len(path)) &&
+               vf2_layout_put(out, &at, cap, suffix, vf2_layout_len(suffix));
+    }
+    return vf2_layout_helper_at(path, suffix, out, cap, link, linkCap, 1);
+}
+
+/* The place of a helper file (its name plus `suffix`) of the file at `path`, as vf2_layout_route gave it with
+   `fileLink` (its link, or ""), into out (cap, the nul included): the Python router's route of the helper's older
+   place. `link` (linkCap) gets the link log_written names for the helper (the file's first, as _link_at gives it, else
+   the helper's own place when that is a link), or "": the helper's line is vf2_layout_link_note(link, out). Nothing is
+   made. 0 when a path does not fit; out and link must not be used then. */
+static __inline int vf2_layout_helper(const char *path, const char *fileLink, const char *suffix, char *out,
+                                      unsigned cap, char *link, unsigned linkCap) {
+    unsigned at = 0, k = 0;
+    if (!path || !suffix || !out || !link || !cap || !linkCap) return 0;
+    if (fileLink && fileLink[0]) {
+        out[0] = link[0] = 0;
+        return vf2_layout_put(link, &k, linkCap, fileLink, vf2_layout_len(fileLink)) &&
+               vf2_layout_put(out, &at, cap, path, vf2_layout_len(path)) &&
+               vf2_layout_put(out, &at, cap, suffix, vf2_layout_len(suffix));
+    }
+    return vf2_layout_helper_at(path, suffix, out, cap, link, linkCap, 0);
 }

@@ -155,13 +155,13 @@ static void MakeParents(const char *path) {
     }
 }
 
-// A temporary file beside it, then a replace, then read back.
-static bool WriteReplace(const char *path, const unsigned char *data, unsigned len) {
-    char tmp[MAX_PATH + 80];
-    unsigned n = Length(path);
-    if (n + 16 >= sizeof(tmp)) return false;
-    Copy(tmp, path, n);
-    Copy(tmp + n, ".revive-tmp", 12);
+static void AppendLog(const char *line);
+
+// A temporary file beside it (or in the older place when its own place in the save's own folder is a link: `link` is
+// the file's own, as Paths gave it; save_layout.h), then a replace, then read back.
+static bool WriteReplace(const char *path, const char *link, const unsigned char *data, unsigned len) {
+    char tmp[MAX_PATH + 160], helperLink[MAX_PATH + 160];
+    if (!vf2_layout_temp(path, link, ".revive-tmp", tmp, sizeof(tmp), helperLink, sizeof(helperLink))) return false;
     MakeParents(path);
     HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
@@ -171,6 +171,11 @@ static bool WriteReplace(const char *path, const unsigned char *data, unsigned l
     if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileA(tmp);
         return false;
+    }
+    if (helperLink[0]) {
+        // its temporary file was written in the older place because of a link: the writer says so (save_layout.h)
+        static char note[2 * (MAX_PATH + 160) + 64];
+        AppendLog(vf2_layout_link_note(helperLink, tmp, note, sizeof(note)));
     }
     unsigned got = 0;
     static unsigned char back[sizeof(FileBuffer)];
@@ -189,8 +194,6 @@ static bool Paths(int number, char *save, char *sidecar, unsigned cap, char *lin
     Copy(save, p, n + 1);
     return vf2_layout_place(save, VF2_KIND_REVIVE, sidecar, cap, 0, link, link ? cap : 0) != 0;
 }
-
-static void AppendLog(const char *line);
 
 // 1 a valid file (entries in out), 0 none, -1 damaged
 static int ReadSidecar(const char *path, unsigned char (*out)[kEntry], unsigned *count,
@@ -413,7 +416,7 @@ static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     if (!EntryCount) { B200Revive_Status.lastSave = 2; return ok; }
     if (!ReadFileAll(save, SaveBuffer, sizeof(SaveBuffer), &got) || !got) { B200Revive_Status.lastSave = 3; return ok; }
     int len = MakeFile(SaveBuffer, got);
-    B200Revive_Status.lastSave = WriteReplace(side, FileBuffer, (unsigned)len) ? 1 : 3;
+    B200Revive_Status.lastSave = WriteReplace(side, link, FileBuffer, (unsigned)len) ? 1 : 3;
     if (B200Revive_Status.lastSave == 1 && link[0]) {
         // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
         static char note[2 * (MAX_PATH + 128) + 64];

@@ -28,7 +28,17 @@ were before this step.
 b200skin, b200slots and b200layers `SidecarPath`, b200revive `Paths`, b200time_time.inc `SkipFilePath`, b200names.inc
 `NamesPath` and b200history.cpp `NamesPath` (a reader). A writer whose file a link kept out of the save's own folder
 logs the line of section 5, rule 1, in the same words (`vf2_layout_link_note`, the paths relative to the save folder)
-to its own log (`vf2kids.log` and the others; English, as all of them). A Time Skip that is over is removed
+to its own log (`vf2kids.log` and the others; English, as all of them). Each writer asks the router for its
+temporary file too (`vf2_layout_temp`, the native twin of the helper check of section 5, rule 1, `_link_at`;
+`vf2_layout_helper` gives the same answer without making anything): b200kids, b200outfits, b200skin, b200slots and
+b200layers (`.tmp`), b200revive (`.revive-tmp`), b200time_time.inc (`.new`) and b200names.inc (`.tmp`). It works from
+the path the writer writes (never a new answer of the router: the file may have moved since) and asks one question,
+what is at the temporary file's own place in the save's own folder: beside its file, except when that place is itself
+a link; then the temporary file is written in the older place (its two folders made), moved over the file, and the
+writer logs the line `log_written` gives for that helper (`vf2_layout_link_note`). Nothing is ever opened through the
+link. A save's own place that is too long to use still has its links looked at (the file's way and a helper's own
+place), so a writer logs a link there as `log_written` does (it looks at links only, whatever the length).
+A Time Skip that is over is removed
 from both places (`vf2_layout_remove`). The router answers each question with FindFirstFileA on the exact path (what
 is there, when it was written, whether it is a link); with no save's own folder of a kind its answer is the older path,
 exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles the header and asks it the questions of

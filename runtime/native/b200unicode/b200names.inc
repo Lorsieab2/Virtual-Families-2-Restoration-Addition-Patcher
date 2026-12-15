@@ -263,6 +263,7 @@ static void MakeFolders(const char *names) {
 
 static bool SaveSlot(unsigned slot) {
     char path[MAX_PATH + 64], folder[MAX_PATH + 64], temp[MAX_PATH + 72], link[MAX_PATH + 64];
+    char helperLink[MAX_PATH + 72];
     if (!NamesPath(slot, path, sizeof(path), folder, link)) return false;
     unsigned size = 16;
     for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) size += 4 * (Names[i].shortLen + Names[i].wholeLen) + 32;
@@ -288,10 +289,9 @@ static bool SaveSlot(unsigned slot) {
         buf[k++] = '\n';
     }
     MakeFolders(folder);
-    unsigned n = ut::Length((const unsigned char *)path);
-    for (unsigned i = 0; i < n; ++i) temp[i] = path[i];
-    temp[n] = '.'; temp[n + 1] = 't'; temp[n + 2] = 'm'; temp[n + 3] = 'p'; temp[n + 4] = 0;
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    HANDLE h = vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))
+        ? CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
     bool ok = h != INVALID_HANDLE_VALUE;
     if (ok) {
         DWORD wrote = 0;
@@ -309,6 +309,11 @@ static bool SaveSlot(unsigned slot) {
             // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
             char note[2 * (MAX_PATH + 64) + 64];
             Log(vf2_layout_link_note(link, path, note, sizeof(note)));
+        }
+        if (helperLink[0]) {
+            // its temporary file was written in the older place because of a link: the writer says so too
+            char note[2 * (MAX_PATH + 72) + 64];
+            Log(vf2_layout_link_note(helperLink, temp, note, sizeof(note)));
         }
     } else {
         Log("a Names file could not be written");

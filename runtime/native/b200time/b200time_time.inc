@@ -736,12 +736,12 @@ static bool SkipFileRead(const char *path, SkipFile &f) {
            && f.done + f.left == f.years && f.charged >= 0 && (f.free == 0 || f.free == 1);
 }
 
-// Written whole to "<file>.new", then moved over the file (a write cut short leaves the old file whole).
-static bool SkipFileWrite(const char *path, const SkipFile &f) {
-    char temp[MAX_PATH + 72];
-    unsigned n = 0;
-    while (path[n] && n < MAX_PATH + 64) { temp[n] = path[n]; ++n; }
-    temp[n++] = '.'; temp[n++] = 'n'; temp[n++] = 'e'; temp[n++] = 'w'; temp[n] = 0;
+// Written whole to "<file>.new" (beside it, or in the older place when that file's own place in the save's own folder
+// is a link: `link` is the file's own, as SkipFilePath gave it; save_layout.h), then moved over the file (a write cut
+// short leaves the old file whole).
+static bool SkipFileWrite(const char *path, const char *link, const SkipFile &f) {
+    char temp[MAX_PATH + 72], helperLink[MAX_PATH + 72];
+    if (!vf2_layout_temp(path, link, ".new", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     unsigned char b[kSkipFileBytes];
     static const unsigned char magic[8] = { 'V', 'F', '2', 'T', 'S', 'K', 'I', 'P' };
     for (unsigned k = 0; k < 8; ++k) b[k] = magic[k];
@@ -758,6 +758,7 @@ static bool SkipFileWrite(const char *path, const SkipFile &f) {
     CloseHandle(h);
     if (!ok || put != kSkipFileBytes) { DeleteFileA(temp); return false; }
     if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (helperLink[0]) SkipLogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
 
@@ -779,7 +780,7 @@ static void SkipSaved(void *state, int slot) {
     f.charged = Skip.price;
     f.free = Skip.free ? 1 : 0;
     for (int i = 0; i < 30; ++i) f.age[i] = Eligible(i) ? AgeOf(i) : -1;
-    if (SkipFileWrite(path, f) && link[0]) SkipLogLink(link, path);
+    if (SkipFileWrite(path, link, f) && link[0]) SkipLogLink(link, path);
 }
 
 // theGameState::Load of `slot` has read the save: the slot's file, if any, waits for the first aging call (the family
