@@ -80,8 +80,9 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     import vf2_copy_slot as cs
     import vf2_save_backup as sb
+    import vf2_save_layout as layout
     cpp = (SRC / "b200slots.cpp").read_text()
-    for needle in ("B200Slots_Startup", '"Virtual Families 2 Patcher Data\\\\Item Slots\\\\"', '"VF2SLOTS"',
+    for needle in ("B200Slots_Startup", "vf2_layout_place(save, VF2_KIND_ITEM_SLOTS,", '"VF2SLOTS"',
                    "'V', 'F', '2', 'S', 'L', 'O', 'T', 'S'", "SDL_AddEventWatch", "B200Outfits_PlacePicture",
                    "B200Outfits_SetPlacePicture"):
         assert needle in cpp, needle
@@ -95,7 +96,9 @@ def test_names_agree_everywhere():
     assert "/W4 /WX" in bat and "/DB200SLOTS_TEST" in bat and "vf2slots_b200" in bat and "user32.lib" in bat
     assert "build_b200slots.bat" in (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
     assert S.DLL_NAME == "vf2slots_b200.dll" and S.SIDECAR_FOLDER == "Item Slots"
-    assert S.DATA_FOLDER == "Virtual Families 2 Patcher Data" == cs.DATA_FOLDER
+    import test_save_layout as layout_native
+    assert (S.SIDECAR_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_ITEM_SLOTS"]
+    assert S.SIDECAR_FOLDER in layout.KINDS
     assert "Item Slots" in cs.SIDECAR_FOLDERS and "item slots" in sb.SIDECAR_FOLDERS
     assert cs.SLOTS_MAGIC == S.SIDECAR_MAGIC and cs.SLOTS_HEADER == S.SIDECAR_HEADER
     assert cs.SLOTS_RECORD == S.SIDECAR_RECORD and cs.SLOTS_LIST_PLACES == S.LIST_PLACES

@@ -50,7 +50,7 @@ import vf2_family_history as FH  # noqa: E402
 import vf2_game_text as T  # noqa: E402
 import vf2_names as N  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX,  # noqa: E402
                                UC_X86_REG_EDX, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 from unicorn import UC_HOOK_CODE  # noqa: E402
@@ -192,8 +192,8 @@ class FileSystem:
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4
 
-        def attributes(e):
-            k = fs.key(e.cstr(e.arg(0)))
+        def attributes(e, path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
             if k in fs.files:
                 return 0x80, 4
             if k in fs.dirs:
@@ -213,9 +213,9 @@ class FileSystem:
             fs.dirs.add(k)
             return 1, 8
 
-        def delete(e):
-            path = e.cstr(e.arg(0))
-            fs.log.append(("DeleteFileA", path))
+        def delete(e, name="DeleteFileA", path=None):
+            path = e.cstr(e.arg(0)) if path is None else path
+            fs.log.append((name, path))
             if fs.key(path) in fs.locked:
                 fs.last_error = 32                  # ERROR_SHARING_VIOLATION
                 return 0, 4
@@ -224,10 +224,15 @@ class FileSystem:
                 return 0, 4
             return 1, 4
 
-        def move(e):
-            src, dst, flags = e.cstr(e.arg(0)), e.cstr(e.arg(1)), e.arg(2)
-            fs.log.append(("MoveFileExA", src, dst, flags))
-            assert flags == 1, "MOVEFILE_REPLACE_EXISTING alone (no write-through)"
+        def move(e, name="MoveFileExA", src=None, dst=None):
+            if src is None:
+                src, dst = e.cstr(e.arg(0)), e.cstr(e.arg(1))
+            flags = e.arg(2)
+            fs.log.append((name, src, dst, flags))
+            # MOVEFILE_REPLACE_EXISTING (1) always; MOVEFILE_WRITE_THROUGH (8) allowed (Start Over's set-aside of the
+            # Last Names record passes 1 | 8 = 9); never MOVEFILE_COPY_ALLOWED (2) or any other flag
+            assert flags in (1, 9), (
+                "MOVEFILE_REPLACE_EXISTING, optionally with MOVEFILE_WRITE_THROUGH, and nothing else: got %#x" % flags)
             data = fs.files.pop(fs.key(src), None)
             if data is None or fs.parent(dst) not in fs.dirs:
                 fs.last_error = ERROR_FILE_NOT_FOUND
@@ -235,9 +240,9 @@ class FileSystem:
             fs.files[fs.key(dst)] = data
             return 1, 12
 
-        def rmdir(e):
-            k = fs.key(e.cstr(e.arg(0)))
-            fs.log.append(("RemoveDirectoryA", k))
+        def rmdir(e, name="RemoveDirectoryA", path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
+            fs.log.append((name, k))
             if any(f.startswith(k + "\\") for f in fs.files) or any(d.startswith(k + "\\") for d in fs.dirs):
                 return 0, 4
             fs.dirs.discard(k)
@@ -248,8 +253,28 @@ class FileSystem:
             e.w32(out, 0x10 if is_dir else 0x80)
             e.write(out + 44, name.encode("latin-1") + b"\0")
 
-        def find_first(e):
-            pattern, out = e.cstr(e.arg(0)), e.arg(1)
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at an exact path
+        exact = find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code))["FindFirstFileA"]
+
+        def entry_w(e, out, name, is_dir):
+            e.write(out, bytes(592))                       # WIN32_FIND_DATAW
+            e.w32(out, 0x10 if is_dir else 0x80)
+            e.write(out + 44, name.encode("utf-16-le") + b"\0\0")
+
+        def long_form(path):
+            """The wipe's wide "\\\\?\\" long-path form (DeleteTree) as the plain path the dict holds."""
+            if path.startswith("\\\\?\\UNC\\"):
+                return "\\" + path[7:]
+            assert path.startswith("\\\\?\\"), f"the wipe walks by the long-path form: {path}"
+            return path[4:]
+
+        def find_first(e, wide=False):
+            pattern, out = (long_form(e.wstr(e.arg(0))) if wide else e.cstr(e.arg(0))), e.arg(1)
+            if "*" not in pattern:
+                assert not wide, "the router asks with FindFirstFileA"
+                return exact(e)
             assert pattern.endswith("\\*"), pattern
             folder = fs.key(pattern[:-2])
             if folder not in fs.dirs:
@@ -264,17 +289,33 @@ class FileSystem:
                     names.append((f[len(folder) + 1:], False))
             h = fs.next
             fs.next += 4
-            fs.finds[h] = names[1:]
-            entry(e, out, *names[0])
+            fs.finds[h] = (wide, names[1:])
+            (entry_w if wide else entry)(e, out, *names[0])
             return h, 8
 
         def find_next(e):
             h, out = e.arg(0), e.arg(1)
-            if not fs.finds[h]:
+            wide, names = fs.finds[h]
+            if not names:
                 fs.last_error = ERROR_NO_MORE_FILES
                 return 0, 8
-            entry(e, out, *fs.finds[h].pop(0))
+            (entry_w if wide else entry)(e, out, *names.pop(0))
             return 1, 8
+
+        def multi_byte_to_wide(e):
+            """MultiByteToWideChar(CP_ACP, 0, text, n, out, room): the save folder's path (the stand-in's code page is
+            Latin-1)."""
+            code_page, text, n, out, room = e.arg(0), e.arg(2), s32(e.arg(3)), e.arg(4), e.arg(5)
+            assert code_page == 0, "CP_ACP: the game's own paths"
+            raw = e.read(text, n) if n >= 0 else e.cstr(text).encode("latin-1") + b"\0"
+            wide = raw.decode("latin-1").encode("utf-16-le")
+            if room == 0:
+                return len(wide) // 2, 24
+            if len(wide) // 2 > room:
+                fs.last_error = 122                        # ERROR_INSUFFICIENT_BUFFER
+                return 0, 24
+            e.write(out, wide)
+            return len(wide) // 2, 24
 
         def find_close(e):
             fs.finds.pop(e.arg(0), None)
@@ -307,6 +348,14 @@ class FileSystem:
             "GetFileAttributesA": attributes, "CreateDirectoryA": mkdir, "DeleteFileA": delete, "MoveFileExA": move,
             "RemoveDirectoryA": rmdir, "SetFileAttributesA": lambda e: (1, 8), "FindFirstFileA": find_first,
             "FindNextFileA": find_next, "FindClose": find_close, "GetLastError": lambda e: (fs.last_error, 0),
+            # the wipe (DeleteTree) walks by the wide long-path form, "\\?\C:\..."
+            "FindFirstFileW": lambda e: find_first(e, wide=True), "FindNextFileW": find_next,
+            "DeleteFileW": lambda e: delete(e, "DeleteFileW", long_form(e.wstr(e.arg(0)))),
+            "RemoveDirectoryW": lambda e: rmdir(e, "RemoveDirectoryW", long_form(e.wstr(e.arg(0)))),
+            "SetFileAttributesW": lambda e: (1, 8), "MultiByteToWideChar": multi_byte_to_wide,
+            # Start Over's set-aside of the Last Names record reaches it by the same long-path form (SetAsideLastNames)
+            "GetFileAttributesW": lambda e: attributes(e, long_form(e.wstr(e.arg(0)))),
+            "MoveFileExW": lambda e: move(e, "MoveFileExW", long_form(e.wstr(e.arg(0))), long_form(e.wstr(e.arg(1)))),
             "GetLocalTime": local_time, "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0), "GetFileSize": file_size,
             "GetProcessHeap": lambda e: (0x7A000000, 0), "HeapAlloc": heap_alloc, "HeapFree": lambda e: (1, 12),
@@ -1660,25 +1709,30 @@ def scenario_start_over_keeps_backups_and_pictures_as_vv(w: HistoryWorld):
             root + "\\Data\\Family Tree\\Pictures\\scan.bmp", root + "\\Data\\Family Tree\\Pictures\\a.gif"]
     gone = [root + f"\\Family Tree\\{stem}.html", root + f"\\Family Tree\\{stem}.txt",
             root + f"\\Data\\Family Tree\\{stem}.tree", root + "\\Data\\Family Tree\\Edits - Save 1.json",
-            root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat",
             root + "\\Statistics\\Family Statistics.txt", root + "\\Statistics\\Family Statistics.dat",
             root + "\\Data\\Family Tree\\Pictures\\notes.png.txt"]
+    # the family's Last Names record is set aside as the "(earlier family)" file before the wipe, which keeps it
+    names = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat"
+    earlier = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1 (earlier family).dat"
     held = root + "\\Data\\Sex Changes\\Sex Changes - Save 1.txt"
-    for path in kept + gone + [held]:
+    for path in kept + gone + [names, held]:
         w.fs.write(path, b"x")
     w.fs.write(f"{ROOT}2\\Data\\Family Tree\\other.tree", b"other slot")
     w.fs.locked.add(w.fs.key(held))
     w.start_over()
     log = w.history_path(1, 1)
-    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]])
+    kept.append(earlier)
+    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]]), w.fs.under(root)
     assert all(w.fs.read(p) == b"x" for p in kept)
     assert w.fs.read(f"{ROOT}2\\Data\\Family Tree\\other.tree") == b"other slot"
-    assert w.fs.key(root + "\\Data\\Last Names") not in w.fs.dirs, "an emptied folder goes"
+    assert w.fs.key(root + "\\Statistics") not in w.fs.dirs, "an emptied folder goes"
     assert w.fs.key(root + "\\Data\\Family Tree\\Pictures") in w.fs.dirs, "a folder with a kept picture stays"
-    # the old log and the eight files above went; seven pictures stayed; the held file is said
-    said = (["  The earlier family's history was cleared."] + wiped("9 files", "the Backups folder and 7 pictures")
-            + ["  Not removed: 1 file (in use or read-only)"])
-    assert w.records() == [("Start Over 1", said)]
+    # the old log and the seven files above went; seven pictures and the earlier family's Last Names file
+    # stayed; the held file is said, with the real Windows error
+    said = (["  The earlier family's history was cleared."]
+            + wiped("8 files", "the Backups folder, 7 pictures and the earlier family's Last Names file")
+            + ["  Not removed: 1 file (in use by another program, Windows error 32)"])
+    assert w.records() == [("Start Over 1", said)], w.records()
     # the next family: the pictures are still there, and its log opens with the Start Over record, its own
     # first record saying nothing more about the wipe (Start Over's already did)
     w.fs.locked.clear()
@@ -2260,6 +2314,7 @@ def _skin_tones(w: HistoryWorld, tones: dict):
     w.e.dyn_procs["B200Skin_ToneOf"] = lambda emu: (numbers.get(emu.arg(0), 0) | (9 << 8) if emu.arg(0) in numbers
                                                     else 0xFFFFFFFF, 0)
     w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = lambda emu: (0, 0)   # no event's conception refused
 
 
 def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
@@ -2292,6 +2347,38 @@ def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
     w.impregnate(0, 1, (99,))
     w.deliver(0)
     assert asked == [] and not any("Twins and triplets" in x for _, ls in w.records()[-2:] for x in ls)
+
+
+def scenario_skin_tones_event_babies_not_from_their_parents(w: HistoryWorld):
+    """The owner: everything is logged. When Skin Tones will give an event's babies no tones from their parents
+    (B200Skin_EventTonesRefused, asked for the mother while the game's Impregnate runs), the Conception record says
+    why, in plain words, under its Babies line; with nothing refused, no such line."""
+    founded(w)
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    why = {"code": 2}
+    asked = []
+
+    def refused(emu):
+        asked.append(emu.arg(0))
+        return why["code"], 0
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = refused
+    words = {1: "Their own, given when first shown, not from their parents (the mother was already expecting when "
+                "the event began)",
+             2: "Their own, given when first shown, not from their parents (someone else in the house is expecting "
+                "too)",
+             3: "Not from their parents (a baby already had a skin tone and keeps it; any other gets its own when "
+                "first shown)"}
+    for code in (2, 1, 3):
+        why["code"] = code
+        assert w.impregnate(0, 1, (99,)) == 1
+        lines = w.records()[-1][1]
+        assert lines[lines.index("  Babies Nursing: 1") + 1] == "  Babies' skin tones: " + words[code], lines
+        w.deliver(0)
+        assert not any("Babies' skin tones" in x for x in w.records()[-1][1]), "the Birth names none"
+    assert asked == [0, 0, 0]
+    why["code"] = 0
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert not any("Babies' skin tones" in x for x in w.records()[-1][1])
 
 
 def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
@@ -2712,7 +2799,8 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records,
+       scenario_skin_tones_event_babies_not_from_their_parents, scenario_child_dies,
        scenario_a_mother_who_dies_expecting_loses_the_babies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,
@@ -2764,10 +2852,11 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
         emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
         return len(DLL_PATH), 12
     # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded; so is Check
-    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check)
+    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check) and Random
+    # Events Scale With Money's (vf2moneyevents.ini)
+    off = ("FamilyStatistics", "Automatic", "EventsScaleWithMoney")
     e.imports.update({"GetModuleFileNameW": module_name,
-                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics",
-                                                                                          "Automatic") else 1, 16)})
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in off else 1, 16)})
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
@@ -2832,7 +2921,7 @@ def _close_check(w: HistoryWorld, automatic: int, files: tuple[str, ...], histor
         asked.append((emu.wstr(emu.arg(0)), key, emu.wstr(emu.arg(3))))
         if key == "Automatic":
             return automatic, 16
-        return (0 if key == "FamilyStatistics" else history), 16
+        return (0 if key in ("FamilyStatistics", "EventsScaleWithMoney") else history), 16
 
     def text(emu):
         value = {"Python": CLOSE_PYTHON, "Patcher": CLOSE_PATCHER}.get(emu.wstr(emu.arg(1)), "")
@@ -2952,7 +3041,7 @@ def run_loader(exe, dll, delta, history_flag, ini, time_flag=0, kids_flag=0, dll
                    + emu.wstr(emu.arg(3)))
         # vf2stats.ini and vf2checklogs.ini (Check logs automatically, #590) are not placed here: their switches
         # answer 0, so the DLL never goes on to read the Python and patcher paths
-        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "Automatic") else ini), 16
+        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "EventsScaleWithMoney", "Automatic") else ini), 16
     e.imports.update({"GetModuleFileNameW": dll_get_module_file_name, "GetPrivateProfileIntW": dll_get_ini})
     w.code_before = w._code()
     e.call(e.dll_export("B200History_TestSetModule"), (DLL_BASE,))

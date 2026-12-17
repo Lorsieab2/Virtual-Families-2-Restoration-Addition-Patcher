@@ -68,10 +68,12 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_the_names_agree_everywhere():
     import vf2_copy_slot as cs
     import vf2_save_backup as sb
+    import vf2_save_layout as layout
+    import test_save_layout as layout_native
     assert S.DLL_NAME == "vf2layers_b200.dll" and S.STARTUP_EXPORT == "B200Layers_Startup"
     cpp = (SRC / "b200layers.cpp").read_text(encoding="utf-8")
     assert f'"C" __declspec(dllexport) int __cdecl {S.STARTUP_EXPORT}()' in cpp
-    for needle in ('"Virtual Families 2 Patcher Data\\\\Furniture Layers\\\\"', '"VF2LAYER"',
+    for needle in ("vf2_layout_place(save, VF2_KIND_FURNITURE_LAYERS,", '"VF2LAYER"',
                    "'V', 'F', '2', 'L', 'A', 'Y', 'E', 'R'", "GetAsyncKeyState", "GetForegroundWindow"):
         assert needle in cpp, needle
     outfits = (RUNTIME / "native" / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
@@ -87,7 +89,8 @@ def test_the_names_agree_everywhere():
     assert cs.LAYERS_MAGIC == S.SIDECAR_MAGIC and cs.LAYERS_HEADER == S.SIDECAR_HEADER
     assert cs.LAYERS_RECORD == S.SIDECAR_RECORD and cs.LAYERS_LIST_PLACES == S.FM_MAX_RECORDS
     assert cs.LAYERS_STEP_LIMIT == S.STEP_LIMIT and cs.SIDECAR_TAG == S.SIDECAR_GAME_TAG
-    assert S.DATA_FOLDER == cs.DATA_FOLDER
+    assert (S.SIDECAR_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_FURNITURE_LAYERS"]
+    assert S.SIDECAR_FOLDER in layout.KINDS
     for name in ("vf2_copy_slot.py", "vf2_save_backup.py", "vf2_how_to_use.json"):
         assert (ROOT / "work" / name).read_bytes() == (ROOT / "src" / name).read_bytes(), name
 
@@ -232,6 +235,11 @@ class FakeFiles:
             "FlushFileBuffers": lambda em: (1, 4), "MoveFileExA": self.move, "DeleteFileA": self.delete,
             "CreateDirectoryA": self.mkdir, "GetLastError": lambda em: (self.error, 0), "Sleep": lambda em: (0, 4),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        from b200_time_emu import find_first_file_seams
+        e.imports.update(find_first_file_seams(
+            lambda p: "file" if self.key(p) in self.files else "folder" if self.key(p) in self.dirs else None,
+            lambda code: setattr(self, "error", code)))
 
     @staticmethod
     def key(path: str) -> str:
@@ -746,6 +754,41 @@ def test_the_games_backup_gets_the_previous_file(world):
     assert w.load() == 1 and w.status()["lastLoad"] == 2
     w.draw()
     assert w.step(0) == 11
+
+
+def test_a_reset_save_never_brings_back_the_other_places_copy(world):
+    """Codex, #775: the file is in both places (the save's own folder and the older one, an earlier copy). The player
+    puts every piece back in the game's own order and saves: the router's copy rotates to the backup and none is
+    written, so the earlier copy in the other place must go too, or the next load adopts it and the steps just
+    cleared come back."""
+    w = world
+    own = FOLDER + "Virtual Families 2 Patcher\\Save 1\\Data\\Furniture Layers"
+    for depth in range(1, 5):
+        w.fs.dirs.add(w.fs.key("\\".join(own.split("\\")[:1 + depth + 1])))
+    assert w.fs.key(own) in w.fs.dirs
+    w.chain()
+    w.hold(0)
+    w.draw()
+    w.press(0)                                                 # A: 11
+    w.hold(None)
+    w.draw()
+    assert w.save() == 1 and w.status()["lastSave"] == 1
+    mine = own + "\\Virtual Families 21.ldw.dat"
+    side = w.fs.get(mine)
+    assert side is not None and w.fs.get(w.sidecar_path(1)) is None      # written in the save's own folder
+    w.fs.put(w.sidecar_path(1), side)                          # an earlier copy in the older place (a tie: own wins)
+    w.hold(0)
+    w.draw()
+    w.press(4)                                                 # back to the game's own order
+    w.hold(None)
+    w.draw()
+    assert w.step(0) == 0
+    assert w.save() == 1 and w.status()["lastSave"] == 2       # no layers: no file written
+    assert w.fs.get(mine) is None and w.fs.get(w.sidecar_path(1)) is None
+    assert w.fs.get(own + "\\Virtual Families 221.ldw.dat") == side      # the backup's
+    w.e.call(w.e.dll_export("B200Layers_TestSetStep"), [1, 0x1B0, 0])
+    assert w.load() == 1 and w.status()["lastLoad"] == 4       # no file of this save
+    assert w.draw() == STOCK and w.step(0) == 0
 
 
 def test_a_save_with_no_layers_writes_no_file(world):

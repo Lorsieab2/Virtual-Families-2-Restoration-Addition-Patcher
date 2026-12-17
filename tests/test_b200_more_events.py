@@ -2,7 +2,7 @@
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (67 written events, all valid, 28 Email and 39 Popup, and the 3 mixers; the draft's names turned into placeholders), the generated
+* always: the list (84 written events, all valid, 30 Email and 54 Popup, 17 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -56,10 +56,10 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 67
+    assert len(me.all_events()) == len(events) == 95
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 29)] + [f"P{i:02d}" for i in range(1, 40)]
-    assert [ev.more.kind for ev in events].count("email") == 28
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 31)] + [f"P{i:02d}" for i in range(1, 66)]
+    assert [ev.more.kind for ev in events].count("email") == 30
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
@@ -71,6 +71,170 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     needs = {ev.title: me.needs_for(ev) for ev in events}
     assert needs["Snow Day"] == ("snow",) and needs["Rainy Day Puddles"] == ("rain or storm",)
     assert needs["Weather Gadget"] == ("normal or sunny",) and needs["Movie Night"] == ("tv",)
+
+
+PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
+    "families": ["P40", "E29", "P51", "P52", "P53", "E30", "P54", "P55", "P56", "P57", "P58"],
+    "names": ["P41", "P42", "P43", "P44", "P45", "P46", "P47", "P48", "P49", "P50", "P59", "P60", "P61", "P62",
+              "P63", "P64", "P65"],
+}
+
+
+def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
+    # each pack event says its pack; PACKS names each pack and the row that turns it on: Family Event Packs (the
+    # owner, Q62 of 2026-12-14: "the packs get their own row like VV's")
+    import export_offline_patch_bundle as exporter
+    assert {k: v[1] for k, v in me.PACKS.items()} == {"families": "family_event_packs", "names": "family_event_packs"}
+    assert me.PACKS_SETTING == "family_event_packs" and me.PACKS_KEY == "FamilyEventPacks"
+    assert {s["id"] for s in exporter.SETTINGS} >= {row for _, row in me.PACKS.values()}
+    assert {pack: [ev.more.id for ev in me.pack_events(pack, "VF2")] for pack in me.PACKS} == PACK_EVENTS
+    packed = [ev.more.id for ev in me.events_for("VF2") if ev.more.pack]
+    assert sorted(packed) == sorted(sum(PACK_EVENTS.values(), []))
+    # the natural draw's slots: a pack's events of one kind are one slot, everything else one each
+    slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
+    assert ("P40", "P51", "P52", "P53", "P54", "P55", "P56", "P57", "P58") in slots["popup"]
+    assert ("E29", "E30") in slots["email"]
+    assert tuple(f"P{i}" for i in [*range(41, 51), *range(59, 66)]) in slots["popup"]
+    assert ("M03",) in slots["email"] and ("M01",) in slots["popup"]
+    every = [i for kind in slots for slot in slots[kind] for i in slot]
+    assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 25   # each pack: 1 slot a kind
+    # a pack the list does not know is refused, and a player's own file never reads Pack:
+    bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
+                   more=me.MoreSyntax)
+    assert any("Pack: write families, names" in p for p in bad[0].problems)
+    own = ce.parse("Event: A\nText: x\nPack: names\n", "t.txt")
+    assert own[0].more is None and any("unknown line Pack:" in p for p in own[0].problems)
+
+
+COUPLE_EVENTS = {   # plan step 5 (the owner's items #10 and #27): who each couple event is about (title, Who, Needs)
+    "P55": ("A Close Friend", "adult", ("single",)),                                   # VV anrel04_same_sex_crush
+    "P56": ("Still Sweethearts", "elder", ("a same-sex spouse at home",)),             # VV anrel26_two_elders
+    "P57": ("Renewing Their Vows", "adult", ("a same-sex spouse at home",)),           # VV blf36_blessing_two
+    "P58": ("Family Day at School", "adult", ("their child 5+", "a same-sex spouse at home")),   # VF only (Q7)
+}
+
+
+def _effects(ev) -> list[list[tuple[str, int, int]]]:
+    return [[(f.kind, f.a, f.target) for f in o.effects] for c in ev.pages[0].choices for o in c.outcomes]
+
+
+def test_the_couple_events_need_who_they_are_about_and_name_the_spouse():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: (by_id[eid].title, by_id[eid].more.who, by_id[eid].more.needs) for eid in COUPLE_EVENTS} == \
+        COUPLE_EVENTS
+    assert {by_id[eid].more.pack for eid in COUPLE_EVENTS} == {"families"}
+    assert {by_id[eid].more.games for eid in COUPLE_EVENTS} == {("VF1", "VF2")}
+    # Happy Without Romance is any single adult's: a relative asks when they will settle down
+    assert (by_id["P51"].more.who, by_id["P51"].more.needs) == ("adult", ("single",))
+    # the spouse is named ({spouse}), never "(Name)'s spouse"; only an event whose person has one at home names them
+    spouse_named = ["P50", "P56", "P57", "P58", "P63", "P64"]
+    assert sorted(eid for eid, ev in by_id.items() if me.uses_spouse(ev)) == spouse_named
+    for eid in spouse_named:
+        assert not any(re.search(r"(?i)(?<![({])\bspouse\b", w) for w in me._event_words(by_id[eid])), eid
+    # a crush is never on someone at home (the friend lives elsewhere), and never someone married's (single)
+    crush = by_id["P55"]
+    assert "a close friend" in crush.pages[0].text and "at home" not in " ".join(me._event_words(crush))
+    assert [c.label for c in crush.pages[0].choices] == [
+        "Tell the Friend", "Spend More Time Together", "Speak with a Trusted Relative", "Reflect Before Acting"]
+    assert len([o for c in crush.pages[0].choices for o in c.outcomes]) == 8          # VV's 4 x 2, VF1's limit
+    assert _effects(crush) == [[], [], [], [("happiness", 10, ce.TARGET_PERSON)], [], [], [], []]   # VV's B2
+    # the two elders: VV's mood on both (A1, B1, C1) is the person's and everyone else's at home (the spouse's)
+    both = [("happiness", 10, ce.TARGET_PERSON), ("happiness", 10, me.TARGET_OTHERS)]
+    assert _effects(by_id["P56"]) == [both, [], both, [], both, [], [], []]
+    # VV's two choices for the vow renewal, its fish a cake: everyone celebrates, and everyone eats far too much
+    vows = by_id["P57"]
+    assert [c.label for c in vows.pages[0].choices] == ["The Friend Says Yes at Once", "The Friend Asks What They'd Like"]
+    party = [("happiness", 15, ce.TARGET_EVERYONE), ("food", -10, ce.TARGET_PERSON)]
+    assert _effects(vows) == [party, party]
+    assert "fish" not in " ".join(me._event_words(vows)) and "cake" in vows.pages[0].choices[1].outcomes[0].result
+    # Family Day: the whole family is happy, whichever way the poster is made
+    day = _effects(by_id["P58"])
+    assert len(day) == 3 and day == [[("happiness", 10, ce.TARGET_EVERYONE)]] * 3
+
+
+PRESENTATION_EVENTS = {   # plan step 7 (the owner's item #27; Q60, Q63): title, Who, Needs, and VV's event
+    "P59": ("The Clothes That Felt Right", "teen or adult", ()),                # VV anrel36 (anrel13 merged in, Q6)
+    "P60": ("A New Beginning at Seventeen", "teen 17+", ()),                    # VV anrel16
+    "P61": ("A Different Look After All These Years", "elder", ()),             # VV anrel18
+    "P62": ("The Person They Have Always Been", "adult", ("two people",)),      # VV anrel15
+    "P63": ("Changing Together", "adult", ("a spouse at home",)),               # VV anrel20
+    "P64": ("New to the Family, New Name", "adult", ("a spouse at home",)),     # VV anrel31 (no presentation)
+}
+# The outcomes that change the person's presentation: (choice, outcome), in the list's order
+PRESENTATION_OUTCOMES = {"P59": [(0, 0)], "P60": [(1, 0)], "P61": [(0, 0), (0, 1)], "P62": [(1, 0)], "P63": [(0, 0)]}
+PRONOUN = re.compile(r"(?i)\((?:he/she|his/her|him/her|himself/herself)\)")
+
+
+def _has_presentation(o) -> bool:
+    return any(x.kind == "presentation" for x in o.effects)
+
+
+def test_the_presentation_events_change_only_the_look_and_name_the_person():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: (by_id[eid].title, by_id[eid].more.who, by_id[eid].more.needs) for eid in PRESENTATION_EVENTS} == \
+        PRESENTATION_EVENTS
+    assert {by_id[eid].more.pack for eid in PRESENTATION_EVENTS} == {"names"}
+    assert {by_id[eid].more.games for eid in PRESENTATION_EVENTS} == {("VF1", "VF2")}
+    assert {by_id[eid].more.kind for eid in PRESENTATION_EVENTS} == {"popup"}
+    found = {ev.more.id: [(ci, oi) for ci, c in enumerate(ev.pages[0].choices) for oi, o in enumerate(c.outcomes)
+                          if _has_presentation(o)] for ev in me.all_events()}
+    assert {eid: where for eid, where in found.items() if where} == PRESENTATION_OUTCOMES
+    # the other style only (the recorded sex never changes, Q60): Presentation: other, the event's person
+    other = ("presentation", 1, ce.TARGET_PERSON)
+    happy = ("happiness", 10, ce.TARGET_PERSON)
+    both = [happy, ("happiness", 10, me.TARGET_OTHERS)]
+    assert _effects(by_id["P59"]) == [[other, happy], [], [], [], [], [], [], []]
+    assert _effects(by_id["P60"]) == [[happy], [], [other], [], [], [], [], []]
+    assert _effects(by_id["P61"]) == [[other, happy], [other, happy], [], [], [], [], [], []]
+    assert _effects(by_id["P62"]) == [[], [], [other, happy], [], both, [], [], []]
+    assert _effects(by_id["P63"]) == [[other], [], [], [], both, [], [], []]
+    assert _effects(by_id["P64"]) == [[happy], [], [], [], [happy], [], [happy], []]
+    assert [c.label for c in by_id["P59"].pages[0].choices][0] == "Try the New Look"
+    assert [c.label for c in by_id["P60"].pages[0].choices][1] == "Try a Look That Can Be Changed Back"
+    # an event that can change (Name)'s look names (Name), never a pronoun: the game's pronouns follow the recorded
+    # sex, and the look may be the other one (plan rule 7)
+    for eid in PRESENTATION_OUTCOMES:
+        words = " ".join(me._event_words(by_id[eid]))
+        assert not PRONOUN.search(words), eid
+    # nobody is renamed, and no romance in the seventeen-year-old's event
+    assert not {x.kind for ev in me.all_events() for c in ev.pages[0].choices for o in c.outcomes
+                for x in o.effects} & {"name", "rename", "sex", "sex_change"}
+    assert not re.search(r"(?i)\b(date|dating|crush|romance|romantic|sweetheart|kiss)", " ".join(
+        me._event_words(by_id["P60"])))
+    # Changing Together is the couple's playful afternoon (VV's A1), with (Spouse) naming the other
+    assert "playful afternoon" in by_id["P63"].pages[0].choices[0].outcomes[0].result
+    assert me.uses_spouse(by_id["P63"]) and me.uses_spouse(by_id["P64"])
+
+
+def test_every_presentation_outcome_has_an_if_fallback_in_its_choice():
+    native = {eid: conds for conds, eid in re.findall(
+        r'^    \{ TRN\(L"[^"]*"\), \d, -?\d+, -?\d+, 0x[0-9A-F]+u, 0x[0-9A-F]+u, \{ [^}]* \}, \{ ([^}]*) \}, '
+        r'.*// (\w\d\d)$', INC.read_text(encoding="utf-8"), re.M)}
+    vf2 = {ev.more.id for ev in me.events_for("VF2")}
+    seen = 0
+    for ev in me.all_events():
+        outcomes = [o for c in ev.pages[0].choices for o in c.outcomes]
+        assert len(outcomes) <= 8, ev.more.id              # the shared text: Virtual Families 1 holds 8 an event
+        for c in ev.pages[0].choices:
+            shown = [o for o in c.outcomes if _has_presentation(o)]
+            for o in shown:
+                seen += 1
+                # drawn only while Change Sex and Gender Presentation is installed and started (the If:), and
+                # Content Filter F27 drops it
+                assert o.conditions == ["presentation available"], (ev.more.id, c.label)
+                assert "F27" in ce.outcome_tags(o), (ev.more.id, c.label)
+            if shown:
+                # another outcome of the same choice comes without it: no If:, no presentation, no F27
+                fallback = [o for o in c.outcomes if not o.conditions and not _has_presentation(o)]
+                assert fallback and all("F27" not in ce.outcome_tags(o) for o in fallback), (ev.more.id, c.label)
+            assert all(_has_presentation(o) for o in c.outcomes if o.conditions == ["presentation available"]), \
+                (ev.more.id, c.label)
+        if ev.more.id in vf2:   # the table's If: codes, 5 (presentation available) on each presentation outcome
+            want = [str(me.CONDITIONS[o.conditions[0]]) if o.conditions else "0" for o in outcomes]
+            assert native[ev.more.id].split(", ") == want, ev.more.id
+            assert all(code == "5" for code, o in zip(want, outcomes) if _has_presentation(o)), ev.more.id
+    assert seen == 6
 
 
 def test_the_extra_lines_are_refused_in_a_players_own_file():
@@ -135,6 +299,63 @@ def struct_fields(text: str) -> list[str]:
     return [re.sub(r"\s+", " ", line.split("//")[0]).strip() for line in body.splitlines() if line.split("//")[0].strip()]
 
 
+
+# Random Events Scale With Money (the owner's Q55; the main PC on VF1 #318 and VF2 #776, 2026-12-15): a More Event's
+# money is scaled, except where its WORDS fix the amount -- a price its button names ("Buy Ice Cream for Everyone
+# ($15)") or a small amount its text, button or result names (a coin, a tip, pocket change, a few dollars...), an
+# event with no choice included. Each (event, choice, outcome) that keeps its amount, and the words that say so.
+KEPT = {("P01", 0, 0), ("P20", 1, 0), ("P27", 0, 0),          # the button names the price
+        ("P19", 0, 0), ("E02", 0, 0), ("E04", 0, 0), ("E07", 0, 0),
+        ("P36", 0, 1)}                                         # its result: "went out for ice cream anyway"
+SMALL = {"P19": "a coin under the pillow", "E02": "a small thank-you", "E04": "your loose change",
+         "E07": "we forgive every late fee"}
+
+
+def _table_rows():
+    """The ids of gMoreEvents' rows, in order (b200moreevents_data.inc), with each row's text."""
+    table = INC.read_text(encoding="utf-8").split("static const MeInfo gMoreEvents[ME_COUNT] = {", 1)[1]
+    table = table.split("\n};", 1)[0]
+    return [(m.group(2), m.group(1)) for m in re.finditer(r"^    (\{ .*\}),   // ([EP]\d\d)$", table, re.M)]
+
+
+def test_an_amount_the_words_name_or_call_small_is_never_scaled():
+    events = {ev.more.id: ev for ev in me.events_for("VF2")}
+    kept = {(ev.more.id, c_i, o_i) for ev in events.values() for c_i, c in enumerate(ev.pages[0].choices)
+            for o_i, o in enumerate(c.outcomes) if me.keeps_its_amount(ev.pages[0], c, o)}
+    assert kept == KEPT
+    for eid, words in SMALL.items():
+        assert words in events[eid].pages[0].text and me.names_a_small_amount(events[eid].pages[0].text), eid
+    for words in ("a tip", "some pocket change", "a few dollars", "two coins", "$5", "went out for ice cream anyway",
+                  "an ice-cream cone"):
+        assert me.names_a_small_amount(words), words
+    for words in ("Help Set It Up", "Go Out to Dinner", "Tidy Town Award", "Enjoy the Free Watering"):
+        assert not me.names_a_small_amount(words), words
+    # The Big Game's loss is its result's ice cream (the main PC, 2026-12-15); Anniversary Dinner's dinner out stays
+    # scaled: neither its text nor its button names a small amount
+    big = events["P36"].pages[0].choices[0].outcomes[1]
+    assert "ice cream" in big.result and me.names_a_small_amount(big.result)
+    dinner = events["P33"].pages[0]
+    assert not any(me.names_a_small_amount(w) for w in [dinner.text] + [c.label for c in dinner.choices])
+    # the table marks them: bit k of the row's last value is outcome k, in choice order (as outcomeFilters)
+    rows = _table_rows()
+    assert len(rows) == len(events)
+    for eid, row in rows:
+        mask = int(re.search(r", (0x[0-9A-F]+)u \}$", row).group(1), 16)
+        outs = [(c_i, o_i) for c_i, c in enumerate(events[eid].pages[0].choices) for o_i in range(len(c.outcomes))]
+        assert mask == sum(1 << k for k, (c_i, o_i) in enumerate(outs) if (eid, c_i, o_i) in KEPT), eid
+    assert "unsigned kept;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
+    # MePlay draws each choice's outcome with it, so the line and the money made agree
+    play = func(DLL, "static int MePlay(int index, int person) {")
+    # a choice with no outcome left shows "(no effect)" (kCeNoOutcome), which has no amount to keep
+    assert play.index("gMeKeptAmount = outcome[k] >= 0 && MeKeepsItsAmount(m, k, outcome[k]);") < \
+        play.index("CeResultText(o,") < \
+        play.index("gMeKeptAmount = false;")
+    scaled = func(DLL, "static int MeMoneyScaled(int amount) {")
+    assert "if (gMeKeptAmount) return amount;" in scaled
+    # whether the family can pay: each loss as it will be made (VF1's MeCostNow), kept or grown
+    cost = func(DLL, "static int MeCost(const MeInfo &m) {")
+    assert "bool named = MeKeepsItsAmount(m, c, o);" in cost and "named ? -least : -MeMoneyGrown(least)" in cost
+
 def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_events():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     assert struct_fields(DLL)[-3:] == ["int (__cdecl *query)(int what, int slot);",
@@ -154,9 +375,31 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 67, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 95, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
+
+
+def test_the_table_marks_each_pack_event_and_the_dll_keeps_them_out_without_the_row():
+    """Family Event Packs (the owner, Q62 of 2026-12-14): the pack events are built into the DLL with the rest, each
+    marked in the table; the DLL reads FamilyEventPacks=1 from More Events.ini and, without it, keeps every marked event
+    out the way a ticked Content Filter keeps one out (MeKeptOut): never drawn, never listed by Pick an Event, never
+    played from a pick kept from before."""
+    marks = {i: int(m) for m, i in re.findall(r"gMeP\d+, ([01]), 0x[0-9A-F]+u \},\s+// ([EP]\d\d)$",
+                                              INC.read_text(encoding="utf-8"), re.M)}
+    assert len(marks) == len(me.events_for("VF2"))
+    assert {i for i, m in marks.items() if m} == {ev.more.id for ev in me.events_for("VF2") if ev.more.pack}
+    assert "int pack;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
+    read = func(DLL, "static void ReadMoreEvents() {")
+    assert read.index("gMePacksOn = false;") < read.index("gHost->version < 2")
+    assert 'gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;' in read
+    kept = func(DLL, "static bool MeKeptOut(const MeInfo &m) {")
+    assert kept.splitlines()[1].split("//")[0].strip() == "if (m.pack && !gMePacksOn) return true;"
+    # every way in asks MeKeptOut: the draw (MeCanHappen), Pick an Event's list and a kept pick (MoreCan)
+    assert "MeKeptOut(m)" in func(DLL, "static int MeCanHappen(const MeInfo &m) {")
+    assert "!MeKeptOut(gMoreEvents[i])" in func(DLL, "static void MeListBuild() {")
+    assert "MeKeptOut(gMoreEvents[index])" in func(DLL, 'extern "C" __declspec(dllexport) int __cdecl '
+                                                        'B200CustomEvents_MoreCan(int index) {')
 
 
 def test_the_replacement_chance_is_kept_on_its_steps():
@@ -291,15 +534,27 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     log: list = []
     ini = folder / patcher.MORE_EVENTS_FILE
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "content_notes"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     # Every Random Event Can Happen: the row writes the key the DLL reads (MeEveryEventCanHappen)
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "every_event_can_happen"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     assert log[-1]["every_event_can_happen"] is True and log[-1]["more_events_replace_percent"] == 30
+    assert log[-1]["family_event_packs"] is False
+    # Family Event Packs: the row writes the key the DLL reads (FamilyEventPacks=1); without it the packs stay out
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "more_events", "family_event_packs"}, log)
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=1\r\n"
+                                b"ReplacePercent=30\r\n")
+    assert log[-1]["family_event_packs"] is True
+    assert patcher.more_events_ini(False, packs=True) == patcher.more_events_ini(False, False, None, True)
+    assert b"\r\n" + me.PACKS_KEY.encode() + b"=1\r\n" in patcher.more_events_ini(False, packs=True)
     # the replacement chance: the one given, else the folder's own (read before the refresh), else 30
     patcher.write_custom_events(ns(custom_events_dir=str(events), more_events_replace_percent=50), tmp_path,
                                 {"custom_events", "more_events"}, log)
@@ -318,6 +573,9 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "every_event_can_happen"}, log)
     assert not ini.exists()
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "family_event_packs"}, log)
+    assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events"}, log)
     assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"more_events"}, log)
@@ -329,6 +587,46 @@ def test_the_owners_defaults_and_select_all_tick_it():
     import offline_vf2_patcher_gui as gui
     assert "more_events" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
     assert "every_event_can_happen" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+
+
+def test_the_family_event_packs_row_is_off_by_default_and_owners_defaults_and_select_all_tick_it():
+    """The owner (Q62, 2026-12-14): "the packs get their own row like VV's: off by default, and Owner's Defaults and
+    Select All tick it" -- the Virtual Villagers patcher's Isola Grand Event Collection row, which needs the rows that
+    run its events. Here the packs' events need More Events (and so Custom Events): ticking the row ticks them."""
+    import export_offline_patch_bundle as exporter
+    import offline_vf2_patcher as patcher
+    import offline_vf2_patcher_gui as gui
+    row = next(s for s in exporter.SETTINGS if s["id"] == "family_event_packs")
+    assert (row["label"], row["default"], row["category"]) == ("Family Event Packs", False, "optional")
+    for words in ("Families of Every Kind", "Names, Coming Out and Presentation", "Nobody is ever renamed",
+                  "With this row off, none of them can come, and Pick an Event does not list them",
+                  "**Needs More Events (and Custom Events); ticking this ticks it.**",
+                  "Off by default; Owner's Defaults and Select All Patches tick it.",
+                  "Not yet tested in a running game."):
+        assert words in row["description"], words
+    ids = [s["id"] for s in exporter.SETTINGS]
+    assert ids.index("family_event_packs") == ids.index("every_event_can_happen") + 1
+    assert exporter.PATCHER_FILE_SETTINGS["family_event_packs"] == ("custom_events", "more_events")
+    assert "family_event_packs" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
+    assert "family_event_packs" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS | gui.SELECT_ALL_OFF_SETTING_IDS
+    assert patcher.FAMILY_EVENT_PACKS_SETTING == me.PACKS_SETTING
+    # the patcher's own dependencies: ticking the row ticks More Events (and what that needs); without More Events
+    # the row is never enabled, so the packs never come alone
+    rows = ("core_executable", "render_unicode_in_game_fonts", "custom_events", "more_events", "family_event_packs")
+    manifest = {
+        "settings": [{"id": i, "label": i, "description": "", "default": False, "category": "optional"} for i in rows],
+        "asset_patches": [{"file_path": "a", "requires": ["core_executable", "custom_events"]},
+                          {"file_path": "b", "requires": ["core_executable", "render_unicode_in_game_fonts"]}],
+        "export_summary": {"patcher_file_settings": {k: list(v) for k, v in exporter.PATCHER_FILE_SETTINGS.items()
+                                                     if k in rows}},
+    }
+    settings = patcher.manifest_settings(manifest)
+    assert patcher.setting_dependencies(manifest, settings)["family_event_packs"] >= {"custom_events", "more_events"}
+    assert "family_event_packs" in gui.owners_default_selection(settings)
+    on = patcher.effective_settings_report(manifest, settings, set(rows))
+    assert "family_event_packs" in on["enabled"]
+    off = patcher.effective_settings_report(manifest, settings, set(rows) - {"more_events"})
+    assert "family_event_packs" not in off["enabled"]
 
 
 def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
@@ -370,6 +668,7 @@ static int gCount = 3, gTv = 0, gNight = 0, gWeather = 0, gWeeds = 0, gTrash = 0
 static int gEffects[32][3], gEffectCount, gDone, gChoice;
 // the woman has a career and the girl and the boy are hers; nobody is married (no spouse at home)
 static int gCareer[3] = { 0, 3, 0 }, gMarried[3] = { 0, 0, 0 }, gChildOf[3][3] = { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 1, 0 } };
+static int gSpouse[3] = { -1, -1, -1 };   // each one's spouse at home (ME_Q_SPOUSE): nobody's
 static int gWatch, gSaw;   // the trip's words for a baby: a line that has the person talk
 static const wchar_t *const kTalk[] = { L"is still telling", L"wished they could stay", L"are we there yet" };
 static const char *__cdecl TestName(int slot) { return slot == 3 ? "Zo\xc3\xab Smith" : slot == 5 ? "Ann Smith" : "Bo Lee"; }
@@ -388,6 +687,7 @@ static int __cdecl TestQuery(int what, int slot) {
     case ME_Q_MONEY: return gMoney;
     case ME_Q_CAREER: return Index(slot) >= 0 ? gCareer[Index(slot)] : -1;
     case ME_Q_MARRIED: return Index(slot) >= 0 ? gMarried[Index(slot)] : 0;
+    case ME_Q_SPOUSE: return Index(slot) >= 0 ? gSpouse[Index(slot)] : -1;
     case ME_Q_CHILD_OF: return Index(slot & 0xFF) >= 0 && Index(slot >> 8) >= 0 ? gChildOf[Index(slot & 0xFF)][Index(slot >> 8)] : 0;
     }
     return 0;
@@ -422,7 +722,9 @@ static int __cdecl TestGamePopup(const VF2CustomEventsPopup *p) {   // the execu
     if (p) gGameEmail += p->email;
     return gGameAnswer;
 }
+static const wchar_t *gLastTitle;   // the title of the last event shown in this DLL's own window
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    gLastTitle = title;
     if (gWatch) for (int k = 0; k < 3; ++k) if (wcsstr(text, kTalk[k])) ++gSaw;
     ++gWindows;
     if (gPrintEscaped) {
@@ -460,12 +762,45 @@ static void Bio(unsigned char *v, const char *name, int head, int body, const ch
     strcpy_s((char *)b + 0x34, 0x1A, father); strcpy_s((char *)b + 0x4E, 0x1A, mother);
     *(int *)(b + 0x68) = fatherHead; *(int *)(b + 0x6C) = fatherBody;
 }
+// plan step 5: the slots event `m` may pick with these needs and words, over many draws ("-": nobody)
+static void Fits(const char *label, MeInfo &m, unsigned needs, CePage *page) {
+    m.needs = needs;
+    m.page = page;
+    unsigned seen = 0;
+    for (int r = 0; r < 300; ++r) { int p = MeCanHappen(m); if (p >= 0 && p < 32) seen |= 1u << p; }
+    printf(" %s=", label);
+    if (!seen) printf("-");
+    for (int s = 0, first = 1; s < 32; ++s)
+        if ((seen >> s) & 1u) { printf(first ? "%d" : ",%d", s); first = 0; }
+}
+static char gWhole[1300];   // the Names file's whole name of the stored "Bea" (the Family History DLL, stood in)
+static int __cdecl TestLogName(const char *stored, char *out, int cap) {
+    const char *w = strcmp(stored, "Bea") == 0 ? gWhole : stored;
+    int n = (int)strlen(w);
+    if (n >= cap) return 0;
+    memcpy(out, w, (size_t)n + 1);
+    return n;
+}
+static FARPROC TestHistory(const char *name) {
+    return strcmp(name, "B200History_LogName") == 0 ? (FARPROC)&TestLogName : 0;
+}
+static void PrintFill(const wchar_t *text, int person) {
+    wchar_t *filled = MeFill(text, person);
+    printf("F|"); Put(filled ? filled : L"(none)"); printf("\n");
+    free(filled);
+}
+static void PrintNamed(const wchar_t *text, int person) {   // a Custom Event's words (CeWithName)
+    wchar_t *filled = CeWithName(text, person);
+    printf("C|"); Put(filled ? filled : L"(none)"); printf("\n");
+    free(filled);
+}
 int wmain(int argc, wchar_t **argv) {
     gModule = GetModuleHandleW(0);
     _setmode(_fileno(stdout), _O_BINARY);
     static VF2CustomEventsHost host = { 2, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily };
     gHost = &host;
     gMoreOn = true;
+    gMePacksOn = true;                            // Family Event Packs ticked: the "packs" mode turns it off
     gTestPopup = TestPopup;
     gMeFact = TestQuery;                          // the stand-in's career, marriage and children ("facts": the DLL's own)
     gCeSeed = 12345;
@@ -557,6 +892,17 @@ int wmain(int argc, wchar_t **argv) {
         CountFn count = tr ? (CountFn)GetProcAddress(tr, "StubCount") : 0;
         AskedFn asked = tr ? (AskedFn)GetProcAddress(tr, "StubAsked") : 0;
         if (!count || !asked) return 2;
+        // a stand-in vf2gender_b200.dll (argv[3]): If: presentation available holds, so those outcomes come too
+        if (argc > 3 && !LoadLibraryW(argv[3])) return 3;
+        // the three as villagers the DLL can read (MeVillager), so If: hair available holds and the new-hairstyle
+        // outcomes come too
+        static unsigned char v[3][0x1BB50];
+        for (int i = 0; i < 3; ++i) {
+            *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; *(int *)(v[i] + 0x6A80) = 7;
+            strcpy_s((char *)v[i] + 0x6A64, 0x19, TestName(gSlots[i]));
+        }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
         gPrintEscaped = true;
         gMoreNotes = true;                        // a content note too, where an event has one
         for (int m = 0; m < MX_COUNT; ++m)                    // the mixers: many times each, both trip choices
@@ -739,6 +1085,100 @@ int wmain(int argc, wchar_t **argv) {
         printf(" %d\n", MeFactFromGame(ME_Q_CAREER, 5));
         return 0;
     }
+    if (!wcscmp(what, L"couples")) {              // plan step 5: single, a same-sex spouse at home and {spouse}
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (8), slot 5 Ann (30), slot 9 Bea (40)
+        gAges[2] = 40 * 20; gGender[2] = 1;               // Ann and Bea: two women (the recorded sex, +0x6A58)
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        gMeFact = MeFactFromGame;                         // the DLL's own reading: the Family Tree's couple record
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bea", 9, 2, "", "", 0, 0);
+        static unsigned char tree[0x6C8 * 2];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 1;
+        unsigned char *rec = tree + 0x6C8 - 0x6C0;
+        rec[0] = 1;                                       // Ann and Bea, the recorded couple (UpdateParents wrote it)
+        rec[0x04 + 0x1A] = 1; *(int *)(rec + 0x04 + 0x28) = 5;
+        rec[0xDC + 0x1A] = 1; *(int *)(rec + 0xDC + 0x28) = 9;
+        static wchar_t plainText[] = L"{name} takes a walk.", namedText[] = L"{name} and {spouse} take a walk.";
+        static CePage plain = { plainText, 0, 0 }, named = { namedText, 0, 0 };
+        static MeInfo m;
+        m.title = L"Test"; m.kind = 2; m.ageLow = -1; m.ageHigh = -1;
+        const unsigned single = 1u << ME_NEED_SINGLE, same = 1u << ME_NEED_SAME_SEX_SPOUSE, spouse = 1u << ME_NEED_SPOUSE;
+        printf("couple");
+        Fits("same", m, same, &plain); Fits("single", m, single, &plain); Fits("spouse", m, spouse, &named);
+        gGender[2] = 0;                                   // Bea's recorded sex male: a man and a woman
+        printf("\nmixed"); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &named);
+        gGender[2] = 1;
+        gCount = 2;                                       // Bea not at home (no longer a family member)
+        printf("\naway"); Fits("same", m, same, &plain); Fits("single", m, single, &plain);
+        Fits("named", m, spouse, &named);
+        gCount = 3;
+        rec[0x04 + 0x1A] = 0; rec[0xDC + 0x1A] = 0;       // nobody recorded married: two single adults, a child
+        printf("\nunmarried"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        rec[0x04 + 0x1A] = 1; rec[0xDC + 0x1A] = 1;
+        gEveryEventCanHappen = true;                      // never skips who the event is about
+        printf("\nevery"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        Fits("spouse", m, spouse, &plain); Fits("named", m, spouse, &named);
+        gGender[2] = 0; Fits("mixed", m, same, &plain); gGender[2] = 1;
+        gCount = 2; Fits("away", m, spouse, &named); gCount = 3;
+        gEveryEventCanHappen = false;
+        printf("\n");
+        PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        PrintFill(L"{spouse} smiles at {name}.", 9);
+        PrintFill(L"{name} and {spouse}", 3);             // no spouse: "someone", as {name} with nobody
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // Custom Events' {name}: the stored name
+        strcpy_s(gWhole, sizeof(gWhole), "Beatrix ");
+        for (int k = 0; k < 110; ++k) strcat_s(gWhole, sizeof(gWhole), "Alexandra-");
+        strcat_s(gWhole, sizeof(gWhole), "Rose");
+        gMeHistory = TestHistory;                         // Bea's whole name in the Names file: never put in the text
+        PrintFill(L"{name} and {spouse} renew their vows.", 5);
+        PrintFill(L"{spouse} smiles at {name}.", 9);      // the stored names (the draw step shows them whole)
+        PrintNamed(L"{name} gains 5 happiness.", 9);      // and Custom Events' {name}
+        gMeHistory = MeHistoryExport;
+        return 0;
+    }
+    if (!wcscmp(what, L"elders")) {               // one rule for needs 9, 11 and {spouse}: a spouse at home, any generation
+        static unsigned char v[3][0x1BB50];               // slot 3 Cy (25, the heir), slot 5 Ann (70), slot 9 Bea (72)
+        gAges[0] = 25 * 20; gAges[1] = 70 * 20; gAges[2] = 72 * 20; gGender[2] = 1;   // Ann and Bea: two women
+        for (int i = 0; i < 3; ++i) { *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
+        gMeFact = MeFactFromGame;                         // the DLL's own reading of the Family Tree: no stand-in spouse
+        Bio(v[0], "Cy", 1, 1, "", "", 0, 0);
+        Bio(v[1], "Ann", 4, 7, "", "", 0, 0);
+        Bio(v[2], "Bea", 9, 2, "", "", 0, 0);
+        static unsigned char tree[0x6C8 * 3];
+        gMeTreeTried = true; gMeTree = tree;
+        *(int *)(tree + 4) = 2;                           // two generations: Ann and Bea's, then their heir Cy's
+        unsigned char *old = tree + 0x6C8 - 0x6C0, *now = tree + 2 * 0x6C8 - 0x6C0;
+        old[0] = 1; now[0] = 1;
+        strcpy_s((char *)old + 0x04, 0x19, "Ann"); old[0x04 + 0x1A] = 1; *(int *)(old + 0x04 + 0x28) = 5;
+        strcpy_s((char *)old + 0xDC, 0x19, "Bea"); old[0xDC + 0x1A] = 1; *(int *)(old + 0xDC + 0x28) = 9;
+        strcpy_s((char *)now + 0x04, 0x19, "Cy"); now[0x04 + 0x1A] = 1; *(int *)(now + 0x04 + 0x28) = 3;   // unmarried
+        static wchar_t plainText[] = L"{name} takes a walk.", namedText[] = L"{name} and {spouse} take a walk.";
+        static CePage plain = { plainText, 0, 0 }, named = { namedText, 0, 0 };
+        static MeInfo m;
+        m.title = L"Test"; m.kind = 2; m.ageLow = -1; m.ageHigh = -1;
+        const unsigned single = 1u << ME_NEED_SINGLE, same = 1u << ME_NEED_SAME_SEX_SPOUSE, spouse = 1u << ME_NEED_SPOUSE;
+        printf("elders");                                 // no Family History DLL: only the Family Tree's records
+        Fits("single", m, single, &plain); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &plain);
+        Fits("named", m, spouse, &named);
+        printf(" married %d %d %d\n", MeFactFromGame(ME_Q_MARRIED, 5), MeFactFromGame(ME_Q_MARRIED, 9),
+               MeFactFromGame(ME_Q_MARRIED, 3));
+        PrintFill(L"{name} and {spouse}", 9);
+        gGender[2] = 0;                                   // Bea's recorded sex male: a man and a woman
+        printf("mixed"); Fits("same", m, same, &plain); Fits("spouse", m, spouse, &plain);
+        gGender[2] = 1;
+        strcpy_s((char *)old + 0xDC, 0x19, "Zed");        // the record's slot 9 is someone else's now: a stale record
+        printf("\nstale"); Fits("single", m, single, &plain); Fits("same", m, same, &plain);
+        strcpy_s((char *)old + 0xDC, 0x19, "Bea"); *(int *)(old + 0xDC + 0x28) = -1;   // Bea died (ReportDeath)
+        printf("\nwidowed"); Fits("single", m, single, &plain); Fits("spouse", m, spouse, &plain);
+        printf("\n");
+        return 0;
+    }
     if (!wcscmp(what, L"needs")) {                // what an event's words take for granted about its person
         printf("card %d", Person(L"The Handmade Card"));                         // the woman: her children are home
         gChildOf[0][1] = 0; printf(" %d", Person(L"The Handmade Card"));         // only the boy is hers
@@ -785,6 +1225,39 @@ int wmain(int argc, wchar_t **argv) {
         MeHappen(Find(L"Pen Pal"), 3);            // not shown: nothing happened, nothing logged
         return 0;
     }
+    if (!wcscmp(what, L"money")) {                // Random Events Scale With Money, with a stand-in money DLL (+$500)
+        if (argc < 3 || !LoadLibraryW(argv[2])) return 2;
+        static const struct { const wchar_t *title; int choice, person; } kPlay[] = {
+            { L"The Ice Cream Truck", 0, 3 }, { L"Fix-It Afternoon", 1, 5 }, { L"The Lost Tooth", 0, 3 },
+            { L"Lost Tooth", 0, 3 }, { L"Lost Cat Found", 0, 5 }, { L"Neighborhood Yard Sale", 0, 5 },
+            { L"Library Late Fee Amnesty", 0, 5 }, { L"Utility Rebate", 0, 5 }, { L"The Lemonade Stand", 0, 3 },
+            { L"Anniversary Dinner", 0, 5 } };
+        for (const auto &p : kPlay) {
+            gChoice = p.choice;
+            gEffectCount = 0;
+            MeHappen(Find(p.title), p.person);
+            for (int i = 0; i < gEffectCount; ++i)
+                if (gEffects[i][0] == CE_MONEY) { printf("M|"); Put(p.title); printf("|%d\n", gEffects[i][1]); }
+            gEffectCount = 0;
+        }
+        for (int r = 0; r < 64; ++r) {            // The Big Game, until it is lost (its second outcome: ice cream)
+            gChoice = 0;
+            gEffectCount = 0;
+            MeHappen(Find(L"The Big Game"), 3);
+            int lost = 0;
+            for (int i = 0; i < gEffectCount; ++i)
+                if (gEffects[i][0] == CE_MONEY) { printf("M|The Big Game|%d\n", gEffects[i][1]); lost = 1; }
+            gEffectCount = 0;
+            if (lost) break;
+        }
+        gMarried[1] = 1;                          // whether the family can pay: as the money will be made
+        gMoney = 539; printf("A|%d", Person(L"Anniversary Dinner"));      // its $40 grows to $540
+        gMoney = 540; printf(" %d", Person(L"Anniversary Dinner"));
+        gMoney = 14; printf(" %d", Person(L"The Ice Cream Truck"));       // its button's $15 does not grow
+        gMoney = 15; printf(" %d\n", Person(L"The Ice Cream Truck"));
+        gMoney = 100000; gMarried[1] = 0;
+        return 0;
+    }
     if (!wcscmp(what, L"override")) {             // Pick an Event's override: only the time of day and the weather
         gTv = 0; gNight = 0; gWeather = 3;        // no TV, daytime, a storm
         int fire = Find(L"Fireflies"), snow = Find(L"Snow Day"), sunny = Find(L"Weather Gadget");
@@ -813,6 +1286,37 @@ int wmain(int argc, wchar_t **argv) {
         int forced = B200CustomEvents_MorePlayIndexOverride(fire);
         printf("play %d %d done %d after %d\n", plain, forced, gDone - done, B200CustomEvents_MoreCan(fire));
         printf("tvplay %d done %d\n", B200CustomEvents_MorePlayIndexOverride(tv), gDone - done);
+        return 0;
+    }
+    if (!wcscmp(what, L"packs")) {                // Family Event Packs: the ini's key, then each way in, off and on
+        static void *list[0x61];
+        for (int i = 1; i < 0x61; ++i) list[i] = (void *)(size_t)(0x1000 + i);
+        host.eventList = list; host.eventListEnd = 0x61;
+        B200CustomEvents_Startup(&host);
+        printf("ini %d %d\n", gMoreOn ? 1 : 0, gMePacksOn ? 1 : 0);
+        gMoreOn = true;
+        gMeReplacePercent = 100;
+        int pack = Find(L"The Name That Fits"), plain = Find(L"Power Nap"), packs = 0;
+        for (int i = 0; i < ME_COUNT; ++i) packs += gMoreEvents[i].pack ? 1 : 0;
+        for (int on = 0; on < 2; ++on) {
+            gMePacksOn = on != 0;
+            int drawn = 0, natural = 0;
+            for (int k = 0; k < 400; ++k) {       // natural popups: a pack event is never among those drawn
+                int before = gDone;
+                gLastTitle = 0;
+                B200CustomEvents_Natural(2);
+                natural += gDone - before;
+                int shown = gLastTitle ? Find(gLastTitle) : -1;
+                if (shown >= 0 && gMoreEvents[shown].pack) ++drawn;
+            }
+            int listed = 0;
+            for (int n = 0; B200CustomEvents_MoreIndex(n) >= 0; ++n)
+                if (B200CustomEvents_MoreIndex(n) < ME_COUNT && gMoreEvents[B200CustomEvents_MoreIndex(n)].pack) ++listed;
+            printf("on %d count %d packs %d listed %d can %d plain %d person %d drawn %d natural %d play %d\n", on,
+                   B200CustomEvents_MoreCount(), packs, listed, B200CustomEvents_MoreCan(pack),
+                   B200CustomEvents_MoreCan(plain), MeCanHappen(gMoreEvents[pack]), drawn, natural > 0 ? 1 : 0,
+                   B200CustomEvents_MorePlayIndexOverride(pack));
+        }
         return 0;
     }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
@@ -1003,6 +1507,46 @@ def run(harness, what: str, *extra: str) -> str:
     return out.stdout.decode("utf-8")
 
 
+@pytest.fixture(scope="module")
+def money_stand_in(harness):
+    """A stand-in vf2moneyevents_b200.dll: B200MoneyEvents_Scale adds $500 to a gain or a loss (the rule with $5,000)."""
+    tmp = harness.parent / "money"
+    tmp.mkdir(exist_ok=True)
+    src = tmp / "money.cpp"
+    src.write_text('extern "C" __declspec(dllexport) int __cdecl B200MoneyEvents_Scale(int a) '
+                   "{ return a > 0 ? a + 500 : a < 0 ? a - 500 : 0; }\n", encoding="utf-8")
+    dll = tmp / "vf2moneyevents_b200.dll"
+    bat = tmp / "build.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /LD "{src}" /Fo"{tmp}\\\\" /Fe"{dll}" || exit /b 1\r\n', encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return dll
+
+
+def test_more_events_money_is_scaled_except_where_its_words_fix_it(harness, money_stand_in):
+    got, afford = {}, None
+    for line in run(harness, "money", str(money_stand_in)).splitlines():
+        if line.startswith("M|"):
+            _m, title, amount = line.split("|")
+            got[title] = int(amount)
+        elif line.startswith("A|"):
+            afford = line[2:].split()
+    assert got["The Ice Cream Truck"] == -15 and got["Fix-It Afternoon"] == -20   # the button's price
+    assert got["The Lost Tooth"] == -1                                               # "Leave a Dollar Under the Pillow"
+    assert got["Lost Tooth"] == 1                                                    # "a coin under the pillow"
+    assert 15 <= got["Lost Cat Found"] <= 40                                         # "a small thank-you"
+    assert 10 <= got["Neighborhood Yard Sale"] <= 60                                 # "your loose change"
+    assert 5 <= got["Library Late Fee Amnesty"] <= 25                                # "every late fee"
+    assert 520 <= got["Utility Rebate"] <= 545                                       # words that fix nothing: scaled
+    assert 505 <= got["The Lemonade Stand"] <= 530
+    assert got["Anniversary Dinner"] == -540
+    assert got["The Big Game"] == -10                                                # "went out for ice cream anyway"
+    # whether it can happen: Anniversary Dinner's $40 is $540 now; The Ice Cream Truck's $15 stays $15
+    assert afford[:3] == ["-1", "5", "-1"] and afford[3] != "-1", afford
+
+
 def test_the_ini_turns_it_on_and_a_version_1_host_never_does(harness):
     ini = harness.parent / "More Events.ini"
     ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\n")
@@ -1138,6 +1682,17 @@ AGE_FIXES = {   # fix/more-events-age-and-water: the owner's age rule (a child u
 }
 
 
+def test_the_elder_is_45_the_age_of_the_old_head():
+    # the owner's elder (2026-12-14): 45 or more, where the game itself draws the old head (900 age units)
+    assert me.WHO["elder"] == (45, None) and me.age_bounds("elder") == (45, None)
+    sites = (ROOT / "runtime" / "native" / "b200headlook" / "b200headlook_sites.h").read_text(encoding="utf-8")
+    assert re.search(r"#define HL_OLD_HEAD_UNITS 0x384\b", sites) and 45 * 20 == 0x384
+    assert sorted(ev.more.id for ev in me.all_events() if ev.more.who == "elder") == ["P46", "P48", "P56", "P61"]
+    rows = re.findall(r"^    \{ TRN\(L\"[^\"]*\"\), \d, (-?\d+), (-?\d+), .*// (\w\d\d)$", INC.read_text(encoding="utf-8"), re.M)
+    assert {eid: (int(lo), int(hi)) for lo, hi, eid in rows if eid in ("P46", "P48", "P56", "P61")} == {
+        "P46": (900, -1), "P48": (900, -1), "P56": (900, -1), "P61": (900, -1)}
+
+
 def test_the_age_limited_events_and_lines_are_the_fixes():
     by_id = {ev.more.id: ev for ev in me.all_events()}
     assert {eid: by_id[eid].more.who for eid in AGE_FIXES} == AGE_FIXES
@@ -1188,6 +1743,16 @@ def test_src_and_work_hold_the_same_more_events():
 PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for granted about its person
     "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
     "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
+    "P44": ("their child 5+",),                  # The Parent Who Wanted to Understand: "Hug Your Child First"
+    "P47": ("a job",),                           # A New Name at Work: "at work"
+    "P50": ("a spouse at home",),                # The Couple and the New Name: "(Spouse) has been thinking"
+    "P51": ("single",),                          # Happy Without Romance: "when (Name) will settle down"
+    "P55": ("single",),                          # A Close Friend: feelings for a friend, never someone married
+    "P56": ("a same-sex spouse at home",),       # Still Sweethearts: "(Name) and (Spouse)", two elders
+    "P57": ("a same-sex spouse at home",),       # Renewing Their Vows: "vows"
+    "P58": ("their child 5+", "a same-sex spouse at home"),   # Family Day at School: "the kids", "(Spouse)"
+    "P63": ("a spouse at home",),                # Changing Together: "(Name) and (Spouse)"
+    "P64": ("a spouse at home",),                # New to the Family, New Name: "Since marrying (Spouse)"
 }
 
 
@@ -1200,7 +1765,7 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     query = func(gen_block(), "static int __cdecl VF2CustomEventsQuery(int what, int slot) {")
     assert "case 9:" in query and "case 10:" not in query and "VF2MoreEvents" + "ChildOf" not in gen_text()
     src = DLL.replace("\r\n", "\n")
-    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF"):
+    for what in ("ME_Q_CAREER", "ME_Q_MARRIED", "ME_Q_CHILD_OF", "ME_Q_SPOUSE"):
         assert f"gHost->query({what}" not in src and f"gMeFact({what}" in src
     assert "static int (__cdecl *gMeFact)(int what, int slot) = MeFactFromGame;" in src
     # the Family Tree's address: only Last Names' proven FAMILY_TREE pins, each found once, all the same address
@@ -1211,8 +1776,13 @@ def test_an_event_needs_what_its_words_take_for_granted_and_the_money_it_takes()
     # only a recorded marriage: the executable's same-sex fallback pair also pairs an open or abandoned proposal
     assert "VF2MarriagePair(" not in src
     spouse = func(src, "static int MeSpouseAtHome(int slot) {")
-    assert ("if (a < 0 || b < 0 || a == b) return slot != a && slot != b ? MeLoggedSpouseAtHome(slot) : -1;"
-            in spouse and "MeHome(other)" in spouse)
+    assert "MeHome(other)" in spouse and "if (slot == a || slot == b) return -1;" in spouse
+    # then an earlier generation's couple (each slot checked with its record's name), and only then the log
+    walk = spouse.index("for (int g = MeGenerations() - 1; g >= 1; --g) {")
+    assert walk < spouse.index("int p = MeRecordedAtHome(old, 0), q = MeRecordedAtHome(old, 1);") < \
+        spouse.index("return MeLoggedSpouseAtHome(slot);")
+    recorded = func(src, "static int MeRecordedAtHome(const unsigned char *rec, int place) {")
+    assert "MeVillager(slot)" in recorded and "MeSameName(peep, v + ME_V_NAME)" in recorded
     # someone outside the recorded couple (an earlier generation's parent): the spouse the Family History log last named
     logged = func(src, "static int MeLoggedSpouseAtHome(int slot) {")
     assert 'MeHistory("B200History_LoggedSpouse")' in logged and "gHost->people(" in logged
@@ -1281,6 +1851,218 @@ def test_the_dll_reads_the_job_the_spouse_and_the_children_itself(harness):
     ]
 
 
+# ---------------------------------------------------------------- plan step 5: couples and {spouse}
+EVENT = """Event: Test
+Id: P99
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+{needs}Text: (Name) and (Spouse) take a walk.
+Choice: Go
+Outcome: 1
+Result: They enjoy it. (no effect)
+"""
+
+
+def _parsed(needs: str):
+    return me.checked(ce.parse(EVENT.format(needs=needs), "More Events", more=me.MoreSyntax))[0]
+
+
+def test_the_new_needs_and_the_spouse_placeholder():
+    assert me.NEEDS["single"] == 10 and me.NEEDS["a same-sex spouse at home"] == 11
+    assert me.PLACEHOLDERS["(Spouse)"] == "{spouse}"
+    assert me.with_placeholders("(Name) and (Spouse) renew their vows.") == "{name} and {spouse} renew their vows."
+    words = {n: me.describe(_parsed(f"Needs: {n}\n"), "VF2") for n in me.NEEDS}   # a missing word: KeyError
+    assert "needs no spouse (an adult)" in words["single"]
+    assert "needs their same-sex spouse at home" in words["a same-sex spouse at home"]
+
+
+def test_an_event_that_names_the_spouse_needs_one_at_home():
+    bare = _parsed("")
+    assert not bare.ok and any("(Spouse)" in p for p in bare.problems)
+    for need in ("a spouse at home", "a same-sex spouse at home"):
+        ev = _parsed(f"Needs: {need}\n")
+        assert ev.ok and me.uses_spouse(ev)
+    with pytest.raises(AssertionError):
+        me.check_spouse_needs(bare)                       # the native table refuses one without
+
+
+def test_the_need_bits_are_the_same_in_python_and_the_dll():
+    src = DLL.replace("\r\n", "\n")
+    first = src.split("enum { ME_NEED_TV = 1, ", 1)[1].split("};", 1)[0]
+    names = ["TV"] + [n.strip().removeprefix("ME_NEED_") for n in first.split("//")[0].split(",") if n.strip()]
+    bits = {name: k + 1 for k, name in enumerate(names)}
+    bits.update({k: int(v) for k, v in re.findall(r"ME_NEED_(\w+) = (\d+)", src) if k != "TV"})
+    assert bits == {"TV": me.NEEDS["tv"], "NIGHT": me.NEEDS["night"], "TWO_PEOPLE": me.NEEDS["two people"],
+                    "RAIN_OR_STORM": me.NEEDS["rain or storm"], "SNOW": me.NEEDS["snow"],
+                    "NORMAL_OR_SUNNY": me.NEEDS["normal or sunny"], "CHILD": me.NEEDS["their child 5+"],
+                    "JOB": me.NEEDS["a job"], "SPOUSE": me.NEEDS["a spouse at home"], "SINGLE": me.NEEDS["single"],
+                    "SAME_SEX_SPOUSE": me.NEEDS["a same-sex spouse at home"]}
+
+
+def test_every_random_event_can_happen_never_skips_the_couple_needs():
+    src = DLL.replace("\r\n", "\n")
+    hold = func(src, "static bool MePersonNeedsHold(const MeInfo &m, int person, const int *people, int n, bool every) {")
+    skip = hold.index("if (every) return true;")
+    for check in ("MeNeeds(m, ME_NEED_SINGLE) && !MeSingle(person)",
+                  "MeNeeds(m, ME_NEED_SAME_SEX_SPOUSE) && !MeSameSexSpouse(person)",
+                  "MeNeeds(m, ME_NEED_SPOUSE) && MeUsesSpouse(m) && MeSpouse(person) < 0"):
+        assert hold.index(check) < skip, check
+    assert skip < hold.index("MeNeeds(m, ME_NEED_JOB)")
+    can = func(src, "static int MeCanHappen(const MeInfo &m) {")
+    assert "MePersonNeedsHold(m, people[i], people, n, every)" in can
+    # the recorded sex of both (ME_Q_GENDER: +0x6A58), never the gender presentation
+    same = func(src, "static bool MeSameSexSpouse(int person) {")
+    assert "gHost->query(ME_Q_GENDER, person), theirs = gHost->query(ME_Q_GENDER, s)" in same
+    assert "return mine >= 0 && mine == theirs;" in same
+    assert "gHost->query(ME_Q_AGE, person) >= 380 && MeSpouse(person) < 0" in func(src, "static bool MeSingle(")
+    # the spouse: the Family Tree's couple record (a same-sex marriage is in it), never the executable's fallback pair
+    assert "if (what == ME_Q_SPOUSE) return MeVillager(slot) ? MeSpouseAtHome(slot) : -1;" in src
+    assert "VF2MarriagePair(" not in src
+    # the generator writes the same-sex couple into that record: Accept's finalization through UpdateParents
+    gen = gen_text()
+    assert "patch_marriage_finalization_for_same_sex(manifest)\n" in gen
+    assert "CFamilyTree::UpdateParents" in func(gen, "def patch_marriage_finalization_for_same_sex(manifest):")
+    # {spouse}: filled only when the words have it, by the whole name
+    fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert 'L"{spouse}"' in fill and 'if (wcsstr(text, L"{spouse}")) MeSpouseName(' in fill
+    assert "PersonName(s, out, cap);" in func(src, "static void MeSpouseName(")   # the stored name, as {name}
+
+
+SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
+
+
+def test_an_event_about_a_same_sex_couple_at_home_needs_one():
+    """The words taken for granted (VF1 test_more_events.TAKEN_FOR_GRANTED, the shared text): "two moms", "two dads"
+    and "vows" in an event's title, text or choices are about the family's own same-sex couple. The couple's own events
+    say who it is with (Spouse) rather than those words (Still Sweethearts, Family Day at School)."""
+    assert "a same-sex spouse at home" in me.NEEDS
+    for ev in me.all_events():
+        page = ev.pages[0]
+        words = " ".join([ev.title, page.text] + [c.label for c in page.choices])
+        has = "a same-sex spouse at home" in ev.more.needs
+        assert not SAME_SEX_WORDS.search(words) or has, ev.more.id
+        assert not has or me.uses_spouse(ev), ev.more.id
+
+
+def test_couples_and_the_spouse_name_in_the_dll(harness):
+    out = run(harness, "couples").splitlines()
+    assert out[0] == "couple same=5,9 single=- spouse=5,9"   # Ann and Bea, two women at home; Cy is a child
+    assert out[1] == "mixed same=- spouse=5,9"                # a man and a woman: not a same-sex couple
+    assert out[2] == "away same=- single=5 named=-"           # Bea gone: Ann is single, and has no one to name
+    assert out[3] == "unmarried single=5,9 same=-"
+    # Every Random Event Can Happen skips "a spouse at home" only for an event that does not name the spouse
+    assert out[4] == "every single=- same=5,9 spouse=3,5,9 named=5,9 mixed=- away=-"
+    assert out[5] == "F|Ann and Bea renew their vows."
+    assert out[6] == "F|Ann smiles at Bea."
+    assert out[7] == "F|Cy and someone"
+    assert out[8] == "C|Bea gains 5 happiness."              # Custom Events' {name}: the name the save holds
+    # With a whole name in the Names file the text still holds the stored name, once per placeholder: the Unicode DLL
+    # draws each short form as its whole name (b200names.inc Expand), as VV does (story_graph.inc fills the stored
+    # short form; long_names.inc / text_hooks.inc draw it whole). Never the whole name too, so never twice.
+    assert out[9] == "F|Ann and Bea renew their vows."
+    assert out[10] == "F|Ann smiles at Bea."
+    assert out[11] == "C|Bea gains 5 happiness."
+    assert len(out) == 12 and not any("Beatrix" in line for line in out)
+
+
+UNICODE_DLL = ROOT / "runtime" / "native" / "b200unicode"
+
+
+def test_name_and_spouse_are_the_stored_names_the_unicode_dll_draws_whole():
+    """VV's way: {name} and {spouse} put in the name the save holds (a short form for a longer name), and the Unicode
+    DLL draws and measures each short form as its whole name from the Names file. The text never holds the whole name
+    as well, so it is drawn once, never twice; the buffers keep room for a whole name (the name boxes' 1,200 bytes)."""
+    src = DLL.replace("\r\n", "\n")
+    assert "WholeName" not in src
+    names, spouse = func(src, "static void MeNames("), func(src, "static void MeSpouseName(")
+    named = func(src, "static wchar_t *CeWithName(")
+    fill = func(src, "static wchar_t *MeFill(const wchar_t *text, int person) {")
+    assert "PersonName(person, name, cap);" in names and "PersonName(s, out, cap);" in spouse
+    assert "PersonName(person, name, CE_WHOLE_NAME)" in named
+    for body in (names, spouse, named, fill):
+        assert "LogName" not in body and "MeHistory(" not in body
+    # the draw step: DrawString, GetWidth and DrawStringJustified expand short forms (b200unicode.cpp) ...
+    uni = (UNICODE_DLL / "b200unicode.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
+    for hook in ("static void __fastcall UniDrawString(", "static int __fastcall UniGetWidth(",
+                 "static int __fastcall UniDrawJustified("):
+        assert "Expand(" in func(uni, hook), hook
+    # ... and only a short form: a text with no "..." is drawn as it is (a whole name is never expanded again), and the
+    # short form's start is taken out before its whole name goes in (never both)
+    expand = func((UNICODE_DLL / "b200names.inc").read_text(encoding="utf-8").replace("\r\n", "\n"),
+                  "static const unsigned char *Expand(")
+    assert "if (!mark) return 0;" in expand
+    assert expand.index("o -= bestLen - 3;") < expand.index("for (unsigned j = 0; j < wc; ++j) ocps[o++] = wcps[j];")
+    assert "[64]" not in fill and "MeNames(person, name, family, CE_WHOLE_NAME)" in fill
+    assert "[64]" not in func(src, "static wchar_t *CeWithName(") and "[128]" not in func(src, "static wchar_t *CeWithName(")
+    assert re.search(r"enum \{ CE_WHOLE_NAME = 1300 \};", src)
+    # the filled text is allocated at its exact length (each placeholder's word, a line break 2), never the text's
+    # length times the longest word
+    assert "wcslen(text) * (longest + 2)" not in fill and "longest" not in fill
+    assert fill.index("size_t cap = 1;") < fill.index("wchar_t *out = (wchar_t *)malloc(cap * sizeof(wchar_t));")
+
+
+def test_a_spouse_at_home_is_one_rule_in_every_generation_in_the_dll(harness):
+    """Needs 9 and 11 and {spouse} share one rule (the main PC's ruling; VV keeps no marriage, so it has no such need):
+    anyone with a living spouse at home, any generation. The DLL's REAL walk of the Family Tree's earlier records
+    (MeFactFromGame, never the harness's ME_Q_SPOUSE stand-in), with no Family History DLL: the grandparents who live
+    on after a Next Generation are a couple, never "single"; a record whose slot holds someone else is nobody's."""
+    out = run(harness, "elders").splitlines()
+    assert out[0] == "elders single=3 same=5,9 spouse=5,9 named=5,9 married 1 1 0"
+    assert out[1] == "F|Bea and Ann"
+    assert out[2] == "mixed same=- spouse=5,9"
+    assert out[3] == "stale single=3,5,9 same=-"
+    assert out[4] == "widowed single=3,5,9 spouse=-"
+
+
+def test_a_title_never_holds_a_placeholder():
+    """A title is shown as it is written (native_table writes it as is): a name in it would show as "(Spouse)"."""
+    for title in ("(Spouse)'s Birthday", "(Name) Wins", "Dinner for {spouse}"):
+        ev = me.checked(ce.parse(EVENT.format(needs="Needs: a spouse at home\n").replace("Event: Test", f"Event: {title}"),
+                                 "More Events", more=me.MoreSyntax))[0]
+        assert not ev.ok and any(p.startswith("Event: the title is shown as written") for p in ev.problems), \
+            (title, ev.problems)
+    assert not any(me.title_problem(ev) for ev in me.all_events())
+
+
+def test_single_never_goes_with_a_spouse_need():
+    """"single" and a spouse need can never both hold: such an event could never be cast."""
+    for other in ("a spouse at home", "a same-sex spouse at home"):
+        for needs in (f"Needs: single\nNeeds: {other}\n", f"Needs: {other}\nNeeds: single\n"):
+            ev = _parsed(needs)
+            assert not ev.ok and f"Needs: single can't go with Needs: {other} (nobody is both)" in ev.problems, \
+                ev.problems
+    assert not any(me.needs_problem(ev) for ev in me.all_events())
+
+
+def test_no_mixer_line_names_the_spouse(monkeypatch):
+    """A mixer has no needs, so (Spouse) in any of its lines could name nobody: the native table refuses it."""
+    import dataclasses
+    assert me.mixer_problems() == []
+    me.mixer_table("VF2")
+    monkeypatch.setattr(me, "TRIP_TITLES", me.TRIP_TITLES + (me.Line("(Name) and (Spouse) Get Away"),))
+    assert me.mixer_problems() == ["(Name) and (Spouse) Get Away"]
+    with pytest.raises(AssertionError):
+        me.mixer_table("VF2")
+    monkeypatch.undo()
+    place = me.TRIP_PLACES[0]
+    monkeypatch.setattr(me, "TRIP_PLACES", (dataclasses.replace(place, souvenir="mug for {spouse}"),) + me.TRIP_PLACES[1:])
+    assert me.mixer_problems() == ["mug for {spouse}"]
+    with pytest.raises(AssertionError):
+        me.mixer_table("VF2")
+
+
+def test_a_translation_keeps_the_englishs_names():
+    """The DLL checks the English for {spouse} (MeUsesSpouse) but shows the translation (TRW): the translation format
+    already refuses a translation that adds or drops a {...} name, so the two always name the same people."""
+    import vf2_translation_format as tf
+    english = "{name} and {spouse} take a walk."
+    assert tf.check_translation(english, "{name} et {spouse} se promènent.", "fr")[0] == []
+    assert "missing {spouse}" in tf.check_translation(english, "{name} se promène.", "fr")[0]
+    assert "{spouse} is not in the English" in tf.check_translation("{name} takes a walk.", "{name} et {spouse} se promènent.",
+                                                                    "fr")[0]
+
+
 def test_work_news_needs_a_job():
     work = [x.text for x in me.NEWS_LINES if x.flag & me.MX_FLAG_WORK]
     assert len(work) == 5
@@ -1291,11 +2073,32 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 70 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 98 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 97"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
+
+
+def test_without_the_family_event_packs_row_no_pack_event_is_drawn_listed_or_played(harness):
+    ini = harness.parent / "More Events.ini"
+    ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=1\r\n")
+    try:
+        assert run(harness, "packs").splitlines()[0] == "ini 1 1"
+        ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\n")   # no key: off
+        lines = run(harness, "packs").splitlines()
+    finally:
+        ini.unlink()
+    assert lines[0] == "ini 1 0"
+    off, on = (dict(zip(line.split()[::2], map(int, line.split()[1::2]))) for line in lines[1:3])
+    packs = sum(1 for ev in me.events_for("VF2") if ev.more.pack)
+    assert off["packs"] == on["packs"] == packs
+    # off: the list is the rest, no pack event can happen, none is drawn, a kept pick is not played
+    assert (off["count"], off["listed"], off["can"], off["person"], off["drawn"], off["play"]) == (
+        on["count"] - packs, 0, 0, -1, 0, 0)
+    assert off["plain"] == on["plain"] == 1 and off["natural"] == on["natural"] == 1
+    # on (with More Events): all of them listed, and they can happen and be drawn
+    assert (on["listed"], on["can"], on["play"]) == (packs, 1, 1) and on["person"] >= 0 and on["drawn"] > 0
 
 
 def test_pick_an_events_override_skips_only_the_time_of_day_and_the_weather(harness):
@@ -1378,12 +2181,39 @@ def stub_tr(harness):
     return dll
 
 
-def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harness, stub_tr):
+GENDER_STAND_IN = r"""
+#include <windows.h>
+// vf2gender_b200.dll, installed and started: every family member's presentation is known and can be set
+extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int, int) { return 1; }
+extern "C" __declspec(dllexport) int __cdecl B200Gender_Presentation(int) { return 0; }
+"""
+
+
+@pytest.fixture(scope="module")
+def gender_stand_in(harness):
+    folder = harness.parent / "gender"
+    folder.mkdir(exist_ok=True)
+    src = folder / "gender_stand_in.cpp"
+    src.write_text(GENDER_STAND_IN, encoding="utf-8")
+    dll = folder / "vf2gender_b200.dll"
+    bat = folder / "build_gender.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /W4 /WX /LD "{src}" /Fo"{folder}\\\\" /Fe"{dll}" '
+                   "/link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return dll
+
+
+def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harness, stub_tr, gender_stand_in):
     """With a Translations DLL that answers every text as "@@" and its English: every More Events popup (its title,
     text, content note, choice labels and every result), for a woman and a boy, holds only answers, with the person's
     words put in; and every marked text of the table (each title, text, label and result, each pronoun) was asked for
     by its own English. The same rule as the Virtual Families 1 patcher's sentinel test."""
-    out = subprocess.run([str(harness), "tr", str(stub_tr)], capture_output=True, timeout=300)
+    # with Change Sex and Gender Presentation's DLL standing in, so the presentation outcomes (If: presentation
+    # available) are drawn and shown too
+    out = subprocess.run([str(harness), "tr", str(stub_tr), str(gender_stand_in)], capture_output=True, timeout=300)
     assert out.returncode == 0, out.stderr
     lines = out.stdout.decode("utf-8").splitlines()
     shown = [line.split("|")[1:] for line in lines if line.startswith("T|")]
@@ -1436,14 +2266,14 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
         assert layout not in draw, layout                  # drawn: only the lines now shown, wrapped when it opened
     assert "i < s.visibleLines && s.firstLine + i < text.lineCount" in draw
     # the DLL: its files only at startup (the filters, More Events.ini) or once (Custom Events.dat)
-    # 5 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes and ReplacePercent (the
-    # replacement slider, #614) (3); MeEveryEventCanHappen's EveryEventCanHappen (1), which only ReadMoreEvents calls.
-    # Both readers run only from B200CustomEvents_Startup (theGame::Init, once): a sixth read, or one anywhere else
-    # (a per-frame path), fails here.
-    assert DLL.count("GetPrivateProfileIntW(") == 5
+    # 6 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes, ReplacePercent (the
+    # replacement slider, #614) and FamilyEventPacks (the packs' row) (4); MeEveryEventCanHappen's EveryEventCanHappen
+    # (1), which only ReadMoreEvents calls. Both readers run only from B200CustomEvents_Startup (theGame::Init, once):
+    # a seventh read, or one anywhere else (a per-frame path), fails here.
+    assert DLL.count("GetPrivateProfileIntW(") == 6
     reads = {"static unsigned ReadContentFilters() {": ['L"ContentFilters", key'],
              "static void ReadMoreEvents() {": ['L"MoreEvents", L"On"', 'L"MoreEvents", L"Notes"',
-                                                'L"MoreEvents", L"ReplacePercent"'],
+                                                'L"MoreEvents", L"ReplacePercent"', 'L"MoreEvents", L"FamilyEventPacks"'],
              "static bool MeEveryEventCanHappen(const wchar_t *ini) {": ['L"MoreEvents", L"EveryEventCanHappen"']}
     for name, keys in reads.items():
         body = func(DLL, name)

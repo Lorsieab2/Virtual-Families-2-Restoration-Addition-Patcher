@@ -27,6 +27,7 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_copy_slot
 import vf2_delete_slot
+import vf2_family_history
 import vf2_game_mechanics_window
 import vf2_game_speed
 import vf2_how_to_use
@@ -39,6 +40,7 @@ import vf2_reconcile_view as reconcile_view
 import vf2_move_slot
 import vf2_rename_family
 import vf2_save_backup
+import vf2_save_layout
 import vf2_skin_tones
 import scroll_both
 from vf2_scrollbars import open_page_window, scrolled_listbox, window_page
@@ -120,6 +122,18 @@ def modded_copy_exe(folder: Path | str | None) -> Path | None:
     return (modded or exes or [None])[0]
 
 
+def auto_number_tick(auto: bool, found: bool, ticked: bool, forced: bool) -> tuple[bool, bool]:
+    """Repair Saves & Logs' "Number duplicate names" row under "Number family members who share a name
+    automatically" (the Virtual Villagers patcher's auto_number_tick): (ticked, forced) after the setting changes. With
+    the setting on and names to number, the row is ticked, and remembered as ticked by the setting unless the player had
+    ticked it already; with the setting off, a tick the setting made is taken back and a tick the player made stays."""
+    if auto and found:
+        return True, forced or not ticked
+    if forced:
+        return False, False
+    return ticked, False
+
+
 def _who(info) -> str:
     """A family's name for Check Saves & Logs / Repair Saves & Logs (a save the game cannot load has none)."""
     return vf2_rename_family.shown(info.name) if info.name is not None else f"Save {info.slot}"
@@ -141,6 +155,25 @@ class ToolsTabMixin:
         for path in links:
             self._append_log(f"{tool}: skipped {lp.shown_path(path)}: it is a link (a junction or a symbolic link) "
                              "to another place, which is never followed, copied, moved or deleted through.\n")
+
+    def _log_history_links(self, tool: str, folder, slots) -> None:
+        """A Run Log line for each link (a junction or a symbolic link) on the way to a slot's Family History log: a
+        log edit never goes through one (vf2_family_history.links). A link that is one of the log's own numbered
+        files is named as that file, skipped (the other files were handled, though no record is added); any other
+        link (the log folder, or a folder on its way) means the whole log was not edited."""
+        for slot in slots:
+            base = vf2_family_history.history_folder(Path(folder), slot)
+            for path in vf2_family_history.links(Path(folder), slot):
+                if Path(path).parent == base and vf2_family_history.HISTORY_FILE.match(Path(path).name):
+                    self._append_log(f"{tool}: {Path(path).name} of Save {slot} was skipped: {lp.shown_path(path)} "
+                                     "is a link (a junction or a symbolic link) to another place, and a log is never "
+                                     "edited through a link. The log's other files were handled; a new record is "
+                                     "never added while one of its files is a link (it would be numbered without "
+                                     "the records behind the link).\n")
+                    continue
+                self._append_log(f"{tool}: the Family History log of Save {slot} was not edited: "
+                                 f"{lp.shown_path(path)} is a link (a junction or a symbolic link) to another place, "
+                                 "and a log is never edited through a link.\n")
 
     def _init_tools(self) -> None:
         self.help_keys: set[str] = set()
@@ -268,6 +301,10 @@ class ToolsTabMixin:
         save_folder_row.grid(row=5, column=0, sticky="w", pady=(6, 0))
         self._link(save_folder_row, "Save Folder...", self.save_folder).pack(side="left")
         self._help_button(save_folder_row, "save_folder").pack(side="left", padx=(3, 0))
+        # Write Family Roster... (the Virtual Villagers patcher's Village Population roster, the owner's #40) beside it,
+        # as in the Virtual Families 1 patcher: the rows above are full.
+        self._link(save_folder_row, "Write Family Roster...", self.write_family_roster).pack(side="left", padx=(18, 0))
+        self._help_button(save_folder_row, "family_roster").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
         check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
@@ -617,7 +654,8 @@ class ToolsTabMixin:
             frame,
             text=(
                 "Each folder is copied into a new dated folder inside it: <save folder>\\Backups\\Backup <date and "
-                f"time>, with the patcher's own files for each save ({vf2_save_backup.DATA_FOLDER}). If the game is "
+                "time>, with the patcher's own files for each save "
+                f"({vf2_save_layout.older_place('').name}). If the game is "
                 "running it is paused for the copy and then resumes by itself. This game saves when you quit normally "
                 "and by itself every 2 minutes while running, so a backup made while the game is running holds your "
                 "families as of its last save; quit the game normally first to be sure the latest state is backed up. "
@@ -960,6 +998,7 @@ class ToolsTabMixin:
             else ""
         )
         self.status_var.set(f"Restore Saves: {folder.name} restored from {info.label}.")
+        self._log_history_links("Restore Saves", folder, vf2_save_backup.restored_slots(result.plan))
         messagebox.showinfo(
             "Restore Saves",
             f"Restored {what} from the backup of {info.label}: every file was checked against the backup.{undo}",
@@ -1508,6 +1547,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Rename Family: {result.old_name} is now {result.new_name}.")
+            self._log_history_links("Rename Family", where, [info.slot])
             messagebox.showinfo(
                 "Rename Family",
                 f"\"{result.old_name}\" is now \"{result.new_name}\" (Save {result.slot}, {where.name}).\n\n"
@@ -1674,6 +1714,138 @@ class ToolsTabMixin:
         self._hold(dialog)
         return dialog
 
+    # -- Write Family Roster ----------------------------------------------------
+    #
+    # The Virtual Villagers patcher's Village Population roster (vf2_family_roster), written when asked: the same picker
+    # as Check Saves & Logs, then one file for the chosen family in Save <N>\Logs\Family Roster.
+
+    def write_family_roster(self) -> tk.Toplevel | None:
+        """Write Family Roster: pick a save folder and a family, then write its roster (the save is only read)."""
+        title = "Write Family Roster"
+        folders = self._tool_save_folders(title)
+        if folders is None:
+            return None
+        folders = [folder for folder in folders
+                   if any(_has_save(folder, s) for s in vf2_rename_family.read_slots(folder))]
+        if not folders:
+            messagebox.showinfo(
+                title,
+                f"No {TOOLS_GAME_TITLE} family saves were found in your Documents\\LDW folder.\n\n"
+                "The game makes a family's save the first time it saves that family.")
+            return None
+        return self._show_roster_dialog(folders)
+
+    def _show_roster_dialog(self, folders: list[Path]) -> tk.Toplevel:
+        import vf2_family_roster
+        title = "Write Family Roster"
+        dialog, frame = self._scrolling_dialog(title)
+        ttk.Label(frame, text="Writes one text file listing the family members living at home in the chosen save "
+                              "(only the living, as the Virtual Villagers roster; the departed stay in the logs and on "
+                              "the family tree): name, age, sex, head and body, parents, spouse, career, skin tone and "
+                              "whether they were revived. It goes in <save folder>\\Virtual Families 2 Patcher\\Save "
+                              "<N>\\Logs\\Family Roster, replacing the one written before. The save is only read, so "
+                              "the game may be running.",
+                  wraplength=560, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        folder_var = tk.StringVar()
+        problem_var = tk.StringVar()
+        state: dict = {"slots": []}
+        ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
+        folder_box = ttk.Combobox(frame, textvariable=folder_var, values=[folder.name for folder in folders],
+                                  state="readonly", width=48)
+        folder_box.grid(row=1, column=1, columnspan=2, sticky="we", pady=2)
+        ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
+        slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
+        slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        go_button = ttk.Button(buttons, text="Write Family Roster")
+        go_button.pack(side="left")
+        ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+
+        def folder() -> Path | None:
+            index = folder_box.current()
+            return folders[index] if 0 <= index < len(folders) else None
+
+        def chosen():
+            picked = slot_list.curselection()
+            info = state["slots"][picked[0]] if picked else None
+            where = folder()
+            return info if info is not None and where is not None and _has_save(where, info) else None
+
+        def refresh(*_args) -> None:
+            problem = None
+            if folder() is None:
+                problem = "No save folder was found for this game."
+            elif chosen() is None:
+                problem = "Choose a family."
+            problem_var.set(problem or "")
+            go_button.configure(state="normal" if problem is None else "disabled")
+
+        def load_slots(*_args) -> None:
+            slot_list.delete(0, "end")
+            state["slots"] = []
+            where = folder()
+            if where is not None:
+                state["slots"] = vf2_rename_family.read_slots(where)
+                for info in state["slots"]:
+                    slot_list.insert("end", info.label)
+                # the first family with a save the game can load, else the first with any save
+                saved = [n for n, info in enumerate(state["slots"]) if _has_save(where, info)]
+                first = next((n for n in saved if state["slots"][n].problem is None), None)
+                if first is None and saved:
+                    first = saved[0]
+                if first is not None:
+                    slot_list.selection_set(first)
+            refresh()
+
+        def start() -> None:
+            info, where = chosen(), folder()
+            if info is None or where is None:
+                return
+            try:
+                written = self._run_with_wait("Writing the family roster…\n\nThe save is only read.",
+                                              lambda: vf2_family_roster.write_roster(where, info.slot))
+            except (vf2_family_roster.gen.GenealogyError, OSError) as exc:
+                self._regrab(dialog)
+                words = (f"Write Family Roster: {_who(info)} (Save {info.slot}): the roster was not written. "
+                         f"{lp.shown_path(exc)}")
+                self.status_var.set(words.splitlines()[0])
+                self._append_log(f"ERROR: {words}\n")
+                messagebox.showerror(title, words, parent=dialog)
+                return
+            self._regrab(dialog)
+            members = "family member" if written.people == 1 else "family members"
+            self.status_var.set(f"Write Family Roster: {_who(info)} (Save {info.slot}): {written.people} {members} "
+                                "written.")
+            self._append_log(vf2_family_roster.describe(written) + "\n")
+            paths = "\n".join(lp.shown_path(p) for p in written.paths)
+            messagebox.showinfo(title, f"The family roster of {_who(info)} (Save {info.slot}) lists {written.people} "
+                                       f"{members}.\n\n{paths}", parent=dialog)
+
+        def choose(index: int) -> None:          # a click on a family (the tests)
+            slot_list.selection_clear(0, "end")
+            slot_list.selection_set(index)
+            refresh()
+
+        go_button.configure(command=start)
+        folder_box.bind("<<ComboboxSelected>>", load_slots)
+        slot_list.bind("<<ListboxSelect>>", refresh)
+        frame.columnconfigure(1, weight=1)
+        folder_box.current(0)
+        load_slots()
+        dialog._vf2_folder_box = folder_box  # type: ignore[attr-defined]
+        dialog._vf2_folder_var = folder_var  # type: ignore[attr-defined]   # kept: a dropped StringVar empties its box
+        dialog._vf2_slot_list = slot_list  # type: ignore[attr-defined]
+        dialog._vf2_problem_var = problem_var  # type: ignore[attr-defined]
+        dialog._vf2_go_button = go_button  # type: ignore[attr-defined]
+        dialog._vf2_start = start  # type: ignore[attr-defined]
+        dialog._vf2_choose = choose  # type: ignore[attr-defined]
+        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        self._hold(dialog)
+        return dialog
+
     def _check_logs_changed(self) -> None:
         """The "Check logs automatically" box: remembered, and written into the game the next time it is patched."""
         on = bool(self.check_logs_var.get())
@@ -1831,6 +2003,42 @@ class ToolsTabMixin:
         ticks: list[tuple[str, tk.BooleanVar]] = []
         shown_rows: list[tuple[str, ttk.Checkbutton]] = []
         lists: dict[str, object] = {}
+        # Number family members who share a name automatically (the Virtual Villagers patcher's tick, on by default):
+        # the save's own setting, the "auto" line of its Number Names file (vf2_number_names). On, vf2numbers_b200.dll
+        # numbers a baby named like someone at home, and every Repair numbers the duplicates (the row below ticked and
+        # held); off, nothing is numbered unless the row below is ticked. Kept when Repair is pressed.
+        import vf2_number_names
+        auto_on = vf2_number_names.read_auto(folder, info.slot)
+        auto_var = tk.BooleanVar(master=window, value=auto_on)
+        numbering: dict = {"var": None, "tick": None, "found": False, "forced": False}
+        # vf2lastnames_b200.dll could not set the earlier family's Number Names file aside
+        # (vf2_number_names.waiting_state): said plainly above the numbering rows, with the lines that wait, as the Last
+        # Names window says it of its record, so the earlier family's numbers are never shown as this family's.
+        numbers_waits = vf2_number_names.waiting_state(folder, info.slot)
+        numbers_waiting_var = tk.StringVar(master=window)
+        numbers_waiting_frame = ttk.LabelFrame(frame, text="Waiting to be set aside", padding=6)
+        ttk.Label(numbers_waiting_frame, textvariable=numbers_waiting_var, wraplength=600, justify="left").grid(
+            row=0, column=0, sticky="w")
+        numbers_waiting_box, numbers_waiting_list = scrolled_listbox(numbers_waiting_frame, height=4, width=60,
+                                                                     exportselection=False)
+        numbers_waiting_box.grid(row=1, column=0, sticky="we", pady=(4, 0))
+        numbers_waiting_frame.columnconfigure(0, weight=1)
+        if numbers_waits is not None:
+            numbers_text = (f"The earlier family's Number Names file, {numbers_waits.record.name}, is waiting to be set aside: "
+                    "the Last Names patch could not move it to \"(earlier family)\" when this family began, so it is "
+                    "kept unchanged and is not this family's. This family's numbers and its numbering setting are in "
+                    f"the waiting file, {numbers_waits.path.name}, line by line below, and Repair writes there too. "
+                    "The patch sets the file aside and makes the waiting file this family's Number Names file at the "
+                    "next load or save once it can (vf2lastnames.log beside the patch says why it could not; make the "
+                    "\"(earlier family)\" file writable to let it).")
+            if numbers_waits.numbered:
+                count = len(numbers_waits.numbered)
+                who = "the family" if count == 1 else f"the {count} families"
+                numbers_text += (f" The numbers of {who} that began while it waited are kept in "
+                         + ", ".join(p.name for p in numbers_waits.numbered) + ".")
+            numbers_waiting_var.set(numbers_text)
+            for waiting_line in numbers_waits.lines or ["(no lines yet)"]:
+                numbers_waiting_list.insert("end", waiting_line.replace("\t", "   "))
         # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
         # additions) and the renames after them, in vf2_log_tools.KINDS order (the Virtual Villagers patcher's row
         # order), each kind ticked or not as its own default says. Every kind is a row: one with nothing to do is
@@ -1842,18 +2050,34 @@ class ToolsTabMixin:
                 ttk.Label(frame, text="Add what older records lack:", font=("Segoe UI", 9, "bold")).pack(
                     anchor="w", pady=(12, 0))
             fix = row.fix
-            var = tk.BooleanVar(master=window, value=fix is not None and fix.default)
+            if row.id == vf2_number_names.KIND_ID:
+                if numbers_waits is not None:
+                    numbers_waiting_frame.pack(anchor="w", fill="x", pady=(8, 0))
+                auto_tick = ttk.Checkbutton(frame, variable=auto_var, text="Number family members who share a name "
+                                            "automatically (Soda I, Soda II...), in the game and the logs")
+                auto_tick.pack(anchor="w", pady=(6, 0))
+                shown_rows.append(("number_names_auto", auto_tick))
+            var = tk.BooleanVar(master=window, value=(fix.default if fix is not None else row.questions > 0))
             line = ttk.Frame(frame)
             line.pack(anchor="w", pady=(6, 0))
             tick = ttk.Checkbutton(line, text=row.text, variable=var)
             tick.pack(side="left")
             shown_rows.append((row.id, tick))
+            if row.id == vf2_number_names.KIND_ID:
+                numbering.update(var=var, tick=tick, found=fix is not None)
             if row.id == "tree_last_names":
                 # Choose... (the Virtual Villagers patcher's "Give villagers last names" row): the Last Names
                 # window at this family, to choose each one's last name -- there even when nobody lacks one.
                 choose_names = lambda: self._repair_last_names(window, folder, info)  # noqa: E731
                 ttk.Button(line, text="Choose…", command=choose_names).pack(side="left", padx=(8, 0))
                 window._vf2_choose_names = choose_names  # type: ignore[attr-defined]
+            if fix is None and row.questions:
+                # Nothing decided yet, a question for you (the Virtual Villagers patcher's row of a kind with only
+                # questions): ticked, as its row is; the answers are given with Answer the questions... below.
+                ticks.append((row.id, var))
+                ttk.Label(frame, text=f"{row.label}: {row.note}", wraplength=620, justify="left",
+                          foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+                continue
             if fix is None:
                 tick.state(["disabled"])
                 ttk.Label(frame, text=f"{row.label}: {row.note}", wraplength=620, justify="left",
@@ -1871,6 +2095,19 @@ class ToolsTabMixin:
                 ttk.Button(line, text="Show the list…", command=show).pack(side="left", padx=(8, 0))
             ttk.Label(frame, text="\n".join(preview), wraplength=620, justify="left",
                       foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+
+        def auto_changed(*_args) -> None:
+            if numbering["var"] is None:
+                return
+            ticked, numbering["forced"] = auto_number_tick(auto_var.get(), numbering["found"],
+                                                           numbering["var"].get(), numbering["forced"])
+            if ticked != numbering["var"].get():
+                numbering["var"].set(ticked)
+            if numbering["found"]:
+                numbering["tick"].state(["disabled"] if auto_var.get() else ["!disabled"])
+
+        auto_var.trace_add("write", auto_changed)
+        auto_changed()
         # This folder's backups and what each one holds (the Virtual Villagers patcher's Backups... row), read-only.
         backups_row = ttk.Frame(frame)
         backups_row.pack(anchor="w", pady=(12, 0))
@@ -1895,23 +2132,36 @@ class ToolsTabMixin:
                                   + (f" (now {speed_now})" if speed_now else "")).pack(side="left", padx=(8, 0))
         # The read-only reconciliation's questions (the Virtual Villagers patcher's "reconcile" kind of this checklist,
         # its Answer the questions... and Answered questions...; vf2_answered_questions). Each answer is kept when
-        # Repair is pressed; "Don't know" is not, and is asked again. An answer never changes the save or a log.
+        # Repair is pressed; "Don't know" is not, and is asked again. One answer is carried out, as the Virtual
+        # Villagers patcher's is: "give the name back" (the save folder backed up first; vf2_answered_questions.answer).
+        # (Until 2026-12-14: "An answer never changes the save or a log.")
         reconciled = rec if isinstance(rec, vf2_reconcile.Reconciliation) else None
-        asked = answered_questions.questions(reconciled) if reconciled is not None else []
+        # ...and the checklist rows' own questions (Babies lost with their mother: the Virtual Villagers patcher's
+        # plan_lost question; the owner's answer to Q47, "Ask like VV"), asked with them, each with its row's label.
+        lost_asked = answered_questions.log_questions(result)
+        lost_ids = {q.qid for q in lost_asked}
+        lost_row = next((r for r in result.rows if r.id == vf2_log_tools.LOST_ID), None)
+        asked = (answered_questions.questions(reconciled) if reconciled is not None else []) + lost_asked
         held = answered_questions.held_back(reconciled) if reconciled is not None else {}
-        answers: dict[str, str] = {q.qid: vf2_reconcile.DONT_KNOW for q in asked}
+        answers: dict[str, str] = {q.qid: q.default for q in asked}
         answered_state: dict = {"changed": {}, "cleared": set(), "asked_again": set()}
-        ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept, and "
-                              "nothing in the save or the logs changes)",
+        ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept and "
+                              "written in the Family History log; only \"give the name back\" renames anyone, after a "
+                              "backup)",
                   font=("Segoe UI", 9, "bold"), wraplength=640, justify="left").pack(anchor="w", pady=(12, 0))
         if isinstance(rec, Exception):
             questions_note = f"The reconciliation could not run: {lp.shown_path(rec)}"
-        elif asked:
-            questions_note = (f"{len(asked)} contradiction(s) between the save, its previous save and the Family "
-                              "History log. Answer them with the button below; \"Don't know (leave it)\" changes "
-                              "nothing and asks again next time.")
+        elif any(q.qid not in lost_ids for q in asked):
+            questions_note = (f"{len([q for q in asked if q.qid not in lost_ids])} contradiction(s) between the save, "
+                              "its previous save and the Family History log. Answer them with the button below; "
+                              "\"Don't know (leave it)\" changes nothing and asks again next time.")
+        elif lost_asked:
+            questions_note = "No contradiction waits for your answer."
         else:
             questions_note = "No question waits for your answer."
+        if lost_asked:
+            questions_note += (f" The rows above ask {len(lost_asked)} question(s) too, with the same button: only "
+                               "\"Yes\" adds anything, when you press Repair (the save folder is backed up first).")
         ttk.Label(frame, text=questions_note, wraplength=620, justify="left", foreground=GRAY_NOTE).pack(
             anchor="w", padx=(22, 0))
         questions_row = ttk.Frame(frame)
@@ -1952,63 +2202,223 @@ class ToolsTabMixin:
             window.destroy()
             self._regrab(parent)
 
+        # The setting as the save keeps it, read again at each Repair: a change kept by an earlier Repair (or elsewhere)
+        # is not reported again.
+        numbering_now = {"on": auto_on}
+
+        def keep_auto() -> str | None:
+            """The numbering setting, when it was changed: its line for the report and the Run Log (also when it could
+            not be kept: why), or None (unchanged)."""
+            if auto_var.get() == numbering_now["on"]:
+                return None
+            try:
+                changed = vf2_log_tools.save_number_auto(folder, info.slot, auto_var.get())
+            except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                not_kept = f"The numbering setting was not kept. {lp.shown_path(exc)}"
+                messagebox.showerror("Repair Saves & Logs", not_kept, parent=window)
+                return not_kept
+            numbering_now["on"] = auto_var.get()
+            if not changed:
+                return None
+            return ("Number family members who share a name automatically: "
+                    + ("on." if auto_var.get() else "off."))
+
         def answering() -> bool:
-            return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked)
+            """The reconciliation's questions answered, changed or cleared (the rows' questions: lost_given)."""
+            return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked if q.qid not in lost_ids)
                     or bool(answered_state["changed"]) or bool(answered_state["cleared"]))
 
+        def lost_given(ids: list[str]) -> dict[str, str]:
+            """The answers to the Babies lost with their mother row's questions, other than "Don't know": carried out
+            by its Repair, and only when it is ticked (the Virtual Villagers patcher applies and keeps the answers of
+            the ticked kinds only)."""
+            if vf2_log_tools.LOST_ID not in ids:
+                return {}
+            return {q.qid: answers[q.qid] for q in lost_asked if not answered_questions.dont_know(answers.get(q.qid))}
+
         def start() -> None:
+            # A Repair as the Virtual Villagers patcher's: it always runs, whatever is ticked or answered, and backs
+            # the save folder up first (vv_log_tools.approve_repair); the setting and the answers are kept after it.
             ids = [fix_id for fix_id, var in ticks if var.get()]
-            if not ids and not answering():
-                messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair, or answer a question.",
-                                    parent=window)
+            row_answers = lost_given(ids)
+            if not row_answers and lost_row is not None and lost_row.fix is None and vf2_log_tools.LOST_ID in ids:
+                ids.remove(vf2_log_tools.LOST_ID)   # only its questions, none answered: nothing to do
+            # An answer kept before and changed or cleared in Answered questions is carried out as it is now, never as
+            # it was kept (a cleared one as "Don't know"): the repair reads the kept answers, then these (Codex on
+            # #773).
+            pending = {**answered_state["changed"],
+                       **{qid: vf2_reconcile.DONT_KNOW for qid in answered_state["cleared"]}}
+            if pending and vf2_log_tools.LOST_ID in ids and not any(
+                    r.id == vf2_log_tools.LOST_ID
+                    for r in vf2_log_tools.check(folder, info.slot, answers={**pending, **row_answers}).repairs):
+                ids.remove(vf2_log_tools.LOST_ID)   # its repair was only the answers now changed or cleared
+            row_answers = {**pending, **row_answers}
+            numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
+            try:
+                done = None
+                if ids:
+                    try:
+                        done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                   lambda: vf2_log_tools.repair(folder, info.slot, ids,
+                                                                                answers=row_answers))
+                    except vf2_log_tools.NothingToRepair:
+                        pass                    # what was ticked has nothing left to do: a Repair all the same
+                if done is not None:
+                    backup = done.backup
+                else:
+                    # The backup, the game checked again and every number in use kept (vv's record_used).
+                    backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                 lambda: vf2_log_tools.back_up(folder, slot=info.slot))
+            except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                self._regrab(window)
+                self.status_var.set("Repair Saves & Logs: nothing was repaired.")
+                messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
                 return
-            done = None
-            if ids:
+            # Nothing ticked: the backup alone, and the setting if it changed.
+            report = vf2_log_tools.describe(done) if done is not None else f"Backup: {backup.backup_folder}"
+            kept = keep_auto()                  # after the repairs, as the Virtual Villagers patcher keeps it
+            if kept:
+                report = report + "\n" + kept if done is not None else kept + "\n" + report
+            self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done) if done else 0} repair(s) done.")
+            # Every change in the Run Log too (the Family History log has its records): each repair and what it
+            # changed, and the backup made first.
+            self._append_log(f"Repair Saves & Logs: {report}\n")
+            self._log_links("Repair Saves & Logs", backup.links)
+            if done is not None:
+                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
+            message = [report]
+            if done is not None and row_answers:
+                # The answers carried out are kept once the repair is done (a repair that fails keeps none): in the
+                # slot's Log Decisions file, not asked again, and in the Run Log.
+                kept = [q for q in lost_asked if q.qid in row_answers]
+                family = reconciled.family if reconciled else (result.family or None)
+                # They are kept under the questions as asked, before the repairs just run renamed anyone (Give last
+                # names to everyone in the family tree...): each of those renames is kept beside them as an alias
+                # entry, as a name given back is, so an answer follows its mother to her new name (Codex on #773).
+                moved = {(old, head, body, sex): new for old, new, _age, sex, head, body in done.people_renamed()
+                         if new and new != old}
                 try:
-                    done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                               lambda: vf2_log_tools.repair(folder, info.slot, ids))
-                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
-                    self._regrab(window)
-                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
-                    return
-                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
-                # Every change in the Run Log too (the Family History log has its records): each repair and what it
-                # changed, and the backup made first.
-                self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
-                self._log_links("Repair Saves & Logs", done.backup.links)
-            message = [vf2_log_tools.describe(done)] if done is not None else []
-            failed = None
-            if answering():
-                # The answers: only the slot's answers file is written (never the save, its previous save or a log),
-                # and every answer kept, changed or cleared goes in the Run Log.
-                try:
-                    lines = answered_questions.keep(folder, info.slot, reconciled.family if reconciled else None,
-                                                    asked, answers, answered_state["changed"],
-                                                    answered_state["cleared"])
+                    lines = answered_questions.keep(folder, info.slot, family, kept, answers, renamed=moved)
                 except OSError as exc:
-                    failed = lp.shown_path(exc)
-                    self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers were not kept ({failed}).\n")
-                    message.append(f"Your answers could not be kept ({failed}); they will be asked again.")
+                    error = lp.shown_path(exc)
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers about babies lost with their "
+                                     f"mother were not kept ({error}); what they added is in the repair above.\n")
+                    message.append(f"Your answers about babies lost with their mother could not be kept ({error}); "
+                                   "what they added stays added.")
                 else:
                     if lines:
                         where = answered_questions.path(folder, info.slot).relative_to(folder)
-                        self._append_log(f"Repair Saves & Logs: {_who(info)}: the reconciliation's answers, kept in "
-                                         f"{where} (nothing in the save or the logs was changed):\n"
+                        self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers about babies lost with "
+                                         f"their mother, kept in {where} (what they added is in the repair above):\n"
                                          + "".join(f"  {line}\n" for line in lines))
+                        message.append(f"Your answers about babies lost with their mother: {len(lines)} (kept, and "
+                                       "not asked again; see Answered questions; listed in the Run Log).")
+            failed = None
+            if answering():
+                # The answers, carried out as the Virtual Villagers patcher's are (its vv_log_tools.approve_repair):
+                # "<the record's name> is right (give the name back)" first -- after the one backup this Repair made
+                # first (no other is made: one backup per Repair, as the Virtual Villagers patcher's), the save and
+                # the logs, or (someone who is not a living family member at home) the logs and the parent's name in
+                # each living child's record at home (vf2_answered_questions.answer) -- then every answer kept in the
+                # slot's answers file, then the Family History log's "Repaired" record of them, naming that backup.
+                # Everything goes in the Run Log.
+                family = reconciled.family if reconciled else None
+                # The repairs just run may have renamed a family member a question names (Give last names to everyone
+                # in the family tree...): the name is given back to them under their new name.
+                # The rows' own questions are not among them: only their ticked row's repair, once done, keeps those
+                # (above; Codex on #773).
+                reconciled_asked = [q for q in asked if q.qid not in lost_ids]
+                targets = (answered_questions.retarget(reconciled_asked, done.people_renamed()) if done is not None
+                           else reconciled_asked)
+
+                def work():
+                    return answered_questions.answer(folder, info.slot, family, targets, answers,
+                                                     answered_state["changed"], answered_state["cleared"],
+                                                     backup=backup)    # this Repair's own, whatever was ticked
+                given = None
+                outcome = None
+                try:
+                    outcome = (self._run_with_wait("Giving the names back…\n\nThe save folder is backed up first.",
+                                                   work)
+                               if answered_questions.give_backs(targets, answers) else work())
+                    lines, given = outcome.lines, outcome.result
+                except answered_questions.GiveBackError as exc:
+                    failed = lp.shown_path(exc)
+                    given = getattr(exc, "given_back", None)    # the names given back before the rest failed
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: the names were not given back ({failed}); "
+                                     "your answers changed nothing and none was kept.\n")
+                    message.append(f"{failed} Your answers changed nothing and none was kept; every question will be "
+                                   "asked again.")
+                except OSError as exc:
+                    failed = lp.shown_path(exc)
+                    given = getattr(exc, "given_back", None)    # the names given back before the answers failed
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers were not kept ({failed}).\n")
+                    message.append(f"Your answers could not be kept ({failed}); they will be asked again.")
+                if given is not None:
+                    # Every name given back, the files changed and the backup made first, in the Run Log too (the
+                    # Family History log has a "Renamed" record for each).
+                    # someone not living at home: the logs, and the parent's name in each living child's record at
+                    # home that names them (vf2_tree_last_names.give_names_in_logs)
+                    import vf2_tree_last_names
+                    pairs = [f"{key[0]} -> {new}" + (
+                        " (not a living family member at home: the logs, and in the save "
+                        f"{vf2_tree_last_names.parent_field_words(given.parents[key])})" if given.parents.get(key) else
+                        " (the logs only: not a living family member at home; the save was not changed)"
+                        if key in given.logs_only else "")
+                        for key, new in given.renames.items()]
+                    changed_files = [p.relative_to(folder) if p.is_relative_to(folder) else p for p in given.changed]
+                    backups = "; ".join(str(b.backup_folder) for b in given.backups)
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: names given back, as you answered, in the "
+                                     f"save and the logs ({len(given.changed)} file(s) changed and read back; the save "
+                                     f"folder was backed up first, into {backups}):\n"
+                                     + "".join(f"  {pair}\n" for pair in pairs)
+                                     + "".join(f"  Changed: {p}\n" for p in changed_files))
+                    for made_backup in given.backups:
+                        if made_backup != backup:       # the Repair's own backup's links are in the Run Log already
+                            self._log_links("Repair Saves & Logs", made_backup.links)
+                    message.insert(len(message) - (failed is not None),
+                                   f"Names given back, as you answered: {'; '.join(pairs)}. The save and the logs were "
+                                   f"changed; the save folder was backed up first, into {backups}.")
+                if failed is None:
+                    if lines:
+                        where = answered_questions.path(folder, info.slot).relative_to(folder)
+                        said = ("(nothing in the save was changed)" if given is None else
+                                "(the names given back are listed above; nothing else in the save was changed)")
+                        self._append_log(f"Repair Saves & Logs: {_who(info)}: the reconciliation's answers, kept in "
+                                         f"{where} {said}:\n"
+                                         + "".join(f"  {line}\n" for line in lines))
+                        # The Repairs log of the Virtual Villagers patcher: the Family History log's "Repaired" record.
+                        if outcome.record is not None:
+                            shown = (outcome.record.relative_to(folder) if outcome.record.is_relative_to(folder)
+                                     else outcome.record)
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the answers are written in the "
+                                             f"Family History log's Repaired record ({shown}).\n")
+                        elif outcome.record_error is not None:
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the Family History log's Repaired "
+                                             f"record of the answers could not be written ({outcome.record_error}); "
+                                             "the answers are kept.\n")
+                        else:
+                            self._append_log(f"Repair Saves & Logs: {_who(info)}: the slot has no Family History log, "
+                                             "so no Repaired record of the answers was written (a log is never "
+                                             "started).\n")
                     message.append(f"The reconciliation's questions you answered: {len(lines)} (kept, and not asked "
-                                   "again; see Answered questions; listed in the Run Log). Your answers changed "
-                                   "nothing in the save or the logs.")
-                    if done is None:
+                                   "again; see Answered questions; listed in the Run Log and the Family History log's "
+                                   "Repaired record). "
+                                   + ("Your answers changed nothing in the save." if given is None else
+                                      "Only the names given back changed anything else."))
+                    if done is None and given is None:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(lines)} answer(s) kept, changed "
-                                            "or cleared; nothing else was changed.")
+                                            "or cleared; the save was not changed.")
+                    elif done is None:
+                        self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(given.renames)} name(s) given "
+                                            f"back; {len(lines)} answer(s) kept, changed or cleared.")
             if failed is not None and done is None:
                 self._regrab(window)
                 messagebox.showerror("Repair Saves & Logs", "\n\n".join(message), parent=window)
                 return
             close()
             refresh = getattr(parent, "_vf2_refresh", None)
-            if failed is None and answering() and callable(refresh):
+            if failed is None and (answering() or row_answers) and callable(refresh):
                 refresh()                   # the picker's line, with the answers now kept
             messagebox.showinfo("Repair Saves & Logs", "\n\n".join(message), parent=parent)
 
@@ -2026,6 +2436,10 @@ class ToolsTabMixin:
         window._vf2_backups = backups  # type: ignore[attr-defined]
         window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
+        window._vf2_number_auto = auto_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_var = numbers_waiting_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_list = numbers_waiting_list  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_frame = numbers_waiting_frame  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)
@@ -2039,15 +2453,25 @@ class ToolsTabMixin:
         window.transient(parent)
         ttk.Label(frame, text="Choose an answer to each question. \"Don't know (leave it)\" changes nothing and asks "
                               "again next time; any other answer is kept when you press Repair, and not asked again. "
-                              "Your answers change nothing in the save or the logs (an answer such as \"give the name "
-                              "back\" is kept, not carried out).",
+                              "\"Give the name back\" is carried out: the save folder is backed up first, then that "
+                              "family member gets the name back in the save and the logs (someone who is not a living "
+                              "family member at home: in the logs, and as the parent's name in each living child's "
+                              "record at home, or the father a mother at home is expecting by). Every other answer "
+                              "changes nothing in the save. Every answer kept is written in the Family History log's "
+                              "Repaired record, with the game closed.",
                   wraplength=640, justify="left").pack(anchor="w")
+        if any(question.label is not None for question in asked):
+            ttk.Label(frame, text="A \"Yes\" to a row's question (Babies lost with their mother) is different: Repair "
+                                  "adds what it says to the Family History log, the save folder backed up first, and "
+                                  "then keeps your answer.", wraplength=640, justify="left").pack(anchor="w",
+                                                                                                 pady=(4, 0))
         chosen: dict[str, tuple] = {}
         for question in asked:
-            ttk.Label(frame, text=f"Reconciliation: {question.text}", wraplength=640, justify="left").pack(
+            # The Virtual Villagers patcher's "<kind label>: <question>" for a row's question.
+            label = "Reconciliation" if question.label is None else question.label
+            ttk.Label(frame, text=f"{label}: {question.text}", wraplength=640, justify="left").pack(
                 anchor="w", pady=(8, 0))
-            var = tk.StringVar(master=window, value=question.shown_of(answers.get(question.qid,
-                                                                                  vf2_reconcile.DONT_KNOW)))
+            var = tk.StringVar(master=window, value=question.shown_of(answers.get(question.qid, question.default)))
             ttk.Combobox(frame, textvariable=var, values=question.options, state="readonly", width=60).pack(anchor="w")
             chosen[question.qid] = (question, var)
 
@@ -2091,7 +2515,8 @@ class ToolsTabMixin:
             f"{_who(info)} (Save {info.slot}): every question you answered, with your answer. An answer is never asked "
             "again; only \"Don't know\" is. Change an answer, or tick Clear to be asked again. Nothing changes until "
             "you press Repair: a question still found is asked again with your new answer chosen, and the Run Log "
-            "lists every change. Your answers change nothing in the save or the logs.")).pack(anchor="w")
+            "and the Family History log's Repaired record list every change. Only \"give the name back\" renames "
+            "anyone, after a backup.")).pack(anchor="w")
         if not rows:
             ttk.Label(frame, text="No answer is kept for this family yet.", foreground=GRAY_NOTE).pack(
                 anchor="w", pady=(8, 0))
@@ -2118,7 +2543,9 @@ class ToolsTabMixin:
                 widget.destroy()
             start = page["n"] * answered_questions.PAGE
             for row in rows[start:start + answered_questions.PAGE]:
-                ttk.Label(body, text=f"Reconciliation: {row.text}", wraplength=700, justify="left").pack(
+                label = (vf2_log_tools.LOST_LABEL if row.ident.startswith(vf2_log_tools.LOST_QID + "|")
+                         else "Reconciliation")
+                ttk.Label(body, text=f"{label}: {row.text}", wraplength=700, justify="left").pack(
                     anchor="w", pady=(10, 0))
                 status = ("Asked again in this Repair (Answer the questions)." if row.ident in asked_again
                           else row.status())
@@ -2153,9 +2580,12 @@ class ToolsTabMixin:
                 state["cleared"].discard(row.ident)
                 if row.live is not None and (cleared or new != row.answer):
                     # Asked again in this Repair, the new answer chosen: kept as a first answer is.
-                    if not any(q.qid == row.ident for q in asked):
+                    # Under the question's id now (an answer kept under a family member's older name matches it
+                    # through an alias, and answered_questions.keep replaces that entry), as Answer the questions and
+                    # Repair read it (Codex on #764).
+                    if not any(q.qid == row.live.qid for q in asked):
                         asked.append(row.live)
-                    answers[row.ident] = vf2_reconcile.DONT_KNOW if cleared else new
+                    answers[row.live.qid] = vf2_reconcile.DONT_KNOW if cleared else new
                     asked_again.add(row.ident)
                     if cleared:
                         state["cleared"].add(row.ident)
@@ -2244,13 +2674,24 @@ class ToolsTabMixin:
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
         slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
         slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        # vf2lastnames_b200.dll could not set the earlier family's record aside (vf2_last_names.waiting_state): said
+        # plainly, with the lines that wait, so the earlier record is never shown as this family's
+        waiting_var = tk.StringVar()
+        waiting_frame = ttk.LabelFrame(frame, text="Waiting to be set aside", padding=6)
+        ttk.Label(waiting_frame, textvariable=waiting_var, wraplength=620, justify="left").grid(
+            row=0, column=0, sticky="w")
+        waiting_box, waiting_list = scrolled_listbox(waiting_frame, height=4, width=60, exportselection=False)
+        waiting_box.grid(row=1, column=0, sticky="we", pady=(4, 0))
+        waiting_frame.columnconfigure(0, weight=1)
+        waiting_frame.grid(row=3, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        waiting_frame.grid_remove()
         rules = ttk.LabelFrame(frame, text="The family's last name: babies get it", padding=6)
-        rules.grid(row=3, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        rules.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
         for n, (key, label) in enumerate(L.RULES.items()):
             ttk.Radiobutton(rules, text=label + (" (the default)" if key == L.DEFAULT_RULE else ""), value=key,
                             variable=rule_var).grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 18))
         by_generation = ttk.LabelFrame(frame, text="By generation", padding=6)
-        by_generation.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        by_generation.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
         ttk.Label(by_generation, text="Show generation:").grid(row=0, column=0, sticky="w")
         generation_box = ttk.Combobox(by_generation, textvariable=generation_var, state="readonly", width=16,
                                       values=[ALL_GENERATIONS])
@@ -2271,13 +2712,13 @@ class ToolsTabMixin:
                         "descendants follow by the rules.")).grid(row=1, column=0, columnspan=6, sticky="w",
                                                                     pady=(4, 0))
         people = ttk.LabelFrame(frame, text="Everyone in the family tree", padding=6)
-        people.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        people.grid(row=6, column=0, columnspan=3, sticky="we", pady=(8, 0))
         ttk.Label(frame, textvariable=cannot_var, foreground="#a01010", wraplength=640, justify="left").grid(
-            row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
+            row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
-        buttons.grid(row=8, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons.grid(row=9, column=0, columnspan=3, sticky="w", pady=(12, 0))
         suggest_button = ttk.Button(buttons, text="Suggest by the rules")
         suggest_button.pack(side="left")
         random_button = ttk.Button(buttons, text="Random last names...")
@@ -2287,7 +2728,7 @@ class ToolsTabMixin:
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
         ttk.Label(frame, textvariable=reconcile_var, wraplength=640, justify="left").grid(
-            row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=10, column=0, columnspan=3, sticky="w", pady=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
         normal_font = tkfont.nametofont("TkDefaultFont")
@@ -2464,6 +2905,32 @@ class ToolsTabMixin:
                 set_typed(row_id, last)
                 refill()
 
+        def show_waiting(info, where) -> None:
+            """The waiting state of the family's Last Names record, or nothing (vf2_last_names.waiting_state)."""
+            waiting_list.delete(0, "end")
+            waits = L.waiting_state(where, info.slot) if info is not None and where is not None else None
+            state["waiting"] = waits
+            if waits is None:
+                waiting_var.set("")
+                waiting_frame.grid_remove()
+                return
+            text = (f"The earlier family's Last Names record, {waits.record.name}, is waiting to be set aside: the "
+                    "Last Names patch could not move it to \"(earlier family)\" when this family began, so it is kept "
+                    "unchanged and is not this family's. This family's rules and last names are in the waiting file, "
+                    f"{waits.path.name}, line by line below, and Apply writes there too. The patch sets the record "
+                    "aside and makes the waiting file this family's record at the next load or save once it can "
+                    "(vf2lastnames.log beside the patch says why it could not; make the \"(earlier family)\" file "
+                    "writable to let it).")
+            if waits.numbered:
+                count = len(waits.numbered)
+                who = "the family" if count == 1 else f"the {count} families"
+                text += (f" The lines of {who} that began while it waited are kept in "
+                         + ", ".join(p.name for p in waits.numbered) + ".")
+            waiting_var.set(text)
+            for line in waits.lines or ["(no lines yet)"]:
+                waiting_list.insert("end", line.replace("\t", "   "))
+            waiting_frame.grid()
+
         def load_family(*_args) -> None:
             for child in people.winfo_children():
                 child.destroy()
@@ -2479,6 +2946,7 @@ class ToolsTabMixin:
                         L.read_family(where, info.slot)          # the reason it cannot be read
                 except (L.LastNamesError, vf2_genealogy.GenealogyError, OSError, ValueError) as exc:
                     state["tree"], state["error"] = None, lp.shown_path(exc)
+            show_waiting(info, where)
             tree = state["tree"]
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
@@ -2737,6 +3205,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Last Names: {len(result.renames)} family member(s) renamed.")
+            self._log_history_links("Last Names", where, [info.slot])
             done = f"{len(result.renames)} family member(s) renamed; {len(result.changed)} file(s) changed and read back."
             if result.backup is not None:
                 done += f"\n\nBackup: {result.backup.backup_folder}"
@@ -2766,6 +3235,9 @@ class ToolsTabMixin:
         dialog._vf2_folder_box = folder_box
         dialog._vf2_folder_var = folder_var        # kept: a dropped StringVar empties its box
         dialog._vf2_rule_var = rule_var
+        dialog._vf2_waiting_var = waiting_var
+        dialog._vf2_waiting_list = waiting_list
+        dialog._vf2_waiting_frame = waiting_frame
         dialog._vf2_state = state
         dialog._vf2_problem_var = problem_var
         dialog._vf2_cannot_var = cannot_var
@@ -3172,6 +3644,7 @@ class ToolsTabMixin:
                 load_family()
                 return
             self.status_var.set(f"Skin Tones: {len(result.changes)} skin tone(s) changed in Save {result.slot}.")
+            self._log_history_links("Skin Tones", where, [result.slot])
             messagebox.showinfo(
                 "Skin Tones",
                 f"{len(result.changes)} skin tone(s) changed (Save {result.slot}, {where.name}) and read back; "
@@ -3529,6 +4002,7 @@ class ToolsTabMixin:
                 load_slots()
                 return
             self.status_var.set(f"Game Speed: Save {info.slot} is now {result.after}.")
+            self._log_history_links("Game Speed", where, [info.slot])
             messagebox.showinfo(
                 "Game Speed",
                 f"\"{name}\" is now {result.after} (Save {info.slot}, {where.name}); it was {result.before}.\n\n"

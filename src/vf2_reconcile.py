@@ -26,9 +26,13 @@ WHAT IS REPORTED. Each contradiction is a QUESTION (kind "ask"), with the Virtua
 (qid) and its choices; Repair Saves & Logs asks it, "Don't know (leave it)" chosen until the player picks another
 (vf2_answered_questions). Any other answer is kept, in the slot's Log Decisions file, and the question is not asked
 again: it is a note, "You answered: ...", until the player changes or clears the answer in Answered questions.
-"Don't know" changes nothing and is asked again. An answer never changes the save, its copies or a log: an answer
-such as "give the name back" is kept, not carried out (the Virtual Villagers patcher renames; this reconciliation
-only reads). What the game or the patcher explains is a NOTE. Questions:
+"Don't know" changes nothing and is asked again. This module never changes the save, its copies or a log. Repair Saves &
+Logs carries out one answer, as the Virtual Villagers patcher does (its src/vv_log_tools.py approve_repair and
+src/vv_reconcile.py remember and give_names_back): "<the record's name> is right (give the name back)" gives that
+family member the name back in the save and the logs, the save folder backed up first (vf2_answered_questions.answer;
+the question's `rename` says whom). Every other answer changes nothing but the answers file. (Until 2026-12-14 this
+said "an answer such as "give the name back" is kept, not carried out"; the owner's answer to Q59 changed that.) What
+the game or the patcher explains is a NOTE. Questions:
   * a family member in the previous save and not in the save, with no Death, Left Home or Divorce record, and not in
     the save's Family Tree: possibly lost ("lost", several at once "lost-many");
   * a family member the log records (born, arrived, married in, an heir) who is nowhere in the save or its Family Tree
@@ -104,6 +108,15 @@ class ReconcileError(Exception):
     """The family could not be reconciled at all; the message says why."""
 
 
+class LinkRefused(OSError):
+    """The report was not written: ``link`` (a junction or a symbolic link) is on the way to it. The window that
+    shows the summary also puts a line in the Run Log (vf2_reconcile_view)."""
+
+    def __init__(self, message: str, link: Path) -> None:
+        super().__init__(message)
+        self.link = link
+
+
 @dataclass(frozen=True)
 class Seen:
     """One family member as one source gives them."""
@@ -127,6 +140,10 @@ class Finding:
     options: list[Words] = field(default_factory=list)  # its choices ("Don't know (leave it)" is added when asked)
     answer: str | None = None       # the player's kept answer (its English, vf2_answered_questions)
     asked: Words | None = None      # an answered note: the question's own words, without "You answered"
+    # A "rename" question: (the save's whole name, head, body, sex, the record's name) -- whom "<the record's name> is
+    # right (give the name back)" renames, and to what (the Virtual Villagers patcher's rename=(new.key, old.name),
+    # its src/vv_reconcile.py rename_question).
+    rename: tuple | None = None
 
     def text(self, tr=T) -> str:
         return self.words(tr)
@@ -305,20 +322,22 @@ def _tree(save, book: vf2_names.Book, slot: int) -> list[Seen]:
     return out
 
 
-def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path]]:
-    """(the numbered Family History files the log is read from, those after a gap in the numbers, never read)."""
+def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path], int]:
+    """(the numbered Family History files the log is read from, those after a gap in the numbers, never read, and the
+    first number missing). A file that is a link is left out of the log (history.files) but is no gap: the files after
+    it are still read, so the gap is the first number with neither a file nor a link."""
     read = history.files(folder, slot)
-    base = gen.slot_root(folder, slot) / "Logs" / "Family History"
+    base = history.history_folder(folder, slot)
+    missing = 1
+    while lp.is_link(base / f"Family History {missing}.txt") or lp.long_path(
+            base / f"Family History {missing}.txt").is_file():
+        missing += 1
     stranded = []
-    try:
-        names = [p for p in lp.iterdir(base) if lp.long_path(p).is_file()] if lp.long_path(base).is_dir() else []
-    except OSError:
-        names = []
-    for p in names:
+    for p in history.every_file(folder, slot):         # never through a link, as history.files
         m = re.fullmatch(r"Family History (\d+)\.txt", p.name)
-        if m and int(m.group(1)) > len(read) + 1:
+        if m and int(m.group(1)) > missing and p not in read:
             stranded.append(p)
-    return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0)))
+    return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0))), missing
 
 
 # ---------------------------------------------------------------------------
@@ -326,22 +345,30 @@ def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path]]:
 # ---------------------------------------------------------------------------
 
 class _Builder:
-    def __init__(self, answered: dict[str, str] | None):
-        self.answered = dict(answered or {})
+    def __init__(self, answered: dict[str, str] | None, renamed: dict[tuple, tuple] | None = None):
+        # The kept answers by their id with each family member under their latest name (the names the answers gave
+        # back, vf2_answered_questions.aliases; the Virtual Villagers patcher's _Builder and _canon_qid): an answer
+        # follows its family member.
+        import vf2_answered_questions
+        self.renamed = dict(renamed or {})
+        self.answered = {vf2_answered_questions.canon_qid(qid, self.renamed): answer
+                         for qid, answer in (answered or {}).items()}
         self.findings: dict[str, Finding] = {}
 
-    def ask(self, topic: str, qid: str, words: Words, options: list[Words]) -> None:
+    def ask(self, topic: str, qid: str, words: Words, options: list[Words], rename: tuple | None = None) -> None:
         """A contradiction. `options`: the choices the Virtual Villagers patcher offers ("Don't know (leave it)" is
-        added when asked). An answer kept for this qid (vf2_answered_questions) makes it a note."""
+        added when asked). An answer kept for this qid (vf2_answered_questions) makes it a note. `rename`: a "rename"
+        question's Finding.rename."""
         if qid in self.findings:
             return
-        answer = self.answered.get(qid)
+        import vf2_answered_questions
+        answer = self.answered.get(vf2_answered_questions.canon_qid(qid, self.renamed))
         if answer is not None and answer != DONT_KNOW:
             self.findings[qid] = Finding("note", topic, qid, lambda tr: tr(
                 "reconcile.answered", "{text} You answered: \"{answer}\".", text=words(tr),
-                answer=said(answer, options, tr)), list(options), answer, words)
+                answer=said(answer, options, tr)), list(options), answer, words, rename)
         else:
-            self.findings[qid] = Finding("ask", topic, qid, words, list(options))
+            self.findings[qid] = Finding("ask", topic, qid, words, list(options), rename=rename)
 
     def note(self, topic: str, qid: str, words: Words) -> None:
         if qid not in self.findings:
@@ -384,14 +411,14 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         raise ReconcileError(T("reconcile.unreadable", "{file} could not be read as a save.", file=save_file.name))
     book = vf2_names.Book(folder)
     family = book.full(slot, now.save.nickname) or None
+    import vf2_answered_questions
     if answered is None:
-        import vf2_answered_questions
         answered = vf2_answered_questions.answered(folder, slot)
-    b = _Builder(answered)
+    b = _Builder(answered, vf2_answered_questions.aliases(folder, slot))
     sources: list[Words] = []
 
     # The log: the family's part, its departures and the moment it began.
-    read_files, stranded = _history_files(folder, slot)
+    read_files, stranded, missing = _history_files(folder, slot)
     h = history.read(folder, slot) if read_files else None
     if h is not None:
         history.whole_names(h, book, slot)
@@ -407,7 +434,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         sources.append(lambda tr: tr("reconcile.source_no_log", "the Family History log: none (the Family History Log "
                                      "patch was off, or the family has not been played with it)"))
     for p in stranded:
-        b.ask("file", f"missing|{p.name}", lambda tr, p=p, n=len(read_files) + 1: tr(
+        b.ask("file", f"missing|{p.name}", lambda tr, p=p, n=missing: tr(
             "reconcile.history_gap", "{file} is there but Family History {missing}.txt is not, so {file} and the files "
             "after it are never read: what they hold is lost to every reader.", file=p.name, missing=n),
             [lambda tr: tr("reconcile.keep_removed", "Keep as is (I removed it)")])
@@ -479,7 +506,10 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
                 continue
             lost.append(s)
         if len(lost) >= LOST_MANY:
-            b.ask("lost", f"lost-many|{a.path.name}|{c.path.name}", lambda tr, lost=tuple(lost), a=a, c=c: tr(
+            # The id names who (their keys, in order): an answer about them never answers for others lost between
+            # copies of the same names.
+            who = "|".join(sorted(str(s.key) for s in lost))
+            b.ask("lost", f"lost-many|{a.path.name}|{c.path.name}|{who}", lambda tr, lost=tuple(lost), a=a, c=c: tr(
                 "reconcile.lost_many", "{count} family members are in {before} but not in {after}, and no Death, Left "
                 "Home or Divorce record says what became of them: {names}. Possibly lost.", count=len(lost),
                 before=a.path.name, after=c.path.name, names=", ".join(described(s, tr) for s in lost)),
@@ -543,7 +573,8 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
                     looks=tr("reconcile.looks_only", "head {head}, body {body}", head=n.head, body=n.body)),
                     [lambda tr, n=n: tr("reconcile.keep_renamed", "Keep as is: {new} is right (I renamed them)",
                                         new=n.name),
-                     lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)])
+                     lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)],
+                    rename=(n.name, n.head, n.body, n.sex, s.name))
                 continue
             if b.has(f"lost|{s.key}|") or b.has("lost-many|"):
                 continue
@@ -575,7 +606,8 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
             "reconcile.rename_copies", "{change}. No record says they were renamed. Which is right?",
             change=retro.describe(ch, copies)),
             [lambda tr, n=n: tr("reconcile.keep_renamed", "Keep as is: {new} is right (I renamed them)", new=n.name),
-             lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)])
+             lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)],
+            rename=(n.name, n.head, n.body, n.sex, s.name))
 
     followed = {(s.name, s.head, s.body) for r in rosters for s, _v in r}
     followed |= {(s.name, s.head, s.body) for s in tree_now}
@@ -601,10 +633,16 @@ _TEMPORARY = itertools.count(1)             # the temporary files' numbers, neve
 def export(rec: Reconciliation) -> Path:
     """Write the report, in English, through a temporary file of its own moved into place, under EXPORT_GATE (at any
     path length: lp.long_path for the file calls; the path returned is the ordinary one). A write that fails removes
-    its own temporary file, and only that one."""
+    its own temporary file, and only that one. Refused (OSError, nothing written) when the report, or a folder on the
+    way to it from the save folder, is a link (a junction or a symbolic link): the report would land in the place it
+    names."""
     target = report_path(rec.folder, rec.slot)
     data = history.log_bytes(rec.render(E).replace("\n", "\r\n"))
     with EXPORT_GATE:
+        link = history.link_to(rec.folder, target)
+        if link is not None:
+            raise LinkRefused(f"{lp.shown_path(link)} is a link (a junction or a symbolic link) to another place, and "
+                              "nothing is ever written through a link", link)
         lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
         # In the report's own folder (one volume for os.replace), named for this process, thread and write.
         temporary = target.with_name(f"{target.name}.{os.getpid()}-{threading.get_ident()}-{next(_TEMPORARY)}.tmp")

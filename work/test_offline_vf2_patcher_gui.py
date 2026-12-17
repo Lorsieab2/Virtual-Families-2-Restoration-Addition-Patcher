@@ -1707,6 +1707,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
             "no_ai_icons": ("core_executable", "cheat_upgrades"),
             "ai_generated_bathroom2_renovations": ("core_executable", "mobile_renovations"),
             "invisible_furniture_transparent_graphics": ("invisible_furniture_visible_graphics",),
+            # Random Events Scale With Money: the Family History DLL loads its DLL (the exporter's own requires)
+            "events_scale_with_money": tuple(r for r in exporter.MONEY_EVENTS_REQUIRES if r != "events_scale_with_money"),
         }
         records = [asset("Virtual Families 2.exe", "core_executable")]
         for row in cls.rows:
@@ -1752,7 +1754,9 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
-                                             "more_events", "every_event_can_happen",
+                                             "more_events", "every_event_can_happen", "family_event_packs",
+                                             # off by default and in Owner's Defaults, as VV's STORED row (Q55)
+                                             "events_scale_with_money",
                                              "learning_skills_never_fails",
                                              # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
                                              "revive"} - self.SLIDERS
@@ -1774,7 +1778,9 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         # Learning Skills Never Fails is off there too, as in the Virtual Villagers patcher (owner, 2026-12-03)
         # Sharp Full Screen Picture (AI 4K Filter) is on there (owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."); Big Game
         # Window (Fix Vanilla Game Bugs) too
-        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails"}
+        # Random Events Scale With Money is off there too, as VV's STORED row (the main PC, 2026-12-15, Q55)
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails",
+                             "events_scale_with_money"}
         self.assertEqual(self.ticked(), owners)
         self.assertIn("sharp_picture", self.ticked())
         self.assertIn("fix_vanilla_game_bugs", self.ticked())
@@ -1783,6 +1789,19 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                          "render_unicode_in_game_fonts"}:
             self.assertIn(setting_id, self.ticked())
         self.assertEqual(gui.owners_default_selection(self.app.settings), owners)
+
+    def test_random_events_scale_with_money_needs_the_family_history_log(self):
+        # the same both-ways closure as every row whose records require another (No AI Icons and Cheat Upgrades)
+        self.app.clear_all_settings()
+        self.root.update()
+        self.app.setting_vars["events_scale_with_money"].set(True)
+        self.root.update()
+        self.assertTrue(self.app.setting_vars["family_history"].get())
+        self.app.setting_vars["family_history"].set(False)
+        self.root.update()
+        self.assertFalse(self.app.setting_vars["events_scale_with_money"].get())
+        self.app.select_default_settings()
+        self.root.update()
 
     def test_select_all_leaves_experimental_off_and_deselect_all_clears(self):
         self.app.select_all_settings()
@@ -1796,6 +1815,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                                                    "content_notes", "content_filters"}
                          - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
         self.assertIn("learning_skills_never_fails", self.ticked())
+        self.assertIn("events_scale_with_money", self.ticked())   # off in both defaults, ticked by Select All (Q55)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())

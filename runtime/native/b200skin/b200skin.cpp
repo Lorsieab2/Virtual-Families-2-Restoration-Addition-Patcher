@@ -49,6 +49,9 @@
 //
 //   <save folder>\Virtual Families 2 Patcher Data\Skin Tones\<save file>.dat
 //
+// or, once the player moved it, the same name in the save's own Virtual Families 2 Patcher\Save <S>\Data\Skin Tones
+// (SidecarPath asks the one native router, ../common/save_layout.h).
+//
 // One entry per person, the Virtual Villagers patcher's two bytes (value: 0 none, 1..10 the tone, 15 Default/Base Game
 // chosen; birth: the tone they were born with or first given), keyed by the villager slot + sex + name (a rename
 // follows the game's CFamilyTree::ChangeName), with up to two Family Tree places (generation, place). The patcher's
@@ -82,6 +85,7 @@
 #include <math.h>
 
 #include "b200skin_sites.h"
+#include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
 #include "b200skin_spawn.h"
 #include "../b200lastnames/b200lastnames_staff.h"     // the visiting workers' site (runtime/b200_staff_sites.py)      // the random new people's site (runtime/b200_skin_spawn_sites.py)
 #include "skin_masks.h"
@@ -166,13 +170,17 @@ static void Append(wchar_t *out, unsigned cap, const wchar_t *a, const wchar_t *
 
 // ---------------------------------------------------------------- the DLL's own log (vf2skin.log beside it)
 static bool LogStarted;
-static void Log(const char *fmt, unsigned a = 0) {
+// fmt: %u = a; %s = text.
+static void Log(const char *fmt, unsigned a = 0, unsigned = 0, const char *text = 0) {
     wchar_t path[MAX_PATH];
     Append(path, MAX_PATH, Folder, L"vf2skin.log");
-    char line[200];
+    char line[800];
     unsigned len = 0;
     for (const char *f = fmt; *f && len + 14 < sizeof(line); ++f) {
-        if (f[0] == '%' && f[1] == 'u') {
+        if (f[0] == '%' && f[1] == 's') {
+            for (const char *t = text; t && *t && len + 3 < sizeof(line); ++t) line[len++] = *t;
+            ++f;
+        } else if (f[0] == '%' && f[1] == 'u') {
             char d[12];
             unsigned k = 0, v = a;
             do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 11);
@@ -565,9 +573,22 @@ static bool Spawned[SKIN_HOUSEHOLD_SLOTS];
 // The Twins and triplets outcome that gave the baby in this slot its tone this session (0: none, or a single birth),
 // for the Family History DLL's Birth record (B200Skin_TwinsOutcome).
 static unsigned char BabyOutcome[SKIN_HOUSEHOLD_SLOTS];
+// An event's conception announced by B200Skin_EventConceptionBegin, just before the effect's Impregnate: the carrier's
+// slot (-1: none announced), the partner's, and the Twins and triplets outcome rolled for it; or, when the carrier was
+// already expecting at the Begin (PendingExpecting; nothing announced), her slot, so the after-call leaves her babies
+// alone. Forgotten by B200Skin_EventConception (whether the conception happened or not), by the next conception
+// through a retargeted call, by the next Begin, and with the entries (a load).
+static int PendingMother = -1, PendingPartner = -1, PendingOutcome;
+static bool PendingExpecting;
+static void ForgetPending() {
+    PendingMother = PendingPartner = -1;
+    PendingOutcome = 0;
+    PendingExpecting = false;
+}
 
 static void ClearEntries() {
     EntryCount = 0;
+    ForgetPending();
     for (unsigned s = 0; s < SKIN_HOUSEHOLD_SLOTS; ++s) { SlotEntry[s] = 0; Spawned[s] = false; BabyOutcome[s] = 0; }
     B200Skin_Status.entries = 0;
 }
@@ -2533,19 +2554,26 @@ static Entry *FatherOf(const unsigned char *mother, int head, int body) {
 // Family History DLL's Conception record names while the game's Impregnate runs (B200Skin_ConceptionTwins).
 static int ConceivingMother = -1, ConceivingOutcome;
 
-static void BabiesMade(const unsigned char *mother, int father, int outcome) {
+// The babies of the conception under way: the records made and hidden in the reserved slots until the birth.
+static int ConceptionBabies(int motherSlot, int babies[3]) {
     const unsigned char *gs = GameState();
-    if (!gs || Suspended) return;
-    int motherSlot = SlotOf(mother);
-    int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
-    int babies[3], n = 0;
-    for (int k = 0; k < 3; ++k) {
+    int n = 0;
+    for (int k = 0; gs && k < 3; ++k) {
         int slot = I32(gs, SKIN_GAME_STATE_RESERVED_BABY + 4u * (unsigned)k);
         const unsigned char *v = Villager(slot);
-        // a baby of this conception: a record made and hidden until the birth
         if (!v || slot == motherSlot || !v[SKIN_VILLAGER_NAME] || v[SKIN_VILLAGER_ACTIVE]) continue;
         babies[n++] = slot;
     }
+    return n;
+}
+
+static int BabiesMade(const unsigned char *mother, int father, int outcome) {
+    const unsigned char *gs = GameState();
+    if (!gs || Suspended) return 0;
+    int motherSlot = SlotOf(mother);
+    int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
     int first = 0;
     for (int i = 0; i < n; ++i) {
         // the first baby by the baby rule, the others by the birth's one outcome; Each random: every baby of twins or
@@ -2560,10 +2588,54 @@ static void BabiesMade(const unsigned char *mother, int father, int outcome) {
         ++B200Skin_Status.babies;
     }
     if (n > 1) ++B200Skin_Status.twinBirths;
+    return n;
+}
+
+// Whether the babies waiting in the reserved slots are `motherSlot`'s: the game keeps the babies of one pregnancy
+// there and nothing in a baby's record names its mother, so they are hers only while nobody else in the house (alive)
+// is expecting too.
+static bool HerBabies(int motherSlot) {
+    for (int s = 0; s < (int)SKIN_HOUSEHOLD_SLOTS; ++s) {
+        const unsigned char *v = Villager(s);
+        if (s != motherSlot && v && v[SKIN_VILLAGER_ACTIVE] && I32(v, SKIN_VILLAGER_HEALTH) > 0 &&
+            I32(v, SKIN_VILLAGER_PREGNANT))
+            return false;
+    }
+    return true;
+}
+
+// Why the after-call of an event's conception gives the babies waiting no tones from their parents (each then gets
+// its own when first shown, or keeps the one it has): 0 nothing refused; EVENT_TONES_EXPECTING the carrier was already
+// expecting at the Begin, EVENT_TONES_NOT_HERS someone else in the house is expecting too, EVENT_TONES_KEPT a baby
+// waiting already has an entry (its slot in *baby).
+enum { EVENT_TONES_EXPECTING = 1, EVENT_TONES_NOT_HERS = 2, EVENT_TONES_KEPT = 3 };
+static int EventRefusal(int motherSlot, bool wasExpecting, const int *babies, int n, int *baby) {
+    if (wasExpecting) return EVENT_TONES_EXPECTING;
+    if (!HerBabies(motherSlot)) return EVENT_TONES_NOT_HERS;
+    for (int i = 0; i < n; ++i)
+        if (SlotPerson(babies[i])) {
+            if (baby) *baby = babies[i];
+            return EVENT_TONES_KEPT;
+        }
+    return 0;
+}
+
+// The refusal the after-call of the event's conception announced for `motherSlot` (the Begin) will make, as it would
+// find it now that the game's Impregnate has made her babies; 0 when no event's conception is announced for her, she
+// is not expecting, no baby waits, or nothing is refused.
+static int PendingRefusal(int motherSlot) {
+    if (!B200Skin_Status.installed || Suspended || motherSlot < 0 || motherSlot != PendingMother || !Exists(motherSlot))
+        return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT)) return 0;
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
+    return n ? EventRefusal(motherSlot, PendingExpecting, babies, n, 0) : 0;
 }
 
 typedef bool (__thiscall *ImpregnateFn)(void *villager, int one, const char *father, int head, int body, int flag);
 static bool Conceive(int k, void *mother, int one, const char *father, int head, int body, int flag) {
+    ForgetPending();                                // an event's announcement never outlives the next conception
     int f = Suspended ? 0 : KnownTone(FatherOf((const unsigned char *)mother, head, body));
     const int outcome = TwinsOutcome();             // rolled before the game makes the babies, for its log record
     ConceivingMother = SlotOf(mother);
@@ -2709,7 +2781,8 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
 
 static const unsigned kSidecarPathCap = MAX_PATH + 64;
 
-static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder) {
+static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder,
+                        char *link = 0) {
     if (!state) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[SKIN_LDW_PATH_VSLOT / 4])(state, slot);
@@ -2717,21 +2790,21 @@ static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *sa
     unsigned n = Length(save);
     if (n == 0 || n + 1 >= MAX_PATH) return false;
     if (saveOut) Copy(saveOut, save, n + 1);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    if (cut == 0 || cut == n) return false;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Skin Tones\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n + m + 5 >= cap) return false;
-    Copy(out, save, cut);
-    Copy(out + cut, middle, m);
+    if (!vf2_layout_place(save, VF2_KIND_SKIN_TONES, out, cap, 0, link, link ? kSidecarPathCap : 0)) return false;
     if (folder) {
-        Copy(folder, out, cut + m - 1);
-        folder[cut + m - 1] = 0;
+        unsigned cut = Length(out);
+        while (cut > 0 && out[cut - 1] != '\\') --cut;
+        if (cut < 2) return false;
+        Copy(folder, out, cut - 1);
+        folder[cut - 1] = 0;
     }
-    Copy(out + cut + m, save + cut, n - cut);
-    Copy(out + cut + m + (n - cut), ".dat", 5);
     return true;
+}
+
+// A link kept the file out of the save's own folder: the writer says where it went (save_layout.h).
+static void LogLink(const char *link, const char *written) {
+    char note[2 * kSidecarPathCap + 64];
+    Log("%s", 0, 0, vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
 static void EnsureFolders(const char *tones) {
@@ -2743,7 +2816,7 @@ static void EnsureFolders(const char *tones) {
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder (an existing one is fine)
+        CreateDirectoryA(path, 0);       // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
     CreateDirectoryA(path, 0);
@@ -2794,7 +2867,8 @@ static int ReadSidecar(const char *path, Sidecar *out) {
     return FILE_OK;
 }
 
-static bool WriteSidecar(const char *path, const char *folder, unsigned long long saveHash, unsigned saveSize) {
+static bool WriteSidecar(const char *path, const char *folder, const char *link, unsigned long long saveHash,
+                         unsigned saveSize) {
     unsigned char *rec = Record(Generations());
     unsigned size = kHeader + EntryCount * kEntry + 8;
     Zero(FileBuffer, kHeader);
@@ -2814,11 +2888,9 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     Put32(FileBuffer + size - 8, (unsigned)sum);
     Put32(FileBuffer + size - 4, (unsigned)(sum >> 32));
     EnsureFolders(folder);
-    char temp[kSidecarPathCap + 8];
-    unsigned n = Length(path);
-    if (n + 5 > sizeof(temp)) return false;
-    Copy(temp, path, n);
-    Copy(temp + n, ".tmp", 5);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
@@ -2827,6 +2899,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
     if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
 
@@ -2943,6 +3016,7 @@ static bool RotateSidecars(const char *path, const char *save, const char *backu
     bool clear = old == FILE_MISSING;
     if (old == FILE_OK) clear = DeleteFileA(backup) != 0;
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
+    vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
         if (clear) MoveFileExA(path, backup, 0);
     } else if (backups) {
@@ -2950,6 +3024,7 @@ static bool RotateSidecars(const char *path, const char *save, const char *backu
     } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
         if (!MoveAside(path)) return false;
     }
+    vf2_layout_moved(path);         // rotated or set aside, maybe none written now: no earlier copy takes its place
     return true;
 }
 
@@ -2959,9 +3034,9 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
         B200Skin_Status.lastSave = 4;
         return NextSave(state, slot);
     }
-    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap];
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], link[kSidecarPathCap];
     char backup[kSidecarPathCap], backupSave[MAX_PATH];
-    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder)
+    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder, link)
         && SidecarPath(state, slot + (int)SKIN_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
     bool writable = named && RotateSidecars(path, save, backup, backupSave);
     bool saved = NextSave(state, slot);
@@ -2971,8 +3046,9 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
     if (!EntryCount) { B200Skin_Status.lastSave = 2; return saved; }
     unsigned long long hash = 0;
     unsigned size = 0;
-    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size)) {
+    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, link, hash, size)) {
         B200Skin_Status.lastSave = 1;
+        if (link[0]) LogLink(link, path);
     } else {
         B200Skin_Status.lastSave = 3;
         Log("slot %u: the skin tones' file could not be written", (unsigned)slot);
@@ -3000,9 +3076,12 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
 // random.
 // The outcome rolled for the conception under way of the mother in `motherSlot` (asked while the game's Impregnate
 // runs, for the Conception record); 0 when no conception of hers is under way or Skin Tones is not installed.
+// An event's conception (B200Skin_EventConceptionBegin) answers the same way while it is announced, unless its
+// after-call will give the babies no tones from their parents (B200Skin_EventTonesRefused): then no outcome is used.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ConceptionTwins(int motherSlot) {
-    if (!B200Skin_Status.installed || Suspended || motherSlot < 0 || motherSlot != ConceivingMother) return 0;
-    return ConceivingOutcome;
+    if (!B200Skin_Status.installed || Suspended || motherSlot < 0) return 0;
+    if (motherSlot == ConceivingMother) return ConceivingOutcome;
+    return motherSlot == PendingMother && !PendingRefusal(motherSlot) ? PendingOutcome : 0;
 }
 // The outcome that gave the twin or triplet in household slot `slot` their tone (for the Birth record): this
 // session's, else the one kept in the file with them since the conception (MarkTwins); 0 for a single birth or anyone
@@ -3012,6 +3091,92 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_TwinsOutcome(int slot) {
     if (BabyOutcome[slot]) return BabyOutcome[slot];
     const Entry *e = Exists(slot) ? SlotPerson(slot) : 0;
     return e ? TwinsMark(*e) : 0;
+}
+
+// ================================================================ an event's conception (owner items #8 and #9)
+// The Custom Events pregnancy effect makes a couple's babies through the game's Impregnate itself, not through the two
+// conception calls this DLL retargets (theMainScene's try-for-a-baby and the plans'), so their babies would get no
+// tone at the conception: each would be a newcomer when first drawn (a random tone). It calls two exports, as the
+// retargeted calls do the two halves themselves (Conceive):
+//
+// B200Skin_EventConceptionBegin, just BEFORE its Impregnate: rolls the conception's Twins and triplets outcome now, so
+// the Family History DLL's Conception record, written while the game's Impregnate runs, names it (B200Skin_ConceptionTwins
+// answers it for the carrier, as for a conception through a retargeted call). Writes nothing but this DLL's own note
+// of the announcement (Pending*). Returns the outcome (1..3); 0 (nothing announced) when Skin Tones is not installed,
+// the save's file is shut, the carrier is not in the house or already expecting, or the partner is not valid.
+static bool PartnerOk(int motherSlot, int partnerSlot) {
+    return partnerSlot == -1 || (partnerSlot != motherSlot && Exists(partnerSlot) && Villager(partnerSlot)[SKIN_VILLAGER_ACTIVE]);
+}
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot) {
+    ForgetPending();
+    if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !PartnerOk(motherSlot, partnerSlot)) return 0;
+    if (I32(mother, SKIN_VILLAGER_PREGNANT)) {          // already expecting: her babies are not this conception's
+        PendingMother = motherSlot;
+        PendingExpecting = true;
+        return 0;
+    }
+    PendingMother = motherSlot;
+    PendingPartner = partnerSlot;
+    PendingOutcome = TwinsOutcome();
+    return PendingOutcome;
+}
+
+// B200Skin_EventConception, right AFTER its Impregnate, whether it succeeded or not (it forgets the announcement
+// either way): `motherSlot` the partner who carries, `partnerSlot` the other partner (-1: none known). The
+// babies of that conception (in the reserved slots, hidden until the birth) are given their tones NOW, by the baby rule
+// from BOTH partners' tones (Inherit on ranks, Random Inheritance, and the Twins and triplets outcome: the one the Begin
+// for the same carrier and partner rolled, never a second roll; without a Begin, one rolled now). Nothing depends on
+// sex, so two women's baby inherits from both. This DLL makes nobody pregnant: it only reads the conception the game
+// already made.
+// What it writes: each baby's entry (the tone, and the same tone as the birth tone), the Twins and triplets mark of a
+// multiple birth's babies (MarkTwins), all in this DLL's memory, saved in the save's Skin Tones file at the next save as
+// every baby's; and the babies and twinBirths counts in B200Skin_Status. Nothing else.
+// Returns the babies given their tones; 0 (nothing written) when Skin Tones is not installed, the save's file is shut,
+// the mother is not in the house expecting, the partner is the mother or not in the house, no baby is waiting in the
+// reserved slots, she was already expecting at the Begin (the effect's Impregnate made no babies of its own), the
+// babies waiting are not shown to be hers (someone else in the house is expecting too), or any of them already has
+// an entry (given their tones by a conception through a retargeted call, a second call, or kept in the save's Skin
+// Tones file from before a load). The last three are logged.
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventConception(int motherSlot, int partnerSlot) {
+    const bool told = PendingMother >= 0 && PendingMother == motherSlot;
+    const bool wasExpecting = told && PendingExpecting;
+    const bool announced = told && !PendingExpecting && PendingPartner == partnerSlot;
+    const int outcome = PendingOutcome;
+    ForgetPending();
+    if (!B200Skin_Status.installed || Suspended || !Exists(motherSlot)) return 0;
+    const unsigned char *mother = Villager(motherSlot);
+    if (!mother[SKIN_VILLAGER_ACTIVE] || !I32(mother, SKIN_VILLAGER_PREGNANT) || !PartnerOk(motherSlot, partnerSlot)) return 0;
+    int babies[3];
+    const int n = ConceptionBabies(motherSlot, babies);
+    if (!n) return 0;
+    int baby = -1;
+    switch (EventRefusal(motherSlot, wasExpecting, babies, n, &baby)) {
+    case EVENT_TONES_EXPECTING:
+        Log("an event's conception: slot %u was already expecting at its Begin; her babies are left as they are",
+            (unsigned)motherSlot);
+        return 0;
+    case EVENT_TONES_NOT_HERS:
+        Log("an event's conception: the babies waiting may not be slot %u's (someone else is expecting); none is toned",
+            (unsigned)motherSlot);
+        return 0;
+    case EVENT_TONES_KEPT:
+        Log("an event's conception: the baby in slot %u already has its tone; none is toned", (unsigned)baby);
+        return 0;
+    }
+    const int partner = partnerSlot == -1 ? 0 : KnownTone(Person(partnerSlot));
+    return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());
+}
+
+// For the Family History DLL's Conception record (asked while the game's Impregnate runs, as B200Skin_ConceptionTwins
+// is; the owner: everything is logged): why the after-call of the event's conception announced for the mother in
+// `motherSlot` will give her babies no tones from their parents, so the record says so where the player reads it.
+// 1 she was already expecting at the Begin, 2 someone else in the house is expecting too, 3 a baby waiting already
+// has its tone; 0 when no event's conception is announced for her or nothing is refused. The log is English by
+// design, so the words live in the Family History DLL. Reads only.
+extern "C" __declspec(dllexport) int __cdecl B200Skin_EventTonesRefused(int motherSlot) {
+    return PendingRefusal(motherSlot);
 }
 
 // ... and to give them back to the villager it revived (in `slot`), as they were. Nothing is logged. Returns 1 when

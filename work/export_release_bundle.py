@@ -95,6 +95,12 @@ def main() -> int:
     parser.add_argument("--family-statistics-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
                         help="Built vf2stats_b200.dll shipped behind the family_statistics setting")
+    # Random Events Scale With Money: the Family History DLL loads it (build_b200moneyevents.bat); no executable byte of
+    # its own. Its pins are proven on the B200 and B209 core executables (runtime/b200_money_events_sites.py), so the
+    # exporter accepts the DLL; still no default, so a release ships it only when --money-events-dll is given.
+    parser.add_argument("--money-events-dll", default=None,
+                        help="Built vf2moneyevents_b200.dll shipped behind the events_scale_with_money setting "
+                             "(only once its pins are proved)")
     # Add the Red Ball: vf2outfits_b200.dll starts it (build_b200ball.bat); no executable byte of its own.
     parser.add_argument("--red-ball-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2ball_b200.dll"),
@@ -113,6 +119,10 @@ def main() -> int:
     parser.add_argument("--last-names-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2lastnames_b200.dll"),
                         help="Built vf2lastnames_b200.dll (build_b200lastnames.bat) shipped behind the last_names setting")
+    # Number Duplicate Names Automatically: the Last Names DLL loads it (build_b200numbers.bat); no executable byte.
+    parser.add_argument("--number-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2numbers_b200.dll"),
+                        help="Built vf2numbers_b200.dll shipped behind the number_names_automatically setting")
     parser.add_argument("--revive-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2revive_b200.dll"),
                         help="Built vf2revive_b200.dll (build_b200revive.bat) shipped behind the revive setting")
@@ -283,6 +293,7 @@ def main() -> int:
                         ("--gender-dll", args.gender_dll),
                         ("--original-looks-dll", args.original_looks_dll),
                         ("--last-names-dll", args.last_names_dll),
+                        ("--number-names-dll", args.number_names_dll),
                         ("--outfit-pictures-dll", args.outfit_pictures_dll),
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
@@ -304,6 +315,8 @@ def main() -> int:
             print(f"exporter has no {flag}; the companion DLL would be absent", file=sys.stderr)
             return 1
         argv += [flag, str(Path(value).resolve())]
+    if args.money_events_dll:              # passed only when given (no default yet)
+        argv += ["--money-events-dll", str(Path(args.money_events_dll).resolve())]
     unwired = []
     for v in variants:
         if v in ("core", "final_all_enabled"):

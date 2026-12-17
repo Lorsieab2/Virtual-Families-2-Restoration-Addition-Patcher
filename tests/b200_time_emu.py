@@ -75,6 +75,36 @@ def close_since(before) -> int:
     return len(made)
 
 
+ERROR_FILE_NOT_FOUND = 2
+
+
+def find_first_file_seams(lookup, set_error, written=None) -> dict:
+    """FindFirstFileA / FindClose over an in-memory file system, for the exact-path questions of the one native
+    router (runtime/native/common/save_layout.h): what is at a path, when it was written, whether it is a link.
+    lookup(path) -> "file", "folder", "link" (a junction: a folder whose reparse tag is a name surrogate) or None;
+    set_error(code) sets GetLastError's next answer; written(path) -> the FILETIME (100 ns ticks) it was last written
+    (0 when not given). A pattern ("*", "?") is never asked by the router: it raises."""
+    def find_first(e):
+        path, out = e.cstr(e.arg(0)), e.arg(1)
+        if "*" in path or "?" in path:
+            raise EmuError(f"FindFirstFileA was asked a pattern: {path}")
+        what = lookup(path)
+        if what is None:
+            set_error(ERROR_FILE_NOT_FOUND)
+            return 0xFFFFFFFF, 8
+        data = bytearray(318)                                         # WIN32_FIND_DATAA
+        struct.pack_into("<I", data, 0, {"file": 0x80, "folder": 0x10, "link": 0x410}[what])
+        struct.pack_into("<Q", data, 20, written(path) if written else 0)        # ftLastWriteTime
+        if what == "link":
+            struct.pack_into("<I", data, 36, 0xA0000003)                       # IO_REPARSE_TAG_MOUNT_POINT
+        name = path.replace("/", "\\").rsplit("\\", 1)[-1].encode("latin-1", "replace")[:259]
+        data[44:44 + len(name)] = name
+        e.write(out, bytes(data))
+        return 0x7F00, 8
+
+    return {"FindFirstFileA": find_first, "FindClose": lambda e: (1, 4)}
+
+
 class Emu:
     def __init__(self, exe_path, dll_path, delta: int = 0):
         LIVE.add(self)
@@ -132,7 +162,11 @@ class Emu:
             "MoveFileExA": self._imp_move_file,
             "DeleteFileA": self._imp_delete_file,
             "CreateDirectoryA": self._imp_create_directory,
+            # the one native router's questions (common/save_layout.h) over the same in-memory folder
+            **find_first_file_seams(self._find_lookup, self._set_last_error),
+            "GetLastError": lambda emu: (self.last_error, 0),
         })
+        self.last_error = 0
         self.files = {}               # path -> bytes: the files the DLL wrote (and the tests put there)
         self.folders = set()          # the folders it made
         self.handles = {}             # handle -> [path, mode "r"/"w", read position, bytes written]
@@ -248,6 +282,8 @@ class Emu:
             return 0, 4                     # Skin Tones is not loaded here: the history writes no "Skin tone:" line
         if emu.wstr(name).lower() == "vf2history_b200.dll":
             return 0, 4                     # the Family History DLL is not loaded here: nothing is logged
+        if emu.wstr(name).lower() == "vf2lastnames_b200.dll":
+            return 0, 4                     # Last Names is not loaded here: no set-aside to try again at load or save
         raise EmuError("GetModuleHandleW of an unexpected module")
 
     def _imp_get_proc_address(self, emu):
@@ -364,6 +400,16 @@ class Emu:
     def _imp_delete_file(self, emu):
         path = emu.cstr(emu.arg(0))
         return (1 if self.files.pop(path, None) is not None else 0), 4
+
+    def _find_lookup(self, path):
+        if path in self.files:
+            return "file"
+        if path in self.folders:
+            return "folder"
+        return None
+
+    def _set_last_error(self, code):
+        self.last_error = code
 
     def _imp_create_directory(self, emu):
         path = emu.cstr(emu.arg(0))

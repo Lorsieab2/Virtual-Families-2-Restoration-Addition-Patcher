@@ -40,7 +40,7 @@ sys.path.insert(0, str(ROOT / "runtime" / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import b200_skin_sites as S  # noqa: E402
 import gen_b200_skin_sites as G  # noqa: E402
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn import UC_HOOK_CODE, UcError  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
@@ -275,6 +275,10 @@ class Files:
             "MoveFileExA": move, "FlushFileBuffers": lambda e: (1, 4), "GetLastError": lambda e: (fs.last_error, 0),
             "Sleep": lambda e: (0, 4),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class SkinWorld:

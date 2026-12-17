@@ -224,6 +224,131 @@ def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path):
     assert any("load 3" in line for line in out)
 
 
+# ---- one folder per save (owner #38): the DLL asks the one native router (runtime/native/common/save_layout.h)
+OLDER = "Virtual Families 2 Patcher Data"
+
+
+def _move_in(g: Game, number: int) -> Path:
+    """What "Move Files to Save Folders" will do for one Revive file: into the save's own folder, nothing left."""
+    old = g.saves / OLDER / "Revive" / f"Virtual Families 2{number}.ldw.dat"
+    new = g.saves / "Virtual Families 2 Patcher" / f"Save {number % 20}" / "Data" / "Revive" / old.name
+    new.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(old, new)
+    return new
+
+
+def test_a_moved_file_is_read_and_written_in_the_saves_own_folder(built, tmp_path):
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"             # read where it was moved
+    g.run("load", "1", "kill", "3", "0", "save", "1")                  # written there, and rotated there
+    assert not any((g.saves / OLDER / "Revive").iterdir())             # nothing in the older place
+    assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21   # the patcher agrees
+    assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}
+    assert {s.name_text for s in g.snapshots(21).entries} == {"Bob"}
+    assert g.describes(1) and g.describes(21)
+
+
+def test_a_rotated_file_never_brings_back_the_other_places_copy(built, tmp_path):
+    """Codex, #775: the file is in both places (an earlier copy left in the older one). The game saves: the router's
+    copy goes to the backup with its save, so the other place's earlier copy must go too: were no new file written in
+    its place (nobody left to offer), the next load would read it back as this save's. (The harness's dead record stays
+    in the house, so the save captures it again and writes a new file; the earlier copy must be gone all the same.)"""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    earlier = g.saves / OLDER / "Revive" / new1.name
+    shutil.copy2(new1, earlier)
+    before = new1.read_bytes()
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"
+    out = g.run("load", "1", "done", "0", "5", "Parent (married in)", "cands", "save", "1")
+    assert "cands 0" in out
+    assert not earlier.exists()                                        # the earlier copy is gone
+    assert new21.read_bytes() == before                               # the router's copy went with its save
+    assert rv.sidecar_path(g.saves, 1) == new1 and g.describes(1)     # this save's file is the one just written
+    out = g.run("load", "1", "cands")
+    assert "cands 0" in out, out
+
+
+def test_a_new_file_starts_in_the_saves_own_folder_once_it_is_there(built, tmp_path):
+    g = Game(built, tmp_path)
+    own = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    own.mkdir(parents=True)                                            # the move made it (empty)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == own / "Virtual Families 21.ldw.dat" and g.describes(1)
+    assert not (g.saves / OLDER).exists()                              # the older place is never made
+
+
+def test_without_the_saves_own_folder_the_file_stays_in_the_older_place(built, tmp_path):
+    g = Game(built, tmp_path)
+    (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Last Names").mkdir(parents=True)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+    assert g.describes(1)
+    assert not (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive").exists()
+
+
+def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp_path):
+    """A junction at Save 1\\Data\\Revive: nothing is written through it; the file goes to the older place, and the
+    DLL's log says where, in the patcher's words (vf2_save_layout.log_written)."""
+    g = Game(built, tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    link.parent.mkdir(parents=True)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+        older = g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+        assert older.is_file() and not any(outside.iterdir())
+        assert rv.sidecar_path(g.saves, 1) == older and g.describes(1)
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\Revive, "
+                "so Virtual Families 21.ldw.dat was written in the older place, Virtual Families 2 Patcher Data\\Revive, "
+                "instead.") in log, log
+        assert rv.layout.log_written(older) in log                     # the patcher's own words
+    finally:
+        os.rmdir(link)
+
+
+def test_a_temporary_file_that_is_a_link_is_never_written_through(built, tmp_path):
+    """The file is in the save's own folder, but its temporary file's own place there (".revive-tmp") is a junction:
+    the DLL writes the temporary file in the older place (vf2_layout_temp), moves it over the file in the save's own
+    folder, opens nothing through the junction, leaves no temporary file, and its log has log_written's line for the
+    temporary file, word for word."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = new1.with_name(new1.name + ".revive-tmp")
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("load", "1", "kill", "3", "0", "save", "1")
+        assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21
+        assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}   # written in the save's own folder
+        assert g.describes(1) and g.describes(21)
+        assert not any(outside.iterdir())                                       # nothing through the junction
+        older = g.saves / OLDER / "Revive"
+        assert not any(older.iterdir())                                         # no temporary file left
+        helper = older / "Virtual Families 21.ldw.dat.revive-tmp"
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        line = rv.layout.log_written(helper)
+        assert line == ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\"
+                        "Revive\\Virtual Families 21.ldw.dat.revive-tmp, so Virtual Families 21.ldw.dat.revive-tmp was "
+                        "written in the older place, Virtual Families 2 Patcher Data\\Revive, instead.")
+        assert line in log, log
+    finally:
+        os.rmdir(link)
+
+
 def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, tmp_path):
     g = Game(built, tmp_path)
     out = g.run("family", "save", "1", "load", "1", "age", "3", "399", "kill", "3", "0", "age", "2", "400",
@@ -455,7 +580,20 @@ def test_the_games_own_reset_a_revival_runs_clears_the_pregnancy(built):
     pe = pefile.PE(data=data, fast_load=True)
     hits = [m.start() for m in STATE_RESET_TAIL.finditer(data)]
     assert len(hits) == 1, [hex(h) for h in hits]
-    start = data.rindex(b"\xCC", hits[0] - 0x200, hits[0]) + 1      # the function after the int3 padding
+    # The function: the nearest place before the tail, after int3 padding, that a direct call (E8 rel32) in the code
+    # leads to (SpawnSpecificPeep calls it). The last 0xCC byte alone is not enough: in some builds' layouts the rel32
+    # of a call inside Reset holds one, and the emulation then starts in the middle of an instruction.
+    text = next(s for s in pe.sections if s.PointerToRawData <= hits[0] < s.PointerToRawData + s.SizeOfRawData)
+    lo, hi = text.PointerToRawData, text.PointerToRawData + text.SizeOfRawData - 4
+    called = set()
+    for m in re.finditer(b"\xE8", data[lo:hi]):
+        target = lo + m.start() + 5 + struct.unpack_from("<i", data, lo + m.start() + 1)[0]
+        if hits[0] - 0x200 <= target < hits[0] and data[target - 1] == 0xCC:
+            called.add(target)
+    assert called, "no call leads to a function just before Reset's tail"
+    start = max(called)
+    ends = [i.address + i.size for i in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0]], start)]
+    assert ends and ends[-1] == hits[0], "Reset's code does not run into its tail"
     e = Emu(exe, built / "vf2revive_b200.dll")
     reset = file_to_va(pe, start)
     for ins in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0] + 0x40], reset):
@@ -898,6 +1036,16 @@ def purchase_world(built, price, candidates, answers, clicks=None):
     e.seam_live(adjust, seam("Adjust", 8))
     e.seam_live(tail[0], seam("gamestate", 0, e.alloc(0x30000)))   # also what the price cheats read
     e.seam_live(tail[1], seam("save", 0, 1))
+
+    def module(emu):
+        # A purchase that did not happen is logged (VF2PurchaseLog) through the executable's own GetModuleHandleW
+        # import: the Family History DLL is not loaded here, so nothing is logged. Left unbound, the call would run
+        # into the import slot's file value (the name's RVA, not code).
+        name = emu.wstr(emu.arg(0)) if emu.arg(0) else ""
+        if name.lower() != "vf2history_b200.dll":
+            raise AssertionError(f"GetModuleHandleW({name!r}) during the Revive purchase")
+        return 0, 4
+    e.bind_exe_imports({"GetModuleHandleW": module})
     e.write(flag, b"\x01")
     block = e.alloc(0x40)
     e.w32(block, 0x56525632)

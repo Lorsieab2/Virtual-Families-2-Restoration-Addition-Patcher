@@ -1,4 +1,4 @@
-"""More Events: the owner's 70 new Random Events for Virtual Families 1 and 2 (approved 2026-12-03, "ok i like the
+"""More Events: the owner's new Random Events for Virtual Families 1 and 2 (approved 2026-12-03, "ok i like the
 events"), the Virtual Villagers Fun Patcher's "More Island Events" for this game.
 
 THE EVENTS.  EVENTS_TEXT below is the approved draft ("VF More Events - Proposed New Random Events"), word for word,
@@ -30,6 +30,18 @@ They are built into vf2customevents_b200.dll (runtime/native/b200customevents/b2
 `python runtime/tools/gen_vf2_more_events.py --write` from this file; tests/test_b200_more_events.py fails when it is
 stale) so that every line is in the patch-strings list (TRN marks it) and can be translated, as the rest of the
 patches' text.  The DLL is loaded only with Custom Events, so More Events needs Custom Events.
+
+THE PACKS (the owner's items #10 and #27, 2026-12-14).  The family-friendly events adapted from the Virtual Villagers
+patcher's anthology "Love by Choice, Coming Out, Names and Presentation" are in packs: each one's "Pack:" line names
+its pack, and PACKS answers every pack question in one place (its name, the setting row that turns it on, and
+draw_slots, which counts a pack as ONE slot of the natural draw, as the Virtual Villagers patcher counts a series).
+Nobody is ever renamed by them: a name event shows a first name drawn for it ((Chosen), CHOSEN), text only.  The
+packs have a row of their own, Family Event Packs
+(the owner, Q62 of 2026-12-14: "the packs get their own row like VV's: off by default, and Owner's Defaults and Select
+All tick it", the Virtual Villagers patcher's Isola Grand Event Collection row): it needs More Events, and the
+patcher writes FamilyEventPacks=1 (PACKS_KEY) in "More Events.ini" while it is on. The table marks each pack event
+(native_table) and the DLL keeps every marked one out without that key (MeKeptOut): never drawn, never listed by Pick
+an Event, never played.
 """
 from __future__ import annotations
 
@@ -93,6 +105,9 @@ WHO = {
     "teen 16+": (16, "adult"),           # a driving test
     "teen 17+": (17, "adult"),           # graduating
     "age 16": (16, 17),                  # turning sixteen
+    # The owner's elder (2026-12-14): 45 or more, the age both games draw the old head from (Virtual Families 2's
+    # 900 age units). The Virtual Villagers patcher's elder is 55, but few here live long past it.
+    "elder": (45, None),
 }
 NEEDS = {
     "tv": 1,               # a TV in the house (TV Night's own requirement)
@@ -105,8 +120,15 @@ NEEDS = {
     # Happen skips these, as it skips the ages):
     "their child 5+": 7,   # a child of the person's own (5 or more, under 19) at home: "a card your child made you"
     "a job": 8,            # the person has a career: "at work", "your manager"
-    "a spouse at home": 9,  # the person is married and the spouse is at home: "It's an anniversary!"
+    "a spouse at home": 9,  # the person and their spouse (any generation's couple) at home: "It's an anniversary!"
+    # Who the event is about (Every Random Event Can Happen and Pick an Event's override never skip these: a couple's
+    # or a single adult's event never happens to someone it is not true of):
+    "single": 10,          # an adult (19+) with no current spouse: never someone who is married
+    "a same-sex spouse at home": 11,  # married, the spouse at home, and both recorded sexes the same (not the look)
 }
+# The needs that may name the spouse: an event with (Spouse) needs one of them (and Every Random Event Can Happen
+# then never skips it, so {spouse} always has someone to name).
+SPOUSE_NEEDS = ("a spouse at home", "a same-sex spouse at home")
 # An event whose choice or outcome takes money is offered only when the family can pay the dearest of them, as a
 # trip is (money_needed; the native MeCost). Every Random Event Can Happen never skips the price.
 WEATHER_NEEDS = {4, 5, 6}
@@ -115,13 +137,88 @@ CONDITIONS = {             # an outcome's If:, checked when the outcome is drawn
     "more than 5 weeds": 2,
     "no weeds and no trash": 3,
     "weeds or trash": 4,
+    **ce.CONDITIONS,       # "presentation available" (5): vf2gender_b200.dll is in the game (a player's file has it too)
+    "hair available": 6,   # another hairstyle can be given to the person now (b200customevents.cpp CeHairReady)
 }
 GROUPS = {"tv": 1, "yard": 2}            # TV Night's group activity; The Rare Bird's run to the yard
 WEATHERS = {"raining or foggy": 1}       # the Weather Machine e-mail's (Virtual Families 2)
 TRAY_ITEMS = {"small package": 1}        # A Small Package's own list
 TARGET_OTHERS = 2                        # everyone at home except the event's person
+# The packs (THE PACKS, above): id -> (name, the setting row that turns the pack on). Every pack is behind the one
+# row Family Event Packs (PACKS_SETTING), which writes PACKS_KEY=1 in "More Events.ini" for the DLL.
+PACKS_SETTING = "family_event_packs"
+PACKS_KEY = "FamilyEventPacks"
+PACKS = {
+    "families": ("Families of Every Kind", PACKS_SETTING),
+    "names": ("Names, Coming Out and Presentation", PACKS_SETTING),
+}
 
-MORE_CODES = {"collectible": 15, "tray_item": 16, "remove_sock": 17, "group": 18, "weather": 19}
+# The new name a name event shows, (Chosen) in the draft and {chosen} in the table (plan step 8; the owner's answer to
+# Q2, 2026-12-14: "Show a name, like VV", the Virtual Villagers patcher's new-name role: its cie-v6-binary.md 28,
+# story_graph.inc cg_new_name). Its "Chosen:" line says the sex of the list the name comes from: the person's, the
+# other one, the spouse's (the spouse chooses it; the event needs the spouse at home) or either (a coworker or a
+# teacher the game does not know). vf2customevents_b200.dll draws it once when the event starts (b200customevents.cpp MeDrawChosen), a first name no
+# family member has (ignoring case; any of the list when every one is taken), so every line of the event shows the
+# same name. Nobody is renamed: the name is text only, never written to the save, the Names file or any other file.
+CHOSEN = {"same sex": 1, "other sex": 2, "the spouse's sex": 3, "either sex": 4}
+# The game's own first names, male then female: the two comma lists its new-person routine names from (the
+# stock executable's 0x5191B0 and 0x5195D0, read at 0x498AD4 and 0x498AA3). The patched executable is relinked,
+# so the DLL, which holds no game address, keeps this copy built in (native_table: b200moreevents_data.inc);
+# tests/test_b200_more_events_chosen.py pins it to the stock executable.
+FIRST_NAMES_STOCK_VA = (0x5191B0, 0x5195D0)
+FIRST_NAMES = (
+    (
+        "Ajax", "Alex", "Amaretto", "Apollo", "Archie", "Arrow", "Astro", "Atom", "Beamer", "Bin", "Bistro",
+        "Bit", "Bluff", "Boeing", "Bonzo", "Bono", "Bosh", "Bot", "Buck", "Bug", "Buzz", "Camino", "Chad",
+        "Chip", "Click", "Cirrus", "Colonel", "Comet", "Cosmo", "Cooper", "Crimson", "Cursor", "Cyber", "Dante",
+        "Doc", "Droid", "Droopy", "Duke", "Dynamite", "Epsilon", "Excel", "Flicker", "Floppy", "Font",
+        "Frankie", "Friday", "Fulcrum", "Garry", "Gemini", "Gigo", "Glitch", "Greco", "Habit", "Hacker", "Hal",
+        "Harry", "Havoc", "Hippo", "Hiro", "Hobbit", "Hobo", "Homer", "Hoot", "Hopi", "Hub", "Hubby", "Humph",
+        "Ice", "Idol", "Inch", "Ink", "Input", "Jerry", "Jester", "Jet", "Jumbo", "Junior", "Kel", "Kita",
+        "Lagos", "Legend", "Leo", "Lex", "Limbo", "Link", "Logic", "Login", "Logo", "Load", "Loot", "Loyal",
+        "Lucky", "Lux", "Kin", "Kudos", "Linux", "Maestro", "Metro", "Micro", "Macro", "Mago", "Malibu",
+        "Master", "Max", "Merlino", "More", "Moss", "Nap", "Nero", "Nobel", "Nomad", "Nugget", "Oslo",
+        "Omicron", "Opus", "Orbit", "Otto", "Peanut", "Phantom", "Piccolo", "Ping", "Pod", "Pong", "Ponto",
+        "Pop", "Rialto", "Rio", "Rudi", "Sam", "Saffron", "Seven", "Snap", "Spider", "Spot", "Unix", "Tech",
+        "Timmy", "Tiny", "Toby", "Token", "Tommy", "Tonic", "Tux", "Typo", "Uolle", "Vector", "Volt", "Vulcano",
+        "Yodo", "Yogi", "Yuri", "Wired", "Zago", "Zest", "Zigo", "Zip", "Zif", "Zulu"
+    ),
+    (
+        "Ada", "Adware", "Aipad", "Ata", "Atlas", "Adope", "Alfa", "Alina", "Annie", "Apple", "Aspen", "Asta",
+        "Atara", "Aurora", "Eudora", "Eva", "Babette", "Baci", "Basilica", "Becky", "Bib", "Bitmap", "Beta",
+        "Betty", "Bijou", "Bliss", "Blondie", "Bonny", "Boots", "Bubbles", "Burca", "Callie", "Camden", "Candy",
+        "Capadocia", "Carrera", "Chaka", "City", "Cocoa", "Cookie", "Corona", "Dakota", "Decibel", "Decimal",
+        "Deb", "Diskette", "Dollar", "Dora", "Electra", "Elsa", "Emma", "Etna", "Evita", "Fabula", "Fate",
+        "Flash", "Frau", "Freckles", "Gaga", "Galatia", "Gallia", "Gemma", "Geometry", "Giga", "Gipsi",
+        "Global", "Happi", "Icona", "Inky", "Iota", "Java", "Jet", "Jpeg", "Jura", "Kaiser", "Kara", "Karma",
+        "Laila", "Libra", "Logica", "Lola", "Luna", "Luce", "Lutetia", "Magica", "Mafalda", "Map", "Meteora",
+        "Mime", "Montana", "Mysti", "Nappa", "Odessa", "Omega", "Opali", "Oriona", "Pacifica", "Pam", "Pan",
+        "Papiri", "Paprika", "Parker", "Pasha", "Peni", "Pepper", "Peta", "Pinki", "Pixel", "Pixie", "Portal",
+        "Primary", "Prisma", "Proxy", "Puma", "Purple", "Ribbons", "Ro", "Roxy", "Rubella", "Rupee", "Rusty",
+        "Samba", "Sampi", "Siberia", "Sigma", "Skye", "Smiley", "Sonoma", "Sprite", "Spell", "Stella", "Star",
+        "Sumatra", "Sunny", "Taffy", "Tilde", "Tiny", "Twinkle", "Uffa", "Utopia", "Vanilla", "Vegas", "Verona",
+        "Veronica", "Vesta", "Vista", "Viva", "Webby", "Wifi", "Wiki", "Wizzy", "Yotta", "Zappa", "Zebi",
+        "Zebra", "Zest", "Zia", "Zodiac"
+    ),
+)
+
+
+def chosen_room() -> int:
+    """The longest name of the two lists: {chosen}'s worst case (VV's role_name_room)."""
+    return max(len(n) for n in FIRST_NAMES[0] + FIRST_NAMES[1])
+
+MORE_CODES = {"collectible": 15, "tray_item": 16, "remove_sock": 17, "group": 18, "weather": 19,
+              # after the event achievements' 20 and Presentation's 21 (b200customevents.cpp CE_HAIR): a new
+              # hairstyle for the person, More Events only
+              "hair": 22}
+# Hair: random (A Bold New Hair Color; the owner: "hairstyles can change. same as vv"): the Virtual Villagers patcher's
+# appearance effect with "head": "random" (VVFP-ref origin/main docs/event-collection/cie-v6-binary.md section 22):
+# the person's head row becomes any row of the game's own sheet but the current one (0-49 for each sex, every row
+# fitting every age), drawn with vf2customevents_b200.dll's own random numbers. Virtual Families 2 has no separate hair
+# color: the head row is the face and hairstyle, as Change Appearance writes it. If: hair available leaves the outcome
+# out when no other row can be given. A hair outcome carries Content Filter F27 (vf2_custom_events.EFFECT_FILTERS
+# "hair"), as VV tags anrel30's (the main PC, 2026-12-15): with F27 ticked its choice's other outcome comes.
+HAIRS = {"random": 0}
 EFFECT_CODES = {**ce.EFFECT_CODES, **MORE_CODES}
 
 
@@ -132,14 +229,16 @@ class More:
     kind: str = ""
     who: str = "anyone"
     needs: tuple[str, ...] = ()
+    pack: str = ""
+    chosen: str = ""         # CHOSEN: the sex of the list the new name comes from
 
 
 class MoreSyntax:
     """The lines only the More Events list may use (vf2_custom_events.parse(..., more=MoreSyntax))."""
 
-    EVENT_KEYS = ("id", "games", "kind", "who", "needs")
+    EVENT_KEYS = ("id", "games", "kind", "who", "needs", "pack", "chosen")
     OUTCOME_KEYS = ("if", "collectible", "tray item", "remove sock", "group", "weather", "weeds", "happiness",
-                    "energy")
+                    "energy", "hair")
     KEYWORDS = EVENT_KEYS + OUTCOME_KEYS
 
     @staticmethod
@@ -169,6 +268,14 @@ class MoreSyntax:
             if low not in NEEDS:
                 return "Needs: write " + ", ".join(NEEDS)
             more.needs = more.needs + (low,)
+        elif key == "pack":
+            if low not in PACKS:
+                return "Pack: write " + ", ".join(PACKS)
+            more.pack = low
+        elif key == "chosen":
+            if low not in CHOSEN:
+                return "Chosen: write " + ", ".join(list(CHOSEN)[:-1]) + " or " + list(CHOSEN)[-1]
+            more.chosen = low
         return ""
 
     @staticmethod
@@ -209,6 +316,10 @@ class MoreSyntax:
             if low not in WEATHERS:
                 return None, "Weather: write raining or foggy"
             return ce.Effect("weather", WEATHERS[low]), ""
+        if key == "hair":
+            if low not in HAIRS:
+                return None, "Hair: write random (the event's person)"
+            return ce.Effect("hair", HAIRS[low]), ""
         return None, f"unknown effect {key}"
 
     @staticmethod
@@ -1047,6 +1158,954 @@ Text: Subject: You Made My Week
     Dear (Name), I just wanted to say thank you for your help last Tuesday. You were patient and kind, and you didn't
     laugh when I called the stapler "the clicker." I told your manager.
 Happiness: +15 person
+
+# ================================================================ THE PACKS (the owner's items #10 and #27)
+# Family-friendly events from the Virtual Villagers patcher's anthology "Love by Choice, Coming Out, Names and
+# Presentation" (its REL, CHILD and BLF events; Lorsieab2, expansion ChatGPT), adapted for Virtual Families. Each one
+# carries its pack (PACKS). Nobody is ever renamed: a name event shows a new name drawn for it ((Chosen), CHOSEN),
+# text only.
+
+Event: Why Do People Fall in Love?
+Id: P40
+Games: VF1, VF2
+Kind: Popup
+Who: child 5 to 10
+Needs: two people
+Pack: families
+Text: (Name) has been watching the grown-ups at home and asks a big question at dinner: "Why do people fall in
+    love?"
+Choice: Explain Affection and Choice
+Outcome: 1
+Result: (Name) hears that two people can care about each other so much that they choose to build a life together.
+
+    (no effect)
+Outcome: 1
+Result: (Name) learns that a best friend and a sweetheart are not always the same thing.
+
+    (no effect)
+Choice: Talk About Different Families
+Outcome: 1
+Result: (Name) hears that a family can have a mom and a dad, two moms, two dads or just one parent, and that love
+    is what makes it a family.
+
+    (no effect)
+Outcome: 1
+Result: (Name) learns that some grown-ups are happiest on their own, and that's okay too.
+
+    (no effect)
+Choice: Tell a Gentle Family Story
+Outcome: 1
+Result: Someone at the table tells the story of meeting a very special person for the first time.
+
+    (no effect)
+Outcome: 1
+Result: The story of a very awkward first meeting makes (Name) laugh until (he/she) gets the hiccups.
+Happiness: +10 person
+Choice: Let the Questions Wait
+Outcome: 1
+Result: (Name) decides that crushes sound like a lot of work and goes back to (his/her) dessert.
+
+    (no effect)
+Outcome: 1
+Result: (Name) happily goes back to building a pillow fort.
+
+    (no effect)
+
+Event: You're Invited!
+Id: E29
+Games: VF1, VF2
+Kind: Email
+Who: adult
+Pack: families
+Text: Subject: You're Invited!
+
+    Dear (Family) family, three couples on our street are getting married on the same Saturday, so we're throwing one
+    big wedding party in the park for all of them: Rosa and Dan, Mike and Theo, and Grace and June. Everyone is
+    welcome. Bring your dancing shoes!
+Choice: Go and Dance
+Outcome: 1
+Result: The three couples cut one giant cake together, and the first dance turns into everybody's dance.
+Happiness: +10 everyone
+Outcome: 1
+Result: A little rain moves the party under the picnic shelter. Nobody minds.
+Happiness: +5 everyone
+Choice: Bring a Dish
+Result: (Name)'s potato salad is gone in ten minutes.
+Food: -10
+Happiness: +10 person
+Choice: Help Decorate
+Result: (Name) hangs paper lanterns in every tree in the park.
+Energy: -10 person
+Happiness: +10 person
+Choice: Send a Card
+Result: The couples write back with a thank-you note and a photo of all six of them.
+
+    (no effect)
+
+Event: The Name That Fits
+Id: P41
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: names
+Chosen: same sex
+Text: (Name) has been thinking about a new name, (Chosen), one that feels more like (his/her) own, and asks the
+    family to try it out.
+Choice: Tell Friends the New Name
+Outcome: 1
+Result: Friends start using it right away, and it sounds just right.
+
+    (no effect)
+Outcome: 1
+Result: A few friends need reminders, but everyone makes a sincere effort.
+
+    (no effect)
+Choice: Ask for a Small Celebration
+Outcome: 1
+Result: The family bakes a cake with (Chosen) written on top in icing.
+Happiness: +10 everyone
+Outcome: 1
+Result: (Name) decides a quiet "congratulations" at dinner feels better.
+
+    (no effect)
+Choice: Try the Name at Home First
+Outcome: 1
+Result: (Name) smiles every time someone at home says (Chosen) out loud.
+Happiness: +10 person
+Outcome: 1
+Result: (Name) tries out one more name before deciding.
+
+    (no effect)
+Choice: Skip the Explanation
+Outcome: 1
+Result: Nobody asks for a reason, and nobody needs one.
+
+    (no effect)
+Outcome: 1
+Result: A few weeks later, (Name) shares what the name means, when ready.
+
+    (no effect)
+
+Event: The Private Truth
+Id: P42
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Needs: two people
+Pack: names
+Text: (Name) wants to tell the family something important about who (he/she) is, but isn't ready for everyone to
+    know at once.
+Choice: Tell One Trusted Person
+Outcome: 1
+Result: The one (Name) picks listens warmly and keeps it safe.
+
+    (no effect)
+Outcome: 1
+Result: They aren't sure what to say, so they ask how they can help.
+
+    (no effect)
+Choice: Write It Down First
+Outcome: 1
+Result: Writing it in a notebook makes the words easier to find.
+
+    (no effect)
+Outcome: 1
+Result: (Name) decides the notebook is just for (him/her).
+
+    (no effect)
+Choice: Wait Until Ready
+Outcome: 1
+Result: (Name) feels relieved to go at (his/her) own pace.
+Happiness: +10 person
+Outcome: 1
+Result: A kind talk at breakfast helps (Name) decide to share it sooner.
+
+    (no effect)
+Choice: Share Only Part of It
+Outcome: 1
+Result: (Name) feels heard without telling everything.
+
+    (no effect)
+Outcome: 1
+Result: The family respects (Name)'s privacy and doesn't ask for more.
+
+    (no effect)
+
+Event: The Friend Who Needed Time
+Id: P43
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: names
+Text: (Name)'s best friend shared some big personal news today about who they are. (Name) was surprised, and wants
+    to answer kindly.
+Choice: Say the Friendship Matters
+Outcome: 1
+Result: The friend says that's exactly what they needed to hear.
+
+    (no effect)
+Outcome: 1
+Result: (Name) admits to feeling unsure, but stays just as close.
+
+    (no effect)
+Choice: Ask Respectful Questions
+Outcome: 1
+Result: The friend answers what they're comfortable sharing.
+
+    (no effect)
+Outcome: 1
+Result: The friend asks for a little privacy, and (Name) respects it.
+
+    (no effect)
+Choice: Listen and Learn
+Outcome: 1
+Result: (Name) gets more comfortable with a few new words.
+
+    (no effect)
+Outcome: 1
+Result: (Name) realizes a good friend doesn't need every detail to be there for someone.
+
+    (no effect)
+Choice: Hang Out Like Always
+Outcome: 1
+Result: They spend the afternoon playing video games, same as always.
+
+    (no effect)
+Outcome: 1
+Result: They agree to talk about it again only if the friend wants to.
+
+    (no effect)
+
+Event: The Parent Who Wanted to Understand
+Id: P44
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: their child 5+
+Pack: names
+Text: One of (Name)'s children asks to be called by a different name, and to dress a little differently. (Name)
+    wants to understand.
+Choice: Hug Your Child First
+Outcome: 1
+Result: The child feels safe and loved.
+
+    (no effect)
+Outcome: 1
+Result: The child is glad, and then asks for a little quiet time.
+
+    (no effect)
+Choice: Ask What Would Help
+Outcome: 1
+Result: (Name) helps choose how to spell the new name, and a favorite shirt.
+
+    (no effect)
+Outcome: 1
+Result: The child only asks (Name) to listen.
+
+    (no effect)
+Choice: Practice the New Name
+Outcome: 1
+Result: Little by little, the whole family gets used to it.
+
+    (no effect)
+Outcome: 1
+Result: (Name) slips up now and then, and corrects it gently.
+
+    (no effect)
+Choice: Let the Child Decide Who to Tell
+Outcome: 1
+Result: The child chooses who to tell, and when.
+
+    (no effect)
+Outcome: 1
+Result: The child wants to keep it in the family for now.
+
+    (no effect)
+
+Event: A Name From the Family Tree
+Id: P45
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: names
+Text: (Name) has been looking through old family photos and finds a great-grandparent's name that feels like a
+    perfect fit. (Name) wonders about going by it.
+Choice: Ask the Family About Them
+Outcome: 1
+Result: Everyone shares a story about the great-grandparent, and the name feels even more right.
+Happiness: +10 person
+Outcome: 1
+Result: Nobody remembers much, but a faded letter in the album says the great-grandparent loved to dance.
+
+    (no effect)
+Choice: Try It at Home First
+Result: The family practices the name at dinner. It takes a few tries, and then it sticks.
+Happiness: +5 everyone
+Choice: Keep It as a Middle Name
+Result: (Name) decides to keep it close as a middle name for now.
+
+    (no effect)
+
+Event: A New Name at Last
+Id: P46
+Games: VF1, VF2
+Kind: Popup
+Who: elder
+Pack: names
+Chosen: same sex
+Text: (Name) tells the family that (he/she) has never liked (his/her) first name, and that it's never too late to
+    go by a new name: (Chosen).
+Choice: Throw a Little Party
+Result: The family makes a banner with (Chosen) on it, and (Name) laughs harder than anyone.
+Happiness: +10 person
+Choice: Ask Why Now
+Result: (Name) says life is too short to answer to a name that never fit.
+
+    (no effect)
+Choice: Practice Together
+Result: Everyone slips up once or twice, and (Name) gently corrects them each time.
+
+    (no effect)
+
+Event: A New Name at Work
+Id: P47
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: a job
+Pack: names
+Chosen: either sex
+Text: A coworker of (Name)'s has started going by a new name, (Chosen), and asked everyone at work to use it.
+    (Name) wants to get it right.
+Choice: Practice It Out Loud
+Result: (Name) practices on the way in and gets it right on the first try.
+Happiness: +5 person
+Choice: Ask the Coworker
+Result: The coworker is glad (Name) asked, and shows how to say it.
+
+    (no effect)
+Choice: Correct Others Kindly
+Result: When someone slips up, (Name) quietly says (Chosen), and the coworker gives a grateful nod.
+Happiness: +5 person
+
+Event: Coming Out After All These Years
+Id: P48
+Games: VF1, VF2
+Kind: Popup
+Who: elder
+Needs: two people
+Pack: names
+Text: (Name) gathers the family in the living room. After many years of keeping it private, (Name) wants everyone
+    to know that (he/she) is gay.
+Choice: Give a Big Hug
+Result: The family hugs (Name) all at once.
+Happiness: +10 person
+Choice: Say Thank You for Telling Us
+Result: (Name) says it feels like setting down a heavy bag after a long walk.
+Happiness: +10 person
+Choice: Ask Gentle Questions
+Outcome: 1
+Result: (Name) answers a few and saves the rest for another day.
+
+    (no effect)
+Outcome: 1
+Result: (Name) tells the story of the first time (he/she) knew, and everyone listens.
+Happiness: +5 everyone
+
+Event: Why Does Someone Have a New Name?
+Id: P49
+Games: VF1, VF2
+Kind: Popup
+Who: child 5 to 10
+Pack: names
+Chosen: either sex
+Text: (Name)'s teacher came back after the break with a new name, (Chosen), and (Name) has a lot of questions about
+    it.
+Choice: Explain Simply
+Result: (Name) hears that sometimes people choose a name that fits them better, and that using it is a way to be
+    kind.
+
+    (no effect)
+Choice: Practice the New Name
+Result: (Name) practices saying (Chosen) until it's easy.
+Happiness: +5 person
+Choice: Draw a Welcome Back Card
+Result: (Name) draws a card with (Chosen) in big, bright letters.
+Happiness: +5 person
+
+Event: The Couple and the New Name
+Id: P50
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: a spouse at home
+Pack: names
+Chosen: the spouse's sex
+Text: (Spouse) has been thinking about going by a new name, (Chosen), and asks what (Name) thinks.
+Choice: Say It Sounds Right
+Result: Hearing it from (Name) first makes (Chosen) feel real to (Spouse).
+Happiness: +5 everyone
+Choice: Help Choose the Spelling
+Result: They spend the evening trying out spellings on sticky notes.
+
+    (no effect)
+Choice: Ask What Would Help
+Result: (Spouse)'s only wish is for (Name) to use (Chosen) at home first.
+
+    (no effect)
+
+Event: Happy Without Romance
+Id: P51
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: single
+Pack: families
+Text: A nosy relative calls to ask when (Name) will settle down. (Name) explains that (he/she) isn't looking for
+    romance, and is perfectly happy with friends, family and a good book.
+Choice: Stand Firm
+Result: The relative says, "Fair enough," and asks about the garden instead.
+Happiness: +5 person
+Choice: Change the Subject
+Result: (Name) talks about a new recipe, and the call ends with laughter.
+
+    (no effect)
+Choice: Invite Them Over
+Result: The relative comes for dinner and never brings it up again.
+Happiness: +5 everyone
+
+Event: Every Color
+Id: P52
+Games: VF1, VF2
+Kind: Popup
+Who: anyone 5+
+Pack: families
+Text: The neighborhood is having a chalk day for "families of every kind," and (Name) wants to draw something on
+    the sidewalk out front.
+Choice: Draw the Whole Family
+Result: (Name) draws everyone holding hands, in every color in the box.
+Happiness: +10 person
+Choice: Draw a Big Rainbow
+Result: The rainbow stretches across three driveways, and the neighbors add their names under it.
+Happiness: +5 everyone
+Choice: Share the Chalk
+Result: (Name) shares the chalk with the kids next door and makes two new friends.
+Energy: -5 person
+Happiness: +5 person
+
+Event: The Party Without Labels
+Id: P53
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: families
+Text: (Name) is invited to a party where the only rule is "come as you are." Nobody asks anyone to explain
+    themselves, just what music they like.
+Choice: Dance All Night
+Result: (Name) dances until (his/her) feet hurt and comes home grinning.
+Energy: -10 person
+Happiness: +10 person
+Choice: Help Make the Snacks
+Result: (Name) makes two new friends over a bowl of popcorn.
+Happiness: +5 person
+Choice: Stay Home This Time
+Result: (Name) stays home, glad to know the door is open next time.
+
+    (no effect)
+
+Event: Families Day at the Library
+Id: E30
+Games: VF1, VF2
+Kind: Email
+Who: adult
+Pack: families
+Text: Subject: Families Day at the Library
+
+    Dear (Family) family, this Saturday the library is celebrating families of every kind: big ones, small ones,
+    one-parent families, two-mom and two-dad families, and grandparents raising grandkids. There will be story time,
+    crafts and cookies. Please join us!
+Choice: Bring Everyone
+Result: The children's librarian reads a story so funny that everybody snorts.
+Happiness: +5 everyone
+Choice: Volunteer to Read
+Result: (Name) reads a story aloud and gets a round of applause.
+Energy: -10 person
+Happiness: +10 person
+Choice: Send a Thank-You Note
+Result: The librarian pins it up on the board by the front desk.
+
+    (no effect)
+Event: Chosen Family
+Id: P54
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Pack: families
+Text: (Name)'s oldest friend has come to every birthday and every holiday for years. Tonight (Name) asks the friend
+    to make it official: family by choice, not by blood.
+Choice: Honor the Bond
+Result: The friend says yes, and the whole family welcomes its newest member with a big group hug.
+Happiness: +10 everyone
+Choice: Ask What to Call Them
+Result: They settle on "honorary family," and the friend says it sounds just right.
+Happiness: +5 everyone
+Choice: Keep It Simple
+Result: The friend smiles and says no title is needed: they have been family all along.
+Happiness: +5 person
+
+Event: A Close Friend
+Id: P55
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: single
+Pack: families
+Text: (Name) has realized that (he/she) has romantic feelings for a close friend of the same sex, someone from
+    across town whom (he/she) has known for years.
+Choice: Tell the Friend
+Outcome: 1
+Result: The friend feels the same way, and the two of them begin courting.
+
+    (no effect)
+Outcome: 1
+Result: The friend doesn't share the feelings, but answers warmly, and the friendship stays as close as ever.
+
+    (no effect)
+Choice: Spend More Time Together
+Outcome: 1
+Result: Over long walks and late talks, their connection grows into romance.
+
+    (no effect)
+Outcome: 1
+Result: They discover their bond feels more like family.
+Happiness: +10 person
+Choice: Speak with a Trusted Relative
+Outcome: 1
+Result: (Name) calls a trusted relative, who offers encouragement without making assumptions.
+
+    (no effect)
+Outcome: 1
+Result: The relative listens thoughtfully and asks what support would help.
+
+    (no effect)
+Choice: Reflect Before Acting
+Outcome: 1
+Result: (Name) becomes more certain of (his/her) feelings.
+
+    (no effect)
+Outcome: 1
+Result: (Name) decides no confession is needed to value the friendship.
+
+    (no effect)
+
+Event: Still Sweethearts
+Id: P56
+Games: VF1, VF2
+Kind: Popup
+Who: elder
+Needs: a same-sex spouse at home
+Pack: families
+Text: (Name) and (Spouse) have been married for many years, and they still spend long afternoons together. Today
+    (Name) wonders whether they are still sweethearts after all this time.
+Choice: Speak Openly
+Outcome: 1
+Result: (Name) says so out loud, and (Spouse) says the same. They hold hands all the way home.
+Happiness: +10 person
+Happiness: +10 others
+Outcome: 1
+Result: (Spouse) laughs and says some things don't need saying, and (Name) is glad to agree.
+
+    (no effect)
+Choice: Share a Favorite Memory
+Outcome: 1
+Result: They grow closer through the stories of their lives together.
+Happiness: +10 person
+Happiness: +10 others
+Outcome: 1
+Result: They enjoy remembering the past, and nothing needs to change.
+
+    (no effect)
+Choice: Go to the Neighborhood Dance Together
+Outcome: 1
+Result: (Name) and (Spouse) dance every slow song and come home happy.
+Happiness: +10 person
+Happiness: +10 others
+Outcome: 1
+Result: They decide a quiet afternoon on the porch suits them better.
+
+    (no effect)
+Choice: Give It Time
+Outcome: 1
+Result: Their afternoons grow a little longer and a little sweeter.
+
+    (no effect)
+Outcome: 1
+Result: They cherish each other's company without needing a label for it.
+
+    (no effect)
+
+Event: Renewing Their Vows
+Id: P57
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: a same-sex spouse at home
+Pack: families
+Text: (Name) and (Spouse) have been together for a while, and they'd like to renew their vows in the backyard, led
+    by a family friend. They're both a bit nervous asking. The friend listens to them, then smiles.
+Choice: The Friend Says Yes at Once
+Result: "Of course," says the friend. "I'd be honored." The ceremony is small and simple, in the backyard at sunset,
+    with a few friends and a lot of flowers. The friend says the old words. (Name) and (Spouse) hold hands the whole
+    time, trying not to cry and both failing. Afterward, everyone eats far too much cake. It's a very good evening.
+Happiness: +15 everyone
+Food: -10
+Choice: The Friend Asks What They'd Like
+Result: "What sort of ceremony would you like?" asks the friend. "Big? Small? Old words or new ones?" The two of them
+    look at each other, relieved. "Small," says (Name). "Old words," says (Spouse). "With cake," they both add. The
+    friend laughs. It's small, with old words and a great deal of cake, and exactly what they wanted.
+Happiness: +15 everyone
+Food: -10
+
+Event: Family Day at School
+Id: P58
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: their child 5+
+Needs: a same-sex spouse at home
+Pack: families
+Text: It's Family Day at school, and the kids in class are each making a poster about their family. (Name),
+    (Spouse) and their child spread out markers and glitter on the kitchen table.
+Choice: Draw the Whole Family
+Result: Their child draws (Name), (Spouse) and everyone else holding hands in front of the house. The teacher hangs
+    it right by the classroom door.
+Happiness: +10 everyone
+Choice: Add Family Photos
+Result: They glue in photos from birthdays and holidays, and their child proudly tells the class about each one.
+Happiness: +10 everyone
+Choice: Go to Family Day Together
+Result: (Name) and (Spouse) both come to school for Family Day, and their child beams when the whole class says hello.
+Happiness: +10 everyone
+
+Event: The Clothes That Felt Right
+Id: P59
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: names
+Text: (Name) has found that clothes in the other style, the kind usually worn by the other sex, feel more
+    comfortable. It doesn't change who (Name) is. It just feels right.
+Choice: Try the New Look
+Outcome: 1
+If: presentation available
+Result: (Name) smiles at the new look in the mirror.
+Presentation: other
+Happiness: +10 person
+Outcome: 1
+Result: (Name) experiments for a while, then happily goes back to familiar clothes.
+
+    (no effect)
+Choice: Change Only the Clothing Color
+Outcome: 1
+Result: (Name) finds a favorite shade.
+
+    (no effect)
+Outcome: 1
+Result: (Name) decides a bigger change can wait for another day.
+
+    (no effect)
+Choice: Talk to a Trusted Friend
+Outcome: 1
+Result: The friend offers warm support.
+
+    (no effect)
+Outcome: 1
+Result: The friend listens without needing a label for any of it.
+
+    (no effect)
+Choice: Make No Change Yet
+Outcome: 1
+Result: (Name) feels comfortable waiting.
+
+    (no effect)
+Outcome: 1
+Result: Later, (Name) tries a few outfits in private.
+
+    (no effect)
+
+Event: A New Beginning at Seventeen
+Id: P60
+Games: VF1, VF2
+Kind: Popup
+Who: teen 17+
+Pack: names
+Chosen: other sex
+Text: (Name) is almost grown up and wants a new beginning: to be known by a new name, (Chosen), and to try a look in
+    the other style, the kind usually worn by the other sex.
+Choice: Listen and Use the New Name
+Outcome: 1
+Result: (Name) feels relieved and more at ease with friends.
+Happiness: +10 person
+Outcome: 1
+Result: A relative needs practice saying (Chosen), but makes a sincere effort.
+
+    (no effect)
+Choice: Try a Look That Can Be Changed Back
+Outcome: 1
+If: presentation available
+Result: (Name) enjoys trying the new look, knowing it can be changed back at any time.
+Presentation: other
+Outcome: 1
+Result: (Name) experiments, then decides to wait before changing looks.
+
+    (no effect)
+Choice: Talk with a Trusted Adult
+Outcome: 1
+Result: The trusted adult listens without asking for an explanation.
+
+    (no effect)
+Outcome: 1
+Result: The trusted adult asks what support (Name) would like at home.
+
+    (no effect)
+Choice: Keep the Conversation Private
+Outcome: 1
+Result: (Name) feels safe choosing when to tell others.
+
+    (no effect)
+Outcome: 1
+Result: Later, (Name) decides to share the news with a close friend.
+
+    (no effect)
+
+Event: A Different Look After All These Years
+Id: P61
+Games: VF1, VF2
+Kind: Popup
+Who: elder
+Pack: names
+Text: After many years, (Name) tells the family that it's time for a different look: clothes in the other style,
+    the kind usually worn by the other sex. It's never too late to feel at home in what you wear.
+Choice: Help Choose a New Look
+Outcome: 1
+If: presentation available
+Result: (Name) loves seeing the new look in the mirror at last.
+Presentation: other
+Happiness: +10 person
+Outcome: 1
+If: presentation available
+Result: (Name) tries a few outfits and settles on a quieter version of the new look.
+Presentation: other
+Happiness: +10 person
+Outcome: 1
+Result: (Name) spends the afternoon trying on outfits and decides to think it over a little longer.
+
+    (no effect)
+Choice: Listen to the Story Behind It
+Outcome: 1
+Result: (Name) shares old memories and feels understood.
+
+    (no effect)
+Outcome: 1
+Result: (Name) keeps the past private and feels respected.
+
+    (no effect)
+Choice: Invite a Trusted Friend Over
+Outcome: 1
+Result: The friend responds with love and curiosity.
+
+    (no effect)
+Outcome: 1
+Result: The friend takes time to understand, and stays just as fond of (Name).
+
+    (no effect)
+Choice: Make No Assumptions
+Result: (Name) explains that clothes alone don't define anyone, and the family agrees.
+
+    (no effect)
+
+Event: The Person They Have Always Been
+Id: P62
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: two people
+Pack: names
+Chosen: other sex
+Text: (Name) gathers the family to share something important: (Name)'s gender is not the one everyone assumed.
+Choice: Ask What Name and Words to Use
+Outcome: 1
+Result: The family starts using the new name, (Chosen), and words, with affection.
+
+    (no effect)
+Outcome: 1
+Result: The family asks a few respectful questions and practices.
+
+    (no effect)
+Choice: Offer to Help with a New Look
+Outcome: 1
+If: presentation available
+Result: (Name) feels more comfortable with the new look.
+Presentation: other
+Happiness: +10 person
+Outcome: 1
+Result: (Name) would rather wait before changing looks.
+
+    (no effect)
+Choice: Celebrate Privately
+Outcome: 1
+Result: The family shares a quiet, happy moment with (Name).
+Happiness: +10 person
+Happiness: +10 others
+Outcome: 1
+Result: (Name) would rather skip the fuss, and feels supported anyway.
+
+    (no effect)
+Choice: Let Them Set the Pace
+Outcome: 1
+Result: (Name) makes changes gradually and confidently.
+
+    (no effect)
+Outcome: 1
+Result: (Name) decides that some things about the way (Name) dresses don't need to change.
+
+    (no effect)
+
+Event: Changing Together
+Id: P63
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: a spouse at home
+Pack: names
+Text: Over the years, (Name) and (Spouse) have both noticed that their taste in clothes has changed. Maybe it's
+    time to try something new.
+Choice: Try New Looks Together
+Outcome: 1
+If: presentation available
+Result: (Name) and (Spouse) enjoy a playful afternoon of experimenting, and (Name) decides to keep one of the new
+    looks for now.
+Presentation: other
+Outcome: 1
+Result: One of them prefers familiar clothes, and the other feels supported.
+
+    (no effect)
+Choice: Ask What Each Person Wants
+Outcome: 1
+Result: They learn not to make assumptions about each other.
+
+    (no effect)
+Outcome: 1
+Result: They discover they want different amounts of attention when they go out.
+
+    (no effect)
+Choice: Choose a Quiet Change
+Outcome: 1
+Result: They enjoy a comfortable new routine.
+Happiness: +10 person
+Happiness: +10 others
+Outcome: 1
+Result: They decide not to change anything yet.
+
+    (no effect)
+Choice: Invite Friends to Celebrate
+Outcome: 1
+Result: Their friends respond with affection and curiosity.
+
+    (no effect)
+Outcome: 1
+Result: The couple would rather keep it private, and skips the get-together.
+
+    (no effect)
+
+Event: New to the Family, New Name
+Id: P64
+Games: VF1, VF2
+Kind: Popup
+Who: adult
+Needs: a spouse at home
+Pack: names
+Chosen: same sex
+Text: Since marrying (Spouse), (Name) has felt more at home in the (Family) family every day. Now (Name) asks
+    everyone to use a name different from the one (he/she) arrived with: (Chosen).
+Choice: Use the New Name
+Outcome: 1
+Result: (Name) feels welcomed without needing to explain.
+Happiness: +10 person
+Outcome: 1
+Result: A few relatives ask how to say (Chosen), and practice.
+
+    (no effect)
+Choice: Offer a Quiet Introduction
+Outcome: 1
+Result: (Name) meets the neighbors at a comfortable pace.
+
+    (no effect)
+Outcome: 1
+Result: (Name) would rather not be introduced to everyone just yet.
+
+    (no effect)
+Choice: Ask If the Old Name Should Stay Private
+Outcome: 1
+Result: (Name) appreciates the discretion.
+Happiness: +10 person
+Outcome: 1
+Result: (Name) says either name is fine in some places.
+
+    (no effect)
+Choice: Let Them Decide When to Share
+Outcome: 1
+Result: (Name) feels in control of (his/her) own story.
+Happiness: +10 person
+Outcome: 1
+Result: Later, (Name) chooses to explain what (Chosen) means.
+
+    (no effect)
+
+Event: A Bold New Hair Color
+Id: P65
+Games: VF1, VF2
+Kind: Popup
+Who: teen or adult
+Pack: names
+Text: (Name) wants a dramatic new hair color, a bold way to show a little more of who (Name) is.
+Choice: Try a Vivid Dye
+Outcome: 1
+If: hair available
+Result: (Name) loves the bright result.
+Hair: random
+Happiness: +10 person
+Outcome: 1
+Result: The shade comes out differently than expected, and (Name) plans to try again later.
+
+    (no effect)
+Choice: Ask a Friend to Help
+Outcome: 1
+If: hair available
+Result: The dye goes on evenly and looks great.
+Hair: random
+Outcome: 1
+Result: The friend suggests testing a small amount first.
+
+    (no effect)
+Choice: Choose a Subtle Change
+Outcome: 1
+If: hair available
+Result: (Name) feels refreshed without drawing much attention.
+Hair: random
+Outcome: 1
+Result: (Name) decides the subtle color isn't enough and plans another try.
+
+    (no effect)
+Choice: Keep the Natural Color
+Outcome: 1
+Result: (Name) realizes the familiar look still feels right.
+
+    (no effect)
+Outcome: 1
+Result: (Name) saves the dye for a future celebration.
+
+    (no effect)
 """
 
 # Who: "child or teen" (E06, "a child or teen") is every family member younger than an adult.
@@ -1529,9 +2588,11 @@ def describe_mixer(m: Mixer) -> str:
             f"for the person, money +${WORK_MONEY[0]} to +${WORK_MONEY[1]}; “got a raise” also promotes the person "
             f"(someone with a career) 1 time in {PROMOTE_ONE_IN}")
 
-# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them).
+# The draft's names, in the game's own {name} form (b200customevents.cpp MeFill fills them with the names the save
+# holds, which the Unicode DLL draws whole, as VV does). (Spouse) is the person's spouse at home (MeSpouseName); only
+# in an event that needs one.
 PLACEHOLDERS = {
-    "(Name)": "{name}", "(Family)": "{family}",
+    "(Name)": "{name}", "(Family)": "{family}", "(Spouse)": "{spouse}", "(Chosen)": "{chosen}",
     "(he/she)": "{he}", "(He/She)": "{He}", "(his/her)": "{his}", "(His/Her)": "{His}",
     "(him/her)": "{him}", "(Him/Her)": "{Him}", "(himself/herself)": "{himself}",
 }
@@ -1543,14 +2604,135 @@ def with_placeholders(text: str) -> str:
     return text
 
 
+def _event_words(ev: ce.CustomEvent) -> list[str]:
+    return [ev.title] + [w for page in ev.pages for w in [page.text] + [c.label for c in page.choices]
+                         + [o.result for c in page.choices for o in c.outcomes]]
+
+
+def uses_spouse(ev: ce.CustomEvent) -> bool:
+    """The event names the person's spouse ((Spouse) / {spouse}) somewhere in its words."""
+    return any("(Spouse)" in w or "{spouse}" in w for w in _event_words(ev))
+
+
+def spouse_problem(ev: ce.CustomEvent) -> str:
+    """Why an event that names the spouse could not be cast ("" when it can): it needs a spouse at home."""
+    if ev.more is not None and uses_spouse(ev) and not set(ev.more.needs) & set(SPOUSE_NEEDS):
+        return "(Spouse) needs Needs: a spouse at home or Needs: a same-sex spouse at home"
+    return ""
+
+
+def check_spouse_needs(ev: ce.CustomEvent) -> None:
+    assert not spouse_problem(ev), (ev.title, spouse_problem(ev))
+
+
+def uses_chosen(ev: ce.CustomEvent) -> bool:
+    """The event shows a new name ((Chosen) / {chosen}) somewhere in its words."""
+    return any("(Chosen)" in w or "{chosen}" in w for w in _event_words(ev))
+
+
+def chosen_problem(ev: ce.CustomEvent) -> str:
+    """Why the new name could not be drawn ("" when it can): (Chosen) needs its Chosen: line (whose list), the line
+    needs (Chosen) in the words, and the spouse's sex needs the spouse at home."""
+    if ev.more is None:
+        return ""
+    if uses_chosen(ev) and not ev.more.chosen:
+        return "(Chosen) needs a Chosen: line (" + ", ".join(list(CHOSEN)[:-1]) + " or " + list(CHOSEN)[-1] + ")"
+    if ev.more.chosen and not uses_chosen(ev):
+        return "Chosen: but no (Chosen) in the words"
+    if ev.more.chosen == "the spouse's sex" and not set(ev.more.needs) & set(SPOUSE_NEEDS):
+        return "Chosen: the spouse's sex needs Needs: a spouse at home or Needs: a same-sex spouse at home"
+    return ""
+
+
+def check_chosen(ev: ce.CustomEvent) -> None:
+    assert not chosen_problem(ev), (ev.title, chosen_problem(ev))
+
+
+def token_problem(ev: ce.CustomEvent) -> str:
+    """A {...} name the DLL does not fill would show as written, and so would a (...) placeholder written in the wrong
+    case, such as "(chosen)" or "(CHOSEN)" (with_placeholders replaces only the exact ones; the FP review's finding 4)
+    ("" when there is none)."""
+    known = set(PLACEHOLDERS.values())
+    by_fold: dict[str, list[str]] = {}
+    for draft in PLACEHOLDERS:
+        by_fold.setdefault(draft.casefold(), []).append(draft)
+    for w in _event_words(ev):
+        for token in re.findall(r"\{[^{}]*\}", w):
+            if token not in known:
+                return f"{token} is not a name the game fills (write " + ", ".join(PLACEHOLDERS) + ")"
+        for draft in re.findall(r"\([^()]*\)", w):
+            if draft not in PLACEHOLDERS and draft.casefold() in by_fold:
+                return f"{draft} is written in the wrong case: write " + " or ".join(by_fold[draft.casefold()])
+    return ""
+
+
+def title_problem(ev: ce.CustomEvent) -> str:
+    """Why the title can not be used ("" when it can): a title is shown as it is written, so a name in it would show
+    as "(Spouse)"."""
+    for draft, token in PLACEHOLDERS.items():
+        if draft in ev.title or token in ev.title:
+            used = draft if draft in ev.title else token
+            return f"Event: the title is shown as written, so it can't hold {used}; put names in the text"
+    return ""
+
+
+def needs_problem(ev: ce.CustomEvent) -> str:
+    """Why the needs can never all hold ("" when they can): "single" with a spouse at home."""
+    needs = ev.more.needs if ev.more is not None else ()
+    for other in SPOUSE_NEEDS:
+        if "single" in needs and other in needs:
+            return f"Needs: single can't go with Needs: {other} (nobody is both)"
+    return ""
+
+
+def checked(events: list[ce.CustomEvent]) -> list[ce.CustomEvent]:
+    """The parsed events, each with the More Events rules the parser does not know (title_problem, needs_problem,
+    spouse_problem, chosen_problem, token_problem) added."""
+    for ev in events:
+        for why in (title_problem(ev), needs_problem(ev), spouse_problem(ev), chosen_problem(ev), token_problem(ev)):
+            if why:
+                ev.problems.append(why)
+    return events
+
+
+def mixer_problems() -> list[str]:
+    """The mixers' lines that name the spouse or show a new name: a mixer has no needs, so (Spouse) in one could name
+    nobody, and no Chosen: line, so (Chosen) would show no name."""
+    return [line for line in mixer_lines() if any(w in line for w in ("(Spouse)", "{spouse}", "(Chosen)", "{chosen}"))]
+
+
 def all_events() -> list[ce.CustomEvent]:
     """Every event of the list (both games), parsed and checked by the Custom Events parser."""
-    return ce.parse(EVENTS_TEXT, "More Events", more=MoreSyntax)
+    return checked(ce.parse(EVENTS_TEXT, "More Events", more=MoreSyntax))
 
 
 def events_for(game: str = GAME) -> list[ce.CustomEvent]:
     """The events this game builds (its Games: line names it), in the list's order."""
     return [ev for ev in all_events() if game in ev.more.games]
+
+
+def pack_events(pack: str, game: str = GAME) -> list[ce.CustomEvent]:
+    """One pack's events this game builds, in the list's order."""
+    return [ev for ev in events_for(game) if ev.more.pack == pack]
+
+
+def draw_slots(kind: str, game: str = GAME) -> list[tuple[str, ...]]:
+    """The natural draw's slots for one kind ("email" or "popup"), each its events' ids: an event outside a pack is a
+    slot of its own, a pack's events of that kind are ONE slot (the Virtual Villagers patcher's rule: a series is one
+    event), and a mixer of that kind is one. The DLL still draws every event as one slot until its draw learns packs."""
+    slots: list[tuple[str, ...]] = []
+    packs: dict[str, int] = {}
+    for ev in events_for(game):
+        if ev.more.kind != kind:
+            continue
+        if not ev.more.pack:
+            slots.append((ev.more.id,))
+            continue
+        if ev.more.pack not in packs:
+            packs[ev.more.pack] = len(slots)
+            slots.append(())
+        slots[packs[ev.more.pack]] += (ev.more.id,)
+    return slots + [(m.id,) for m in mixers_for(game) if m.kind == kind]
 
 
 def needs_for(ev: ce.CustomEvent, game: str = GAME) -> tuple[str, ...]:
@@ -1565,6 +2747,39 @@ def money_needed(ev: ce.CustomEvent) -> int:
     costs = [-min(x.a, x.b if x.b else x.a) for page in ev.pages for c in page.choices for o in c.outcomes
              for x in o.effects if x.kind == "money" and min(x.a, x.b if x.b else x.a) < 0]
     return max(costs, default=0)
+
+
+# Random Events Scale With Money (the owner's Q55) scales a More Event's money, except where its WORDS fix the
+# amount: a price its button names ("Buy Ice Cream for Everyone ($15)", "Leave a Dollar Under the Pillow"), which the
+# player agrees to before choosing, and a small amount its text, button or result names (the main PC, 2026-12-15: "a
+# coin, a tip, pocket change, a few dollars"; Lost Tooth's "a coin under the pillow", Lost Cat Found's "a small
+# thank-you", the Yard Sale's "loose change", the library's "late fee"; and The Big Game's "went out for ice cream
+# anyway", the main PC on #776: ice cream is a small amount, a dinner out is not). The native MeInfo.kept,
+# MeKeepsItsAmount (the Virtual Families 1 patcher's vf1_more_events.keeps_its_amount, the same rule).
+_NAMES_A_PRICE = re.compile(r"\$\s*\d|\bdollars?\b", re.I)
+_NAMES_A_SMALL_AMOUNT = re.compile(
+    r"\$\s*\d|\bdollars?\b|\bcoins?\b|\btips?\b|\b(?:loose|pocket|spare) change\b|\bbucks?\b|\bpenn(?:y|ies)\b|"
+    r"\bnickels?\b|\bdimes?\b|\bsmall thank-you\b|\blate fees?\b|\bice[- ]cream\b", re.I)
+
+
+def names_its_price(choice) -> bool:
+    """The choice's button names the money it takes or gives: that money is never scaled (MeKeepsItsAmount)."""
+    return bool(_NAMES_A_PRICE.search(choice.label)) and any(
+        x.kind == "money" for o in choice.outcomes for x in o.effects)
+
+
+def names_a_small_amount(words: str) -> bool:
+    """The words name a dollar amount or call the money small (a coin, a tip, pocket change, a few dollars, ice
+    cream...)."""
+    return bool(_NAMES_A_SMALL_AMOUNT.search(words or ""))
+
+
+def keeps_its_amount(page, choice, outcome) -> bool:
+    """The outcome's money stays what the words say (never scaled): its button names its price, or the event's text,
+    the button or the outcome's result names a small amount. False for an outcome with no money."""
+    if not any(x.kind == "money" for x in outcome.effects):
+        return False
+    return names_its_price(choice) or any(names_a_small_amount(w) for w in (page.text, choice.label, outcome.result))
 
 
 def age_bounds(who: str, teen_years: int = 14, adult_years: int = 19) -> tuple[int | None, int | None]:
@@ -1587,12 +2802,20 @@ def describe(ev: ce.CustomEvent, game: str = GAME) -> str:
            "anyone 5+": "anyone of 5 or more", "anyone 10+": "anyone of 10 or more",
            "teen or adult": "a teen or an adult", "child 5+ or teen": "a child of 5 or more or a teen",
            "child 6+ or teen": "a child of 6 or more or a teen", "teen 16+": "a teen of 16 or more",
-           "teen 17+": "a teen of 17 or more", "age 16": "someone who is 16"}[ev.more.who]
+           "teen 17+": "a teen of 17 or more", "age 16": "someone who is 16",
+           "elder": "an elder of 45 or more"}[ev.more.who]
     needs = {"tv": "a TV in the house", "night": "night", "two people": "two or more at home",
              "rain or storm": "rain or a storm", "snow": "snow", "normal or sunny": "Normal or Sunny weather",
              "their child 5+": "a child of theirs of 5 or more at home", "a job": "a job",
-             "a spouse at home": "their spouse at home"}
+             "a spouse at home": "their spouse at home", "single": "no spouse (an adult)",
+             "a same-sex spouse at home": "their same-sex spouse at home"}
     parts = [f"for {who}"] + [f"needs {needs[n]}" for n in needs_for(ev, game)]
+    if ev.more.pack:
+        parts.append("only with Family Event Packs")
+    if ev.more.chosen:
+        sex = {"same sex": "the person's sex", "other sex": "the other sex", "the spouse's sex": "the spouse's sex",
+               "either sex": "either sex"}[ev.more.chosen]
+        parts.append(f"shows a new name of {sex} (from the game's own first names; nobody is renamed)")
     if money_needed(ev):
         parts.append(f"needs ${money_needed(ev)} to pay for it")
     choices = []
@@ -1625,7 +2848,10 @@ def _effect_words(x: ce.Effect) -> str:
     return {"collectible": "a collectible in the yard", "tray_item": "a tray item (A Small Package's list)",
             "remove_sock": f"{x.a} sock picked up", "group": "everyone watches TV" if x.a == 1 else
             "everyone runs to the yard", "weather": "the weather turns Raining or Foggy",
-            "clean_house": "the house is cleaned (socks, wrappers, cobwebs, smudges)"}.get(x.kind, x.kind)
+            "clean_house": "the house is cleaned (socks, wrappers, cobwebs, smudges)",
+            "presentation": "the person dresses in the other style" if x.a else
+            "the person is back to their own style",
+            "hair": "the person gets a new hairstyle (any other row of the game's own)"}.get(x.kind, x.kind)
 
 
 # ---------------------------------------------------------------- the native table (runtime/tools/gen_vf2_more_events.py)
@@ -1648,14 +2874,16 @@ def native_table(game: str = GAME) -> str:
     lines = [
         "// b200moreevents_data.inc -- WRITTEN BY runtime/tools/gen_vf2_more_events.py FROM src/vf2_more_events.py: do not",
         "// edit. More Events' events, as Custom Events' own structures (b200customevents.cpp). Every text is marked (TRN)",
-        "// for the patch-strings list and translated (TRW) where it is shown. Placeholders: {name} {family} {he} {He} {his}",
-        "// {His} {him} {Him} {himself}.",
+        "// for the patch-strings list and translated (TRW) where it is shown. Placeholders: {name} {family} {spouse}",
+        "// {chosen} {he} {He} {his} {His} {him} {Him} {himself}.",
         f"enum {{ ME_COUNT = {len(events)}, ME_REPLACE_DEFAULT = {REPLACE_PERCENT_DEFAULT} }};",
     ]
     infos = []
     for e_i, ev in enumerate(events):
         assert ev.ok, (ev.title, ev.problems)
         assert len(ev.pages) == 1, ev.title
+        check_spouse_needs(ev)
+        check_chosen(ev)
         page = ev.pages[0]
         assert len(page.choices) <= ce.MAX_CHOICES
         for c_i, c in enumerate(page.choices):
@@ -1682,17 +2910,30 @@ def native_table(game: str = GAME) -> str:
             for o in c.outcomes:
                 conds.append(str(CONDITIONS[o.conditions[0]] if o.conditions else 0))
                 masks.append(f"0x{ce.filters_mask(ce.outcome_tags(o)):08X}u")
+        outcomes = [(c, o) for c in page.choices for o in c.outcomes]
+        assert len(outcomes) <= 32, ev.title
+        kept = sum(1 << k for k, (c, o) in enumerate(outcomes) if keeps_its_amount(page, c, o))
         notes = ", ".join(ce.note_labels(ev))
         note = _c(ce.NOTE_PREFIX + notes) if notes else "0"
         infos.append(
             f"    {{ {_c(ev.title)}, {KINDS[ev.more.kind]}, {-1 if low is None else low * 20}, "
             f"{-1 if high is None else high * 20}, 0x{needs:X}u, 0x{ce.filters_mask(set(ev.content)):08X}u, "
-            f"{{ {', '.join(masks)} }}, {{ {', '.join(conds)} }}, {note}, gMeP{e_i} }},   // {ev.more.id}")
+            f"{{ {', '.join(masks)} }}, {{ {', '.join(conds)} }}, {note}, {CHOSEN.get(ev.more.chosen, 0)}, gMeP{e_i}, "
+            f"{1 if ev.more.pack else 0}, 0x{kept:X}u }},"
+            f"   // {ev.more.id}")
     lines.append("// title, kind (1 Email Event, 2 Popup Event), the person's age [low, high) in age units (-1: none),")
     lines.append("// needs (bit k: NEEDS k), the event's own filters, each outcome's filters and If: (in choice order),")
-    lines.append("// its content note, its page.")
+    lines.append("// its content note, its new name's list (CHOSEN: 0 none, 1 the person's sex, 2 the other, 3 the spouse's,")
+    lines.append("// 4 either), its page, 1 for a pack event (only with Family Event Packs), and the outcomes whose words")
+    lines.append("// fix their money (bit k: outcome k in choice order; never scaled by Random Events Scale With Money).")
     lines.append("static const MeInfo gMoreEvents[ME_COUNT] = {")
     lines.extend(infos)
+    lines.append("};")
+    lines.append("// {chosen}: the game's own first names (FIRST_NAMES), male then female, one comma list each as the game keeps")
+    lines.append("// them, and the longest one's letters.")
+    lines.append(f"enum {{ ME_CHOSEN_ROOM = {chosen_room()} }};")
+    lines.append("static const char *const kMeNames[2] = {")
+    lines.extend(f'    "{",".join(names)},",' for names in FIRST_NAMES)
     lines.append("};")
     lines.extend(mixer_table(game))
     return "\n".join(lines) + "\n"
@@ -1716,6 +2957,7 @@ def mixer_table(game: str = GAME) -> list[str]:
     """More Events 2's mixers (Part B) as b200customevents.cpp's MxInfo / MxLine / MxPlace tables."""
     mixers = mixers_for(game)
     assert [m.id for m in mixers] == ["M01", "M02", "M03"], mixers   # b200customevents.cpp MX_TRIP, MX_MILESTONE, MX_NEWS
+    assert not mixer_problems(), ("(Spouse) or (Chosen) in a mixer line", mixer_problems())
     lines = [
         "// ---- More Events 2's mixers (the draft's Part B): each one's text is put together from these pools.",
         f"enum {{ MX_COUNT = {len(mixers)}, MX_TRIP = 0, MX_MILESTONE = 1, MX_NEWS = 2, "

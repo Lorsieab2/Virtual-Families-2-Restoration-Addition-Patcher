@@ -42,6 +42,7 @@
 #include "b200names_file.h"      // the Names file: header, CRC-32, one record (the Unicode text DLL writes it)
 #include "b200unicode_text.h"    // the stored form and characters, as the Unicode text DLL reads the Names file
 #include "../b200stats/family_stats_live.h"   // Family Statistics: what this DLL hands vf2stats_b200.dll at a save
+#include "../common/save_layout.h"   // where the Names file is (the one native router)
 
 // Names (docs/UNICODE_TEXT.md, "Names up to 1,200 bytes"; runtime/native/b200unicode/b200names.inc): with a Unicode
 // text setting on, a name longer than its save field is kept in the save as a SHORT FORM ("Maximilianus Fi...",
@@ -112,9 +113,16 @@ static bool StartsWith(const char *s, const char *prefix) {
 
 static char Lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; }
 
-static bool SameNameIgnoringCase(const char *a, const char *b) {
+// The wipe walks wide (DeleteTree): a name or path read as UTF-16 against an ASCII name, any case; only A-Z fold, and
+// a character past ASCII never equals one.
+static unsigned Length(const wchar_t *s) { unsigned n = 0; while (s && s[n]) ++n; return n; }
+
+static wchar_t LowerW(wchar_t c) { return c >= L'A' && c <= L'Z' ? (wchar_t)(c - L'A' + L'a') : c; }
+
+static bool SameNameIgnoringCase(const wchar_t *a, const char *b) {
     for (unsigned i = 0;; ++i) {
-        if (Lower(a[i]) != Lower(b[i])) return false;
+        wchar_t c = a[i] >= L'A' && a[i] <= L'Z' ? (wchar_t)(a[i] - L'A' + L'a') : a[i];
+        if (c != (wchar_t)(unsigned char)Lower(b[i])) return false;
         if (!a[i]) return true;
     }
 }
@@ -696,23 +704,18 @@ static bool EndsWithMark(const char *s, unsigned n) {
     return n >= 3 && s[n - 1] == '.' && s[n - 2] == '.' && s[n - 3] == '.';
 }
 
-// <save folder>\Virtual Families 2 Patcher Data\Names\<the slot's save file>.txt (b200names.inc NamesPath).
+// The slot's Names file, where the router says it is (../common/save_layout.h, as b200names.inc NamesPath asks it):
+// <save folder>\Virtual Families 2 Patcher Data\Names\<the slot's save file>.txt, or the same name in the save's own
+// Virtual Families 2 Patcher\Save <S>\Data\Names. Read only.
 static bool NamesPath(int slot, char *out, unsigned cap) {
     unsigned char *state = GameState();
     if (!state || slot < 1 || slot > 5) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[HIST_LDW_PATH_VSLOT / 4])(state, slot);
-    unsigned n = Length(save);
-    if (!save || n == 0) return false;
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Names\\";
-    unsigned m = sizeof(middle) - 1;
-    if (cut == 0 || n + m + 5 >= cap) return false;
-    Text t;
-    t.Init(out, cap);
-    t.Name(save, cut).S(middle).Name(save + cut, n - cut).S(".txt");
-    return t.n == n + m + 4;
+    if (!save || !Length(save)) return false;
+    for (unsigned i = 0; save[i]; ++i)
+        if (save[i] == '\t' || save[i] == '\r' || save[i] == '\n') return false;   // never a path's
+    return vf2_layout_place(save, VF2_KIND_NAMES, out, cap, 0, 0, 0) != 0;
 }
 
 // A whole name the Names file may hold (b200names.inc NameOk).
@@ -1253,35 +1256,143 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     PICTURE_TYPES): the tree pictures in Family Tree ("Virtual Families 2 Family Tree - Save <N>.png" and its
 //     " - Page <k>.png"), the pictures Export as Picture saves in Data\Family Tree (its first folder) and the pasted
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
+//   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
+//     (earlier family).dat" (b200lastnames.cpp SetAside: moved aside when a new family begins, never deleted),
+//     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); the numbered
+//     "... (earlier family) <k>.dat" files and the waiting file "... (waiting to be set aside).dat" that DLL writes
+//     while it cannot set a record aside (b200lastnames.cpp Waiting); and the family's own record beside them,
+//     "... - Save <N>.dat", when Start Over could not set it aside, at the next family's wipe after a Start Over and
+//     while the waiting file is there (LiveLastNamesKept, WipeForNewFamily).
+//   * the Number Names files the Last Names DLL sets aside (b200lastnames.cpp SetAside, "Number Names"): the earlier
+//     family's "Data\Number Names\Virtual Families 2 Number Names - Save <N> (earlier family).dat", the waiting file
+//     "... (waiting to be set aside).dat" and the numbered "... (earlier family) <k>.dat" files (the numbers given while
+//     the earlier family's Number Names file waits to be set aside), by that folder and those whole names
+//     (KeptNumberNames).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
-// `deeper`: a Backups folder further down was; `root`: the slot folder's path length, set by the outermost
-// DeleteTree).
-static struct { unsigned removed, pictures, failed, backups, deeper, root; } Wiped;
+// `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
+// kept; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
+// file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line).
+// The folder is walked by its wide "\\?\" form (the long-path form; DeleteTree's entry makes it from the slot
+// folder's path): a file whose path is past MAX_PATH (260) in a deep save folder is deleted like any other, never left
+// behind and called "in use".
+static const unsigned kWipeReasons = 4;
+static struct {
+    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, root;
+    unsigned why[kWipeReasons], whyCount[kWipeReasons];
+} Wiped;
+static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
+// What SetFileAttributes may set back on a read-only file that could not be deleted after all.
+static const DWORD kSettableAttributes = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM |
+    FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
 
-static bool EndsWithNameIgnoringCase(const char *name, const char *tail) {
+// The slot (1-5) whose own Last Names record Start Over could not set aside (SetAsideLastNames): the wipe that follows
+// keeps it where it is, as it keeps the "(earlier family)" file, so the family that was started over is never lost;
+// 0: none. Forgotten after that wipe; the next family's wipe sets it again (WipeForNewFamily).
+static int LiveLastNamesKept;
+// Why Start Over's set-aside kept the record where it is (SetAsideLastNames, LiveLastNamesKept): the Windows error
+// (GetLastError) it could not be looked at or moved with; 0, set aside or nothing to set aside. Said in the Start Over
+// record (SetAsideLines).
+static unsigned LastNamesNotSetAside;
+
+static bool EndsWithNameIgnoringCase(const wchar_t *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
     return n >= t && SameNameIgnoringCase(name + n - t, tail);
 }
 
-static bool IsPicture(const char *name) {
+static bool IsPicture(const wchar_t *name) {
     return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpg")
         || EndsWithNameIgnoringCase(name, ".jpeg") || EndsWithNameIgnoringCase(name, ".bmp")
         || EndsWithNameIgnoringCase(name, ".gif");
 }
 
-static void DeleteTree(char *path, unsigned len, unsigned cap) {
+// `rest` (`r` characters, what follows "... - Save <N>") is " (earlier family) <k>.dat", any case, k from 2 with no
+// leading zero and at most 9 digits: the numbered file b200lastnames.cpp NumberedAside names.
+static bool NumberedAside(const wchar_t *rest, unsigned r) {
+    static const char numbered[] = " (earlier family) ";
+    const unsigned k = sizeof(numbered) - 1;
+    if (r <= k + 4 || r > k + 4 + 9 || !SameNameIgnoringCase(rest + r - 4, ".dat")) return false;
+    bool same = true;
+    for (unsigned i = 0; i < k && same; ++i) same = LowerW(rest[i]) == (wchar_t)(unsigned char)Lower(numbered[i]);
+    unsigned digits = r - k - 4;
+    for (unsigned i = 0; i < digits && same; ++i) same = rest[k + i] >= L'0' && rest[k + i] <= L'9';
+    return same && rest[k] != L'0' && !(digits == 1 && rest[k] == L'1');
+}
+
+// The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or a
+// numbered one, "... (earlier family) <k>.dat", k from 2 with no leading zero (the waiting lines of a family that
+// began while the record still waited to be set aside, b200lastnames.cpp SetAside); or "... - Save <N>.dat"
+// for the slot whose record Start Over could not set aside (LiveLastNamesKept); or the Last Names DLL's waiting file,
+// "... - Save <1-5> (waiting to be set aside).dat" (b200lastnames.cpp Waiting: the new family's record while the
+// earlier family's beside it waits to be set aside; it outlives the wipe, as the record it waits on does).
+static bool EarlierLastNames(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char folder[] = "\\Data\\Last Names";
+    static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
+    static const char waiting[] = " (waiting to be set aside).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1, w = sizeof(waiting) - 1;
+    if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    unsigned n = Length(name);
+    if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
+    for (unsigned i = 0; i < h; ++i)
+        if (LowerW(name[i]) != (wchar_t)(unsigned char)Lower(head[i])) return false;
+    const wchar_t *rest = name + h + 1;
+    unsigned r = n - h - 1;
+    if (r == w && SameNameIgnoringCase(rest, waiting)) return true;
+    if (r == t) return SameNameIgnoringCase(rest, tail);
+    if (NumberedAside(rest, r)) return true;
+    return name[h] - L'0' == LiveLastNamesKept && SameNameIgnoringCase(rest, ".dat");
+}
+
+// The Number Names files the Last Names DLL keeps while the earlier family's Number Names file waits to be set aside
+// (b200lastnames.cpp SetAside, "Number Names"; docs/NUMBER_NAMES.md): `name` in the folder `path` (`len`
+// characters) is "<slot folder>\Data\Number Names\Virtual Families 2 Number Names - Save <1-5> (waiting to be set
+// aside).dat" (the new family's numbers), or a numbered "... (earlier family) <k>.dat", k from 2 with no leading zero
+// (the waiting numbers of the family before, moved there when a new family began while the file still waited), any
+// case; or the earlier family's own, "... (earlier family).dat" (set aside when a new family began, the first of
+// them). Kept by every wipe, as the Last Names ones (EarlierLastNames), so no number given is ever lost (Codex on
+// #777). The file DataPath(slot, "Number Names") names; nothing else of that folder is kept.
+static bool KeptNumberNames(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char folder[] = "\\Data\\Number Names";
+    static const char head[] = "Virtual Families 2 Number Names - Save ", waiting[] = " (waiting to be set aside).dat";
+    static const char tail[] = " (earlier family).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, w = sizeof(waiting) - 1, t = sizeof(tail) - 1;
+    if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    unsigned n = Length(name);
+    if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
+    for (unsigned i = 0; i < h; ++i)
+        if (LowerW(name[i]) != (wchar_t)(unsigned char)Lower(head[i])) return false;
+    const wchar_t *rest = name + h + 1;
+    unsigned r = n - h - 1;
+    return (r == w && SameNameIgnoringCase(rest, waiting)) || (r == t && SameNameIgnoringCase(rest, tail)) ||
+           NumberedAside(rest, r);
+}
+
+// A file the wipe could not delete, with the Windows error it gave (GetLastError), for the "Not removed" line.
+static void WipeFailed(unsigned code) {
+    ++Wiped.failed;
+    for (unsigned i = 0; i < kWipeReasons; ++i) {
+        if (Wiped.whyCount[i] && Wiped.why[i] != code) continue;
+        Wiped.why[i] = code;
+        ++Wiped.whyCount[i];
+        return;
+    }
+    // more kinds of error than the line names: counted in `failed` alone ("for other reasons")
+}
+
+// The walk, on the wide "\\?\" form of the folder (`path`, `len` characters, in a buffer of `cap`).
+static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
     if (len + 4 >= cap) return;
     if (!Wiped.root) Wiped.root = len;
-    Copy(path + len, "\\*", 3);
-    WIN32_FIND_DATAA found;
-    HANDLE h = FindFirstFileA(path, &found);
+    path[len] = L'\\'; path[len + 1] = L'*'; path[len + 2] = 0;
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(path, &found);
     path[len] = 0;
     if (h == INVALID_HANDLE_VALUE) return;
     do {
-        const char *name = found.cFileName;
+        const wchar_t *name = found.cFileName;
         if (name[0] == '.' && (name[1] == 0 || (name[1] == '.' && name[2] == 0))) continue;
         if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;   // a link: never followed or deleted
         bool dir = (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
@@ -1291,21 +1402,90 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
             continue;
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
+        if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
+        if (!dir && KeptNumberNames(path, len, name)) { ++Wiped.numbers; continue; }
         unsigned n = Length(name);
-        if (len + 1 + n + 1 >= cap) continue;
-        path[len] = '\\';
-        Copy(path + len + 1, name, n + 1);
+        if (len + 1 + n + 1 >= cap) {                   // past even the long form: said, never passed over silently
+            if (!dir) WipeFailed(ERROR_FILENAME_EXCED_RANGE);
+            continue;
+        }
+        path[len] = L'\\';
+        volatile wchar_t *to = path + len + 1;          // volatile: no CRT memcpy (as Copy)
+        for (unsigned i = 0; i <= n; ++i) to[i] = name[i];
         if (dir) {
             DeleteTree(path, len + 1 + n, cap);
-            RemoveDirectoryA(path);
+            RemoveDirectoryW(path);
         } else {
-            if (found.dwFileAttributes & FILE_ATTRIBUTE_READONLY) SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
-            if (DeleteFileA(path)) ++Wiped.removed;
-            else ++Wiped.failed;
+            const DWORD readOnly = found.dwFileAttributes & FILE_ATTRIBUTE_READONLY;
+            if (readOnly) SetFileAttributesW(path, FILE_ATTRIBUTE_NORMAL);
+            if (DeleteFileW(path)) ++Wiped.removed;
+            else {
+                WipeFailed(GetLastError());
+                if (readOnly) SetFileAttributesW(path, found.dwFileAttributes & kSettableAttributes);   // as it was
+            }
         }
         path[len] = 0;
-    } while (FindNextFileA(h, &found));
+    } while (FindNextFileW(h, &found));
     FindClose(h);
+}
+
+// The wide long-path form of the folder `path` (`len` characters) in `out` (`room` characters): "\\?\C:\..." (or
+// "\\?\UNC\server\share\..."), never ending in a backslash; a path that is not a whole one (no drive or server) as
+// it is. Its length; 0 when it cannot be made (does not fit or does not convert).
+static unsigned LongPath(const char *path, unsigned len, wchar_t *out, unsigned room) {
+    if (len == 0 || room < 16) return 0;
+    unsigned at = 0, skip = 0;
+    bool slash0 = path[0] == '\\' || path[0] == '/', slash1 = len > 1 && (path[1] == '\\' || path[1] == '/');
+    bool drive = len > 2 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+                 path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+    if (len > 3 && slash0 && slash1 && (path[2] == '?' || path[2] == '.') && (path[3] == '\\' || path[3] == '/')) {
+        // already "\\?\..." or "\\.\...": as it is
+    } else if (slash0 && slash1) {                      // \\server\share -> \\?\UNC\server\share
+        static const wchar_t unc[] = L"\\\\?\\UNC";
+        for (; unc[at]; ++at) out[at] = unc[at];
+        skip = 1;
+    } else if (drive) {
+        static const wchar_t whole[] = L"\\\\?\\";
+        for (; whole[at]; ++at) out[at] = whole[at];
+    }
+    int got = MultiByteToWideChar(CP_ACP, 0, path + skip, (int)(len - skip), out + at, (int)(room - at - 1));
+    if (got <= 0) return 0;
+    for (unsigned i = at; i < at + (unsigned)got; ++i)
+        if (out[i] == L'/') out[i] = L'\\';             // the long form takes only backslashes
+    at += (unsigned)got;
+    while (at > 7 && out[at - 1] == L'\\') --at;        // "...\Save 1\" is "...\Save 1"
+    out[at] = 0;
+    return at;
+}
+
+// `s` (ASCII) added to the wide path `out` (`n` characters, `room` in all); false when it does not fit.
+static bool WideAscii(wchar_t *out, unsigned room, unsigned &n, const char *s) {
+    for (unsigned i = 0; s[i]; ++i) {
+        if (n + 1 >= room) return false;
+        out[n++] = (wchar_t)(unsigned char)s[i];
+    }
+    out[n] = 0;
+    return true;
+}
+// GetFileAttributesW; `error`: 0 when it answered or the path is not there (file or path not found), else the Windows
+// error it could not be looked at with.
+static DWORD AttributesW(const wchar_t *path, unsigned &error) {
+    error = 0;
+    DWORD at = GetFileAttributesW(path);
+    if (at == INVALID_FILE_ATTRIBUTES) {
+        DWORD e = GetLastError();
+        if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) error = e ? e : (unsigned)ERROR_GEN_FAILURE;
+    }
+    return at;
+}
+
+// Start Over's and a new family's wipe of the slot folder `path` (`len` characters; `cap`, its buffer): walked by
+// its wide long-path form (LongPath), in WipePath.
+static void DeleteTree(char *path, unsigned len, unsigned cap) {
+    if (len == 0 || len + 4 >= cap) return;
+    const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
+    unsigned at = LongPath(path, len, WipePath, room);
+    if (at) DeleteTree(WipePath, at, room);
 }
 
 // Deaths already logged this session (each villager once).
@@ -1817,6 +1997,7 @@ static void WipeSlot(int slot) {
     Zero(&Wiped, sizeof(Wiped));
     if (!SlotRoot(slot, t)) return;
     DeleteTree(path, t.n, sizeof(path));
+    LiveLastNamesKept = 0;
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
     ReleaseHeld(slot, false);                  // its waiting "Appearance changed" records went with its history
@@ -1825,22 +2006,66 @@ static void WipeSlot(int slot) {
 
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
-// the slot folder has one, else "a Backups folder" when only a deeper one was kept, and "<k> pictures" (every kept
-// picture) when any, left out when nothing was kept; and
-// "  Not removed: <f> files (in use or read-only)" when any could not be deleted.
+// the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
+// picture) when any, "the earlier family's Last Names file" when it was there, and "the set-aside Number Names
+// file" ("files") when any (KeptNumberNames), joined with ", " and a last
+// " and ", left out when nothing was kept; and
+// "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
+// "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
+// Windows error 32; 1 access denied, Windows error 5".
+static const char *WipeReason(unsigned code) {
+    switch (code) {
+    case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION: return "in use by another program";
+    case ERROR_ACCESS_DENIED: return "access denied";
+    case ERROR_FILENAME_EXCED_RANGE: return "path too long";
+    case ERROR_WRITE_PROTECT: return "the drive is write-protected";
+    default: return 0;
+    }
+}
+
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) {
         t.S("  Kept: ");
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(" and ");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier || Wiped.numbers ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(Wiped.numbers ? ", " : " and ");
+        if (Wiped.earlier) t.S(Wiped.earlier == 1 ? "the earlier family's Last Names file"
+                                                  : "the earlier families' Last Names files");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) && Wiped.numbers) t.S(" and ");
+        if (Wiped.numbers)
+            t.S(Wiped.numbers == 1 ? "the set-aside Number Names file" : "the set-aside Number Names files");
         t.NL();
     }
-    if (Wiped.failed) t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files")
-                          .S(" (in use or read-only)").NL();
+    if (!Wiped.failed) return;
+    t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files").S(" (");
+    unsigned named = 0, kinds = 0;
+    for (unsigned i = 0; i < kWipeReasons; ++i) if (Wiped.whyCount[i]) ++kinds;
+    for (unsigned i = 0; i < kWipeReasons; ++i) {
+        if (!Wiped.whyCount[i]) continue;
+        if (named) t.S("; ");
+        if (kinds > 1 || Wiped.whyCount[i] != Wiped.failed) t.U(Wiped.whyCount[i]).S(" ");
+        const char *why = WipeReason(Wiped.why[i]);
+        if (why) t.S(why).S(", ");
+        t.S("Windows error ").U(Wiped.why[i]);
+        named += Wiped.whyCount[i];
+    }
+    if (named < Wiped.failed) t.S(named ? "; " : "").U(Wiped.failed - named).S(" for other reasons");
+    t.S(")").NL();
+}
+
+// The Start Over record's line when the family's Last Names record could not be set aside (SetAsideLastNames, kept
+// where it is): "  Last Names: the family's record could not be set aside (<why>, Windows error <code>); it was kept
+// where it is" (<why> as the "Not removed" line's, left out for an error it does not name).
+static void SetAsideLines(Text &t) {
+    if (!LastNamesNotSetAside) return;
+    t.S("  Last Names: the family's record could not be set aside (");
+    const char *why = WipeReason(LastNamesNotSetAside);
+    if (why) t.S(why).S(", ");
+    t.S("Windows error ").U(LastNamesNotSetAside).S("); it was kept where it is").NL();
 }
 
 // ================================================================ the events
@@ -1851,6 +2076,24 @@ static int gInLoad;
 // slot's own log (PendingStartOver); the evicted flag counts while gTreeSlot is the slot.
 static int gTreeSlot;        // the slot whose family the game's Family Tree in memory is (its evicted flag too):
                              // set by a load of that slot, its Start Over, its eviction and its new family
+
+// Skin Tones' answer for an event's conception (owner items #8 and #9; the owner: everything is logged): why its
+// babies get no tones from their parents (B200Skin_EventTonesRefused: 1 the mother was already expecting when the
+// event began, 2 someone else in the house is expecting too, 3 a baby already had a tone), for the Conception's
+// "Babies' skin tones" line; 0 when Skin Tones is not in the game or refuses nothing.
+static const char *SkinEventRefusal(int motherSlot) {
+    static const char *const kWhy[3] = {
+        "Their own, given when first shown, not from their parents (the mother was already expecting when the event "
+        "began)",
+        "Their own, given when first shown, not from their parents (someone else in the house is expecting too)",
+        "Not from their parents (a baby already had a skin tone and keeps it; any other gets its own when first "
+        "shown)" };
+    typedef int (__cdecl *RefusedFn)(int motherSlot);
+    HMODULE skin = GetModuleHandleW(L"vf2skin_b200.dll");
+    RefusedFn of = skin ? (RefusedFn)GetProcAddress(skin, "B200Skin_EventTonesRefused") : 0;
+    const int why = of && motherSlot >= 0 ? of(motherSlot) : 0;
+    return why >= 1 && why <= 3 ? kWhy[why - 1] : 0;
+}
 
 // ---- conception (the babies expected: one, twins or triplets)
 // The father: the household villager whose head and body are the ones Impregnate was given (both of its callers
@@ -1877,6 +2120,26 @@ static unsigned char *FindFather(const unsigned char *mother, int head, int body
 
 static const char *SkinTwinsWord(const char *exportName, int slot);   // below, with the other Skin Tones lines
 
+// A couple pregnancy made by an event (owner items #8 and #9; the effect itself is a later step), told through
+// B200History_ConceptionNote just before the event's Impregnate call: how it came about (the Conception's "How" line,
+// UTF-8), the other parent's household slot (-1: none told) and whether the couple's PARTNER carries (the carry roll
+// gave the babies to the partner instead of the villager the event named). The game stores the carrier as the
+// babies' Mother and "Joey" as their father's name; only the log names the parents. For the conception in progress
+// only: ImpregnateHook forgets it after the call.
+static char gConceptionHow[128];
+static int gConceptionPartner = -1;
+static int gPartnerCarries;
+static void ForgetConceptionNote() {
+    gConceptionHow[0] = 0;
+    gConceptionPartner = -1;
+    gPartnerCarries = 0;
+}
+
+// A villager's whole name in a record line, or "(unknown)" when the villager is not known.
+static Text &WholeOr(Text &t, const Person &p, bool known) {
+    return known ? t.Whole(p.name, 25) : t.S("(unknown)");
+}
+
 static void OnConception(const unsigned char *mother, const unsigned char *father) {
     int slot = CurrentSlot();
     if (!slot) return;
@@ -1895,11 +2158,25 @@ static void OnConception(const unsigned char *mother, const unsigned char *fathe
     if (father) Member(t, "  ", "Father", f, "Age at conception");
     else Field(t, "  ", "Father", "(unknown)");
     t.S("  Babies ").S(Word(HIST_STR_NURSING)).S(": ").I(I32(mother, HIST_VILLAGER_CARRIED)).NL();
+    if (const char *why = SkinEventRefusal(m.slot)) t.S("  Babies' skin tones: ").S(why).NL();
     // twins or triplets: Skin Tones' outcome for their tones, rolled for this conception
     if (I32(mother, HIST_VILLAGER_CARRIED) > 1)
         if (const char *how = SkinTwinsWord("B200Skin_ConceptionTwins", m.slot))
             t.S("  Twins and triplets skin tone: ").S(how).NL();
+    if (gConceptionHow[0]) t.S("  How: ").Utf8(gConceptionHow, sizeof(gConceptionHow)).NL();
     Generation(t, Generations());
+    // Who carries (the Virtual Villagers patcher's notes, word for word): the carrier is always the record's Mother
+    // (the villager the game made pregnant, whatever their sex) and the partner its Father, so a man who carries, and
+    // a couple's pregnancy in which the partner carries, each get a note naming both.
+    const bool male = m.sex != 1;
+    if (gPartnerCarries) {
+        t.S("  Note: The partner carries (").Whole(m.name, 25).S(" carries the babies instead of ");
+        WholeOr(t, f, father != 0).S("; ").Whole(m.name, 25).S(" is named as the Mother)").NL();
+    } else if (male) {
+        t.S("  Note: Carried by ").Whole(m.name, 25).S(", who is male (named as the Mother; ");
+        WholeOr(t, f, father != 0).S(" is named as the Father)").NL();
+    }
+    if (gPartnerCarries && male) t.S("  Note: ").Whole(m.name, 25).S(", who carries, is male").NL();
     Write(slot, "Conception", Body);
 }
 
@@ -1986,6 +2263,11 @@ static void ToneLine(Text &t, const char *indent, const Person &p) {
     if (const char *tone = SkinToneOfSlot(p.slot)) t.S(indent).S("Skin tone: ").S(tone).NL();
 }
 
+// The other parent's name as Father() found it: the whole name the log named (FATHER_LOGGED), else theirs.
+static Text &PartnerName(Text &t, int known, const Person &f) {
+    return known == FATHER_LOGGED ? t.Utf8(LoggedFatherName, kNameBytes) : t.Whole(f.name, 25);
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -2003,6 +2285,12 @@ static void OnBirths(int mother) {
     Capture(Villager(mother), m);
     int known = Father(m, f);
     if (m.slot >= 0) Fathers[m.slot].valid = 0;
+    // Parents by their sex, in the log only (the Virtual Villagers patcher's parents_follow_sex): a man who carried a
+    // woman's baby is the child's Father and she its Mother, each with their own head and body, and the record says
+    // who carried (its CARRIED_BY_FATHER_FORMAT, which a reader pairing the carrier's Conception with this Birth looks
+    // for). Two of one sex, or a partner not known, keep the carrier as the Mother, as the game recorded it. The save
+    // is not changed: the game keeps the carrier as the baby's Mother.
+    const bool bySex = known != FATHER_NONE && m.sex != 1 && f.sex == 1;
     for (int i = 0; i < n; ++i) {
         Person c;
         Capture(Villager(born[i]), c);
@@ -2016,13 +2304,21 @@ static void OnBirths(int mother) {
             if (const char *how = SkinTwinsWord("B200Skin_TwinsOutcome", born[i]))
                 t.S("    Twins and triplets skin tone: ").S(how).NL();
         LastNameLine(t, "    ", c);
-        t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
-        if (known == FATHER_LOGGED) t.S("  Father: ").Utf8(LoggedFatherName, kNameBytes).NL();
-        else if (known) t.S("  Father: ").Whole(f.name, 25).NL();
-        if (known) t.S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
-        else Field(t, "  ", "Father", "(unknown)");
+        if (bySex) {
+            PartnerName(t.S("  Mother: "), known, f).NL().S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
+            t.S("  Father: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
+        } else {
+            t.S("  Mother: ").Whole(m.name, 25).NL().S("    Head: ").I(m.head).NL().S("    Body: ").I(m.body).NL();
+            if (known) PartnerName(t.S("  Father: "), known, f).NL();
+            if (known) t.S("    Head: ").I(f.head).NL().S("    Body: ").I(f.body).NL();
+            else Field(t, "  ", "Father", "(unknown)");
+        }
         Field(t, "  ", "Born as", n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet");
         Generation(t, Generations());
+        if (bySex) {
+            t.S("  Note: Carried by ").Whole(m.name, 25).S(", who is male (named as the Father; ");
+            PartnerName(t, known, f).S(" is named as the Mother)").NL();
+        }
         Write(slot, "Birth", Body);
     }
 }
@@ -2162,6 +2458,38 @@ static void OnArrived(const unsigned char *v, const char *how) {
     Write(slot, "Arrived", Body);
 }
 
+// The wipe for a brand-new family in the slot (WipeSlot): true when it follows a Start Over (PendingStartOver, read
+// from the slot's own log, so it outlives the game being closed in between; Kept then holds the Start Over record).
+// After a Start Over the slot's own Last Names record is kept as it is (LiveLastNamesKept), as Start Over's wipe kept
+// it: one still there is the family that was started over when Start Over could not set it aside (and the Last Names
+// DLL's own set-aside at the founder's StartFamilyTree call failed the same way, or the DLL is off), so it is never
+// lost; else it is the new family's own, begun at that call. Kept too while the Last Names DLL's waiting file is there
+// (LastNamesWaiting): that DLL could not move the record at this founder's StartFamilyTree call either (a new game in
+// a used slot), so it is the earlier family's, and the new family's lines are in the waiting file. Looked for by the
+// wipe's own long-path form (LongPath), so a waiting file past MAX_PATH in a deep save folder is found as any other;
+// when it cannot be looked at (any error but "not there") or its path does not fit, the record is kept all the same.
+static bool LastNamesWaiting(int slot) {
+    char root[MAX_PATH + 64];
+    wchar_t path[MAX_PATH + 256];
+    const unsigned room = sizeof(path) / sizeof(path[0]);
+    Text t;
+    t.Init(root, sizeof(root));
+    if (slot < 1 || slot > 5 || !SlotRoot(slot, t)) return false;
+    unsigned n = LongPath(root, t.n, path, room), error = 0;
+    char number[2] = { (char)('0' + slot), 0 };
+    if (!n || !WideAscii(path, room, n, "\\Data\\Last Names\\Virtual Families 2 Last Names - Save ") ||
+        !WideAscii(path, room, n, number) || !WideAscii(path, room, n, " (waiting to be set aside).dat"))
+        return true;                                                    // cannot be looked for: kept all the same
+    DWORD at = AttributesW(path, error);
+    return error != 0 || at != INVALID_FILE_ATTRIBUTES;
+}
+static bool WipeForNewFamily(int slot) {
+    bool over = PendingStartOver(slot);
+    if (over || LastNamesWaiting(slot)) LiveLastNamesKept = slot;
+    WipeSlot(slot);
+    return over;
+}
+
 // ---- a generation begins: a new family, Next Generation (the heir chosen)
 static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEviction) {
     int slot = CurrentSlot();
@@ -2177,8 +2505,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
     } else if (newFamily) {
         // A brand-new family in this slot (a new game, or after Start Over): the folder is the new family's.
         // After Start Over its own record (written then, with its date) opens the new log.
-        bool over = PendingStartOver(slot);
-        WipeSlot(slot);
+        bool over = WipeForNewFamily(slot);
         // an earlier family's files (not after Start Over, whose own record already says what went): said
         cleared = !over && (Wiped.removed || Wiped.failed);
         CreateLog(slot);
@@ -2317,6 +2644,7 @@ static void Backfill(int slot) {
 
 static void OnLoaded(int slot) {
     ClearSession();
+    ForgetConceptionNote();
     DailyLoaded(slot);                     // the Daily changes its last save kept
     Zero(LastGiven, sizeof(LastGiven));
     gTreeSlot = slot;
@@ -2336,13 +2664,25 @@ static void OnLoaded(int slot) {
 static int gConceiving, gConceivingMother = -1, gConceivingFather = -1;   // B200History_ConceivingFather
 
 static bool __fastcall ImpregnateHook(void *mother, void *, int one, const char *father, int head, int body, int flag) {
-    unsigned char *dad = FindFather((const unsigned char *)mother, head, body);
+    unsigned char *dad = 0;
+    if (gConceptionPartner >= 0) {
+        // An event's couple pregnancy: the partner it told, when the call passes the partner's head and body. Any
+        // other call is not the conception it was told for (the event's own call never came): the note is forgotten
+        // and the father found as for any conception, so a stale partner never reaches the record or Last Names.
+        unsigned char *p = Villager(gConceptionPartner);
+        if (p != mother && Active(p) && I32(p, HIST_VILLAGER_HEAD) == head && I32(p, HIST_VILLAGER_BODY) == body)
+            dad = p;
+        else
+            ForgetConceptionNote();
+    }
+    if (!dad) dad = FindFather((const unsigned char *)mother, head, body);
     gConceivingMother = SlotOf(mother);
     gConceivingFather = SlotOf(dad);
     ++gConceiving;
     bool ok = OrigImpregnate(mother, one, father, head, body, flag);
     --gConceiving;
     if (ok && !gInLoad) OnConception((const unsigned char *)mother, dad);
+    ForgetConceptionNote();
     return ok;
 }
 
@@ -2461,19 +2801,93 @@ static void __fastcall EvictHook(void *tree, void *) {
     NextEvict(tree);
 }
 
-// Start Over: the slot's folder is the next family's alone (Backups and pictures kept: WipeSlot), and its log holds
-// only the Start Over record, dated now, saying what was removed and kept, until the slot's next family opens a new
-// log with it (PendingStartOver). The game saves the emptied family at once: after this Init call the stub calls
-// 0x49AB50, which is Save(0) and Save(current slot) through theGameState's vtable slot 14 (+38h), so the record never
-// sits over a family that is still played.
+// Start Over's set-aside of the family's Last Names record (vf2lastnames_b200.dll, docs/LAST_NAMES.md), by the rule a
+// new family in a used slot follows (b200lastnames.cpp SetAside, at the new family's StartFamilyTree call):
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved over "... - Save <N> (earlier
+// family).dat" beside it, replacing an older one there; with no record, nothing is moved and an older one stays as it
+// is. Never deleted: the wipe that follows keeps the "(earlier family)" file (EarlierLastNames), and the new family's
+// StartFamilyTree then finds no record to move. A record that cannot be moved (the "(earlier family)" file read-only,
+// open elsewhere or a link) stays where it is and the wipe keeps it too (LiveLastNamesKept). As the wipe, never through
+// a link or junction: with Data or Data\Last Names one (or the record one), nothing is moved, and the wipe does not
+// enter it either. A path that does not fit is kept where it is, as one that cannot be moved.
+// Everything is reached by the wide long-path form, as the wipe walks (LongPath, DeleteTree): a record past MAX_PATH
+// (260) in a deep save folder is set aside like any other, never left for the wipe to delete. Whenever the record
+// cannot be looked at or moved for any reason but "not there", it is kept where it is (LiveLastNamesKept) and the Start
+// Over record says why (LastNamesNotSetAside, SetAsideLines).
+static void KeepLastNames(int slot, unsigned error) {
+    LiveLastNamesKept = slot;                                           // not set aside: kept where it is
+    LastNamesNotSetAside = error ? error : (unsigned)ERROR_GEN_FAILURE;
+}
+static void SetAsideLastNames(const char *root, int slot) {
+    wchar_t path[MAX_PATH + 256], aside[MAX_PATH + 256];
+    const unsigned room = sizeof(path) / sizeof(path[0]);
+    LiveLastNamesKept = 0;
+    LastNamesNotSetAside = 0;
+    if (slot < 1 || slot > 5) return;
+    unsigned n = LongPath(root, Length(root), path, room), error = 0;
+    if (!n) { KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE); return; }
+    const unsigned r = n;
+    if (!WideAscii(path, room, n, "\\Data\\Last Names")) { KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE); return; }
+    const unsigned folders[] = { r + 5, r + 16 };                       // "\Data", "\Data\Last Names"
+    for (unsigned i = 0; i < 2; ++i) {
+        wchar_t c = path[folders[i]];
+        path[folders[i]] = 0;
+        DWORD at = AttributesW(path, error);
+        path[folders[i]] = c;
+        if (error) { KeepLastNames(slot, error); return; }
+        if (at == INVALID_FILE_ATTRIBUTES) return;                      // not there: no record to set aside
+        if (at & FILE_ATTRIBUTE_REPARSE_POINT) return;                  // a link: never followed (nor by the wipe)
+    }
+    char number[2] = { (char)('0' + slot), 0 };
+    if (!WideAscii(path, room, n, "\\Virtual Families 2 Last Names - Save ") || !WideAscii(path, room, n, number)) {
+        KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
+        return;
+    }
+    volatile wchar_t *to = aside;                                       // volatile: no CRT memcpy (as Copy)
+    for (unsigned i = 0; i <= n; ++i) to[i] = path[i];
+    unsigned a = n;
+    if (!WideAscii(path, room, n, ".dat") || !WideAscii(aside, room, a, " (earlier family).dat")) {
+        KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
+        return;
+    }
+    DWORD at = AttributesW(path, error);
+    if (error) { KeepLastNames(slot, error); return; }
+    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;   // none; a link is never moved
+    DWORD old = AttributesW(aside, error);
+    if (error) { KeepLastNames(slot, error); return; }
+    if (old != INVALID_FILE_ATTRIBUTES && (old & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        KeepLastNames(slot, ERROR_CANT_ACCESS_FILE);                    // never moved over a link
+        return;
+    }
+    if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);          // gone meanwhile: nothing left to keep
+    }
+}
+
+static void SetAsideLastNamesOf(int slot) {
+    char root[MAX_PATH + 64];
+    Text t;
+    t.Init(root, sizeof(root));
+    if (SlotRoot(slot, t)) SetAsideLastNames(root, slot);
+}
+
+// Start Over: the family's Last Names record is set aside as the "(earlier family)" one first (SetAsideLastNamesOf,
+// as a new family's is), then the slot's folder is the next family's alone (Backups, pictures and that file kept:
+// WipeSlot), and its log holds only the Start Over record, dated now, saying what was removed and kept, until the
+// slot's next family opens a new log with it (PendingStartOver). The game saves the emptied family at once: after
+// this Init call the stub calls 0x49AB50, which is Save(0) and Save(current slot) through theGameState's vtable slot
+// 14 (+38h), so the record never sits over a family that is still played.
 static void __fastcall StartOverHook(void *state, void *) {
     int slot = CurrentSlot();
     if (slot) {
+        SetAsideLastNamesOf(slot);
         WipeSlot(slot);
         Text t;
         if (Begin(t)) {
             t.S("  The earlier family's history was cleared.").NL();
             WipedLines(t);
+            SetAsideLines(t);
             Write(slot, "Start Over", Body);
         }
         gTreeSlot = slot;
@@ -2481,11 +2895,23 @@ static void __fastcall StartOverHook(void *state, void *) {
     NextStartOver(state);
 }
 
+// Last Names (vf2lastnames_b200.dll), when it is loaded: an earlier family's record that could not be set aside is
+// tried again after each load and save (B200LastNames_Retry; docs/LAST_NAMES.md).
+static void LastNamesRetry() {
+    typedef void (__cdecl *RetryFn)();
+    HMODULE names = GetModuleHandleW(L"vf2lastnames_b200.dll");
+    RetryFn retry = names ? (RetryFn)GetProcAddress(names, "B200LastNames_Retry") : 0;
+    if (retry) retry();
+}
+
 static bool __fastcall LoadHook(void *state, void *, int slot) {
     ++gInLoad;
     bool ok = NextLoad(state, slot);
     --gInLoad;
-    if (ok && slot >= 1 && slot <= 5) OnLoaded(slot);
+    if (ok && slot >= 1 && slot <= 5) {
+        OnLoaded(slot);
+        LastNamesRetry();
+    }
     return ok;
 }
 
@@ -2545,6 +2971,7 @@ static bool __fastcall SaveHook(void *state, void *, int slot) {
     if (ok && slot >= 1 && slot <= 5) {
         ReleaseHeld(slot, true);           // "Appearance changed": the save keeps the new looks now
         DailySaved(slot);                  // the Daily changes record (a day's end), its file first
+        LastNamesRetry();
         StatisticsAfterSave(slot);
     }
     return ok;
@@ -2772,6 +3199,23 @@ static void LoadStatistics() {
     Log(StatsAfterSave ? "Family Statistics: vf2stats_b200.dll loaded" : "Family Statistics: vf2stats_b200.dll not loaded");
 }
 
+// Random Events Scale With Money: vf2moneyevents_b200.dll beside this one, while its own switch, vf2moneyevents.ini,
+// says [Patches] EventsScaleWithMoney=1 (the patcher places both files only while the setting is on). Started after
+// this DLL's own pins were proved, never before: it retargets CIslandEventDialog::HandleMessage's result compose call,
+// which this DLL's ied_handle_message pin reads. It holds no game address and installs all or nothing.
+static void StartMoneyEvents() {
+    wchar_t path[MAX_PATH];
+    Beside(L"vf2moneyevents.ini", path);
+    if (GetPrivateProfileIntW(L"Patches", L"EventsScaleWithMoney", 0, path) != 1) return;
+    Beside(L"vf2moneyevents_b200.dll", path);
+    HMODULE money = LoadLibraryW(path);
+    typedef int(__cdecl *MoneyStartupFn)();
+    MoneyStartupFn start = money ? (MoneyStartupFn)GetProcAddress(money, "B200MoneyEvents_Startup") : 0;
+    if (!start) { Log("Random Events Scale With Money: vf2moneyevents_b200.dll not loaded"); return; }
+    Log(start() == 1 ? "Random Events Scale With Money: installed"
+                     : "Random Events Scale With Money: the executable could not be proved: installing nothing");
+}
+
 // ---- Check logs automatically
 // The Virtual Villagers Fun Patcher's setting of that name, for a family (the Virtual Families 1 patcher's vf1logs.dll
 // StartCloseCheck, the same): when the game closes, the families played are checked and, only if Repair Saves & Logs
@@ -2867,7 +3311,11 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     static Plan plan;
     int built = BuildPlan(on, plan);
     if (built == 0) { Log("Family History is off: the game is stock"); return; }
-    if (built < 0) { Log("the executable could not be proved: installing nothing"); return; }
+    if (built < 0) {
+        Log("the executable could not be proved: installing nothing");
+        StartMoneyEvents();
+        return;
+    }
     B200History_Status.resolved = 1;
     ClearSession();
     if (Apply(plan)) {
@@ -2875,6 +3323,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
         Log("Family History installed");
         StartCloseCheck();   // Check logs automatically: only with the log installed (what it checks is mostly its own)
     }
+    StartMoneyEvents();
 }
 
 // ---- for the Revive DLL (vf2revive_b200.dll), which asks for these when this DLL is loaded
@@ -3450,6 +3899,28 @@ extern "C" __declspec(dllexport) int __cdecl B200History_LoggedSpouse(const char
     t.Init(out, (unsigned)cap);
     t.S(r.value);
     return (int)t.n;
+}
+
+// An event's couple pregnancy, just before the event's Impregnate call (this DLL's hook in the chain): `how` (UTF-8;
+// 0 or "" none) is the Conception's "How" line, `partner` the other parent's household slot, `partnerCarries` 1 when
+// the carry roll gave the babies to the couple's partner instead of the villager the event named. LOGS ONLY: it
+// stores these three for the next Impregnate call and nothing else, so it can never make anybody pregnant. The
+// Conception names the partner as its Father (whatever the partner's sex) and says who carries; the babies' Birth
+// records name the parents by their sex. A partner out of range is not used; a call that does not pass the partner's
+// head and body is not the one told for: the whole note is forgotten and that conception is logged as any other.
+// `how` is cut to 127 bytes at a character's start. Forgotten after that call and at a load.
+extern "C" __declspec(dllexport) void __cdecl B200History_ConceptionNote(const char *how, int partner, int partnerCarries) {
+    ForgetConceptionNote();
+    if (how) {
+        unsigned n = 0;
+        while (how[n] && n + 1 < sizeof(gConceptionHow)) ++n;
+        if (how[n])                        // cut short: at a character's first byte, never inside a character
+            while (n && ((unsigned char)how[n] & 0xC0) == 0x80) --n;
+        Copy(gConceptionHow, how, n);
+        gConceptionHow[n] = 0;
+    }
+    gConceptionPartner = partner >= 0 && partner < (int)HIST_HOUSEHOLD_SLOTS ? partner : -1;
+    gPartnerCarries = gConceptionPartner >= 0 && partnerCarries != 0;
 }
 
 // The father this DLL found for the conception under way (B200History's Impregnate hook, while the game's Impregnate

@@ -105,7 +105,8 @@ this log is never changed by it.
 [...] Evict Family 1                  [...] Start Over 1
   Family members: Ann, Bob              The earlier family's history was cleared.
   Generation: 1                         Removed: 12 files (the logs, ...)
-                                        Kept: the Backups folder and 2 pictures
+                                        Kept: the Backups folder, 2 pictures and the
+                                          earlier family's Last Names file (each only when there)
                                         Not removed: 1 file (...)   (only when one was)
 
 [...] Family Renamed 1         (written by Rename Family on the Tools tab)
@@ -267,12 +268,23 @@ stands.
 - **A new family** (a new game, or after Start Over) and **Start Over** (the confirmed Start Over) delete
   everything in `Save <N>\` but what the Virtual Villagers Fun Patcher's Start Over keeps: a `Backups` folder (never
   entered) and every picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, in any folder: the tree pictures in
-  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`); a link is
-  never followed. The Start Over record says what it removed and kept; the new family's log opens with
+  `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`), and the
+  Last Names DLL's earlier family's record, `Data\Last Names\Virtual Families 2 Last Names - Save <N> (earlier
+  family).dat` (never deleted: docs/LAST_NAMES.md), matched by that folder and that whole name only; a link is
+  never followed. While that DLL's waiting file `... - Save <N> (waiting to be set aside).dat` is there (it could not
+  move the record), the waiting file and the slot's own record `... - Save <N>.dat` are kept too, by every wipe, and so
+  is every numbered `... - Save <N> (earlier family) <k>.dat` (the waiting lines of a family that began while the
+  record still waited). The Number Names files the Last Names DLL sets aside, the earlier family's
+  `Data\Number Names\Virtual Families 2 Number Names - Save <N> (earlier family).dat`, the waiting file `... (waiting
+  to be set aside).dat` and the numbered `... (earlier family) <k>.dat` files, are kept by every wipe too
+  (b200history.cpp KeptNumberNames; Codex on #777); after each load and
+  save this DLL asks the Last Names DLL to try the move again (`B200LastNames_Retry`). Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
+  family does; docs/LAST_NAMES.md), so it is the family that was started over. The Start Over record says what it
+  removed and kept; the new family's log opens with
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
-  `Data\Backups`) was kept, and every kept picture (`1 picture`, `2 pictures`); it is left out when nothing was
-  kept.
+  `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`), `the earlier family's Last Names
+  file` and `the set-aside Number Names file` (`files`), joined with `, ` and a last ` and `; it is left out when nothing was kept.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
@@ -297,10 +309,38 @@ stands.
   `What happened: the mother died while nursing; never born`. The babies get no record of their own. Repair Saves &
   Logs' "Babies lost with their mother (never born)" adds what an older Death record lacks of the two (the line
   before its `Head:` line, the record right after it, with the father of her open Conception when the log has one)
-  only when the save's dead record of that name and looks still has its pregnancy field set; never twice, never when
-  namesakes share her looks. The log alone proves nothing (the owner, 2026-12-13): her Conception with no Birth (or
-  Divorce or Left Home) after it and then her Death is a NOTE, "may have been expecting when she died; this can't be
-  proved from the logs", and nothing is written.
+  only when the save's dead record of that name and looks still has its pregnancy field set; never twice. When only
+  the log hints at it (her Conception with no Birth, Divorce or Left Home after
+  it, then her Death, and no dead record of her in the save), the player is asked, as the Virtual Villagers patcher
+  asks (its `plan_lost`; the owner's answer to Q47, 2026-12-14: "Ask like VV"; until then it was a NOTE and nothing
+  was written): "<name> (head h, body b) was expecting N babies, and no Birth follows; <why>. Were the babies lost
+  with her, never born?", with "Yes: her Death record, age A" and "Don't know (add nothing)". Yes adds the two, the
+  record's note `Recorded afterwards (her Conception had no Birth, and her Death record follows it; your answer in
+  Repair Saves & Logs)`, and the answer is kept in the slot's Log Decisions file, so it is not asked again; "Don't
+  know" adds nothing and asks again. A dead record of hers in the save that is not expecting settles it: a NOTE,
+  nothing written. Namesakes are never guessed between (the owner's Q47 follow-up: as VV): when more than one Death
+  record has her name and looks, the player is asked the same question with `<why>` "more than one record with her
+  name and looks says she died" and one `Yes: her Death record, age A` per record (` (another)` after the same words,
+  as VV's); a namesake who died before her Conception (or younger than she was at it) is not her, and the one her
+  Lost before birth record follows is hers.
+- **An event's couple pregnancy** (Conception, Birth; owner items #8 and #9, in the log only): the coming Custom
+  Events pregnancy effect calls `B200History_ConceptionNote(how, partner, partnerCarries)` just before its Impregnate
+  call, with the carrier in ecx. For that conception only, the Conception's Father (and `B200History_ConceivingFather`,
+  for Last Names) is the partner, used only when the call passes the partner's head and body (any other call is not
+  the one it was told for: the whole note is forgotten and that conception is logged as any other); `how` adds a
+  `How:` line. It stores these for the next call and nothing else: it can never make anybody pregnant. The
+  Conception gets the Virtual Villagers patcher's notes (carried_note), word for word: `Note: Carried by <him>, who is male (named as
+  the Mother; <partner> is named as the Father)`; `Note: The partner carries (<carrier> carries the babies instead of
+  <named>; <carrier> is named as the Mother)`, plus `Note: <carrier>, who carries, is male` when he is. Any conception
+  of a man (the game's Impregnate has no sex check) gets the first note. The Birth names the parents by their sex
+  (VV's parents_follow_sex): when a man carried a woman's baby she is the Mother and he the Father, each with their
+  own head and body, with VV's `Note: Carried by <him>, who is male (named as the Father; <her> is named as the
+  Mother)`, which Repair Saves & Logs uses to pair his Conception with that Birth. Two of one sex, or an unknown
+  partner, keep the carrier as the Mother. The save is not changed: the game stores the carrier as the babies'
+  Mother (Impregnate passes the carrier's own looks as theirs, and "Joey" with the partner's looks as the father's),
+  so Details still shows him as the Mother. Until the executable's mother/father swap (Custom Events host version 4)
+  is built and proved live, the pregnancy effect (21) refuses a man carrying; host version 3 has no pregnancy effect
+  at all (tests/test_b200_family_history.py test_step_2_cannot_make_anybody_pregnant).
 - **Family role** (Death, Arrived): `Parent`, `Parent (married in)` or `Child` from the current generation's record;
   children 7 to 28 (Up to 28 Children, not in the record) are `Child` too, read from the executable's `.vf2kidt`
   table that vf2kids_b200.dll keeps; a parent of the generation before is `Grandparent`; anyone else is

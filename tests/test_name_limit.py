@@ -366,6 +366,11 @@ class NamesWorld(DrawWorld):
             "MoveFileExA": self._move, "DeleteFileA": self._delete, "CreateDirectoryA": lambda em: (1, 8),
             "CloseHandle": self._close,
         })
+        # the one native router's questions (runtime/native/common/save_layout.h) over the same folder
+        from b200_time_emu import find_first_file_seams
+        e.imports.update(find_first_file_seams(
+            lambda p: "file" if p in self.fs else "folder" if any(k.startswith(p + "\\") for k in self.fs) else None,
+            lambda code: setattr(e, "last_error", code)))
         # SetCanEdit's allocator and free: the game's operator new[] (with guard bytes after) and delete
         _va, targets = _locate(exe_path, "ldwTextControl", S.SET_CAN_EDIT)
         self.buffers = []
@@ -975,7 +980,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     w.forget()
     widest = max(font.stock_rect(b)[2] - font.stock_rect(b)[0] for b in range(0x20, 0x7F))
     room = 18 * (widest + font.kerning) - font.kerning
-    for text in (short, f"{short} and Zoë", f"Baby of {short}"):
+    # an added event's words hold the stored name ({name}, {spouse}): its whole name is drawn there once
+    for text in (short, f"{short} and Zoë", f"Baby of {short}", f"Ann and {short} renew their vows."):
         drawn = text.replace(short, _fit(font, whole, room))
         game = w.draw(fname, T.encode(text))
         mine = []
@@ -990,6 +996,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     got = e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 1))
     assert e.cstr(got).encode("latin-1") == T.encode(_fit(font, whole, T.get_width(font, T.encode(short))))
     e.write(raw, b"No name here...\0")
+    assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
+    e.write(raw, T.encode(f"{whole} smiles.") + b"\0")    # a whole name already in the text: never expanded again
     assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
 
 

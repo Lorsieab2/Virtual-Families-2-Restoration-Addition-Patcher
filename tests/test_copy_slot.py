@@ -224,6 +224,45 @@ class CopyTests(Base):
         self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
         self.assertEqual(after[Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat")], data)
 
+    def test_a_last_names_record_waiting_to_be_set_aside_is_copied_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files (it could not set the earlier
+        family's record aside) are copied with the record, each name saying the target's number; the source keeps
+        its own."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+        self.copy()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                data = f"VF2 LAST NAMES v1\nused\tN{k}\n".encode()
+                self.assertEqual(after[Path(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}")], data)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Last Names/{name.format(n=4)}")], data)
+
+    def test_a_number_names_file_waiting_to_be_set_aside_is_copied_with_its_waiting_files(self):
+        """The Number Names file's waiting file and numbered "(earlier family)" files (vf2lastnames_b200.dll could not
+        set the earlier family's file aside) are copied with it, each name saying the target's number, as the Last
+        Names ones are; the source keeps its own."""
+        names = ("Virtual Families 2 Number Names - Save {n}.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Number Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 2.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 3.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}",
+                     f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode())
+        self.copy()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                data = f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode()
+                self.assertEqual(after[Path(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}")], data)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Number Names/{name.format(n=4)}")], data)
+        self.assertFalse([p for p in after if "Save 4" in str(p) and "Save 1" in p.name], "no name keeps Save 1")
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")

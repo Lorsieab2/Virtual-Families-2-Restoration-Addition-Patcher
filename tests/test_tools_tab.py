@@ -120,7 +120,8 @@ class ToolsTabTests(unittest.TestCase):
                                  "Family Tree Maker...", "Last Names...", "Game Mechanics...",
                                  "Picture Studio...",
                                  "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
-                                 "Custom Event Library...", "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "Save Folder...", "How to Use..."])
+                                 "Custom Event Library...", "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "Save Folder...",
+                                 "Write Family Roster...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
@@ -145,9 +146,9 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_a_setting_with_a_guide_has_its_question_mark_on_its_row(self):
         import json
-        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "change_sex_and_gender", "original_looks", "expanded_flea_market", "r_refreshes_store", "red_ball",
+        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "number_names_automatically", "change_sex_and_gender", "original_looks", "expanded_flea_market", "r_refreshes_store", "red_ball",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "scrollable_item_slots", "furniture_layering", "free_placement", "pick_an_event",
-                                                "custom_events", "content_filters", "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen",
+                                                "custom_events", "content_filters", "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", "family_event_packs", "events_scale_with_money",
                                                 *SLIDER_GUIDES, "learning_skills_never_fails",
                                                 "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs",
@@ -454,6 +455,47 @@ class ToolsTabTests(unittest.TestCase):
             rows[2][2].set("Stroustrupp")                                       # "Merlino Stroustrupp": 19 bytes
             self.assertIn("longer than the 18 bytes", dialog._vf2_problem_var.get())
             self.assertEqual(str(dialog._vf2_apply_button.cget("state")), "disabled")
+        finally:
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    def test_the_last_names_dialog_says_plainly_a_record_waits_to_be_set_aside(self):
+        """vf2lastnames_b200.dll could not set the earlier family's record aside: the window says it waits, lists the
+        waiting file's lines (never the earlier family's rules as this family's), and Apply writes the waiting file."""
+        import vf2_last_names as L
+        self._real_saves()
+        live = L.record_path(self.folder, 1)
+        live.parent.mkdir(parents=True, exist_ok=True)
+        earlier = b"VF2 LAST NAMES v1\nrule\tmother\nused\tBaker\n"
+        live.write_bytes(earlier)
+        L.waiting_path(self.folder, 1).write_bytes(b"VF2 LAST NAMES v1\nrule\trandom\nused\tCole\n")
+        live.with_name(f"{live.stem} (earlier family) 2.dat").write_bytes(b"VF2 LAST NAMES v1\nused\tDunn\n")
+        dialog = self.app.last_names()
+        try:
+            self.assertEqual(dialog._vf2_rule_var.get(), "random")              # the waiting file's, not "mother"
+            text = dialog._vf2_waiting_var.get()
+            self.assertIn("is waiting to be set aside", text)
+            self.assertIn(live.name, text)
+            self.assertIn(L.waiting_path(self.folder, 1).name, text)
+            self.assertIn(f"{live.stem} (earlier family) 2.dat", text)
+            self.assertTrue(dialog._vf2_waiting_frame.winfo_manager())
+            self.assertEqual(list(dialog._vf2_waiting_list.get(0, "end")), ["rule   random", "used   Cole"])
+            dialog._vf2_rule_var.set("father")
+            with mock.patch.object(gui.messagebox, "askyesno", return_value=True):
+                dialog._vf2_start()
+            self.assertEqual(live.read_bytes(), earlier)
+            self.assertEqual(L.read_record(self.folder, 1).rule, "father")
+            self.assertEqual(L.waiting_path(self.folder, 1).read_bytes().decode("utf-8").count("rule\t"), 1)
+        finally:
+            if dialog.winfo_exists():
+                dialog.destroy()
+
+    def test_the_last_names_dialog_shows_no_waiting_without_a_waiting_file(self):
+        self._real_saves()
+        dialog = self.app.last_names()
+        try:
+            self.assertEqual(dialog._vf2_waiting_var.get(), "")
+            self.assertFalse(dialog._vf2_waiting_frame.winfo_manager())
         finally:
             if dialog.winfo_exists():
                 dialog.destroy()

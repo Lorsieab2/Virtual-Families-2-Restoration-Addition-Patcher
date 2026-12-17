@@ -81,11 +81,11 @@ from typing import Iterator, Protocol
 
 import vf2_long_paths as lp
 import vf2_save_folder as save_folder_resolver
+import vf2_save_layout as layout
 
 GAME_TITLE = "Virtual Families 2"
 BACKUPS_FOLDER = "Backups"
 BACKUP_PREFIX = "Backup "
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
 ENGINE_LOG = "ldwLog.txt"
 HASH_CHUNK = 1024 * 1024
 BEFORE_RESTORE = "(before restore)"
@@ -892,6 +892,12 @@ def _parse_backup_name(name: str) -> tuple[datetime, int, str] | None:
     return when, int(match.group(2) or 1), match.group(3) or ""
 
 
+def is_backup_folder(path: Path) -> bool:
+    """Whether ``path`` is named as a backup in a save folder's Backups folder (names only, nothing is read)."""
+    path = Path(path)
+    return path.parent.name.casefold() == BACKUPS_FOLDER.casefold() and _parse_backup_name(path.name) is not None
+
+
 def file_slot(relative: Path) -> int | str | None:
     """The family slot (1-5) a file belongs to; "engine log", "settings" or "shared" for shared files; else None.
 
@@ -899,7 +905,8 @@ def file_slot(relative: Path) -> int | str | None:
     previous save of slot N, for slots 1-5 only); the patcher's sidecars are that name + ".dat" in
     "<Patcher Data>\\Children" and "<Patcher Data>\\Outfits" (N + 20's are slot N's too); the whole names of
     long names are that name + ".txt" in "<Patcher Data>\\Names" (src/vf2_names.py); and everything in
-    "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree files) is slot N's.  Slot 0
+    "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree files, and the files of those
+    kinds a player moved into its "Data" folder, src/vf2_save_layout.py) is slot N's.  Slot 0
     ("settings"), ldwLog.txt ("engine log") and wc.dat ("shared") belong to no family, and every other name is
     unknown (None): only a whole-folder restore touches those.
     """
@@ -911,9 +918,10 @@ def file_slot(relative: Path) -> int | str | None:
     match = None
     if len(parts) == 1:
         match = _SAVE_NAME.match(relative.name)
-    elif len(parts) == 3 and parts[0].casefold() == DATA_FOLDER.casefold() and parts[1].casefold() in SIDECAR_FOLDERS:
+    elif len(parts) == 3 and layout.is_older_layout(relative) and (layout.data_kind(relative) or "").casefold() \
+            in SIDECAR_FOLDERS:
         match = _SIDECAR_NAME.match(relative.name)
-    elif len(parts) == 3 and parts[0].casefold() == DATA_FOLDER.casefold() and parts[1].casefold() == "names":
+    elif len(parts) == 3 and layout.is_older_layout(relative) and (layout.data_kind(relative) or "") == "Names":
         match = _NAMES_NAME.match(relative.name)
     elif len(parts) >= 3 and parts[0].casefold() == PATCHER_FOLDER.casefold():
         folder = re.fullmatch(r"Save ([1-5])", parts[1], re.I)
@@ -1061,6 +1069,7 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
             plan.add.append(relative)
         else:
             plan.remove.append(relative)
+    _replace_for_the_router(plan)
     if slot is not None and not any(file_slot(p) == slot for p in in_backup):
         raise RestoreRefused(f"This backup holds nothing for save slot {slot}.")
     # No file is written through a link (a junction or a symbolic link) in the save folder: it would land in the
@@ -1083,6 +1092,40 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
                 "Nothing was changed."
             )
     return plan
+
+
+def _replace_for_the_router(plan: RestorePlan) -> None:
+    """A file of a kind that moves (vf2_save_layout) that the backup holds in both of its places: the router reads the
+    one written last (route; a tie: the save's own). The restore gives each copy it writes the backup's time (_place),
+    but a copy it would leave unchanged keeps its live time, which may be newer than the backup's (written again with
+    the same bytes), and the router would then read a different copy from the one it read when the backup was made.
+    Such a copy (one whose time is not the backup's) is replaced from the backup (the same bytes, the backup's time),
+    so the router chooses as it did then, also when no file's bytes changed (the plan counts it: a restore is never
+    "nothing to restore" while the router would read another copy)."""
+    unchanged = {relative: relative for relative in plan.unchanged}     # its name as the save folder spells it
+    restored = set(unchanged) | set(plan.replace) | set(plan.add)
+
+    def written(relative: Path, live: bool) -> int:
+        source = plan.save_folder / relative if live else plan.sources.get(relative, plan.backup / relative)
+        return os.stat(lp.long_path(source)).st_mtime_ns
+
+    for relative in list(plan.sources):
+        kind = layout.data_kind(relative)
+        if kind is None or not layout.is_older_layout(relative) or not re.fullmatch(
+                r"Virtual Families 2\d+\.ldw" + re.escape(layout.KINDS[kind]), relative.name, re.IGNORECASE):
+            continue                       # each save file's pair once, from its older place (a helper file follows)
+        pair = layout.relative_places(kind, relative.name)
+        if len(pair) < 2 or not all(p in restored for p in pair) or not any(p in unchanged for p in pair):
+            continue
+        older, own = pair
+        then = written(older, False) > written(own, False)
+        if (written(older, older in unchanged) > written(own, own in unchanged)) == then:
+            continue
+        for copy in pair:
+            if copy in unchanged and written(copy, True) != written(copy, False):
+                plan.unchanged.remove(unchanged[copy])
+                plan.replace.append(unchanged[copy])
+    plan.replace.sort(key=lambda p: str(p).casefold())
 
 
 def _place(source: Path, target: Path) -> None:
@@ -1220,17 +1263,29 @@ def restore_backup(
     return RestoreResult(plan, before)
 
 
+def link_refusal(link: Path) -> str:
+    """A tool's words for refusing to write through ``link`` (vf2_long_paths.link_in_the_way). The save's files belong
+    together (a sidecar names the save's hash and size, the Names file its short forms), so a tool that would write
+    one of them through a link changes none of them: one skipped would leave the others disagreeing with it."""
+    return (f"{lp.shown_path(link)} is a link (a junction or a symbolic link) to another place. Nothing is ever "
+            "written through a link, so nothing was changed.")
+
+
+def restored_slots(plan: RestorePlan) -> list[int]:
+    """The slots a restore changed: the one restored, or each slot (1 to 5) a file of a whole-folder restore names."""
+    changed = plan.replace + plan.add + plan.remove
+    return [plan.slot] if plan.slot is not None else sorted(
+        {owner for owner in (file_slot(p) for p in changed) if isinstance(owner, int) and 1 <= owner <= 5})
+
+
 def note_restore(plan: RestorePlan, before: BackupResult | None, when: datetime) -> list[Path]:
     """One "Backup restored" record in the Family History log of each slot the restore changed (the owner, 2026-12-06:
     "everything is important and must be logged"), at the end of the log as it is after the restore (the backup's own,
     when the backup holds one), so the log says the family went back. A slot with no log gets none (no log is ever
     started); a log that cannot be written is left as it is. Returns the files written."""
     import vf2_family_history as family_history     # only a finished restore needs it
-    changed = plan.replace + plan.add + plan.remove
-    slots = [plan.slot] if plan.slot is not None else sorted(
-        {owner for owner in (file_slot(p) for p in changed) if isinstance(owner, int) and 1 <= owner <= 5})
     written: list[Path] = []
-    for slot in slots:
+    for slot in restored_slots(plan):
         fields: list[tuple[str, object]] = [
             ("Restored from", plan.backup.name),
             ("Restored", f"Save {slot}" if plan.slot is not None else "the whole save folder")]

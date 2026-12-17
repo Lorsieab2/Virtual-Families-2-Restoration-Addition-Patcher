@@ -41,7 +41,11 @@ A line that is not one of these is kept as it is (a later build's); two "person"
 give none. Being in "Virtual Families 2 Patcher\\Save <N>", the record goes wherever the slot's files go: Back Up and
 Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and Delete; the Family
 History DLL empties that folder for a new family (a new game, Start Over), and the record goes with it, as the Virtual
-Villagers patcher's goes with Start Over.
+Villagers patcher's goes with Start Over. While the DLL could not set an earlier family's record aside, that record
+stays unchanged and the family's record is the waiting file beside it, "... - Save <N> (waiting to be set aside).dat"
+(kept_path: read_record and write_record use it, as the DLL does; waiting_state says so for the Last Names window), with
+the lines of each family that began while it waited kept in "... - Save <N> (earlier family) <k>.dat"; they go wherever
+the record goes, with the target's number in their names, and the Family History DLL's wipes keep them.
 
 The game reads the same record: vf2lastnames_b200.dll (runtime/native/b200lastnames) gives each baby, spouse, founder
 and adopted child their last name as the game makes them, by the rules above (birth_last_name and adopted_last_name
@@ -307,6 +311,63 @@ def record_path(folder: Path, slot: int) -> Path:
     return gen.slot_root(folder, slot) / "Data" / FOLDER / f"Virtual Families 2 Last Names - Save {slot}.dat"
 
 
+# When vf2lastnames_b200.dll cannot set an earlier family's record aside as a new family begins (the "(earlier family)"
+# file read-only, open elsewhere, a link: b200lastnames.cpp Waiting), that record stays where it is, unchanged, and the
+# new family's record is the waiting file beside it until it can be; the waiting lines of a family that began while it
+# still waited are kept in a numbered "(earlier family) <k>.dat" file (k = 2, 3, ...).
+WAITING_TAIL = " (waiting to be set aside)"
+EARLIER_TAIL = " (earlier family)"
+_NUMBERED = re.compile(r"^Virtual Families 2 Last Names - Save (\d) \(earlier family\) ([1-9]\d*)\.dat$", re.IGNORECASE)
+
+
+def waiting_path(folder: Path, slot: int) -> Path:
+    """The family's record while the earlier family's waits to be set aside: "... - Save <N> (waiting to be set
+    aside).dat"."""
+    path = record_path(folder, slot)
+    return path.with_name(f"{path.stem}{WAITING_TAIL}{path.suffix}")
+
+
+def kept_path(folder: Path, slot: int) -> Path:
+    """The file that holds the family's record now, as the DLL reads and writes it: the waiting file while it is
+    there, else the record."""
+    waiting = waiting_path(folder, slot)
+    return waiting if lp.long_path(waiting).is_file() else record_path(folder, slot)
+
+
+def numbered_paths(folder: Path, slot: int) -> list[Path]:
+    """The numbered "(earlier family) <k>.dat" files beside the record, by k."""
+    where = record_path(folder, slot).parent
+    if lp.is_link(where) or not lp.long_path(where).is_dir():
+        return []
+    found = [(int(m.group(2)), p) for p in lp.iterdir(where)
+             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1)) == slot and lp.long_path(p).is_file()]
+    return [p for _k, p in sorted(found)]
+
+
+@dataclass
+class Waiting:
+    """The slot's earlier family's record waits to be set aside (waiting_state)."""
+    record: Path                    # the earlier family's record, kept unchanged
+    path: Path                      # the waiting file: the family's record until then
+    lines: list[str]                # its lines, after the header
+    numbered: list[Path]            # families that began while it waited: their lines, kept
+
+
+def waiting_state(folder: Path, slot: int) -> Waiting | None:
+    """Whether the slot's earlier family's record waits to be set aside, and what waits with it; None: it does not."""
+    path = waiting_path(folder, slot)
+    if not lp.long_path(path).is_file():
+        return None
+    try:
+        text = lp.long_path(path).read_bytes().decode("utf-8", "replace")
+    except OSError:
+        text = ""
+    lines = [line for line in text.replace("\r\n", "\n").split("\n") if line]
+    if lines and lines[0] == RECORD_HEADER:
+        lines = lines[1:]
+    return Waiting(record_path(folder, slot), path, lines, numbered_paths(folder, slot))
+
+
 def own_line(key: Key, rule: str) -> str:
     name, head, body, sex = key
     return f"person\t{name}\t{head}\t{body}\t{_SEX_LETTER[sex]}\t{rule}"
@@ -356,7 +417,7 @@ def render_record(record: Record) -> bytes:
 
 def read_record(folder: Path, slot: int) -> Record:
     try:
-        return parse_record(lp.long_path(record_path(folder, slot)).read_bytes().decode("utf-8"))
+        return parse_record(lp.long_path(kept_path(folder, slot)).read_bytes().decode("utf-8"))
     except (OSError, UnicodeError):
         return Record()
 
@@ -646,6 +707,7 @@ def renamed_children_file(data: bytes, members: list[Member], renames: dict[Key,
 
 
 _HEADING = re.compile(r"^\[[^\]]*\] .+ \d+$")
+_RECORD_KIND = re.compile(r"^\[[^\]]*\] (.+) \d+$")      # a record's heading: "[<date>] <kind> <n>"
 _LINE = re.compile(r"^(?P<indent> +)(?P<label>[^:]+): ?(?P<value>.*)$")
 PERSON_LABELS = ("Name", "Child", "Mother", "Father", "Family member", "Married", "Divorced", "Parent",
                  "Parent (married in)", "New name")
@@ -677,15 +739,18 @@ def _by_looks(renames: dict[Key, str], name: str, looks: dict) -> str | None:
     return found[0] if len(set(found)) == 1 else None
 
 
-def renamed_log(text: str, renames: dict[Key, str], plain: dict[str, str]) -> str:
+def renamed_log(text: str, renames: dict[Key, str], plain: dict[str, str], skip: tuple[str, ...] = ()) -> str:
     """A Family History file's text with every renamed person put under their new name: a line naming them with
     their sex, head and body (one step in under the name, or beside it in a record about them alone), and a line
     that names them by name alone (``plain``): "Current spouse of <name>: <name>", "Earlier spouse", "Family
-    members". Headings, the file's first line and every other line stay exactly as they are."""
+    members". A record of a kind in ``skip`` ("Death"...) is left as it is. Headings, the file's first line and every
+    other line stay exactly as they are."""
     lines = text.split("\n")
     starts = [i for i, line in enumerate(lines) if _HEADING.match(line.rstrip("\r"))] + [len(lines)]
     out = list(lines)
     for a, b in zip(starts, starts[1:]):
+        if skip and _RECORD_KIND.match(lines[a].rstrip("\r")).group(1) in skip:
+            continue
         parsed = []
         for i in range(a + 1, b):
             raw = lines[i]
@@ -813,6 +878,7 @@ class Result:
     backup: object | None
     changed: list[Path] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    parents: dict = field(default_factory=dict)     # key -> [(child, "father" / "mother")]: parent names in the save
 
 
 def renamed_fields(family: Family, renames: dict[Key, str]) -> list[tuple[str, str, object, str, int, int]]:
@@ -859,8 +925,9 @@ def with_renamed_records(changes: list[rename.FileChange], folder: Path, slot: i
 
 
 def write_record(folder: Path, slot: int, record: Record) -> rename.FileChange:
-    """The record's change (nothing is written here): its "used" lines are only ever added to."""
-    path = record_path(folder, slot)
+    """The record's change (nothing is written here; the waiting file's while it is there, kept_path): its "used" lines
+    are only ever added to."""
+    path = kept_path(folder, slot)
     try:
         before = lp.long_path(path).read_bytes()
     except FileNotFoundError:
@@ -901,6 +968,9 @@ def give_last_names(folder: Path, slot: int, chosen: dict[Key, str], record: Rec
         changes.append(record_change)
     if not changes:
         raise NothingToDo("Every family member already has the last name chosen, and the rules are already kept.")
+    link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names and Last Names files among them
+    if link is not None:
+        raise LastNamesError(save_backup.link_refusal(link))
     backup = None
     if work.renames:
         try:

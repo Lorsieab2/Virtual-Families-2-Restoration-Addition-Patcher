@@ -17,12 +17,15 @@ call looked up by name). Layers:
   hidden and a WM_COMMAND, growing again, and closing. After every step the two windows must agree on everything the
   header sets: the styles, the window and client sizes, both bars' range, page and position, whether each bar is
   grayed, every control's place, the smallest size and each message's answer. A change to either side that is not
-  made to the other fails here. Then on a smaller screen (a work area 816 and 600 pixels tall, made up for the
-  header and the port alike, where this screen's is taller: the Virtual Villagers patcher's dialog_kit_harness.c
-  checks), with the template as it is and made 120 and 400 dialog units taller (its list and text longer; 120 opens
-  centered below the top of a 1536 x 864 laptop's screen, 400 is taller than most screens): a dialog taller than the
-  work area opens as tall as it and wholly inside it, title bar too, with the vertical bar live and its last control
-  reachable; one that fits opens exactly as it does on this screen; and the port's window opens exactly where the
+  made to the other fails here. Then on a smaller screen (a work area made up for the header and the port alike,
+  where this screen's is taller: 1040, 816, 768, 720 and 600 pixels, and the template's own edges -- 1 px shorter
+  than it, shorter by exactly its bottom margin, and by 1 px more -- so the edges are checked whatever this screen
+  is; the Virtual Villagers patcher's dialog_kit_harness.c checks), with the template as it is and made 120 and 400
+  dialog units taller (its list and text longer; 120 opens centered below the top of a 1536 x 864 laptop's screen,
+  400 is taller than most screens): a dialog taller than the work area opens as tall as it and wholly inside it,
+  title bar too: with a control cut off, the vertical bar is live and its last control reachable; with only the
+  empty bottom margin cut (every control in view, and the header never counts the margin as content), the bar is
+  shown grayed; one that fits opens exactly as it does on this screen; and the port's window opens exactly where the
   header's does.
 """
 from __future__ import annotations
@@ -209,9 +212,21 @@ static HWND LastControl(HWND d) {
     }
     return best;
 }
+// How far down the deepest shown control reaches, in client pixels (the content at its origin)
+static LONG Deepest(HWND d) {
+    LONG deepest = 0;
+    for (HWND c = GetWindow(d, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        if (!(GetWindowLongW(c, GWL_STYLE) & WS_VISIBLE)) continue;
+        RECT r; GetWindowRect(c, &r); MapWindowPoints(0, d, (POINT *)&r, 2);
+        if (r.bottom > deepest) deepest = r.bottom;
+    }
+    return deepest;
+}
 // The template (made `taller`) attached by the header on a smaller screen (a work area `height` px tall, made up):
-// one taller than that opens as tall as the work area, wholly inside it (its title bar too), with the vertical bar
-// live and the last control reachable; one that fits opens exactly as it does on this screen.
+// one taller than that opens as tall as the work area and wholly inside it (its title bar too). With a control cut
+// off, the vertical bar is live and the last control reachable; with only the template's empty bottom margin cut
+// (every control in view: the header never counts the margin as content), the bar is shown grayed. One that fits
+// opens exactly as it does on this screen.
 static int gSmall;
 static void SmallScreen(int taller, int height) {
     Build(taller);
@@ -247,10 +262,18 @@ static void SmallScreen(int taller, int height) {
             ok = false;
         }
         SCROLLBARINFO v = { sizeof v };
-        if (!GetScrollBarInfo(d, OBJID_VSCROLL, &v)
-            || (v.rgstate[0] & (STATE_SYSTEM_UNAVAILABLE | STATE_SYSTEM_INVISIBLE))) {
-            printf("FAILED %d units taller, work area %d px tall: cut to the work area, yet the vertical bar is not "
-                   "live\n", taller, height);
+        RECT inside; GetClientRect(d, &inside);
+        LONG deepest = Deepest(d);
+        bool got = GetScrollBarInfo(d, OBJID_VSCROLL, &v) != 0;
+        if (deepest > inside.bottom) {
+            if (!got || (v.rgstate[0] & (STATE_SYSTEM_UNAVAILABLE | STATE_SYSTEM_INVISIBLE))) {
+                printf("FAILED %d units taller, work area %d px tall: a control (to %ld) is cut off by the %ld px "
+                       "client, yet the vertical bar is not live\n", taller, height, deepest, inside.bottom);
+                ok = false;
+            }
+        } else if (!got || !(v.rgstate[0] & STATE_SYSTEM_UNAVAILABLE) || (v.rgstate[0] & STATE_SYSTEM_INVISIBLE)) {
+            printf("FAILED %d units taller, work area %d px tall: only the margin is cut (controls to %ld, client "
+                   "%ld), yet the vertical bar is not shown grayed\n", taller, height, deepest, inside.bottom);
             ok = false;
         }
         HWND last = LastControl(d);
@@ -390,10 +413,28 @@ int main() {
     ShowWindow(a, SW_RESTORE); ShowWindow(b, SW_RESTORE); Pump(); Same("minimized and restored", a, b);
     DestroyWindow(a); DestroyWindow(b); Pump();
     RECT work; SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-    static const int kTaller[] = { 0, 120, 400 }, kSmall[] = { 816, 600 };
+    static const int kTaller[] = { 0, 120, 400 };
     for (int taller : kTaller) {
-        for (int height : kSmall) {
-            if (height < work.bottom - work.top) SmallScreen(taller, height);   // only smaller than this screen's own
+        // common screens' work areas, and the template's own edges, whatever this screen is: cut by 1 px (only the
+        // margin), cut by exactly its bottom margin (every control just in view), and by 1 px more (the deepest
+        // control cut off by 1 px)
+        LONG fullH = 0, margin = 0;
+        Build(taller);
+        HWND d = CreateDialogIndirectParamW(GetModuleHandleW(0), (DLGTEMPLATE *)gTemplate, 0, ByHeader, 0);
+        if (d) {
+            RECT outer, c; GetWindowRect(d, &outer); GetClientRect(d, &c);
+            fullH = outer.bottom - outer.top;
+            margin = c.bottom - Deepest(d);
+            DestroyWindow(d); Pump();
+        }
+        int heights[] = { 1040, 816, 768, 720, 600, (int)fullH - 1, (int)(fullH - margin), (int)(fullH - margin - 1) };
+        for (int i = 0; i < (int)(sizeof heights / sizeof *heights); ++i) {
+            int height = heights[i];
+            bool again = false;
+            for (int j = 0; j < i; ++j) again = again || heights[j] == height;
+            // only smaller than this screen's own (a made-up work area can only cut one), never below the smallest
+            // size the header allows
+            if (!again && height >= 160 && height < work.bottom - work.top) SmallScreen(taller, height);
         }
     }
     printf("small screens: %d checks\n", gSmall);

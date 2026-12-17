@@ -109,6 +109,43 @@ class DeleteTests(Base):
         self.assertEqual(result.backups_touched, 1)
         self.assertEqual(result.asides, [self.aside])
 
+    def test_a_last_names_record_waiting_to_be_set_aside_goes_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files go to the Recycle Bin with the
+        slot's record; another slot's stay."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        mine = [self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", b"VF2 LAST NAMES v1\n")
+                for name in names]
+        other = self.put(f"{PATCHER}/Save 2/Data/Last Names/{names[1].format(n=2)}", b"VF2 LAST NAMES v1\n")
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for path in mine:
+            with self.subTest(path=path.name):
+                self.assertFalse(path.exists())
+                self.assertIn(path, fake.kept)
+        self.assertTrue(other.exists())
+
+    def test_a_number_names_file_waiting_to_be_set_aside_goes_with_its_waiting_files(self):
+        """The Number Names file's waiting file and numbered "(earlier family)" files go to the Recycle Bin with the
+        slot's file, as the Last Names ones do; another slot's stay."""
+        names = ("Virtual Families 2 Number Names - Save {n}.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Number Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 2.dat")
+        mine = [self.put(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}", b"VF2 NUMBER NAMES v1\n")
+                for name in names]
+        other = self.put(f"{PATCHER}/Save 2/Data/Number Names/{names[2].format(n=2)}", b"VF2 NUMBER NAMES v1\n")
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for path in mine:
+            with self.subTest(path=path.name):
+                self.assertFalse(path.exists())
+                self.assertIn(path, fake.kept)
+        self.assertTrue(other.exists())
+
     def test_a_recycle_bin_restore_brings_every_file_back(self):
         before = self.snapshot(backups=True)
         fake = FakeBin(self.folder)

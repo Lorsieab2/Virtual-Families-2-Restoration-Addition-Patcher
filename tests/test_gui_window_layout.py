@@ -267,6 +267,37 @@ def _last_names_random(p: Patcher):
     return dialog._vf2_random_dialog()
 
 
+def _last_names_waiting(p: Patcher):
+    """The Last Names window while vf2lastnames_b200.dll's record waits to be set aside: its long explanation, the
+    waiting file's lines (more than the list shows) and the numbered files of earlier families."""
+    import vf2_last_names as L
+    live = L.record_path(p.folder, 1)
+    live.parent.mkdir(parents=True, exist_ok=True)
+    live.write_bytes(b"VF2 LAST NAMES v1\nrule\tmother\n")
+    lines = "".join(f"used\tName{n}\n" for n in range(12)) + "person\tA very long first name\t3\t4\tF\tlist\n"
+    L.waiting_path(p.folder, 1).write_bytes(("VF2 LAST NAMES v1\nrule\trandom\n" + lines).encode("utf-8"))
+    for k in range(2, 6):
+        live.with_name(f"{live.stem} (earlier family) {k}.dat").write_bytes(b"VF2 LAST NAMES v1\n")
+    return p.app.last_names()
+
+
+def _repair_numbers_waiting(p: Patcher):
+    """Repair Saves & Logs' checklist while vf2lastnames_b200.dll's Number Names file waits to be set aside: its long
+    explanation, the waiting file's lines (more than the list shows) and the numbered files of earlier families."""
+    import vf2_number_names as nn
+    import vf2_rename_family as rename
+    live = nn.setting_path(p.folder, 1)
+    live.parent.mkdir(parents=True, exist_ok=True)
+    live.write_bytes(b"VF2 NUMBER NAMES v1\nauto\ton\n")
+    lines = "".join(f"used\tA rather long first name {n}\t{n + 1}\n" for n in range(12))
+    nn.waiting_path(p.folder, 1).write_bytes(("VF2 NUMBER NAMES v1\nauto\toff\n" + lines).encode("utf-8"))
+    for k in range(2, 6):
+        live.with_name(f"{live.stem} (earlier family) {k}.dat").write_bytes(b"VF2 NUMBER NAMES v1\n")
+    dialog = p.app.repair_saves_and_logs()
+    info = next(i for i in rename.read_slots(p.folder) if i.slot == 1)
+    return p.app._repair_logs(dialog, p.folder, info)
+
+
 def _translation_editor(p: Patcher):
     """The editor on a copy of the French translation, at its first translated line: French text in its boxes."""
     import shutil
@@ -325,6 +356,7 @@ WINDOWS = {
     "family-tree": lambda p: p.app.open_family_tree(),
     "last-names": lambda p: p.app.last_names(),
     "last-names-random": _last_names_random,
+    "last-names-waiting": _last_names_waiting,
     "game-mechanics": lambda p: p.app.game_mechanics(),
     "picture-studio": lambda p: p.app.picture_maker(),
     "game-text": lambda p: p.app.game_text(),        # Picture Studio, on its Text tab
@@ -336,6 +368,8 @@ WINDOWS = {
     "skin-tones": lambda p: p.app.skin_tones(),
     "check-saves-and-logs": lambda p: p.app.check_saves_and_logs(),
     "repair-saves-and-logs": lambda p: p.app.repair_saves_and_logs(),
+    "repair-numbers-waiting": _repair_numbers_waiting,
+    "write-family-roster": lambda p: p.app.write_family_roster(),
     "how-to-use": lambda p: p.app.show_how_to_use_guide(),
     "how-to-use-one": lambda p: p.app._show_how_to_use("skin_tones_window"),
 }

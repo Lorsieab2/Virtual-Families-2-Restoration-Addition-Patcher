@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,8 @@ import unittest
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -99,6 +102,22 @@ def held(path: Path):
         kernel32.CloseHandle(handle)
 
 
+ONEDRIVE_TAG = 0x9000701A          # IO_REPARSE_TAG_CLOUD_7: a OneDrive placeholder, not a name surrogate
+_real_lstat = os.lstat
+
+
+def placeholder_lstat(tag: int, marked: str):
+    """os.lstat as Windows reports a reparse point with ``tag`` for every path whose text contains ``marked``."""
+    def fake(path, *args, **kwargs):
+        found = _real_lstat(path, *args, **kwargs)
+        if marked not in os.fspath(path):
+            return found
+        return SimpleNamespace(st_mode=found.st_mode, st_size=found.st_size, st_mtime=found.st_mtime,
+                               st_file_attributes=getattr(found, "st_file_attributes", 0)
+                               | lp.FILE_ATTRIBUTE_REPARSE_POINT, st_reparse_tag=tag)
+    return fake
+
+
 def no_outside_file(paths) -> bool:
     names = {"sentinel.txt", "empty"}
     return not any(Path(p).name in names or "Linked" in Path(p).parts for p in paths)
@@ -152,6 +171,40 @@ class IsLinkTests(Base):
             self.skipTest(f"no symbolic link can be made here without the privilege: {exc}")
         self.assertTrue(lp.is_link(tmp / "dir link"))
         self.assertTrue(lp.is_link(tmp / "file link"))
+
+    # Ported from the Virtual Villagers patcher's tests/test_junction_safe_links.py (IsLinkTests: a long junction, a
+    # cloud placeholder and a stat without Windows' fields), so a change to the name-surrogate rule is caught here too.
+
+    def test_a_junction_past_max_path_is_seen(self):
+        deep = Path(self._tmp.name) / ("d" * 120) / ("e" * 120)
+        lp.long_path(deep).mkdir(parents=True)
+        link = deep / ("junction " + "j" * 40)
+        self.assertTrue(lp.too_long(link))
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(lp.long_path(link)), str(self.outside)],
+                              capture_output=True, text=True)
+        if made.returncode != 0:
+            self.skipTest(f"mklink /J does not take a long path here: {made.stdout}{made.stderr}".strip())
+        self.addCleanup(os.rmdir, lp.long_path(link))          # the link itself, never what it points at
+        self.assertTrue(lp.is_link(link))
+        self.assertTrue(lp.is_link(str(link)))
+        self.assertTrue(lp.is_link(lp.long_path(link)))
+
+    def test_a_cloud_placeholder_is_not_a_link(self):
+        with mock.patch.object(os, "lstat", placeholder_lstat(ONEDRIVE_TAG, "outside")):
+            self.assertFalse(lp.is_link(self.outside))
+            self.assertFalse(lp.is_link(self.outside / "sentinel.txt"))
+        # The same stand-in with the name-surrogate bit is a link: the stand-in is what is read.
+        with mock.patch.object(os, "lstat", placeholder_lstat(ONEDRIVE_TAG | lp.NAME_SURROGATE_BIT, "outside")):
+            self.assertTrue(lp.is_link(self.outside))
+            self.assertTrue(lp.is_link(self.outside / "sentinel.txt"))
+
+    def test_without_windows_fields_it_is_islinks_answer(self):
+        plain = SimpleNamespace(st_mode=stat.S_IFDIR | 0o755)
+        symlink = SimpleNamespace(st_mode=stat.S_IFLNK | 0o777)
+        with mock.patch.object(os, "lstat", return_value=plain):
+            self.assertFalse(lp.is_link(self._tmp.name))
+        with mock.patch.object(os, "lstat", return_value=symlink):
+            self.assertTrue(lp.is_link(self._tmp.name))
 
     def test_a_walk_never_enters_a_link_and_a_loop_ends(self):
         self.linked()
