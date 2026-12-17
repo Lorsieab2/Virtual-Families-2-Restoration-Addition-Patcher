@@ -969,18 +969,22 @@ def _names_change(folder: Path, slot: int, entries: list[names.Entry]) -> rename
 
 def _write_all(folder: Path, slot: int, controller, when, renamed: dict[tuple, str], changes: list[rename.FileChange],
                members: list, doing: str = "giving last names",
-               during: str = "the last names were being given"):
+               during: str = "the last names were being given", backup=None):
     """Write ``changes`` (give_everyone, give_names): when anyone is renamed, the save folder backed up first
     (ln.BACKUP_LABEL) and the game checked again; every file compared with what was planned from, replaced atomically
     and read back; the save checked to hold each renamed member's new name; any failure puts every changed file back
-    (LastNamesError). ``doing`` / ``during`` word the errors. Returns the backup (None: nobody renamed)."""
+    (LastNamesError). ``doing`` / ``during`` word the errors. ``backup``: the backup Repair Saves & Logs made first
+    ("(before repair)", a vf2_save_backup.BackupResult), used as this one and no other made: one backup per Repair, as
+    the Virtual Villagers patcher's. Returns the backup (None: nobody renamed)."""
     import vf2_save_backup as save_backup
-    backup = None
-    if renamed:
+    if not renamed:
+        backup = None
+    elif backup is None:
         try:
             backup = save_backup.copy_save_folder(folder, when, suffix=ln.BACKUP_LABEL)
         except save_backup.BackupError as exc:
             raise ln.LastNamesError(f"The backup before {doing} failed, so nothing was changed. {exc}") from exc
+    if renamed:
         try:
             rename._refuse_if_running(folder, controller)
         except rename.RenameError as exc:
@@ -1069,7 +1073,7 @@ def parent_field_words(fields: list[tuple[str, str]]) -> str:
 
 
 def give_names_in_logs(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None,
-                       now=None, save_how: str | None = None) -> ln.Result:
+                       now=None, save_how: str | None = None, backup=None) -> ln.Result:
     """Give each person of ``renamed`` (their vf2_last_names key -> a new whole name) who is not a living family member
     at home that name as the Virtual Villagers patcher's renames do for anyone but the living (src/vv_last_names.py
     plan_renames, dead=False; the owner's answer to Q59, "Match VV"): in the Family History log, every line naming them
@@ -1080,8 +1084,9 @@ def give_names_in_logs(folder: Path, slot: int, renamed: dict[tuple, str], how: 
     save's new bytes. Their own records and every other file are left as they are. One "Renamed" record per person: an
     "In the save" line per field changed, How ``save_how`` when the save changed for them, else ``how``. Refused
     (LastNamesError, nothing changed) while the game runs, for a name the game cannot hold or a save that cannot be
-    read; otherwise the save folder is backed up first, every file replaced atomically and read back, and any failure
-    puts every changed file back. A rename that changes no line and no field changes nothing (an empty Result)."""
+    read; otherwise the save folder is backed up first (``backup``: the one Repair Saves & Logs made first, used and no
+    other made), every file replaced atomically and read back, and any failure puts every changed file back. A rename
+    that changes no line and no field changes nothing (an empty Result)."""
     from datetime import datetime
     import vf2_save_backup as save_backup
     folder = Path(folder)
@@ -1164,19 +1169,21 @@ def give_names_in_logs(folder: Path, slot: int, renamed: dict[tuple, str], how: 
         path, before, after = add
         changes = [c for c in changes if c.path != path] + [rename.FileChange(path, before, after)]
     backup = _write_all(folder, slot, controller, when, renamed, changes, [],
-                        doing="giving the names back", during="the names were being given back")
+                        doing="giving the names back", during="the names were being given back", backup=backup)
     return ln.Result(folder, slot, renamed, backup, [c.path for c in changes], parents=parents)
 
 
-def give_names(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None, now=None) -> ln.Result:
+def give_names(folder: Path, slot: int, renamed: dict[tuple, str], how: str, processes=None, now=None,
+               backup=None) -> ln.Result:
     """Give each living family member at home of ``renamed`` (their vf2_last_names key -> a new whole name) that name:
     Repair Saves & Logs' "<the record's name> is right (give the name back)" (vf2_answered_questions.give_names_back;
     the Virtual Villagers patcher's vv_reconcile.give_names_back, living only). The same files as give_everyone
     (plan_everyone: the save, every data file, the Family History log, the Family Tree Maker's files; the Names file for
     a long name; the Last Names file), with one "Renamed" record per person, How: ``how``, and no "Last names given"
     record (no last name is chosen). Refused (LastNamesError, nothing changed) while the game runs, or for anyone who is
-    not a living family member at home or a name the game cannot hold; otherwise the save folder is backed up first,
-    every file replaced atomically and read back, and any failure puts every changed file back."""
+    not a living family member at home or a name the game cannot hold; otherwise the save folder is backed up first
+    (``backup``: the one Repair Saves & Logs made first, used and no other made), every file replaced atomically and
+    read back, and any failure puts every changed file back."""
     from datetime import datetime
     import vf2_save_backup as save_backup
     folder = Path(folder)
@@ -1212,7 +1219,7 @@ def give_names(folder: Path, slot: int, renamed: dict[tuple, str], how: str, pro
     if record_change.updated != record_change.original or record_change.created:
         changes.append(record_change)
     backup = _write_all(folder, slot, controller, when, renamed, changes, family.members,
-                        doing="giving the names back", during="the names were being given back")
+                        doing="giving the names back", during="the names were being given back", backup=backup)
     return ln.Result(folder, slot, renamed, backup, [c.path for c in changes])
 
 

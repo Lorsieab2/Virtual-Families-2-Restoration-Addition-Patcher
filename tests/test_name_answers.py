@@ -4,7 +4,8 @@
 The Virtual Villagers patcher's Repair Saves & Logs (src/vv_log_tools.py approve_repair; src/vv_reconcile.py remember
 and give_names_back): of the read-only reconciliation's answers, only "<the record's name> is right (give the name back)"
 changes anything. That family member gets the name back in the save and the logs through the patcher's own renames,
-the save folder backed up first ("(before last names)"); only then is every answer kept. A rename that fails keeps no
+the save folder backed up first (in a Repair, the Repair's own "(before repair)" backup and no other: one backup per
+Repair, as VV; "(before last names)" only with no Repair backup handed in); only then is every answer kept. A rename that fails keeps no
 answer, so every question is asked again. Every other answer changes nothing in the save.
 
 As VV also does: the rename is remembered as an alias entry in the answers file (src/vv_last_names.py _plan_answers),
@@ -157,13 +158,51 @@ def test_repair_gives_the_name_back_and_lists_it_in_the_run_log(app, renamed):
     checklist._vf2_answers[RENAME] = GIVE_BACK
     checklist._vf2_start()
     assert "Snip" in names_in_save(renamed / SAVE1)
-    assert [p.name for p in (renamed / sb.BACKUPS_FOLDER).iterdir()][0].endswith("(before last names)")
+    # ONE backup per Repair, as the Virtual Villagers patcher's (the VF chat's parity call): the name given back uses
+    # the Repair's own "(before repair)" backup and makes no "(before last names)" one. Sorted: Windows lists a folder
+    # in order and Linux does not.
+    made = sorted(p.name for p in (renamed / sb.BACKUPS_FOLDER).iterdir())
+    assert len(made) == 1 and made[0].endswith(sb.BEFORE_REPAIR), made
     assert aq.answered(renamed, 1) == {RENAME: GIVE_BACK}
     log = app.log_text.get("1.0", "end")
     assert "names given back, as you answered" in log and "  Snap -> Snip\n" in log
     assert "(nothing in the save or the logs was changed)" not in log
+    assert f"the save folder was backed up first, into {renamed / sb.BACKUPS_FOLDER / made[0]}" in log
+    assert sb.BEFORE_LAST_NAMES not in log
+    # The Family History log's Repaired record names that one backup.
+    records = repaired_records(renamed)
+    assert len(records) == 1 and f"  Backup: {made[0]}\r\n" in records[0]
     assert app.shown[-1][0] == "showinfo" and "Snap -> Snip" in app.shown[-1][1][1]
     dialog.destroy()
+
+
+def test_a_name_given_back_reuses_the_repairs_own_backup(renamed, monkeypatch):
+    """answer() handed the backup Repair made first gives the name back without another backup, and the Repaired
+    record and the result name that backup."""
+    import vf2_log_tools as lt
+    rec, asked = asked_of(renamed)
+    first = lt.back_up(renamed, processes=Processes(), now=NOW, slot=1)
+    monkeypatch.setattr(sb, "copy_save_folder", lambda *_a, **_k: pytest.fail("one backup per Repair"))
+    done = aq.answer(renamed, 1, rec.family, asked, {RENAME: GIVE_BACK}, processes=Processes(), now=NOW,
+                     backup=first)
+    assert "Snip" in names_in_save(renamed / SAVE1)
+    assert done.result.backups == [first] and done.result.backup is first
+    assert first.backup_folder.name.endswith(sb.BEFORE_REPAIR)
+    assert sorted(p.name for p in (renamed / sb.BACKUPS_FOLDER).iterdir()) == [first.backup_folder.name]
+    records = repaired_records(renamed)
+    assert len(records) == 1 and f"  Backup: {first.backup_folder.name}\r\n" in records[0]
+    assert "Snap" in names_in_save(first.backup_folder / SAVE1), "the Repair's backup holds the save as it was"
+
+
+def test_the_last_names_tool_alone_still_backs_up_before_last_names(renamed):
+    """The Last Names tool, run on its own (no Repair), keeps its own "(before last names)" backup."""
+    import vf2_last_names as ln
+    import vf2_tree_last_names as tln
+    result = tln.give_everyone(renamed, 1, {("Snap", 11, 48, "Male"): "Lee"}, ln.read_record(renamed, 1),
+                               processes=Processes(), now=NOW)
+    made = sorted(p.name for p in (renamed / sb.BACKUPS_FOLDER).iterdir())
+    assert len(made) == 1 and made[0].endswith(sb.BEFORE_LAST_NAMES), made
+    assert result.backup.backup_folder.name == made[0]
 
 
 def test_repair_with_a_failed_backup_says_so_and_changes_nothing(app, renamed, monkeypatch):
