@@ -1263,6 +1263,10 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     while it cannot set a record aside (b200lastnames.cpp Waiting); and the family's own record beside them,
 //     "... - Save <N>.dat", when Start Over could not set it aside, at the next family's wipe after a Start Over and
 //     while the waiting file is there (LiveLastNamesKept, WipeForNewFamily).
+//   * the Number Names waiting file "Data\Number Names\Virtual Families 2 Number Names - Save <N> (waiting to be set
+//     aside).dat" and its numbered "... (earlier family) <k>.dat" files (b200lastnames.cpp SetAside, "Number Names":
+//     the numbers given while the earlier family's Number Names file waits to be set aside), by that folder and those
+//     whole names (WaitingNumberNames).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
@@ -1275,7 +1279,7 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 // behind and called "in use".
 static const unsigned kWipeReasons = 4;
 static struct {
-    unsigned removed, pictures, failed, backups, deeper, earlier, root;
+    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, root;
     unsigned why[kWipeReasons], whyCount[kWipeReasons];
 } Wiped;
 static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
@@ -1303,6 +1307,19 @@ static bool IsPicture(const wchar_t *name) {
         || EndsWithNameIgnoringCase(name, ".gif");
 }
 
+// `rest` (`r` characters, what follows "... - Save <N>") is " (earlier family) <k>.dat", any case, k from 2 with no
+// leading zero and at most 9 digits: the numbered file b200lastnames.cpp NumberedAside names.
+static bool NumberedAside(const wchar_t *rest, unsigned r) {
+    static const char numbered[] = " (earlier family) ";
+    const unsigned k = sizeof(numbered) - 1;
+    if (r <= k + 4 || r > k + 4 + 9 || !SameNameIgnoringCase(rest + r - 4, ".dat")) return false;
+    bool same = true;
+    for (unsigned i = 0; i < k && same; ++i) same = LowerW(rest[i]) == (wchar_t)(unsigned char)Lower(numbered[i]);
+    unsigned digits = r - k - 4;
+    for (unsigned i = 0; i < digits && same; ++i) same = rest[k + i] >= L'0' && rest[k + i] <= L'9';
+    return same && rest[k] != L'0' && !(digits == 1 && rest[k] == L'1');
+}
+
 // The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
 // "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or a
 // numbered one, "... (earlier family) <k>.dat", k from 2 with no leading zero (the waiting lines of a family that
@@ -1313,9 +1330,8 @@ static bool IsPicture(const wchar_t *name) {
 static bool EarlierLastNames(const wchar_t *path, unsigned len, const wchar_t *name) {
     static const char folder[] = "\\Data\\Last Names";
     static const char head[] = "Virtual Families 2 Last Names - Save ", tail[] = " (earlier family).dat";
-    static const char waiting[] = " (waiting to be set aside).dat", numbered[] = " (earlier family) ";
+    static const char waiting[] = " (waiting to be set aside).dat";
     const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, t = sizeof(tail) - 1, w = sizeof(waiting) - 1;
-    const unsigned k = sizeof(numbered) - 1;
     if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
     unsigned n = Length(name);
     if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
@@ -1325,14 +1341,29 @@ static bool EarlierLastNames(const wchar_t *path, unsigned len, const wchar_t *n
     unsigned r = n - h - 1;
     if (r == w && SameNameIgnoringCase(rest, waiting)) return true;
     if (r == t) return SameNameIgnoringCase(rest, tail);
-    if (r > k + 4 && r <= k + 4 + 9 && SameNameIgnoringCase(rest + r - 4, ".dat")) {
-        bool same = true;
-        for (unsigned i = 0; i < k && same; ++i) same = LowerW(rest[i]) == (wchar_t)(unsigned char)Lower(numbered[i]);
-        unsigned digits = r - k - 4;
-        for (unsigned i = 0; i < digits && same; ++i) same = rest[k + i] >= L'0' && rest[k + i] <= L'9';
-        if (same && rest[k] != L'0' && !(digits == 1 && rest[k] == L'1')) return true;
-    }
+    if (NumberedAside(rest, r)) return true;
     return name[h] - L'0' == LiveLastNamesKept && SameNameIgnoringCase(rest, ".dat");
+}
+
+// The Number Names files the Last Names DLL keeps while the earlier family's Number Names file waits to be set aside
+// (b200lastnames.cpp SetAside, "Number Names"; docs/NUMBER_NAMES.md): `name` in the folder `path` (`len`
+// characters) is "<slot folder>\Data\Number Names\Virtual Families 2 Number Names - Save <1-5> (waiting to be set
+// aside).dat" (the new family's numbers), or a numbered "... (earlier family) <k>.dat", k from 2 with no leading zero
+// (the waiting numbers of the family before, moved there when a new family began while the file still waited), any
+// case. Kept by every wipe, as the Last Names ones (EarlierLastNames), so no number given is ever lost (Codex on
+// #777). The file DataPath(slot, "Number Names") names; nothing else of that folder is kept.
+static bool WaitingNumberNames(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char folder[] = "\\Data\\Number Names";
+    static const char head[] = "Virtual Families 2 Number Names - Save ", waiting[] = " (waiting to be set aside).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, w = sizeof(waiting) - 1;
+    if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
+    unsigned n = Length(name);
+    if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
+    for (unsigned i = 0; i < h; ++i)
+        if (LowerW(name[i]) != (wchar_t)(unsigned char)Lower(head[i])) return false;
+    const wchar_t *rest = name + h + 1;
+    unsigned r = n - h - 1;
+    return (r == w && SameNameIgnoringCase(rest, waiting)) || NumberedAside(rest, r);
 }
 
 // A file the wipe could not delete, with the Windows error it gave (GetLastError), for the "Not removed" line.
@@ -1368,6 +1399,7 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
         if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
+        if (!dir && WaitingNumberNames(path, len, name)) { ++Wiped.numbers; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) {                   // past even the long form: said, never passed over silently
             if (!dir) WipeFailed(ERROR_FILENAME_EXCED_RANGE);
@@ -1971,7 +2003,8 @@ static void WipeSlot(int slot) {
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
 // the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
-// picture) when any, and "the earlier family's Last Names file" when it was there, joined with ", " and a last
+// picture) when any, "the earlier family's Last Names file" when it was there, and "the waiting Number Names file"
+// ("files") when any (WaitingNumberNames), joined with ", " and a last
 // " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
@@ -1989,15 +2022,17 @@ static const char *WipeReason(unsigned code) {
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) {
         t.S("  Kept: ");
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier ? ", " : " and ");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier || Wiped.numbers ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
-        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(" and ");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(Wiped.numbers ? ", " : " and ");
         if (Wiped.earlier) t.S(Wiped.earlier == 1 ? "the earlier family's Last Names file"
                                                   : "the earlier families' Last Names files");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) && Wiped.numbers) t.S(" and ");
+        if (Wiped.numbers) t.S(Wiped.numbers == 1 ? "the waiting Number Names file" : "the waiting Number Names files");
         t.NL();
     }
     if (!Wiped.failed) return;

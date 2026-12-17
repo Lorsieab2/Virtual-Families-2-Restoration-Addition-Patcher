@@ -1161,7 +1161,7 @@ def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file
     the earlier family's Number Names file, so it stays byte for byte and no number of the new family is ever added to
     it (it would keep the new family from numbers the earlier one gave). The new family's numbers go to "... (waiting
     to be set aside).dat" beside it, started with its header, and the log says so. When the waiting file is removed
-    (the Family History DLL's new-family wipe removes Data files) it is written again, never the earlier family's file.
+    (by hand; the Family History DLL's wipes keep it) it is written again, never the earlier family's file.
     A second new family keeps the waiting numbers in "(earlier family) 2.dat". Once the file is writable, the next load
     or save moves it aside and the waiting file becomes the family's Number Names file."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=False)
@@ -1180,7 +1180,7 @@ def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file
         assert s.step("number 2") == str(numbers / NN_WAITING)
         assert (numbers / NN_LIVE).read_bytes() == NN_EARLIER
         assert (numbers / NN_WAITING).read_bytes() == NN_HEADER + b"used\tCid\t2\n"
-        (numbers / NN_WAITING).unlink()                                    # as the Family History DLL's wipe does
+        (numbers / NN_WAITING).unlink()                                    # removed by hand
         s.step("retry")
         assert (numbers / NN_WAITING).read_bytes() == NN_HEADER            # written again at the next load or save
         assert s.step("number 3") == str(numbers / NN_WAITING)

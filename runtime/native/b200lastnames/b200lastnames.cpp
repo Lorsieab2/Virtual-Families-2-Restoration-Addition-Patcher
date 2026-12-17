@@ -517,7 +517,8 @@ static void LogEnd() {
 //   "... - Save <N> (waiting to be set aside).dat"
 // (the same format; LoadRecord reads the Last Names one and every line is added to it while it is there, and
 // vf2numbers_b200.dll is given the Number Names one (NumberBorn), so the new family's rules, names and numbers
-// outlive the game being closed; the Family History DLL's wipes keep the Last Names record and its waiting file). The
+// outlive the game being closed; the Family History DLL's wipes keep the Last Names record, both waiting files and
+// every numbered file below). The
 // set-aside is tried again each time the file is wanted (a new family member, the Maid or the Gardener, a sex or look
 // change, a baby numbered) and after each load and save (the Family History DLL calls B200LastNames_Retry). Once the
 // earlier family's file is moved (or is not there any more), the waiting file is moved into its place: the new
@@ -527,8 +528,7 @@ static void LogEnd() {
 // and the new family starts a fresh waiting file. The slot waits (Blocked) from the failed set-aside until the earlier
 // family's file is moved or gone, even when the waiting file itself cannot be written (the slot then waits in memory
 // alone, for as long as the game stays open; each Last Names line that could not be kept is logged) or is removed
-// (the Family History DLL's new-family wipe removes the Number Names one: it is written again, never the earlier
-// family's file). Everything is logged in vf2lastnames.log.
+// (by hand: it is written again, never the earlier family's file). Everything is logged in vf2lastnames.log.
 static const char kAsideTail[] = " (earlier family).dat", kWaitingTail[] = " (waiting to be set aside).dat";
 static const char kHeader[] = "VF2 LAST NAMES v1\n", kNumbersHeader[] = "VF2 NUMBER NAMES v1\n";
 // The two kinds of file set aside: 0 the Last Names record, 1 the Number Names file (DataPath's `what`).

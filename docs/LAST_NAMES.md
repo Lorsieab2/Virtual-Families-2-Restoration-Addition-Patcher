@@ -118,8 +118,9 @@ no number of the new family is ever added to it (that would keep the new family 
 The new family's numbers are kept in `... Number Names - Save <N> (waiting to be set aside).dat` instead (started with
 its header; vf2numbers_b200.dll is given that file, b200lastnames.cpp NumbersFile), a second new family's in a
 numbered `(earlier family) <k>.dat` file, all tried again and logged as above. The slot waits from the failed
-set-aside until the file is moved or gone: the Family History DLL's new-family wipe removes Data files, and a waiting
-file it removed is written again at the next load, save or number, never the earlier family's file. The patcher's
+set-aside until the file is moved or gone. The Family History DLL's wipes keep the waiting file and every numbered
+file (b200history.cpp WaitingNumberNames; Codex on #777), and a waiting file removed by hand is written again at the
+next load, save or number, never the earlier family's file. The patcher's
 "Number family members who share a name automatically" reads and writes the waiting file while it is there
 (src/vf2_number_names.py kept_path), as does its numbering: Repair Saves & Logs says plainly, in a "Waiting to be set
 aside" box above its numbering rows, that the earlier family's Number Names file waits, names the files and lists the
