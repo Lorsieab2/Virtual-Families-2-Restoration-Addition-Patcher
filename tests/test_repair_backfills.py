@@ -642,6 +642,29 @@ def test_a_kept_yes_is_carried_out_again_when_only_her_lost_record_is_missing(tm
     assert text.count("] Lost before birth 1\r\n") == 1 and text.count(ZOE_LINE) == 1
 
 
+def test_a_kept_yes_follows_her_name_given_back(tmp_path):
+    """A Yes kept under her old name, then her name given back ("give the name back": her records renamed, and the
+    rename kept as an alias entry beside the answers): the kept Yes is found through the alias, as the reconciliation
+    finds its own (vf2_answered_questions.canon_qid), so it is carried out, not asked again (Codex on #773)."""
+    import vf2_answered_questions as aq
+    folder = make_folder(tmp_path, family())
+    log = write_log(folder, BIRTH + conception(1, ZOE, 25) + mother_death(1, ZOE, 26))
+    asked = aq.log_questions(lt.check(folder, 1))
+    aq.keep(folder, 1, "Testfamily", asked, {QID: YES_26}, now=NOW)
+    aq.keep(folder, 1, "Testfamily", [], {}, now=NOW, renamed={(ZOE, 6, 6): "Zoey"})
+    assert aq.aliases(folder, 1) == {(ZOE, 6, 6): ("Zoey", 6, 6)}
+    log.write_bytes(log.read_bytes().decode("utf-8").replace(ZOE, "Zoey").encode("utf-8"))
+    result = lt.check(folder, 1)
+    assert result.questions == [], "the Yes kept under her old name is used, not asked again"
+    fix = next(f for f in result.repairs if f.id == lt.LOST_ID)
+    assert fix.found == 1 and fix.lines[0].startswith("Zoey (head 6, body 6)")
+    assert fix.lines[0].endswith("(your answer)")
+    lt.repair(folder, 1, {lt.LOST_ID}, processes=Processes(), now=NOW)
+    text = log.read_bytes().decode("utf-8")
+    assert text.count("] Lost before birth 1\r\n  Mother: Zoey\r\n") == 1 and text.count("Nursing: yes, 2 babies") == 1
+    assert lt.check(folder, 1).questions == []
+
+
 # ------------------------------------------------------------------ every kind is a row
 
 
