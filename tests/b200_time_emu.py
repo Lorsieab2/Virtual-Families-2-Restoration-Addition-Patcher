@@ -144,6 +144,46 @@ def _multi_byte_to_wide(e):
     return len(wide) // 2, 24
 
 
+def last_log(e, export: str):
+    """The last log line an emulator test build asked for (its B200<X>_TestLastLog: the format, its two numbers and its
+    text), as the DLL's Log() writes it; None when none was."""
+    out = e.alloc(16)
+    e.call(e.dll_export(export), (out,))
+    fmt, a, b, text = (e.r32(out + 4 * i) for i in range(4))
+    if not fmt:
+        return None
+    s, numbers, line, i = e.cstr(fmt), [a, b], "", 0
+    while i < len(s):
+        if s.startswith("%u", i):
+            line += str(numbers.pop(0))
+            i += 2
+        elif s.startswith("%s", i):
+            line += e.cstr(text) if text else ""
+            i += 2
+        else:
+            line += s[i]
+            i += 1
+    return line
+
+
+def _get_full_path_name(e):
+    """GetFullPathNameW(path, room, out, part): Windows' own answer (a string operation: "." and ".." taken out, a
+    name's trailing dots and spaces dropped), as long_path.h's long form asks it of a whole path."""
+    import ctypes
+    path, room, out, part = e.wstr(e.arg(0)), e.arg(1), e.arg(2), e.arg(3)
+    if part:
+        raise EmuError("GetFullPathNameW asked for the file part: long_path.h never does")
+    buf = ctypes.create_unicode_buffer(32768)
+    n = ctypes.windll.kernel32.GetFullPathNameW(path, 32768, buf, None)
+    if n == 0:
+        e.pending_error = ctypes.windll.kernel32.GetLastError()
+        return 0, 16
+    if n + 1 > room:
+        return n + 1, 16                               # the room it needs, the nul included
+    e.write(out, buf.value.encode("utf-16-le") + b"\0\0")
+    return n, 16
+
+
 class Emu:
     # (a subclass with its own __init__ answers long paths too: long_path.h's defaults)
     pending_error = None
@@ -575,6 +615,8 @@ class Emu:
             return lambda emu: (setattr(emu, "pending_error", emu.arg(0)), (None, 4))[1]
         if name == "MultiByteToWideChar":
             return _multi_byte_to_wide
+        if name == "GetFullPathNameW":
+            return _get_full_path_name
         return None
 
     def _long_path_call(self, name, fn):
