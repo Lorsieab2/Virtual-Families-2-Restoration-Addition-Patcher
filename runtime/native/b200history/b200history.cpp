@@ -2941,6 +2941,23 @@ static void LoadStatistics() {
     Log(StatsAfterSave ? "Family Statistics: vf2stats_b200.dll loaded" : "Family Statistics: vf2stats_b200.dll not loaded");
 }
 
+// Random Events Scale With Money: vf2moneyevents_b200.dll beside this one, while its own switch, vf2moneyevents.ini,
+// says [Patches] EventsScaleWithMoney=1 (the patcher places both files only while the setting is on). Started after
+// this DLL's own pins were proved, never before: it retargets CIslandEventDialog::HandleMessage's result compose call,
+// which this DLL's ied_handle_message pin reads. It holds no game address and installs all or nothing.
+static void StartMoneyEvents() {
+    wchar_t path[MAX_PATH];
+    Beside(L"vf2moneyevents.ini", path);
+    if (GetPrivateProfileIntW(L"Patches", L"EventsScaleWithMoney", 0, path) != 1) return;
+    Beside(L"vf2moneyevents_b200.dll", path);
+    HMODULE money = LoadLibraryW(path);
+    typedef int(__cdecl *MoneyStartupFn)();
+    MoneyStartupFn start = money ? (MoneyStartupFn)GetProcAddress(money, "B200MoneyEvents_Startup") : 0;
+    if (!start) { Log("Random Events Scale With Money: vf2moneyevents_b200.dll not loaded"); return; }
+    Log(start() == 1 ? "Random Events Scale With Money: installed"
+                     : "Random Events Scale With Money: the executable could not be proved: installing nothing");
+}
+
 // ---- Check logs automatically
 // The Virtual Villagers Fun Patcher's setting of that name, for a family (the Virtual Families 1 patcher's vf1logs.dll
 // StartCloseCheck, the same): when the game closes, the families played are checked and, only if Repair Saves & Logs
@@ -3036,7 +3053,11 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
     static Plan plan;
     int built = BuildPlan(on, plan);
     if (built == 0) { Log("Family History is off: the game is stock"); return; }
-    if (built < 0) { Log("the executable could not be proved: installing nothing"); return; }
+    if (built < 0) {
+        Log("the executable could not be proved: installing nothing");
+        StartMoneyEvents();
+        return;
+    }
     B200History_Status.resolved = 1;
     ClearSession();
     if (Apply(plan)) {
@@ -3044,6 +3065,7 @@ extern "C" __declspec(dllexport) void __cdecl B200History_Startup() {
         Log("Family History installed");
         StartCloseCheck();   // Check logs automatically: only with the log installed (what it checks is mostly its own)
     }
+    StartMoneyEvents();
 }
 
 // ---- for the Revive DLL (vf2revive_b200.dll), which asks for these when this DLL is loaded

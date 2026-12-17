@@ -1109,6 +1109,24 @@ def facts() -> list[Fact]:
             ("the Tax Audit gift: no money check;", E),
             ("the Electric Bill Correction: no money check.", C)):
         add(_f(EVENTS, text, label, "CanFire run as linked (E) or read (C)", sub=True))
+    # Random Events Scale With Money (the owner's Q55, 2026-12-15; runtime/b200_money_events_sites.py, proven on B200 and B209).
+    add(_f(EVENTS, WITH_PATCHER + "Random Events Scale With Money (off by default and in Owner's Defaults; needs the "
+                   "Family History log) makes a Random Event's money gain or loss the game's own amount plus a tenth "
+                   "of the family's money at that moment (whole dollars, rounded down; nothing added at $0 or less), "
+                   "never less than the game's own amount: with $5,000 a $50 gift is $550 and a $50 bill is $550. It "
+                   "scales the 29 events whose words show the amount (the popup shows the scaled amount) and The "
+                   "Broken Window's hidden $1 to $30; More Events the same way, but not The Family Trip's price or an "
+                   "amount their words fix (a price a button names, as The Ice Cream Truck's $15, Fix-It Afternoon's "
+                   "$20 call and The Lost Tooth's dollar, or a small amount the words name: Lost Tooth's coin under "
+                   "the pillow, Lost Cat Found's small thank-you, the Yard Sale's loose change, the library's "
+                   "forgiven late fee, The Big Game's ice cream after a loss); "
+                   "Custom Events never. Not scaled: a price the words name before you choose (the $20 lottery "
+                   "ticket, the $10 contest entries and the contests' named prizes, the cleaning and landscaping "
+                   "services, the career training, the trainer, and the sellers and the fundraiser at the door), "
+                   "and the career pay that Professional Network, Professional Association Award and Professional "
+                   "Career Training bring (the Salary Payouts slider's).", C,
+           "runtime/native/b200moneyevents/b200moneyevents.cpp: the dialog's two ComposeStringFromTemplate calls and "
+           "The Broken Window's money call retargeted; pins proven on the B200 and B209 core executables"))
     # More Events (src/vf2_more_events.py): the patcher's own events, each line as the patcher builds it.
     import vf2_more_events as more_events
     me_events, me_mixers = more_events.events_for("VF2"), more_events.mixers_for("VF2")

@@ -244,12 +244,17 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # defaults ..."), ticked by Owner's Defaults (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter.") and Select All;
     # test_b200_sharp_picture.py).
     PICTURE_EXCEPTIONS = frozenset({"sharp_picture"})
+    # Random Events Scale With Money (the owner's decision Q55, "Scale by money only", 2026-12-15): off by default AND
+    # in Owner's Defaults, as the Virtual Villagers patcher's Island Events Scale With Stored Food row; Select All
+    # ticks it (tests/test_b200_money_events.py).
+    MONEY_EXCEPTIONS = frozenset({"events_scale_with_money"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
                 | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
-                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS))
+                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS)
+                | set(self.MONEY_EXCEPTIONS))
 
     def test_revive_is_off_by_default_and_out_of_the_release_profile(self):
         rows = {row["id"]: row for row in exporter.SETTINGS}
