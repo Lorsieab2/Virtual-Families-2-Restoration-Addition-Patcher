@@ -72,7 +72,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertIn("family_history", guides.keys())
         self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "number_names_automatically", "change_sex_and_gender", "original_looks", "expanded_flea_market", "r_refreshes_store", "red_ball",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "scrollable_item_slots", "furniture_layering", "free_placement", "pick_an_event", "custom_events", "content_filters",
-                                                "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", "family_event_packs", *SLIDER_GUIDES, "learning_skills_never_fails", "title_screen_player_name_box",
+                                                "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", "family_event_packs", "events_scale_with_money", *SLIDER_GUIDES, "learning_skills_never_fails", "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs", "full_names_on_details_screen", "details_upgrades",
                                                 *PARITY_GUIDES])
         box = guides.guide("title_screen_player_name_box").text

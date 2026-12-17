@@ -114,7 +114,8 @@ def test_every_hair_outcome_has_an_if_and_a_fallback_in_its_choice():
             if any(_has_hair(o) for o in c.outcomes):
                 assert [o for o in c.outcomes if not o.conditions and not _has_hair(o)], (ev.more.id, c.label)
     assert seen == 3
-    row = re.search(r'^    \{ TRN\(L"A Bold New Hair Color"\), .*\}, \{ ([0-9, ]+) \}, \d+, \d+, gMeP\d+, 1 \},\s+// P65$',
+    row = re.search(r'^    \{ TRN\(L"A Bold New Hair Color"\), .*\}, \{ ([0-9, ]+) \}, \d+, \d+, gMeP\d+, 1, '
+                    r'0x[0-9A-F]+u \},\s+// P65$',
                     TABLE, re.M)
     assert row and row.group(1).split(", ")[:8] == ["6", "0", "6", "0", "6", "0", "0", "0"]
 

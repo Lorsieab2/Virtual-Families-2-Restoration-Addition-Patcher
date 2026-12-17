@@ -81,8 +81,10 @@ PRESET_BUTTONS = (
 # Sharp Full Screen Picture (AI 4K Filter) is ON there (the owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), the AI 4K Filter with
 # black bars; Default Patches leaves it off (2026-12-08: "Turn the 4k filter off in defaults ... But keep the big
 # windows patch").
+# Random Events Scale With Money stays off there too: the Virtual Villagers Fun Patcher's STORED row (Island Events Scale
+# With Stored Food and Tech Points) is off in its Owner's Defaults (the main PC, 2026-12-15, Q55); Select All ticks it.
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
-                                            difficulty_sliders.NEVER_FAILS_SETTING_ID})
+                                            difficulty_sliders.NEVER_FAILS_SETTING_ID, "events_scale_with_money"})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
 # The Difficulty Sliders page (the Virtual Villagers patcher's, the owner 2026-11-18: every slider on one page, the
 # patch's name beside each; src/vv_fun_patcher_gui.py DIFFICULTY_SLIDERS_*, _open_difficulty_sliders). The rows and

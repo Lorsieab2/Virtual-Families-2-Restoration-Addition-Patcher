@@ -164,7 +164,7 @@ def test_the_name_events_show_the_new_name():
         assert ev.more.pack == "names", i
     kinds = {x.kind for i in CHOSEN_EVENTS for c in by_id[i].pages[0].choices for o in c.outcomes for x in o.effects}
     assert kinds <= {"happiness", "presentation"}, kinds          # nobody is renamed
-    rows = re.findall(r"^    \{ [^\n]*, ([0-4]), gMeP\d+, [01] \},\s+// ([EP]\d\d)$", INC, re.M)
+    rows = re.findall(r"^    \{ [^\n]*, ([0-4]), gMeP\d+, [01], 0x[0-9A-F]+u \},\s+// ([EP]\d\d)$", INC, re.M)
     assert {i: int(c) for c, i in rows if int(c)} == {i: me.CHOSEN[s] for i, s in CHOSEN_EVENTS.items()}
     assert len(rows) == len(me.events_for("VF2"))
 

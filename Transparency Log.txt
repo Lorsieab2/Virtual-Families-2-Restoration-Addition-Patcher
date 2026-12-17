@@ -319,6 +319,18 @@ Changelog
   and vf2origlook.ini only while it and Fix Vanilla Game Bugs are on; the
   Fix Vanilla Game Bugs DLL starts it, and the Story / Cheat Upgrades DLL
   loads it too while Cheat Upgrades is on. Not yet tested in a running game.
+- Random Events Scale With Money (an Optional patch, off by default and in
+  Owner's Defaults; needs the Family History log): a Random Event's money
+  gain or loss becomes the game's own amount plus a tenth of the family's
+  money, never less than the game's own; More Events are scaled the same
+  way, except an amount their words fix (a price a button names, a coin, a
+  small thank-you, loose change, a late fee, ice cream after a lost game),
+  Custom Events are not. Writes no file while the game runs and keeps
+  nothing in the save. Installs vf2moneyevents_b200.dll and
+  vf2moneyevents.ini only while it and the Family History log are on; the
+  Family History DLL loads it (no executable byte of its own). Its pins are
+  not yet proved on the game's executable, so no release ships it yet. Not
+  yet tested in a running game.
 - Check logs automatically (Tools tab; on by default; needs the Family History
   log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
   (the setting, the Python that runs the patcher and the patcher's folder;
