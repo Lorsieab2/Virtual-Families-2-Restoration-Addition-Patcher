@@ -284,7 +284,15 @@ stands.
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
   `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`), `the earlier family's Last Names
-  file` and `the set-aside Number Names file` (`files`), joined with `, ` and a last ` and `; it is left out when nothing was kept.
+  file`, `the set-aside Number Names file` (`files`) and `1 set-aside file of another patch` (`<k> set-aside files of
+  other patches`), joined with `, ` and a last ` and `; it is left out when nothing was kept.
+- **Set-aside files stay:** a file another patch set aside, never deleting it, is kept by every wipe, by its folder
+  of `Save <N>\` and its whole name (any letter case): the looks' `Data\<Kind>\<Kind> - Save <N>.other-<k>.dat`
+  (Original Looks, Gender Presentation, Head Look), the statistics' `Statistics\Family Statistics.previous-family-
+  <stamp>-<k>.dat` (and `.txt`) and `Family Statistics.unreadable-<stamp>-<k>.dat`, and a save's unreadable file
+  `Data\<Kind>\Virtual Families 2<number>.ldw.unreadable-<k>.dat` (Children, Outfits, Skin Tones, Item Slots,
+  Furniture Layers, Revive). The live files still go. (From the offline laptop's `laptop2/wipeslot-keeps-aside-files`,
+  374f6376, which kept the looks and statistics ones; the save's unreadable files were added here.)
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the

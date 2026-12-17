@@ -1268,19 +1268,24 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     "... (waiting to be set aside).dat" and the numbered "... (earlier family) <k>.dat" files (the numbers given while
 //     the earlier family's Number Names file waits to be set aside), by that folder and those whole names
 //     (KeptNumberNames).
+//   * the files the other DLLs set aside and never delete, each by its folder of the slot folder and its whole name:
+//     a looks store they could not read, "Data\<Kind>\<Kind> - Save <N>.other-<k>.dat" (AsideLooks); the statistics
+//     of an earlier family or a damaged state, "Statistics\Family Statistics.previous-family-<stamp>-<k>.dat" (and
+//     .txt) and "...\Family Statistics.unreadable-<stamp>-<k>.dat" (AsideStatistics); and a save's file a per-save DLL
+//     could not read, "Data\<Kind>\Virtual Families 2<number>.ldw.unreadable-<k>.dat" (AsideUnreadable).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
 // `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
-// kept; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
+// kept; `aside`: how many set-aside files of the other DLLs were; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
 // file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line).
 // The folder is walked by its wide "\\?\" form (the long-path form; DeleteTree's entry makes it from the slot
 // folder's path): a file whose path is past MAX_PATH (260) in a deep save folder is deleted like any other, never left
 // behind and called "in use".
 static const unsigned kWipeReasons = 4;
 static struct {
-    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, root;
+    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, aside, root;
     unsigned why[kWipeReasons], whyCount[kWipeReasons];
 } Wiped;
 static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
@@ -1370,6 +1375,84 @@ static bool KeptNumberNames(const wchar_t *path, unsigned len, const wchar_t *na
            NumberedAside(rest, r);
 }
 
+// Whether the wide `s` begins with the ASCII `head`, any case (it stops at the first difference, the nul included).
+static bool HeadIgnoringCase(const wchar_t *s, const char *head) {
+    for (; *head; ++s, ++head)
+        if (LowerW(*s) != (wchar_t)(unsigned char)Lower(*head)) return false;
+    return true;
+}
+
+// The length of the decimal number `s` begins with, as the DLLs write one (no leading zero but "0" itself), at most
+// `most` digits; 0 when there is none.
+static unsigned NumberAt(const wchar_t *s, unsigned most) {
+    unsigned n = 0;
+    while (s[n] >= L'0' && s[n] <= L'9') ++n;
+    return n == 0 || n > most || (n > 1 && s[0] == L'0') ? 0 : n;
+}
+
+// Whether the folder `path` (`len` characters) is the slot folder's `folder` ("\Data\<Kind>", "\Statistics").
+static bool InSlotFolder(const wchar_t *path, unsigned len, const char *folder) {
+    return len == Wiped.root + Length(folder) && SameNameIgnoringCase(path + Wiped.root, folder);
+}
+
+// A looks store the looks DLLs could not read and set aside (looks_common.h RenameAside: never deleted, never
+// overwritten): `name` in the folder `path` (`len` characters) is "<slot folder>\Data\<Kind>\<Kind> - Save
+// <1-5>.other-<1-999>.dat" for Original Looks, Gender Presentation and Head Look, any case.
+static bool AsideLooks(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char *const kinds[][2] = { { "\\Data\\Original Looks", "Original Looks" },
+                                            { "\\Data\\Gender Presentation", "Gender Presentation" },
+                                            { "\\Data\\Head Look", "Head Look" } };
+    for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); ++k) {
+        if (!InSlotFolder(path, len, kinds[k][0])) continue;
+        const unsigned n = Length(kinds[k][1]);
+        if (!HeadIgnoringCase(name, kinds[k][1]) || !HeadIgnoringCase(name + n, " - Save ")) return false;
+        const wchar_t *s = name + n + 8;
+        if (*s < L'1' || *s > L'5' || !HeadIgnoringCase(s + 1, ".other-")) return false;
+        s += 8;
+        const unsigned m = NumberAt(s, 3);
+        return m && *s != L'0' && SameNameIgnoringCase(s + m, ".dat");
+    }
+    return false;
+}
+
+// A statistics file the Statistics DLL set aside (family_stats.h FsMoveAside: never deleted, never overwritten):
+// `name` in the folder `path` (`len` characters) is "<slot folder>\Statistics\Family Statistics.previous-family-
+// <stamp>-<0-999>.dat" (or .txt), or "...\Family Statistics.unreadable-<stamp>-<0-999>.dat", any case.
+static bool AsideStatistics(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char head[] = "Family Statistics.";
+    if (!InSlotFolder(path, len, "\\Statistics") || !HeadIgnoringCase(name, head)) return false;
+    const wchar_t *s = name + sizeof(head) - 1;
+    const bool unreadable = HeadIgnoringCase(s, "unreadable-");
+    if (unreadable) s += 11;
+    else if (HeadIgnoringCase(s, "previous-family-")) s += 16;
+    else return false;
+    unsigned m = NumberAt(s, 20);                       // the stamp, GetTickCount64
+    if (!m || s[m] != L'-') return false;
+    s += m + 1;
+    m = NumberAt(s, 3);
+    if (!m) return false;
+    return SameNameIgnoringCase(s + m, ".dat") || (!unreadable && SameNameIgnoringCase(s + m, ".txt"));
+}
+
+// A save's file a per-save DLL could not read and set aside beside itself (never deleted, never overwritten:
+// b200kids, b200outfits, b200skin, b200slots, b200layers MoveAside; b200revive SetAside): `name` in the folder `path`
+// (`len` characters) is "<slot folder>\Data\<Kind>\Virtual Families 2<number>.ldw.unreadable-<1-999>.dat" (the save's
+// own place, save_layout.h vf2_layout_unit) for Children, Outfits, Skin Tones, Item Slots, Furniture Layers and
+// Revive, any case.
+static bool AsideUnreadable(const wchar_t *path, unsigned len, const wchar_t *name) {
+    static const char *const folders[] = { "\\Data\\Children", "\\Data\\Outfits", "\\Data\\Skin Tones",
+                                           "\\Data\\Item Slots", "\\Data\\Furniture Layers", "\\Data\\Revive" };
+    bool in = false;
+    for (unsigned k = 0; k < sizeof(folders) / sizeof(folders[0]) && !in; ++k) in = InSlotFolder(path, len, folders[k]);
+    if (!in || !HeadIgnoringCase(name, "Virtual Families 2")) return false;
+    const wchar_t *s = name + 18;
+    unsigned m = NumberAt(s, 3);
+    if (!m || !HeadIgnoringCase(s + m, ".ldw.unreadable-")) return false;
+    s += m + 16;
+    m = NumberAt(s, 3);
+    return m && *s != L'0' && SameNameIgnoringCase(s + m, ".dat");
+}
+
 // A file the wipe could not delete, with the Windows error it gave (GetLastError), for the "Not removed" line.
 static void WipeFailed(unsigned code) {
     ++Wiped.failed;
@@ -1404,6 +1487,8 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
         if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
         if (!dir && KeptNumberNames(path, len, name)) { ++Wiped.numbers; continue; }
+        if (!dir && (AsideLooks(path, len, name) || AsideStatistics(path, len, name) ||
+                     AsideUnreadable(path, len, name))) { ++Wiped.aside; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) {                   // past even the long form: said, never passed over silently
             if (!dir) WipeFailed(ERROR_FILENAME_EXCED_RANGE);
@@ -2007,8 +2092,9 @@ static void WipeSlot(int slot) {
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
 // the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
-// picture) when any, "the earlier family's Last Names file" when it was there, and "the set-aside Number Names
-// file" ("files") when any (KeptNumberNames), joined with ", " and a last
+// picture) when any, "the earlier family's Last Names file" when it was there, "the set-aside Number Names
+// file" ("files") when any (KeptNumberNames), and "<k> set-aside file(s) of other patches" when any (AsideLooks,
+// AsideStatistics, AsideUnreadable), joined with ", " and a last
 // " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
@@ -2026,18 +2112,25 @@ static const char *WipeReason(unsigned code) {
 static void WipedLines(Text &t) {
     t.S("  Removed: ").U(Wiped.removed).S(Wiped.removed == 1 ? " file" : " files")
         .S(" (the logs, the statistics, the data, and the Family Tree page and report)").NL();
-    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) {
+    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers || Wiped.aside) {
         t.S("  Kept: ");
         if (Wiped.backups) t.S("the Backups folder");
         else if (Wiped.deeper) t.S("a Backups folder");
-        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures) t.S(Wiped.earlier || Wiped.numbers ? ", " : " and ");
+        if ((Wiped.backups || Wiped.deeper) && Wiped.pictures)
+            t.S(Wiped.earlier || Wiped.numbers || Wiped.aside ? ", " : " and ");
         if (Wiped.pictures) t.U(Wiped.pictures).S(Wiped.pictures == 1 ? " picture" : " pictures");
-        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier) t.S(Wiped.numbers ? ", " : " and ");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures) && Wiped.earlier)
+            t.S(Wiped.numbers || Wiped.aside ? ", " : " and ");
         if (Wiped.earlier) t.S(Wiped.earlier == 1 ? "the earlier family's Last Names file"
                                                   : "the earlier families' Last Names files");
-        if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) && Wiped.numbers) t.S(" and ");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) && Wiped.numbers)
+            t.S(Wiped.aside ? ", " : " and ");
         if (Wiped.numbers)
             t.S(Wiped.numbers == 1 ? "the set-aside Number Names file" : "the set-aside Number Names files");
+        if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) && Wiped.aside)
+            t.S(" and ");
+        if (Wiped.aside) t.U(Wiped.aside).S(Wiped.aside == 1 ? " set-aside file of another patch"
+                                                             : " set-aside files of other patches");
         t.NL();
     }
     if (!Wiped.failed) return;
