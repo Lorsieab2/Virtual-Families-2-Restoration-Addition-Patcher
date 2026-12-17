@@ -78,6 +78,11 @@ extern "C" __declspec(dllexport) volatile HistStatus B200History_Status = { HIST
 static HMODULE ThisModule;
 static wchar_t Folder[MAX_PATH];
 
+// Every path buffer of a save's files: room for the slot folder below a save folder up to MAX_PATH and the deepest
+// name in it (SlotRoot keeps 120 more). A path past MAX_PATH (a deep save folder) is read and written by its long
+// form (../common/long_path.h, through save_layout.h), as the wipe's own.
+static const unsigned kHistPathCap = MAX_PATH + 192;
+
 static void *Alloc(unsigned n) { return HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, n); }
 static void Release(void *p) { if (p) HeapFree(GetProcessHeap(), 0, p); }
 
@@ -622,7 +627,7 @@ static const unsigned kMaxFiles = 4096;
 
 static bool ReadWhole(const char *path, unsigned *got) {
     *got = 0;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD n = 0;
     BOOL ok = ReadFile(h, ReadBuffer, sizeof(ReadBuffer) - 1, &n, 0);
@@ -633,18 +638,18 @@ static bool ReadWhole(const char *path, unsigned *got) {
     return true;
 }
 
-static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
+static bool Exists(const char *path) { return vf2_long_GetFileAttributes(path) != INVALID_FILE_ATTRIBUTES; }
 
 // Every folder from the save folder's drive down to `path`'s own folder.
 static void MakeParents(const char *path) {
-    char p[MAX_PATH + 64];
+    char p[kHistPathCap];
     unsigned n = Length(path);
     if (n >= sizeof(p)) return;
     Copy(p, path, n + 1);
     for (unsigned i = 3; i < n; ++i) {
         if (p[i] == '\\') {
             p[i] = 0;
-            CreateDirectoryA(p, 0);
+            vf2_long_CreateDirectory(p, 0);
             p[i] = '\\';
         }
     }
@@ -652,7 +657,7 @@ static void MakeParents(const char *path) {
 
 static bool Append(const char *path, const char *text, unsigned len) {
     MakeParents(path);
-    HANDLE h = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, text, len, &written, 0) && written == len;
@@ -772,10 +777,10 @@ static void ForgetWhole(int slot) {
 }
 
 static void LoadWhole(int slot) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     if (slot < 1 || slot > 5 || !NamesPath(slot, path, sizeof(path))) return;
     WholeLoaded[slot] = true;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD size = GetFileSize(h, 0), got = 0;
     unsigned char *text = size && size < (4u << 20) ? (unsigned char *)Alloc(size + 1) : 0;
@@ -871,7 +876,7 @@ static unsigned CountRecords(const char *text, unsigned len) {
 
 // The newest file's number (0 when there is none) and how many records it holds.
 static unsigned NewestFile(int slot, unsigned *records) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     unsigned newest = 0;
     *records = 0;
     for (unsigned k = 1; k <= kMaxFiles; ++k) {
@@ -886,7 +891,7 @@ static unsigned NewestFile(int slot, unsigned *records) {
 
 // The first file, with its header, when the slot has none.
 static void CreateLog(int slot) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     unsigned records = 0;
     if (NewestFile(slot, &records) || !HistoryFile(slot, 1, path, sizeof(path)) || !EnsureBuffers()) return;
     Text t;
@@ -898,7 +903,7 @@ static void CreateLog(int slot) {
 // The highest number of a record kind ("Birth" in "[...] Birth 12") in every file of the slot's log: the next
 // record of that kind gets the number after it.
 static unsigned NextNumber(int slot, const char *kind) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     unsigned highest = 0, m = Length(kind);
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
@@ -922,7 +927,7 @@ static unsigned NextNumber(int slot, const char *kind) {
 // Villagers logs number theirs) and its "  Label: value" lines, then a blank line; appended to the newest file, or
 // to a new numbered file when the newest holds 2000 records.
 static void WriteNow(int slot, const char *kind, const char *lines, bool backfilled) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     if (slot < 1) return;
     unsigned number = NextNumber(slot, kind);
     unsigned records = 0;
@@ -1036,7 +1041,7 @@ static char Kept[0x1000];
 static unsigned KeptLength;
 
 static bool PendingStartOver(int slot) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     bool over = false;
     KeptLength = 0;
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
@@ -1095,7 +1100,7 @@ static bool Value(const char *p, const char *label, char *out, unsigned cap) {  
 }
 
 static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, char *how) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     earlier[0] = how[0] = 0;
     Text h;
     h.Init(EarlierHead, kNameBytes);
@@ -1152,7 +1157,7 @@ static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, 
 // ---- reading the slot's own log back: every record in order, f.Begin(kind) at its heading, f.Line(line) for each
 // of its lines (the line runs to its "\r\n"; Value reads one), f.End() after its last line.
 template <class F> static void EachRecord(int slot, F &f) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     char kind[24];
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
@@ -1522,41 +1527,15 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
 
 // The wide long-path form of the folder `path` (`len` characters) in `out` (`room` characters): "\\?\C:\..." (or
 // "\\?\UNC\server\share\..."), never ending in a backslash; a path that is not a whole one (no drive or server) as
-// it is. Its length; 0 when it cannot be made (does not fit or does not convert).
+// it is. Its length; 0 when it cannot be made (does not fit or does not convert). The one shared helper's
+// (../common/long_path.h vf2_long_form), which every DLL's file calls use past MAX_PATH.
 static unsigned LongPath(const char *path, unsigned len, wchar_t *out, unsigned room) {
-    if (len == 0 || room < 16) return 0;
-    unsigned at = 0, skip = 0;
-    bool slash0 = path[0] == '\\' || path[0] == '/', slash1 = len > 1 && (path[1] == '\\' || path[1] == '/');
-    bool drive = len > 2 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
-                 path[1] == ':' && (path[2] == '\\' || path[2] == '/');
-    if (len > 3 && slash0 && slash1 && (path[2] == '?' || path[2] == '.') && (path[3] == '\\' || path[3] == '/')) {
-        // already "\\?\..." or "\\.\...": as it is
-    } else if (slash0 && slash1) {                      // \\server\share -> \\?\UNC\server\share
-        static const wchar_t unc[] = L"\\\\?\\UNC";
-        for (; unc[at]; ++at) out[at] = unc[at];
-        skip = 1;
-    } else if (drive) {
-        static const wchar_t whole[] = L"\\\\?\\";
-        for (; whole[at]; ++at) out[at] = whole[at];
-    }
-    int got = MultiByteToWideChar(CP_ACP, 0, path + skip, (int)(len - skip), out + at, (int)(room - at - 1));
-    if (got <= 0) return 0;
-    for (unsigned i = at; i < at + (unsigned)got; ++i)
-        if (out[i] == L'/') out[i] = L'\\';             // the long form takes only backslashes
-    at += (unsigned)got;
-    while (at > 7 && out[at - 1] == L'\\') --at;        // "...\Save 1\" is "...\Save 1"
-    out[at] = 0;
-    return at;
+    return vf2_long_form(path, len, out, room);
 }
 
 // `s` (ASCII) added to the wide path `out` (`n` characters, `room` in all); false when it does not fit.
 static bool WideAscii(wchar_t *out, unsigned room, unsigned &n, const char *s) {
-    for (unsigned i = 0; s[i]; ++i) {
-        if (n + 1 >= room) return false;
-        out[n++] = (wchar_t)(unsigned char)s[i];
-    }
-    out[n] = 0;
-    return true;
+    return vf2_long_ascii(out, room, &n, s) != 0;
 }
 // GetFileAttributesW; `error`: 0 when it answered or the path is not there (file or path not found), else the Windows
 // error it could not be looked at with.
@@ -1921,16 +1900,16 @@ static bool DailyPath(int slot, char *out, unsigned cap, bool temporary) {
 
 // The kept days, written whole beside the last (a temporary file moved over it: never half written).
 static bool DailyPublish(int slot) {
-    char path[MAX_PATH + 64], temp[MAX_PATH + 64];
+    char path[kHistPathCap], temp[kHistPathCap];
     if (!DailyPath(slot, path, sizeof(path), false) || !DailyPath(slot, temp, sizeof(temp), true)) return false;
     MakeParents(path);
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, &DailyFile, sizeof(DailyFile), &written, 0) && written == sizeof(DailyFile);
     CloseHandle(h);
-    if (!ok || !MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) {
-        DeleteFileA(temp);
+    if (!ok || !vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING)) {
+        vf2_long_DeleteFile(temp);
         return false;
     }
     return true;
@@ -1940,9 +1919,9 @@ static bool DailyPublish(int slot) {
 static void DailyLoaded(int slot) {
     DailyForget();
     Daily.slot = slot;
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     if (!DailyPath(slot, path, sizeof(path), false)) return;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD got = 0;
     BOOL ok = ReadFile(h, &DailyFile, sizeof(DailyFile), &got, 0);
@@ -2056,9 +2035,9 @@ static void DailySaved(int slot) {
 // slot's Daily Changes file, so a save during the skip, or a load of the slot after a quit or a crash in it, never
 // ends a day early. Only the file's header changes (the days it keeps are the last save's).
 static void DailyMarkFile(int slot, bool on) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     if (!DailyPath(slot, path, sizeof(path), false)) return;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return;           // no save kept days yet: the first save writes the flag
     DWORD got = 0;
     BOOL ok = ReadFile(h, &DailyFile, sizeof(DailyFile), &got, 0);
@@ -2082,7 +2061,7 @@ static void DailySkipSet(int slot, bool on) {
 }
 
 static void WipeSlot(int slot) {
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     Text t;
     t.Init(path, sizeof(path));
     Zero(&Wiped, sizeof(Wiped));
@@ -2568,7 +2547,7 @@ static void OnArrived(const unsigned char *v, const char *how) {
 // wipe's own long-path form (LongPath), so a waiting file past MAX_PATH in a deep save folder is found as any other;
 // when it cannot be looked at (any error but "not there") or its path does not fit, the record is kept all the same.
 static bool LastNamesWaiting(int slot) {
-    char root[MAX_PATH + 64];
+    char root[kHistPathCap];
     wchar_t path[MAX_PATH + 256];
     const unsigned room = sizeof(path) / sizeof(path[0]);
     Text t;
@@ -2608,7 +2587,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
         // an earlier family's files (not after Start Over, whose own record already says what went): said
         cleared = !over && (Wiped.removed || Wiped.failed);
         CreateLog(slot);
-        char path[MAX_PATH + 64];
+        char path[kHistPathCap];
         if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))
             ++B200History_Status.records;
         how = "Founder (adopted and started the family)";
@@ -2750,7 +2729,7 @@ static void OnLoaded(int slot) {
     if (Generations() <= 0) return;        // no family: the new family's adoption starts the log
     CreateLog(slot);
     B200History_Status.lastLoad = 1;
-    char path[MAX_PATH + 64];
+    char path[kHistPathCap];
     for (unsigned k = 1; HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
         if (ReadWhole(path, &got) && CountRecords(ReadBuffer, got)) return;   // never backfilled twice
@@ -2965,7 +2944,7 @@ static void SetAsideLastNames(const char *root, int slot) {
 }
 
 static void SetAsideLastNamesOf(int slot) {
-    char root[MAX_PATH + 64];
+    char root[kHistPathCap];
     Text t;
     t.Init(root, sizeof(root));
     if (SlotRoot(slot, t)) SetAsideLastNames(root, slot);
@@ -3023,7 +3002,7 @@ static bool __fastcall LoadHook(void *state, void *, int slot) {
 // Family Tree's generation and the family's name (the player name the save holds).
 static FsAfterSaveFn StatsAfterSave;
 static FsPerson StatsPeople[HIST_HOUSEHOLD_SLOTS];
-static char StatsRoot[MAX_PATH + 64], StatsFamily[256], StatsWhen[32];
+static char StatsRoot[kHistPathCap], StatsFamily[256], StatsWhen[32];
 extern "C" __declspec(dllexport) volatile unsigned B200History_StatisticsSaves = 0;
 
 static void StatisticsAfterSave(int slot) {
@@ -4044,7 +4023,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 static int TestStatsCalls;
 static FsLive TestStatsLive;
 static FsPerson TestStatsPeople[HIST_HOUSEHOLD_SLOTS];
-static char TestStatsRoot[MAX_PATH + 64], TestStatsFamily[256];
+static char TestStatsRoot[kHistPathCap], TestStatsFamily[256];
 static int __cdecl TestStatsStandIn(const char *root, const FsLive *live) {
     ++TestStatsCalls;
     TestStatsLive = *live;

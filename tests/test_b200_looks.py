@@ -529,7 +529,7 @@ int main(int, char **argv) {
     // the file cannot be written: nothing is changed
     char path[MAX_PATH + 80];
     DataPath(1, "Gender Presentation", ".dat", path, sizeof(path));
-    HANDLE lock = CreateFileA(path, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    HANDLE lock = vf2_long_CreateFile(path, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
     CHECK(lock != INVALID_HANDLE_VALUE);
     CHECK(B200Gender_SetPresentation(1, 1) == 0 && B200Gender_Presentation(1) == 0);
     CHECK(B200Gender_ChangeSex(0) == 0 && *(int *)(Vill(0) + LOOKS_VILLAGER_GENDER) == 0);
@@ -570,17 +570,27 @@ def _build(tmp: Path, source: str, name: str) -> Path:
     return exe
 
 
-def _run(tmp_path, test: str, source: Path, name: str, done: str):
+def _run(tmp_path, test: str, source: Path, name: str, done: str, deep: bool = False):
+    """The harness over a save folder: tmp_path's "saves", or (deep) one so deep that the game's save path stays under
+    MAX_PATH but every file below it is past it (260), each read and written by its long form
+    (runtime/native/common/long_path.h). Before it the ANSI calls failed there (ERROR_FILENAME_EXCED_RANGE): no look
+    was ever kept. The folder is returned by its long form when it is deep, so the test reads it whatever the machine's
+    long-path setting."""
     exe = _build(tmp_path, test.replace("@SOURCE@", source.as_posix()), name)
     saves = tmp_path / "saves"
-    saves.mkdir()
+    if deep:
+        from b200_time_emu import deep_folder
+        saves = Path(deep_folder(str(saves)))
+        assert len(str(saves / "Virtual Families 2 - Save 21.ldw")) < 260
+    Path("\\\\?\\" + str(saves)).mkdir(parents=True)
     r = subprocess.run([str(exe), str(saves) + "\\"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and done in r.stdout, r.stdout + r.stderr
-    return saves
+    return Path("\\\\?\\" + str(saves)) if deep else saves
 
 
-def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
-    saves = _run(tmp_path, ORIG_TEST, NATIVE / "b200origlook" / "b200origlook.cpp", "orig", "origlook: ok")
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_original_looks_keeps_follows_folds_and_resets(tmp_path, deep):
+    saves = _run(tmp_path, ORIG_TEST, NATIVE / "b200origlook" / "b200origlook.cpp", "orig", "origlook: ok", deep)
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Original Looks"
     # the other family's file and the unreadable one, set aside (the new family's is written at its next 2 s)
     assert sorted(p.name for p in data.iterdir()) == [
@@ -593,8 +603,9 @@ def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
         b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E204C6565\r\nFounder look: 1 3 4\r\n")     # renamed before Cyd's family
 
 
-def test_change_sex_and_gender_presentation(tmp_path):
-    saves = _run(tmp_path, GENDER_TEST, NATIVE / "b200gender" / "b200gender.cpp", "gender", "gender: ok")
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_change_sex_and_gender_presentation(tmp_path, deep):
+    saves = _run(tmp_path, GENDER_TEST, NATIVE / "b200gender" / "b200gender.cpp", "gender", "gender: ok", deep)
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data"
     assert sorted(p.name for p in data.iterdir()) == ["Gender Presentation", "Sex Changes"]
     assert (data / "Sex Changes" / "Sex Changes - Save 1.txt").read_bytes() == b"M\tF\tBob\r\nF\tM\tBob\r\nF\tM\tAnn\r\n"

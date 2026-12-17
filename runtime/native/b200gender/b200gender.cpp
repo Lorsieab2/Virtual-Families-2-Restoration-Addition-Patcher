@@ -212,7 +212,7 @@ static int Change(int slot, int to, bool presentationOff, const char *how) {
     if (void *toneOf = Export(L"vf2skin_b200.dll", "B200Skin_ToneOf")) tone = CallSafe(toneOf, slot, 0, 0, 0);
     *(int *)(v + LOOKS_VILLAGER_GENDER) = to;
     ForOwnPeeps(slot, name, [&](unsigned char *peep) { *(int *)(peep + LOOKS_PEEP_GENDER) = to; });
-    char path[MAX_PATH + 80], line[64];
+    char path[kLooksPathCap], line[64];
     if (DataPath(gStore.slot, "Sex Changes", ".txt", path, sizeof(path))) {
         Text t;
         t.Init(line, sizeof(line));

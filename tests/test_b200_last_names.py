@@ -871,7 +871,7 @@ def _harness_source(retry: bool) -> str:
         "    lstrcpynA(make, file, (int)sizeof(make));\n"
         "    MakeFolders(make);\n"
         "    bool fresh = !Exists(file);\n"
-        "    HANDLE h = CreateFileA(file, FILE_APPEND_DATA, 0, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);\n"
+        "    HANDLE h = vf2_long_CreateFile(file, FILE_APPEND_DATA, 0, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);\n"
         "    if (h == INVALID_HANDLE_VALUE) return false;\n"
         "    DWORD w = 0;\n"
         "    if (fresh) WriteFile(h, kNumbersHeader, lstrlenA(kNumbersHeader), &w, 0);\n"
@@ -1036,6 +1036,40 @@ def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_i
     assert f'Set aside now: the earlier family\'s Last Names record "{folder / LIVE}" was moved to "{folder / ASIDE}"' \
            in log
     assert f'The lines that waited in "{folder / WAITING}" are now the record "{folder / LIVE}"' in log
+
+
+def _long(path) -> Path:
+    """`path` by its long form, so the test reaches it past MAX_PATH whatever the machine's long-path setting."""
+    return Path("\\\\?\\" + str(path))
+
+
+def test_a_deep_save_folder_keeps_the_record(set_aside_harness, tmp_path):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the Last Names record, its temporary
+    file and its "(earlier family)" name are past it (260): the founder's StartFamilyTree call sets the earlier
+    family's record aside and the new family's record is written and added to, each by its long form
+    (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed there
+    (ERROR_FILENAME_EXCED_RANGE): the earlier family's record was never set aside and the new family's last names
+    were never written, so every load started the family over."""
+    from b200_time_emu import deep_folder
+    save = Path(deep_folder(str(tmp_path / "save")))
+    dll = tmp_path / "dll"
+    dll.mkdir()
+    folder = save / WAIT_FOLDER
+    assert len(str(save / "Virtual Families 22.ldw")) < 260 < len(str(folder / LIVE)), len(str(folder / LIVE))
+    _long(folder).mkdir(parents=True)
+    _long(folder / LIVE).write_bytes(EARLIER)
+    _long(folder / ASIDE).write_bytes(OLDER)
+    s = _Session(set_aside_harness["steps"], save, dll)
+    try:
+        zoe = s.step("founder Zoe").partition(" ")[2]
+        bob = s.step("arrival Bob").partition(" ")[2]
+        assert zoe in L.POOL and bob in L.POOL and bob != zoe
+    finally:
+        s.close()
+    assert _long(folder / ASIDE).read_bytes() == EARLIER                      # set aside, byte for byte
+    assert _long(folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
+    assert sorted(p.name for p in _long(folder).iterdir()) == sorted([LIVE, ASIDE])   # no temporary file left
+    assert "Not set aside" not in _log(dll) and "could not" not in _log(dll)
 
 
 def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_path):

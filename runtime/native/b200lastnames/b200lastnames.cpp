@@ -55,6 +55,7 @@
 #include "b200lastnames_pool.h"
 #include "b200lastnames_staff.h"      // the Maid's and the Gardener's site (runtime/b200_staff_sites.py)
 #include "b200unicode_text.h"    // the stored form (Encode / Decode), as every B200 companion reads names
+#include "../common/long_path.h"   // a file past MAX_PATH (a deep save folder) by its long form
 
 // ---------------------------------------------------------------- status
 struct LnStatus {
@@ -544,7 +545,7 @@ static unsigned KindOf(const char *what) {
                                                                                                               : 0u;
 }
 
-static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
+static bool Exists(const char *path) { return vf2_long_GetFileAttributes(path) != INVALID_FILE_ATTRIBUTES; }
 
 // "<the file's path without .dat><tail>", beside the file.
 static bool Beside(const char *path, const char *tail, char *out, unsigned cap) {
@@ -581,7 +582,7 @@ static void MakeFolders(char *path) {
     for (unsigned i = 0; path[i]; ++i) {
         if (path[i] != '\\' || i < 3) continue;
         path[i] = 0;
-        CreateDirectoryA(path, 0);
+        vf2_long_CreateDirectory(path, 0);
         path[i] = '\\';
     }
 }
@@ -619,18 +620,21 @@ static void LogNotSetAside(unsigned k, const char *what, const char *path, const
 
 // The whole file `path` is `out` (`n` bytes), written through "<file>.tmp" and MoveFileEx. False: nothing changed.
 static bool WriteWhole(const char *path, const unsigned char *out, unsigned n) {
-    char tmp[MAX_PATH + 140];
+    char tmp[MAX_PATH + 176];
     if (n > kRecordMax) return false;
     unsigned k = Append(tmp, 0, sizeof(tmp), path);
-    Append(tmp, k, sizeof(tmp), ".tmp");
-    HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (Append(tmp, k, sizeof(tmp), ".tmp") != k + 4) {     // never a cut name: nothing is written
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return false;
+    }
+    HANDLE h = vf2_long_CreateFile(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
     CloseHandle(h);
-    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!ok || !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
-        DeleteFileA(tmp);
+        vf2_long_DeleteFile(tmp);
         SetLastError(err);                  // the failure's, for the log
         return false;
     }
@@ -674,7 +678,7 @@ static bool Waiting(int slot, const char *what) {
     bool queued = Exists(waiting);
     if (!queued && !Blocked[k][slot]) return false;
     if (Exists(path)) {
-        if (!MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        if (!vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             DWORD err = GetLastError();
             if (!WaitLogged[k][slot]) {
                 WaitLogged[k][slot] = true;
@@ -692,7 +696,7 @@ static bool Waiting(int slot, const char *what) {
         LogS("\".");
         LogEnd();
     }
-    if (queued && !MoveFileExA(waiting, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (queued && !vf2_long_MoveFileEx(waiting, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
         Blocked[k][slot] = true;
         if (!WaitLogged[k][slot]) {
@@ -770,8 +774,8 @@ static void LoadRecord(int slot) {
     RecordSize = 0;
     char path[MAX_PATH + 160];
     if (KeptPath(slot, "Last Names", path, sizeof(path), 0)) {
-        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
-                               FILE_ATTRIBUTE_NORMAL, 0);
+        HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
+                                       FILE_ATTRIBUTE_NORMAL, 0);
         if (h != INVALID_HANDLE_VALUE) {
             DWORD got = 0;
             if (!ReadFile(h, RecordText, kRecordMax, &got, 0)) got = 0;
@@ -804,7 +808,7 @@ static void SetAside(int slot, const char *what) {
         if (Exists(waiting)) {
             char side[MAX_PATH + 176];
             if (!NumberedAside(path, side, sizeof(side))
-                || !MoveFileExA(waiting, side, MOVEFILE_WRITE_THROUGH)) {
+                || !vf2_long_MoveFileEx(waiting, side, MOVEFILE_WRITE_THROUGH)) {
                 DWORD err = GetLastError();
                 LogS(". The lines of the family before this one could not be moved out of \"");
                 LogS(waiting);
@@ -831,8 +835,8 @@ static void SetAside(int slot, const char *what) {
         StartWaiting(slot, k, waiting);
         return;
     }
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
-    if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
+    if (vf2_long_GetFileAttributes(path) == INVALID_FILE_ATTRIBUTES) return;
+    if (vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
     DWORD err = GetLastError();
     WaitLogged[k][slot] = true;
     LogNotSetAside(k, what, path, aside, waiting, err, false);

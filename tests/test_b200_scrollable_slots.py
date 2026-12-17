@@ -295,6 +295,112 @@ def test_the_plan(built, delta):
             assert DLL_BASE <= target < DLL_BASE + 0x100000, hex(va)
 
 
+def _fnv(data: bytes) -> int:
+    h = 0xCBF29CE484222325
+    for b in data:
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def _slots_file(save: bytes, records) -> bytes:
+    """An item slots file (b200slots.cpp, "the sidecar") for `save`, the tray empty, the window at the top."""
+    head = bytearray(S.SIDECAR_HEADER)
+    size = S.SIDECAR_HEADER + S.SIDECAR_RECORD * len(records) + 8
+    head[0:8], head[12:20] = S.SIDECAR_MAGIC, S.SIDECAR_GAME_TAG
+    struct.pack_into("<I", head, 8, S.SIDECAR_VERSION)
+    struct.pack_into("<IQI", head, 20, size, _fnv(save), len(save))
+    struct.pack_into("<II", head, 36 + S.TRAY_PLACES * S.TRAY_PLACE_SIZE, 0, len(records))
+    body = bytes(head) + b"".join(struct.pack("<4i", *r) for r in records)
+    return body + struct.pack("<Q", _fnv(body))
+
+
+@pytest.mark.parametrize("delta", DELTAS, ids=["at_link_address", "relocated"])
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_the_file_is_read_rotated_written_and_set_aside(built, delta, deep):
+    """The REAL load and save hooks over an emulated save folder: an item out of sight comes back from the file, the
+    file rotates to the game's backup (slot + 20) with its save and is written again, and a damaged one is set aside
+    (never deleted). In a save folder so deep that the save path stays under MAX_PATH but the file, its temporary
+    file, its backup's and its set-aside name are past it (260), each goes by its long form
+    (runtime/native/common/long_path.h) and the result is the same. Before it the ANSI calls failed there
+    (ERROR_FILENAME_EXCED_RANGE): no file was written and the items out of sight were lost at the next load."""
+    from b200_kids_scenarios import FileSystem
+    from b200_time_emu import deep_folder
+    sites = G.resolve(G.Exe(core_exe_bytes()), G.validate(core_exe_bytes()))
+    e = _world(built["test"], delta)
+    out = e.alloc(0x400)
+    assert e.call(e.dll_export("B200Slots_TestPlan"), (out,)) == 1           # NextLoad / NextSave: the stock ones
+    writes = [tuple(e.r32(out + 8 + i * 20 + 4 * k) for k in range(5)) for i in range(e.r32(out + 4))]
+    hook = {va: b0 for va, ln, data, b0, b1 in writes if data}
+    vtable = sites["GS_VTABLE"] + delta
+    load_hook, save_hook = hook[vtable + S.GS_LOAD_VSLOT], hook[vtable + S.GS_SAVE_VSLOT]
+    e.write(sites["TOOL_TRAY"] + delta, bytes(S.TRAY_PLACES * S.TRAY_PLACE_SIZE))   # the tray: nine empty places
+    folder = deep_folder("C:\\Saves") if deep else "C:\\Saves"
+    save_path = lambda slot: f"{folder}\\Virtual Families 2{slot}.ldw"                       # noqa: E731
+    file_path = lambda slot: (f"{folder}\\Virtual Families 2 Patcher Data\\Item Slots\\"  # noqa: E731
+                              f"Virtual Families 2{slot}.ldw.dat")
+    assert len(save_path(21)) < 260 and (len(file_path(1)) > 260) == deep
+    fs = FileSystem()
+    fs.bind(e)
+    fs.mkdirs(folder)
+    state, vt, buffer = e.alloc(0x40), e.alloc(0x80), e.alloc(0x200)
+    e.w32(state, vt)
+    path_fn = e.fake_code(b"\xC2\x04\x00")
+    e.w32(vt + S.LDW_PATH_VSLOT, path_fn)
+
+    def make_path(em):
+        em.write(buffer, save_path(em.arg(0)).encode("ascii") + b"\0")
+        return buffer, 4
+    e.seam_live(path_fn, make_path)
+    saves = []
+
+    def save(em):                                         # ldwGameState::Save: the previous save becomes slot + 20
+        slot = em.arg(0)
+        if fs.exists(save_path(slot)):
+            fs.write(save_path(slot + S.SAVE_BACKUP_OFFSET), fs.read(save_path(slot)))
+        saves.append(slot)
+        fs.write(save_path(slot), b"SAVE %d #%d" % (slot, len(saves)))
+        return 1, 4
+    e.seam_live(sites["GS_SAVE"] + delta, save)
+    e.seam_live(sites["GS_LOAD"] + delta, lambda em: (1, 4))
+
+    listed = e.alloc(4 * (1 + 3 * S.LIST_PLACES))
+
+    def out_of_sight():
+        e.call(e.dll_export("B200Slots_TestList"), (listed,))
+        return [(p, e.r32(listed + 4 + 12 * p), e.r32(listed + 8 + 12 * p)) for p in range(S.LIST_PLACES)
+                if p >= S.WINDOW_PLACES and e.r32(listed + 4 + 12 * p)]
+
+    first = _slots_file(b"SAVE 1 #0", [(20, 5, 1, -1), (300, 7, 2, -1)])
+    fs.write(save_path(1), b"SAVE 1 #0")
+    fs.write(file_path(1), first)
+    assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1
+    assert out_of_sight() == [(20, 5, 1), (300, 7, 2)], fs.log               # back from the file
+    assert e.call(save_hook, (1,), ecx=state) & 0xFF == 1
+    assert fs.read(file_path(1 + S.SAVE_BACKUP_OFFSET)) == first             # rotated with its save
+    assert fs.read(file_path(1)) == _slots_file(b"SAVE 1 #1", [(20, 5, 1, -1), (300, 7, 2, -1)])
+    assert not fs.exists(file_path(1) + ".tmp")
+    fs.write(file_path(1), b"VF2SLOTS damaged")
+    assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1
+    assert fs.read(file_path(1)[:-4] + ".unreadable-1.dat") == b"VF2SLOTS damaged"   # kept, never deleted
+    assert not fs.exists(file_path(1))
+    assert not e.too_long, e.too_long                     # no ANSI call was ever given a path past its limit
+    moved = [c for c in e.long_calls if c[0] == "MoveFileExW"]
+    if deep:
+        assert ("MoveFileExW", file_path(1) + ".tmp", file_path(1)) in moved, moved
+        assert ("MoveFileExW", file_path(1), file_path(1)[:-4] + ".unreadable-1.dat") in moved, moved
+    else:
+        assert not e.long_calls, e.long_calls             # a short path: the ANSI calls as before
+    # a write Windows cuts short (fewer bytes, no error) is logged as one, never with a stale error
+    from b200_time_emu import last_log
+    fs.write(file_path(1), first)
+    assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1
+    fs.short_write, fs.last_error = 40, 5
+    assert e.call(save_hook, (1,), ecx=state) & 0xFF == 1
+    assert not fs.exists(file_path(1) + ".tmp")
+    line = last_log(e, "B200Slots_TestLastLog")
+    assert line.startswith("slot 1: the item slots file could not be written (a short write, 40 of "), line
+
+
 def test_an_executable_it_cannot_prove_is_left_alone(built, tmp_path):
     """One pinned byte changed: the DLL plans nothing, so it writes nothing."""
     exe = bytearray(core_exe_bytes())

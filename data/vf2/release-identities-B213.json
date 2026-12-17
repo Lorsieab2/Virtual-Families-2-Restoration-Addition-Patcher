@@ -1,0 +1,343 @@
+{
+  "note": "Compiled identity of every executable variant, read from the matrix build outputs rather than from the bundle that is being verified. Feed to verify_offline_bundle_zip.py --identities.",
+  "release": "B213",
+  "matrix_prefix": "VF2-B213-matrix",
+  "variants": [
+    {
+      "variant": "behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "core_executable"
+      ],
+      "sha256": "7154d45bd53fb5aa543eb56f8a23df8425f56b58e9a5b9de20ebef34638283d6",
+      "size": 1899520
+    },
+    {
+      "variant": "behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "mobile_renovations"
+      ],
+      "sha256": "bde475c0f3321d46e2c13998816076fb6335160d41c5a9a1051981d85f6c8fd2",
+      "size": 1913856
+    },
+    {
+      "variant": "cheat_upgrades",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable"
+      ],
+      "sha256": "2d9470d2a8be3df0a04fcd57de3b2368c40ef67087775b7c79988c6a1fb6c8ca",
+      "size": 1857024
+    },
+    {
+      "variant": "cheat_upgrades_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable"
+      ],
+      "sha256": "0a3445c0d65b956ed3279169a73827e387f70199a19f129904862442ec283f94",
+      "size": 1902592
+    },
+    {
+      "variant": "cheat_upgrades_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "mobile_renovations"
+      ],
+      "sha256": "1eae0a3ed0347b95fe73f493d594cd5f0168534ee8f477e5691f8afb1b18db27",
+      "size": 1916416
+    },
+    {
+      "variant": "cheat_upgrades_holiday_ornaments",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection"
+      ],
+      "sha256": "7b02936719e360bea48cc104d9493b385718bc1d2f1115b948f3b53818c94625",
+      "size": 1859584
+    },
+    {
+      "variant": "cheat_upgrades_holiday_ornaments_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection"
+      ],
+      "sha256": "e91d4f93f46219381f92d7a90d2c4e8d9f3601b125bd4e1333f27c0eb73296e3",
+      "size": 1905152
+    },
+    {
+      "variant": "cheat_upgrades_holiday_ornaments_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "mobile_renovations"
+      ],
+      "sha256": "134aab3ce8ffb0d7f9450449f0cd1cbf3921dbefe45f0092382b9d575039e34c",
+      "size": 1918976
+    },
+    {
+      "variant": "cheat_upgrades_holiday_ornaments_mobile_renovations",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "mobile_renovations"
+      ],
+      "sha256": "1f0180dfac6526be11c3ca91611f280e31aae97ca51c4ac6dd387c3a0a7bd549",
+      "size": 1873920
+    },
+    {
+      "variant": "cheat_upgrades_mobile_renovations",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "mobile_renovations"
+      ],
+      "sha256": "b234e962926a4dd1ba7c0a1068610c43f666ab3d2e7bd07b87a7478f2dced007",
+      "size": 1870848
+    },
+    {
+      "variant": "core",
+      "requires": [
+        "core_executable"
+      ],
+      "sha256": "46d6b5cc5e34832cdbc374b1b215b608daf2ae7b6b160f546614477c0e38cfc1",
+      "size": 1853952
+    },
+    {
+      "variant": "final_all_enabled",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "71e5684bd64dde3b7283170915c5df79a54ec9f44f4596fa166ba975a7248b3a",
+      "size": 1949696
+    },
+    {
+      "variant": "holiday_ornaments",
+      "requires": [
+        "core_executable",
+        "holiday_ornaments_collection"
+      ],
+      "sha256": "1ee2d9338dee7f8a6d26dc9791d92b38aec9168ef4b3d7fec1ebb34fd5e705c4",
+      "size": 1857024
+    },
+    {
+      "variant": "holiday_ornaments_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "holiday_ornaments_collection"
+      ],
+      "sha256": "55ecbdcb8f0bfba771419b4771776b3b263d542ff425641cb147dfa1e1a165e2",
+      "size": 1902080
+    },
+    {
+      "variant": "holiday_ornaments_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "mobile_renovations"
+      ],
+      "sha256": "12673a7be16ce7c6b09770cdeb6c00184effa5ec3432c88b5cc0f52b9086c6b4",
+      "size": 1916416
+    },
+    {
+      "variant": "holiday_ornaments_mobile_renovations",
+      "requires": [
+        "core_executable",
+        "holiday_ornaments_collection",
+        "mobile_renovations"
+      ],
+      "sha256": "6a8ad7777f4ac693304d913056678346f312c46a01154fad0073f921ddc7e79b",
+      "size": 1871360
+    },
+    {
+      "variant": "island_events",
+      "requires": [
+        "core_executable",
+        "island_events"
+      ],
+      "sha256": "9ca8bed9dd6dd04d6d2c63c69ecdb6fbed1ca775e3213f404127a48012d9a3cb",
+      "size": 1885184
+    },
+    {
+      "variant": "island_events_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "island_events"
+      ],
+      "sha256": "214c4ce3ef78d8105042aab13d8a4cfed003c8b0f99c3e79cfafb874e01df99d",
+      "size": 1929216
+    },
+    {
+      "variant": "island_events_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "bfceae450368a22b46e71d8cdd8aa54788bb5fa5c6952652052231d858b41814",
+      "size": 1944576
+    },
+    {
+      "variant": "island_events_cheat_upgrades",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "island_events"
+      ],
+      "sha256": "c2b1e508d1a0d0bb863300537064b1a4b7a7ab7291e6af9bdd54388fa8e02940",
+      "size": 1887744
+    },
+    {
+      "variant": "island_events_cheat_upgrades_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "island_events"
+      ],
+      "sha256": "3b947d0613ff564b5a55766f57c50fef5de759fde96a918546d5c1453aa44422",
+      "size": 1933312
+    },
+    {
+      "variant": "island_events_cheat_upgrades_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "ff3e6ab96b1bda5b0cd671099416a09ef45b5ad4b7c6610d0b1fa23275915a76",
+      "size": 1946624
+    },
+    {
+      "variant": "island_events_cheat_upgrades_holiday_ornaments",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events"
+      ],
+      "sha256": "e2a54c60a3fc08dc5a5194de45b80ea30a68b966f84d4ef394ad9ecce3e52602",
+      "size": 1889792
+    },
+    {
+      "variant": "island_events_cheat_upgrades_holiday_ornaments_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events"
+      ],
+      "sha256": "edf8be4e0edc3890772d04d2e47b5dbdc7704f4107a0e09b7ac5f2f386698424",
+      "size": 1935872
+    },
+    {
+      "variant": "island_events_cheat_upgrades_holiday_ornaments_mobile_renovations",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "af71580af86dfdcf3cbc20ec8d3fbe977353258cba24a2d0ab25367096d94a44",
+      "size": 1904128
+    },
+    {
+      "variant": "island_events_cheat_upgrades_mobile_renovations",
+      "requires": [
+        "cheat_upgrades",
+        "core_executable",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "f16365cb9ba2e7189ee308b40177b6cdffc57a0b05d808f3f7761c8cdf019501",
+      "size": 1902080
+    },
+    {
+      "variant": "island_events_holiday_ornaments",
+      "requires": [
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events"
+      ],
+      "sha256": "df963fd1f4476d8dd3e2dac023d5ea374b34c191ddd9a940a6935afb46784fe6",
+      "size": 1887744
+    },
+    {
+      "variant": "island_events_holiday_ornaments_behavior_patches",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events"
+      ],
+      "sha256": "7677693444a52cea168d946df925a1e0380fcce7089123bcfcbd2288804150e0",
+      "size": 1932288
+    },
+    {
+      "variant": "island_events_holiday_ornaments_behavior_patches_mobile_renovations",
+      "requires": [
+        "behavior_patches",
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "2b8edf61e666a44e48dda1d6dd32238e25a09a2aef22a58bc41f732058e66093",
+      "size": 1946624
+    },
+    {
+      "variant": "island_events_holiday_ornaments_mobile_renovations",
+      "requires": [
+        "core_executable",
+        "holiday_ornaments_collection",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "8510f7ac21a135de7b79a6ff291243441ee69df5089dfb988371380305bec072",
+      "size": 1902080
+    },
+    {
+      "variant": "island_events_mobile_renovations",
+      "requires": [
+        "core_executable",
+        "island_events",
+        "mobile_renovations"
+      ],
+      "sha256": "fa0beb75560d6714c6e2999994a98f08823d1a27d9aee22b719cfcbf6154f9d3",
+      "size": 1899008
+    },
+    {
+      "variant": "mobile_renovations",
+      "requires": [
+        "core_executable",
+        "mobile_renovations"
+      ],
+      "sha256": "2a56ab0e529d593328ac054f7de13909e96c64878d577e2d6caf71a4ae1f34df",
+      "size": 1868288
+    }
+  ]
+}

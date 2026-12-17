@@ -19,6 +19,7 @@
 // time). The save folder is runtime/native/common/save_folder.h's, the one native resolver (Custom Save Folder).
 
 #include "../common/save_folder.h"
+#include "../common/long_path.h"
 #pragma comment(lib, "gdi32.lib")     // a list's widest row (its horizontal scroll bar)
 
 static const wchar_t kCeWrittenFile[] = L"Written Events.dat";
@@ -29,23 +30,37 @@ static const wchar_t *gTestWrittenFolder;   // the harness's folder for the file
 // The written events' file: <the save folder: Documents, or the copy's picked folder>\LDW\<the game's file name cut
 // at its first dot, as the game's own ldwGameState::MakePath>\Virtual Families 2 Patcher Data\Custom Events\Written
 // Events.dat (the save folder from vf_save_folder_w, the one native resolver). `make`: its folders are made (only when
-// an event is saved).
+// an event is saved). `out` has CE_PATH_ROOM characters: the plain path, which a deep save folder can take past
+// MAX_PATH; every file call goes by CeLongName's form of it (and of each name made from it).
+enum { CE_PATH_ROOM = VF2_LONG_ROOM };
+
+// `plain`'s name for a file call: itself, or past MAX_PATH its long form (runtime/native/common/long_path.h, the one
+// long-path helper). False when even that cannot be made.
+static bool CeLongName(const wchar_t *plain, wchar_t *out) {
+    return vf2_long_path_w(plain, out, CE_PATH_ROOM) != 0;
+}
+
+static void CeMakeFolder(const wchar_t *plain) {
+    wchar_t name[CE_PATH_ROOM];
+    if (CeLongName(plain, name)) CreateDirectoryW(name, 0);
+}
+
 static bool CeWrittenPath(wchar_t *out, bool make) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (!gTestWrittenFolder) return false;
-    if (make) CreateDirectoryW(gTestWrittenFolder, 0);
-    return _snwprintf_s(out, MAX_PATH, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
+    if (make) CeMakeFolder(gTestWrittenFolder);
+    return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
 #else
     // the game's own save folder, then two of ours (written as one path, made one at a time).
-    wchar_t path[MAX_PATH];
-    if (!vf_save_folder_w(path, MAX_PATH, make ? 1 : 0)) return false;
+    wchar_t path[CE_PATH_ROOM];
+    if (!vf_save_folder_w(path, CE_PATH_ROOM, make ? 1 : 0)) return false;
     const wchar_t *parts[2] = { L"\\Virtual Families 2 Patcher Data", L"\\Custom Events" };
     for (int k = 0; k < 2; ++k) {
-        if (wcscat_s(path, MAX_PATH, parts[k]) != 0) return false;
-        if (make) CreateDirectoryW(path, 0);
+        if (wcscat_s(path, CE_PATH_ROOM, parts[k]) != 0) return false;
+        if (make) CeMakeFolder(path);
     }
-    if (wcscat_s(path, MAX_PATH, L"\\") != 0 || wcscat_s(path, MAX_PATH, kCeWrittenFile) != 0) return false;
-    return wcscpy_s(out, MAX_PATH, path) == 0;
+    if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, kCeWrittenFile) != 0) return false;
+    return wcscpy_s(out, CE_PATH_ROOM, path) == 0;
 #endif
 }
 
@@ -388,9 +403,10 @@ static bool gCeWrittenKept;     // the damaged written file is copied aside alre
 static bool CeSaveWritten(const WEvent *const *events, int n) {
     CeBytes b;
     CeWriteEvents(b, events, n);
-    wchar_t path[MAX_PATH], temp[MAX_PATH];
-    if (!b.ok || !CeWrittenPath(path, true)) return false;
-    if (_snwprintf_s(temp, MAX_PATH, _TRUNCATE, L"%s.new", path) <= 0) return false;
+    wchar_t plain[CE_PATH_ROOM], plainTemp[CE_PATH_ROOM], path[CE_PATH_ROOM], temp[CE_PATH_ROOM];
+    if (!b.ok || !CeWrittenPath(plain, true)) return false;
+    if (_snwprintf_s(plainTemp, CE_PATH_ROOM, _TRUNCATE, L"%s.new", plain) <= 0) return false;
+    if (!CeLongName(plain, path) || !CeLongName(plainTemp, temp)) return false;
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestSaveFails) { --gTestSaveFails; return false; }
 #endif
@@ -409,8 +425,9 @@ static bool CeSaveWritten(const WEvent *const *events, int n) {
             copied = true;
         }
         for (int k = 1; k <= 99 && !copied; ++k) {
-            wchar_t kept[MAX_PATH];
-            if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, k == 1 ? L"%s.damaged" : L"%s.damaged%d", path, k) <= 0)
+            wchar_t plainKept[CE_PATH_ROOM], kept[CE_PATH_ROOM];
+            if (_snwprintf_s(plainKept, CE_PATH_ROOM, _TRUNCATE, k == 1 ? L"%s.damaged" : L"%s.damaged%d", plain,
+                             k) <= 0 || !CeLongName(plainKept, kept))
                 return false;
             if (GetFileAttributesW(kept) != INVALID_FILE_ATTRIBUTES) continue;   // an earlier one: kept as it is
             if (!CopyFileW(path, kept, TRUE)) return false;                     // never over another file
@@ -483,10 +500,11 @@ static int CeCommit(int index, const WEvent *changed) {
 // (over any older copy), so a delete can be undone by hand (the area 1 spec). False when there was a file and it could
 // not be copied: then nothing is deleted.
 static bool CeKeepBeforeDelete() {
-    wchar_t path[MAX_PATH], kept[MAX_PATH];
-    if (!CeWrittenPath(path, false)) return false;
+    wchar_t plain[CE_PATH_ROOM], plainKept[CE_PATH_ROOM], path[CE_PATH_ROOM], kept[CE_PATH_ROOM];
+    if (!CeWrittenPath(plain, false) || !CeLongName(plain, path)) return false;
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) return true;   // nothing written yet: nothing to keep
-    if (_snwprintf_s(kept, MAX_PATH, _TRUNCATE, L"%s.before delete.bak", path) <= 0) return false;
+    if (_snwprintf_s(plainKept, CE_PATH_ROOM, _TRUNCATE, L"%s.before delete.bak", plain) <= 0) return false;
+    if (!CeLongName(plainKept, kept)) return false;
     return CopyFileW(path, kept, FALSE) != 0;
 }
 

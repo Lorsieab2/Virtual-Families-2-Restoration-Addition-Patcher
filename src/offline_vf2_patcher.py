@@ -2616,15 +2616,25 @@ def effective_settings_report(
             inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
         elif setting_id not in patcher_file_settings(manifest):
             inactive[setting_id] = "selected but inactive: no patch record uses this setting"
-    # A patcher-file setting (Content Filters, Content Notes) works exactly when its prerequisites took effect.
-    for setting_id, needs in patcher_file_settings(manifest).items():
-        if setting_id not in selected or setting_id not in settings:
-            continue
-        missing = sorted(needs - enabled)
-        if missing:
-            inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
-        else:
-            enabled.add(setting_id)
+    # A patcher-file setting (Content Filters, Content Notes) works exactly when its prerequisites took effect. One
+    # can need another (Every Random Event Can Happen needs More Events), and the manifest lists them in any order
+    # (alphabetically once built), so they are resolved together: any whose prerequisites have all taken effect is
+    # enabled, and that repeats until none changes. Only what is still waiting then is inactive.
+    pending = {
+        setting_id: needs
+        for setting_id, needs in patcher_file_settings(manifest).items()
+        if setting_id in selected and setting_id in settings
+    }
+    progress = True
+    while progress:
+        progress = False
+        for setting_id, needs in list(pending.items()):
+            if needs <= enabled:
+                enabled.add(setting_id)
+                del pending[setting_id]
+                progress = True
+    for setting_id, needs in pending.items():
+        inactive[setting_id] = "selected but inactive: requires " + ", ".join(sorted(needs - enabled))
     return {
         "enabled": enabled,
         "inactive": inactive,

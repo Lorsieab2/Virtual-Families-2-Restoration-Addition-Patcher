@@ -44,7 +44,7 @@ from test_b200_last_names import (NAME, SAVE_FOLDER, Family, _handler, _installe
                                   core_exe_bytes)
 
 VCVARS = os.environ.get("VF2_VCVARS32")
-HARNESS_CHECKS = 41
+HARNESS_CHECKS = 45
 LASTNAMES = (NATIVE / "b200lastnames" / "b200lastnames.cpp")
 
 
@@ -59,11 +59,25 @@ def test_the_setting_row():
     row = next(r for r in X.SETTINGS if r["id"] == "number_names_automatically")
     assert ids.index("number_names_automatically") == ids.index("last_names") + 1
     assert row["label"] == "Number Duplicate Names Automatically"
-    assert row["default"] is True and row["category"] == "optional"           # on by default, as in VV
+    # Off by default (the owner, 2026-12-17: "Off by default"); Owner's Defaults and Select All tick it.
+    assert row["default"] is False and row["category"] == "optional"
+    assert "Off by default; Owner's Defaults and Select All tick it." in row["description"]
+    assert "On by default" not in row["description"]
     assert "**Needs Last Names" in row["description"]
     assert "Virtual Families 2 Patcher\\Save N\\Data\\Number Names" in row["description"]
-    assert "number_names_automatically" in X.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
+    assert "number_names_automatically" not in X.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert "number_names_automatically" in X.SOURCE_BACKED_OPTIONAL_SETTINGS
+
+
+def test_off_by_default_ticked_by_owners_defaults_and_select_all():
+    """The owner, 2026-12-17 ("Off by default"): Default Patches leaves it off, Owner's Defaults and Select All
+    Patches tick it (an Optional patch, not Experimental), and a manifest row without "default" reads as off."""
+    import export_offline_patch_bundle as X
+    import offline_vf2_patcher_gui as gui
+    row = next(r for r in X.SETTINGS if r["id"] == "number_names_automatically")
+    assert row["default"] is False and row["category"] != "experimental"
+    assert "number_names_automatically" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+    assert "number_names_automatically" not in gui.SELECT_ALL_OFF_SETTING_IDS
 
 
 def test_the_exporter_ships_the_dll_only_with_the_last_names_loader(tmp_path):
