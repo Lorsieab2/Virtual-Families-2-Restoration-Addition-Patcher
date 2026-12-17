@@ -1112,8 +1112,10 @@ def facts() -> list[Fact]:
     # More Events (src/vf2_more_events.py): the patcher's own events, each line as the patcher builds it.
     import vf2_more_events as more_events
     me_events, me_mixers = more_events.events_for("VF2"), more_events.mixers_for("VF2")
-    me_total = len(me_events) + len(me_mixers)
-    me_emails = sum(ev.more.kind == "email" for ev in me_events) + sum(m.kind == "email" for m in me_mixers)
+    me_own = [ev for ev in me_events if not ev.more.pack]   # the packs' events come only with Family Event Packs
+    me_packs = len(me_events) - len(me_own)
+    me_total = len(me_own) + len(me_mixers)
+    me_emails = sum(ev.more.kind == "email" for ev in me_own) + sum(m.kind == "email" for m in me_mixers)
     add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds "
                    f"{me_total} Random Events, {me_emails} Email Events and {me_total - me_emails} Popup Events "
                    f"({len(me_mixers)} of them put together from the owner's lines each time, only from lines that "
@@ -1126,6 +1128,8 @@ def facts() -> list[Fact]:
                    "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
                    "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
                    "but a TV and a free tray slot. "
+                   f"Family Event Packs (off by default; needs More Events) adds {me_packs} more, family-friendly ones "
+                   "(marked \"only with Family Event Packs\"); with it off none of them comes or is listed. "
                    "Each one, with who it picks, what it needs and what each choice does:", C,
            "src/vf2_more_events.py; vf2customevents_b200.dll B200CustomEvents_Natural and MeCanHappen"))
     for ev in me_events:

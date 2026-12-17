@@ -120,8 +120,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
-  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and an earlier
-  family's Last Names record (`Data\Last Names\... - Save <N> (earlier family).dat`).
+  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and the Last Names
+  record of the family it started over, set aside first as `Data\Last Names\... - Save <N> (earlier family).dat`.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
@@ -640,11 +640,11 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-82 now (79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+83 now (82 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 82 defined, less 2
-without packaged assets, plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 83 defined, less 2
+without packaged assets, plus 1 generated, is the 82 the GUI shows now (81 before Family Event Packs, as B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -1431,6 +1431,22 @@ release bundle, like almost everything else)
   call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
   Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
   `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
+- **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **on by default**, as the
+  Virtual Villagers patcher's "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a
+  baby named like a living family member is numbered the moment it is conceived, right after its last name: it takes
+  the next number after the highest one a living namesake holds, an unnumbered one counting as I ("Chip Kenobi" is
+  born "Chip Kenobi II"), and never a number given before: every number given, by the DLL or by Repair Saves & Logs'
+  Number duplicate names, is kept in `Virtual Families 2 Patcher\Save N\Data\Number Names\Virtual Families 2 Number
+  Names - Save N.dat` (the Virtual Villagers patcher's file, header `VF2 NUMBER NAMES v1`, with the save's own
+  `auto<TAB>on/off` line). A name that already ends in a numeral, or a numbered name longer than 18 bytes, is left for
+  Repair. Each save's own setting is Repair Saves & Logs' **Number family members who share a name automatically** tick
+  (the file's `auto` line, the Virtual Villagers patcher's tick and its hold of the Number duplicate names row): off,
+  that save's babies are not numbered. `vf2numbers_b200.dll` (`runtime\native\build_b200numbers.bat`) holds no game address and installs no hook:
+  `vf2lastnames_b200.dll` loads it while `vf2numbers.ini` says `NumberNamesAutomatically=1` and asks it for each
+  baby's number in its Impregnate handlers, reading the others at home from the household array the baby is in (no
+  new pin, no executable byte). A new family sets the earlier family's file aside, as the Last Names record. **Not
+  live tested.** See `docs/NUMBER_NAMES.md`; tests: `tests/test_b200_number_names.py`,
+  `tests/test_number_and_cut_names.py`.
 
 - **Family Statistics** (`family_statistics`, an Optional patch, **on by default**, **requires the Family History
   log**; new after B210, **DLL only: no executable byte, no matrix rebuild for it**) - the Virtual Villagers patcher's
