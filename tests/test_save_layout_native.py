@@ -105,7 +105,7 @@ def test_the_header_tables_are_the_python_routers():
     # temporary file kept out of a link has the older layout's two folders made for it, asked by vf2_layout_temp)
     code = "\n".join(line for _n, line in code_lines(text))
     helper = re.search(r"static __inline int vf2_layout_helper_at\(.*?\n}\n", code, re.S)
-    assert helper and helper.group(0).count("CreateDirectoryA(") == 1 and "if (make)" in helper.group(0)
+    assert helper and helper.group(0).count("vf2_long_CreateDirectory(") == 1 and "if (make)" in helper.group(0)
     rest = code.replace(helper.group(0), "")
     for word in ("CreateDirectory", "MoveFile", "CreateFile", "WriteFile", "RemoveDirectory"):
         assert word not in rest, word
@@ -114,9 +114,9 @@ def test_the_header_tables_are_the_python_routers():
         assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
     # removals: vf2_layout_remove's two, and vf2_layout_moved's one (the other place's earlier copy, once the routed
     # file was rotated away by its writer)
-    assert code.count("DeleteFileA(") == 3 and "vf2_layout_remove(const char *older)" in code
+    assert code.count("vf2_long_DeleteFile(") == 3 and "vf2_layout_remove(const char *older)" in code
     moved = re.search(r"static __inline void vf2_layout_moved\(const char \*routed\).*?\n}\n", code, re.S)
-    assert moved and moved.group(0).count("DeleteFileA(") == 1
+    assert moved and moved.group(0).count("vf2_long_DeleteFile(") == 1
 
 
 def test_every_approved_caller_asks_the_router():
@@ -329,6 +329,89 @@ int main() {
 '''
 
 
+LONG_HARNESS = r'''// The test harness of runtime/native/common/long_path.h (tests/test_save_layout_native.py). Never shipped.
+// One question a line on stdin, its fields separated by tabs; one answer a line on stdout: "ok ..." or "error <n>".
+//   form <path>                the long form (in the ANSI code page)
+//   mkdir <path>               vf2_long_CreateDirectory
+//   write <path> <text>        vf2_long_CreateFile (CREATE_ALWAYS), the text written
+//   read <path>                vf2_long_CreateFile (OPEN_EXISTING): the text
+//   append <path> <text>       vf2_long_CreateFile (FILE_APPEND_DATA, OPEN_ALWAYS)
+//   move <from> <to> <flags>   vf2_long_MoveFileEx
+//   attributes <path>          vf2_long_GetFileAttributes
+//   find <path>                vf2_long_find: the attributes
+//   delete <path>              vf2_long_DeleteFile
+#include "long_path.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static char Line[8192];
+
+static void Answer(BOOL ok) {
+    if (ok) printf("ok\n");
+    else printf("error %lu\n", GetLastError());
+}
+
+int main() {
+    while (fgets(Line, sizeof(Line), stdin)) {
+        char *field[4] = {Line, 0, 0, 0};
+        int count = 1;
+        for (char *p = Line; *p; ++p) {
+            if (*p == '\r' || *p == '\n') { *p = 0; break; }
+            if (*p == '\t' && count < 4) { *p = 0; field[count++] = p + 1; }
+        }
+        if (!lstrcmpA(field[0], "form") && count == 2) {
+            wchar_t wide[VF2_LONG_ROOM];
+            char narrow[4 * VF2_LONG_ROOM];
+            unsigned n = vf2_long_form(field[1], vf2_long_len(field[1]), wide, VF2_LONG_ROOM);
+            if (!n) { printf("error 0\n"); }
+            else {
+                WideCharToMultiByte(CP_ACP, 0, wide, -1, narrow, sizeof(narrow), 0, 0);
+                printf("ok %s\n", narrow);
+            }
+        } else if (!lstrcmpA(field[0], "mkdir") && count == 2) {
+            Answer(vf2_long_CreateDirectory(field[1], 0));
+        } else if ((!lstrcmpA(field[0], "write") || !lstrcmpA(field[0], "append")) && count == 3) {
+            int append = !lstrcmpA(field[0], "append");
+            HANDLE h = vf2_long_CreateFile(field[1], append ? FILE_APPEND_DATA : GENERIC_WRITE, 0, 0,
+                                           append ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+            DWORD put = 0;
+            if (h == INVALID_HANDLE_VALUE) { Answer(FALSE); continue; }
+            BOOL ok = WriteFile(h, field[2], vf2_long_len(field[2]), &put, 0);
+            CloseHandle(h);
+            Answer(ok);
+        } else if (!lstrcmpA(field[0], "read") && count == 2) {
+            char data[256];
+            DWORD got = 0;
+            HANDLE h = vf2_long_CreateFile(field[1], GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING,
+                                           FILE_ATTRIBUTE_NORMAL, 0);
+            if (h == INVALID_HANDLE_VALUE) { Answer(FALSE); continue; }
+            ReadFile(h, data, sizeof(data) - 1, &got, 0);
+            CloseHandle(h);
+            data[got] = 0;
+            printf("ok %s\n", data);
+        } else if (!lstrcmpA(field[0], "move") && count == 4) {
+            Answer(vf2_long_MoveFileEx(field[1], field[2], (DWORD)atoi(field[3])));
+        } else if (!lstrcmpA(field[0], "attributes") && count == 2) {
+            DWORD a = vf2_long_GetFileAttributes(field[1]);
+            if (a == INVALID_FILE_ATTRIBUTES) Answer(FALSE);
+            else printf("ok %lu\n", a);
+        } else if (!lstrcmpA(field[0], "find") && count == 2) {
+            DWORD a = 0, tag = 0;
+            FILETIME t;
+            if (!vf2_long_find(field[1], &a, &t, &tag)) Answer(FALSE);
+            else printf("ok %lu\n", a);
+        } else if (!lstrcmpA(field[0], "delete") && count == 2) {
+            Answer(vf2_long_DeleteFile(field[1]));
+        } else {
+            printf("?\n");
+        }
+        fflush(stdout);
+    }
+    return 0;
+}
+'''
+
+
 def build_harness(tmp_path_factory, name: str, source: str):
     """`source` compiled with the header (/W4 /WX, the DLLs' warnings) into `name`.exe, answering on stdin."""
     if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
@@ -362,6 +445,81 @@ def router(tmp_path_factory):
 def helpers(tmp_path_factory):
     """The header compiled into the helper files' harness (vf2_layout_helper, vf2_layout_temp), answering on stdin."""
     return build_harness(tmp_path_factory, "save_layout_helpers", HELPER_HARNESS)
+
+
+@pytest.fixture(scope="module")
+def long_calls(tmp_path_factory):
+    """runtime/native/common/long_path.h compiled into its harness, answering on stdin."""
+    return build_harness(tmp_path_factory, "long_path_harness", LONG_HARNESS)
+
+
+# ---- long_path.h: every DLL's file call on a save's path, past MAX_PATH too
+
+def test_the_long_form_is_made_as_the_wipe_made_it(long_calls):
+    """#781's LongPath, now shared: a drive path and a server's get the "\\\\?\\" prefix, "/" becomes "\\", no trailing
+    "\\"; a path already in that form, or not a whole one, is kept as it is."""
+    asked = ["C:\\Users\\A\\Documents\\LDW\\VF2\\", "C:/Users/A/x.dat", "\\\\server\\share\\LDW\\x.dat",
+             "\\\\?\\C:\\already\\x.dat", "relative\\x.dat"]
+    assert long_calls(*[f"form\t{p}" for p in asked]) == [
+        "ok \\\\?\\C:\\Users\\A\\Documents\\LDW\\VF2", "ok \\\\?\\C:\\Users\\A\\x.dat",
+        "ok \\\\?\\UNC\\server\\share\\LDW\\x.dat", "ok \\\\?\\C:\\already\\x.dat", "ok relative\\x.dat"]
+
+
+def test_every_call_works_past_max_path(long_calls, tmp_path):
+    """A folder past MAX_PATH (and a file in it past it): made, written, read, appended, replaced by a move with the
+    writers' flags, looked at and removed, exactly as a short path is."""
+    deep = tmp_path
+    while len(str(deep)) < 300:
+        deep = deep / ("f" * 40)
+    folders = []
+    at = deep
+    while at != tmp_path:
+        folders.insert(0, at)
+        at = at.parent
+    assert long_calls(*[f"mkdir\t{f}" for f in folders]) == ["ok"] * len(folders)
+    assert lp.long_path(deep).is_dir()
+    file, temp = deep / "Virtual Families 21.ldw.dat", deep / "Virtual Families 21.ldw.dat.tmp"
+    assert long_calls(f"write\t{temp}\tnew", f"write\t{file}\told", f"move\t{temp}\t{file}\t9",
+                      f"read\t{file}", f"append\t{file}\t+", f"read\t{file}") == ["ok", "ok", "ok", "ok new", "ok",
+                                                                                   "ok new+"]
+    assert not lp.long_path(temp).exists() and lp.long_path(file).read_bytes() == b"new+"
+    assert long_calls(f"attributes\t{deep}", f"find\t{file}")[0] == "ok 16"
+    assert long_calls(f"move\t{file}\t{deep / 'aside.dat'}\t0", f"delete\t{deep / 'aside.dat'}",
+                      f"read\t{file}") == ["ok", "ok", "error 2"]
+    assert long_calls(f"mkdir\t{deep}") == ["error 183"]                  # ERROR_ALREADY_EXISTS, as it is
+
+
+def test_a_short_path_is_the_ansi_call_unchanged(long_calls, tmp_path):
+    """Below VF2_LONG_FROM the same ANSI call as before, with the same answers (an error stays that error)."""
+    file = tmp_path / "x.dat"
+    assert long_calls(f"write\t{file}\tshort", f"read\t{file}", f"delete\t{file}", f"delete\t{file}",
+                      f"read\t{tmp_path / 'none' / 'x.dat'}") == ["ok", "ok short", "ok", "error 2", "error 3"]
+    text = (NATIVE / "common" / "long_path.h").read_text(encoding="utf-8")
+    short = "if (vf2_long_short(path)) return "
+    for call, line in (("vf2_long_CreateFile", short + "CreateFileA(path, access, share, sa, disposition, flags, model);"),
+                       ("vf2_long_MoveFileEx",
+                        "if (vf2_long_short(from) && vf2_long_short(to)) return MoveFileExA(from, to, flags);"),
+                       ("vf2_long_DeleteFile", short + "DeleteFileA(path);"),
+                       ("vf2_long_GetFileAttributes", short + "GetFileAttributesA(path);"),
+                       ("vf2_long_CreateDirectory", short + "CreateDirectoryA(path, sa);")):
+        body = re.search(rf"static __inline \w+ {call}\(.*?\n}}\n", text, re.S)
+        assert body and line in body.group(0), call
+    assert "#define VF2_LONG_FROM 248 " in text
+
+
+def test_a_non_ascii_save_folder_past_max_path(long_calls, tmp_path):
+    """The game's paths are in the ANSI code page (cp1252 here): a save folder named with é is converted as the ANSI
+    call converts it (CP_ACP), so the file lands in that very folder."""
+    name = "Zoë Ångström"
+    try:
+        name.encode("mbcs", "strict")
+    except UnicodeEncodeError:
+        pytest.skip("this code page has no é")
+    deep = tmp_path / name / ("d" * (280 - len(str(tmp_path / name))))
+    lp.long_path(deep).mkdir(parents=True)
+    file = deep / "Virtual Families 21.ldw.dat"
+    assert long_calls(f"write\t{file}\tzoë", f"read\t{file}") == ["ok", "ok zoë"]
+    assert lp.long_path(file).read_bytes() == "zoë".encode("mbcs")
 
 
 def put(path: Path, data: bytes = b"x", written_ns: int | None = None) -> Path:
@@ -802,6 +960,55 @@ def test_a_link_on_the_files_way_is_the_helpers_too(router, helpers, tmp_path, j
     (line,) = router(f"note\t{link}\t{plus(old, '.tmp')}")
     assert line == layout.log_written(plus(old, ".tmp"))
     assert helper_place(helpers, "temp", old, ".tmp", str(link)) == (str(plus(old, ".tmp")), "")
+
+
+@pytest.mark.parametrize("where", ["at-save-1", "at-the-helper"])
+def test_a_link_past_max_path_is_still_found(router, helpers, tmp_path, junction, where):
+    """A save folder so deep that the save's own place, and the link on the way to it, are past MAX_PATH: the router
+    still looks at it (FindFirstFile by its long form, runtime/native/common/long_path.h), as Python's _link_at does,
+    and names the same link; the older place it answers is past MAX_PATH too, and is the one Python's route gives."""
+    save = tmp_path / ("d" * (230 - len(str(tmp_path))))
+    assert len(str(save / OWN / "Save 1")) > 260
+    old = put(old_children(save))
+    assert len(str(old)) > 260
+    if where == "at-save-1":
+        link = junction(save / OWN / "Save 1", tmp_path / "Outside")
+        (link / "Data" / "Children").mkdir(parents=True)
+        file_link = str(link)
+    else:
+        put(new_children(save), written_ns=T3)
+        link = junction(plus(new_children(save), ".tmp"), tmp_path / "Outside")
+        file_link = ""
+    assert agree(router, old) == ("OLDER", file_link)
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    assert helper_place(helpers, "helper", old, ".tmp", file_link) == (str(plus(old, ".tmp")), str(link))
+
+
+def test_a_deep_save_folders_file_is_removed_and_its_earlier_copy_too(router, tmp_path):
+    """The older place past MAX_PATH: vf2_layout_remove takes the file away (before long_path.h, DeleteFileA failed
+    there and the Time Skip that was over stayed, to be read back at the next load), and vf2_layout_moved finds a
+    rotated file gone."""
+    save = tmp_path / ("d" * (240 - len(str(tmp_path))))
+    old = put(old_children(save, 3), b"older")
+    assert len(str(old)) > 260
+    assert router(f"remove\t{old}") == ["removed"]
+    assert not lp.long_path(old).exists()
+    put(old, b"older")
+    assert agree(router, old)[0] == "OLDER"
+    assert router(f"moved\t{old}") == ["moved"]                         # still there: kept
+    assert lp.long_path(old).read_bytes() == b"older"
+
+
+def test_a_writers_temporary_file_past_max_path_gets_its_folders(helpers, tmp_path, junction):
+    """vf2_layout_temp in a deep save folder: the temporary file's own place in the save's own folder is a link, so the
+    older layout's two folders are made for it, past MAX_PATH (CreateDirectory by the long form)."""
+    save = tmp_path / ("d" * (215 - len(str(tmp_path))))
+    new = put(new_children(save))
+    link = junction(plus(new, ".tmp"), tmp_path / "Outside")
+    assert len(str(save / DATA / "Children")) > 248
+    assert helper_place(helpers, "temp", new, ".tmp") == (str(plus(old_children(save), ".tmp")), str(link))
+    assert lp.long_path(save / DATA / "Children").is_dir()
+    assert not any((tmp_path / "Outside").iterdir())
 
 
 @pytest.mark.parametrize("where", ["at-save-1", "at-the-helper"])

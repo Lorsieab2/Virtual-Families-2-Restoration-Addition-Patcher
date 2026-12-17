@@ -1431,41 +1431,15 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
 
 // The wide long-path form of the folder `path` (`len` characters) in `out` (`room` characters): "\\?\C:\..." (or
 // "\\?\UNC\server\share\..."), never ending in a backslash; a path that is not a whole one (no drive or server) as
-// it is. Its length; 0 when it cannot be made (does not fit or does not convert).
+// it is. Its length; 0 when it cannot be made (does not fit or does not convert). The one shared helper's
+// (../common/long_path.h vf2_long_form), which every DLL's file calls use past MAX_PATH.
 static unsigned LongPath(const char *path, unsigned len, wchar_t *out, unsigned room) {
-    if (len == 0 || room < 16) return 0;
-    unsigned at = 0, skip = 0;
-    bool slash0 = path[0] == '\\' || path[0] == '/', slash1 = len > 1 && (path[1] == '\\' || path[1] == '/');
-    bool drive = len > 2 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
-                 path[1] == ':' && (path[2] == '\\' || path[2] == '/');
-    if (len > 3 && slash0 && slash1 && (path[2] == '?' || path[2] == '.') && (path[3] == '\\' || path[3] == '/')) {
-        // already "\\?\..." or "\\.\...": as it is
-    } else if (slash0 && slash1) {                      // \\server\share -> \\?\UNC\server\share
-        static const wchar_t unc[] = L"\\\\?\\UNC";
-        for (; unc[at]; ++at) out[at] = unc[at];
-        skip = 1;
-    } else if (drive) {
-        static const wchar_t whole[] = L"\\\\?\\";
-        for (; whole[at]; ++at) out[at] = whole[at];
-    }
-    int got = MultiByteToWideChar(CP_ACP, 0, path + skip, (int)(len - skip), out + at, (int)(room - at - 1));
-    if (got <= 0) return 0;
-    for (unsigned i = at; i < at + (unsigned)got; ++i)
-        if (out[i] == L'/') out[i] = L'\\';             // the long form takes only backslashes
-    at += (unsigned)got;
-    while (at > 7 && out[at - 1] == L'\\') --at;        // "...\Save 1\" is "...\Save 1"
-    out[at] = 0;
-    return at;
+    return vf2_long_form(path, len, out, room);
 }
 
 // `s` (ASCII) added to the wide path `out` (`n` characters, `room` in all); false when it does not fit.
 static bool WideAscii(wchar_t *out, unsigned room, unsigned &n, const char *s) {
-    for (unsigned i = 0; s[i]; ++i) {
-        if (n + 1 >= room) return false;
-        out[n++] = (wchar_t)(unsigned char)s[i];
-    }
-    out[n] = 0;
-    return true;
+    return vf2_long_ascii(out, room, &n, s) != 0;
 }
 // GetFileAttributesW; `error`: 0 when it answered or the path is not there (file or path not found), else the Windows
 // error it could not be looked at with.

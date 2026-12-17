@@ -29,15 +29,17 @@
 
    The paths are ANSI, as the game's MakeGameStatePath builds them: their length in bytes is what the patcher's
    _fits counts (the longer of a path's UTF-16 units and its ANSI bytes; an ANSI path's units are never more than
-   its bytes). What is there is asked with FindFirstFileA on the exact path (never a pattern): its attributes, the
+   its bytes). What is there is asked with FindFirstFile on the exact path (never a pattern): its attributes, the
    time it was written and, for a reparse point, its tag (a link when the tag is a name surrogate, as
-   vf2_long_paths.is_link says). */
+   vf2_long_paths.is_link says). Every question, removal and folder here goes through long_path.h: a path past
+   MAX_PATH (a deep save folder) by its wide "\\?\" form, a shorter one by the ANSI call as before. */
 #pragma once
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include "long_path.h"   /* every file call on a save's path, past MAX_PATH too */
 
 #define VF2_LAYOUT_DATA "Virtual Families 2 Patcher Data"     /* the older layout: one folder for every save */
 #define VF2_LAYOUT_SAVES "Virtual Families 2 Patcher"         /* the save's own folder: SAVES\Save <S> */
@@ -45,7 +47,9 @@
 #define VF2_LAYOUT_MAX_PATH 260        /* the games' path limit: a save's own place that would not fit is never used */
 /* the longest helper name a writer adds (".unreadable-<k>.dat", ".revive-tmp") */
 #define VF2_LAYOUT_HELPER_ROOM 32
-#define VF2_LAYOUT_CAP (VF2_LAYOUT_MAX_PATH + 64)   /* every path buffer here */
+/* every path buffer here: a save's path (under MAX_PATH) with the deepest place the router builds from it (its own
+   place, "Virtual Families 2 Patcher\Save <S>\Data\<Kind>\", is 48 to 60 characters longer than the save's name) */
+#define VF2_LAYOUT_CAP (VF2_LAYOUT_MAX_PATH + 128)
 
 /* The kinds that move, as src/vf2_save_layout.py KINDS names them (tests/test_save_layout_native.py compares the
    two), with the extension of their files: X(the caller's name, the kind folder, the extension). */
@@ -159,14 +163,15 @@ static __inline unsigned vf2_layout_unit(const char *name, unsigned n, const cha
     return 0;
 }
 
-/* What is at `path` (FindFirstFileA on the exact path); `written` (optional) gets its last write time, `link`
-   (optional) whether it is a link (a reparse point whose tag is a name surrogate: a junction or a symbolic link). */
+/* What is at `path` (FindFirstFile on the exact path, vf2_long_find: past MAX_PATH too); `written` (optional) gets
+   its last write time, `link` (optional) whether it is a link (a reparse point whose tag is a name surrogate: a
+   junction or a symbolic link). */
 static __inline int vf2_layout_stat(const char *path, ULONGLONG *written, int *link) {
-    WIN32_FIND_DATAA found;
-    HANDLE h = FindFirstFileA(path, &found);
+    DWORD attributes = 0, tag = 0;
+    FILETIME time;
     if (written) *written = 0;
     if (link) *link = 0;
-    if (h == INVALID_HANDLE_VALUE) {
+    if (!vf2_long_find(path, &attributes, &time, &tag)) {
         DWORD e = GetLastError();
         /* certainly not there: what Python's os.stat raises FileNotFoundError or NotADirectoryError for */
         return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND || e == ERROR_INVALID_DRIVE ||
@@ -174,12 +179,9 @@ static __inline int vf2_layout_stat(const char *path, ULONGLONG *written, int *l
                e == ERROR_BAD_PATHNAME || e == ERROR_FILENAME_EXCED_RANGE || e == ERROR_DIRECTORY
             ? VF2_LAYOUT_ABSENT : VF2_LAYOUT_UNKNOWN;
     }
-    FindClose(h);
-    if (written)
-        *written = ((ULONGLONG)found.ftLastWriteTime.dwHighDateTime << 32) | found.ftLastWriteTime.dwLowDateTime;
-    if (link)
-        *link = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && (found.dwReserved0 & 0x20000000u) ? 1 : 0;
-    return (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? VF2_LAYOUT_FOLDER : VF2_LAYOUT_FILE;
+    if (written) *written = ((ULONGLONG)time.dwHighDateTime << 32) | time.dwLowDateTime;
+    if (link) *link = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) && (tag & 0x20000000u) ? 1 : 0;
+    return (attributes & FILE_ATTRIBUTE_DIRECTORY) ? VF2_LAYOUT_FOLDER : VF2_LAYOUT_FILE;
 }
 
 /* The parts of an older-layout path: the folder that holds VF2_LAYOUT_DATA (`base` characters, its separator
@@ -334,7 +336,7 @@ static __inline void vf2_layout_remove(const char *older) {
     char own[VF2_LAYOUT_CAP], unit[VF2_LAYOUT_CAP], step[VF2_LAYOUT_CAP];
     unsigned base = 0, name = 0, depth;
     int kind = -1, slot = 0, isLink = 0;
-    DeleteFileA(older);
+    vf2_long_DeleteFile(older);
     if (!vf2_layout_parts(older, &base, &kind, &name, unit, &slot) ||
         !vf2_layout_own(older, base, kind, slot, older + name, 5, own, sizeof(own)))
         return;
@@ -342,7 +344,7 @@ static __inline void vf2_layout_remove(const char *older) {
         if (!vf2_layout_own(older, base, kind, slot, unit, depth, step, sizeof(step))) return;
         if (vf2_layout_stat(step, 0, &isLink) != VF2_LAYOUT_FOLDER || isLink) return;   /* not there, or a link */
     }
-    if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) DeleteFileA(own);
+    if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) vf2_long_DeleteFile(own);
 }
 
 /* The older layout's path of the file at `path`, a place vf2_layout_route gave (either one), into out (cap, the nul
@@ -374,7 +376,7 @@ static __inline void vf2_layout_moved(const char *routed) {
     if (!routed || vf2_layout_stat(routed, 0, 0) != VF2_LAYOUT_ABSENT) return;   /* still there (or not examinable) */
     if (!vf2_layout_older_of(routed, older, sizeof(older))) return;
     if (vf2_layout_route(older, again, sizeof(again), 0, 0) == VF2_LAYOUT_FAILED) return;
-    if (vf2_layout_stat(again, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) DeleteFileA(again);
+    if (vf2_layout_stat(again, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) vf2_long_DeleteFile(again);
 }
 
 /* The writer's log line, right after it wrote `written` (the older place, as vf2_layout_route gave it) because of
@@ -463,7 +465,7 @@ static __inline int vf2_layout_helper_at(const char *path, const char *suffix, c
                     unsigned end = i ? nameAt - 1 : base + sizeof(VF2_LAYOUT_DATA) - 1;
                     char kept = older[end];
                     older[end] = 0;
-                    CreateDirectoryA(older, 0);
+                    vf2_long_CreateDirectory(older, 0);
                     older[end] = kept;
                 }
             }

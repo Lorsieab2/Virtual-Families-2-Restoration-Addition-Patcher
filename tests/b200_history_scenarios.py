@@ -273,8 +273,8 @@ class FileSystem:
         def find_first(e, wide=False):
             pattern, out = (long_form(e.wstr(e.arg(0))) if wide else e.cstr(e.arg(0))), e.arg(1)
             if "*" not in pattern:
-                assert not wide, "the router asks with FindFirstFileA"
-                return exact(e)
+                # the router's exact question: a path past MAX_PATH by its long form (runtime/native/common/long_path.h)
+                return e._wide_to_ansi("FindFirstFileW") if wide else exact(e)
             assert pattern.endswith("\\*"), pattern
             folder = fs.key(pattern[:-2])
             if folder not in fs.dirs:
