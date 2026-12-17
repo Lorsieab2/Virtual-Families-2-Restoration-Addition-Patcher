@@ -229,10 +229,14 @@ class FileSystem:
                 src, dst = e.cstr(e.arg(0)), e.cstr(e.arg(1))
             flags = e.arg(2)
             fs.log.append((name, src, dst, flags))
-            # MOVEFILE_REPLACE_EXISTING (1) always; MOVEFILE_WRITE_THROUGH (8) allowed (Start Over's set-aside of the
-            # Last Names record passes 1 | 8 = 9); never MOVEFILE_COPY_ALLOWED (2) or any other flag
-            assert flags in (1, 9), (
-                "MOVEFILE_REPLACE_EXISTING, optionally with MOVEFILE_WRITE_THROUGH, and nothing else: got %#x" % flags)
+            # MOVEFILE_REPLACE_EXISTING (1) and MOVEFILE_WRITE_THROUGH (8), alone or together (Start Over's set-aside
+            # of the Last Names record passes 8 alone: it never replaces an earlier family's file); never
+            # MOVEFILE_COPY_ALLOWED (2) or any other flag
+            assert flags in (1, 8, 9), (
+                "MOVEFILE_REPLACE_EXISTING and/or MOVEFILE_WRITE_THROUGH, and nothing else: got %#x" % flags)
+            if not flags & 1 and (fs.key(dst) in fs.files or fs.key(dst) in fs.dirs):
+                fs.last_error = 183                 # ERROR_ALREADY_EXISTS: a move without REPLACE_EXISTING
+                return 0, 12
             data = fs.files.pop(fs.key(src), None)
             if data is None or fs.parent(dst) not in fs.dirs:
                 fs.last_error = ERROR_FILE_NOT_FOUND

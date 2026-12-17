@@ -639,15 +639,21 @@ def _start_over_harness(build: Path) -> Path:
 
 def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_source():
     """Start Over moves the family's Last Names record aside before the wipe, by b200lastnames' new-family rule
-    (SetAside(slot, "Last Names"): the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no
-    record, nothing moved), so the family that was started over is the "(earlier family)" one, as after a new family in
-    a used slot."""
+    (SetAside(slot, "Last Names"): the record moved to "... (earlier family).dat", or to the first free numbered
+    "... (earlier family) <k>.dat" when one is there, never replacing anything (no MOVEFILE_REPLACE_EXISTING: the
+    owner, 2026-12-17); no record, nothing moved), so the family that was started over is kept as an earlier family,
+    as after a new family in a used slot."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
     rule = names[names.index("static void SetAside(int slot, const char *what) {"):]
     rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
     assert "if (vf2_long_GetFileAttributes(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
-    assert "if (vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;" in rule
+    assert ("if (AsideTarget(path, aside, to, sizeof(to)) && vf2_long_MoveFileEx(path, to, MOVEFILE_WRITE_THROUGH)) "
+            "return;") in rule
+    target = names[names.index("static bool AsideTarget("):names.index("static void MakeFolders(")]
+    assert "if (Exists(aside) ? NumberedAside(path, out, cap) : Append(out, 0, cap, aside) + 1 < cap) return true;" \
+        in target
+    assert "REPLACE_EXISTING" not in rule and "REPLACE_EXISTING" not in target
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
     mine = text[text.index("static void KeepLastNames("):text.index("static void __fastcall StartOverHook(")]
@@ -657,7 +663,8 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     assert "if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;" in mine
     # a record not set aside is kept by the wipe (LiveLastNamesKept), whatever stopped it but "not there", and said;
     # never through a link (as DeleteTree): Data and Data\Last Names are each looked at
-    assert "if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {" in mine
+    assert "if (!MoveFileExW(path, aside, MOVEFILE_WRITE_THROUGH)) {" in mine and "REPLACE_EXISTING" not in mine
+    assert "for (unsigned k = 2; old != INVALID_FILE_ATTRIBUTES; ++k) {" in mine   # never over an earlier one
     assert "if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);" in mine
     assert "if (error) { KeepLastNames(slot, error); return; }" in mine
     assert "LiveLastNamesKept = slot;" in mine and "LastNamesNotSetAside = error" in mine
@@ -670,9 +677,10 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
 
 
 def test_start_over_keeps_the_family_it_started_over_as_the_earlier_family(tmp_path):
-    """Start Over in Save 3: the family's Last Names record becomes the "(earlier family)" file byte for byte (an
-    older one there is replaced, as a new family replaces it), its logs go, and the record's Kept: line names it. A
-    second Start Over does the same with the next family's record."""
+    """Start Over in Save 3: the family's Last Names record is set aside byte for byte, to "(earlier family) 2.dat"
+    since an older "(earlier family)" file is there (never replaced: the owner, 2026-12-17), its logs go, and the
+    record's Kept: line names them. A second Start Over sets the next family's record aside as "(earlier family)
+    3.dat"; every earlier family's file stays."""
     harness = _start_over_harness(tmp_path / "build")
     slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
     older = b"rule\tfather\r\nused\tAbbott\r\n"
@@ -687,19 +695,36 @@ def test_start_over_keeps_the_family_it_started_over_as_the_earlier_family(tmp_p
     (slot / LIVE_LAST_NAMES).write_bytes(started_over)
     r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert _lines(r.stdout) == [REMOVED.format("3 files"), "  Kept: the earlier family's Last Names file"], r.stdout
-    assert (slot / EARLIER_LAST_NAMES).read_bytes() == started_over
+    kept = "  Kept: the earlier families' Last Names files"
+    second, third = (slot / EARLIER_LAST_NAMES.replace(").dat", f") {k}.dat") for k in (2, 3))
+    assert _lines(r.stdout) == [REMOVED.format("3 files"), kept], r.stdout
+    assert second.read_bytes() == started_over and (slot / EARLIER_LAST_NAMES).read_bytes() == older
     assert not (slot / LIVE_LAST_NAMES).exists()
     assert all(not (slot / name).exists() for name in logs)
-    # the next family plays, and is started over too: its record replaces the earlier one
+    # the next family plays, and is started over too: its record goes to the next number
     next_family = b"rule\trandom\r\nused\tCarter\r\n"
     (slot / LIVE_LAST_NAMES).write_bytes(next_family)
     (slot / logs[0]).parent.mkdir(parents=True, exist_ok=True)
     (slot / logs[0]).write_bytes(b"x")
     r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier family's Last Names file"], r.stdout
-    assert (slot / EARLIER_LAST_NAMES).read_bytes() == next_family
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), kept], r.stdout
+    assert third.read_bytes() == next_family
+    assert second.read_bytes() == started_over and (slot / EARLIER_LAST_NAMES).read_bytes() == older
+    assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == sorted(
+        [Path(EARLIER_LAST_NAMES).name, second.name, third.name])
+
+
+def test_start_over_with_no_earlier_file_sets_the_record_aside_as_the_earlier_one(tmp_path):
+    """No "(earlier family)" file yet: the record becomes it, byte for byte."""
+    harness = _start_over_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    (slot / LIVE_LAST_NAMES).parent.mkdir(parents=True)
+    (slot / LIVE_LAST_NAMES).write_bytes(b"rule\tmother\r\n")
+    r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == [REMOVED.format("0 files"), "  Kept: the earlier family's Last Names file"], r.stdout
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"rule\tmother\r\n"
     assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == [Path(EARLIER_LAST_NAMES).name]
 
 
@@ -722,9 +747,9 @@ def test_start_over_with_no_last_names_record_keeps_the_earlier_one_as_it_is(tmp
 
 
 def test_start_over_keeps_the_record_it_could_not_set_aside(tmp_path):
-    """The older "(earlier family)" file cannot be replaced (read-only here; open elsewhere is the same): the record is
-    not set aside, so the wipe keeps it where it is, byte for byte, as it keeps the older one; the family's logs still
-    go, and the Kept: line names both files."""
+    """The record is held open by another program, so it cannot be moved: it is not set aside, so the wipe keeps it
+    where it is, byte for byte, as it keeps the older "(earlier family)" one; the family's logs still go, and the
+    Kept: line names both files."""
     harness = _start_over_harness(tmp_path / "build")
     slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
     older, started_over = b"rule\tfather\r\nused\tAbbott\r\n", b"rule\tmother\r\nused\tBaker\r\n"
@@ -734,28 +759,28 @@ def test_start_over_keeps_the_record_it_could_not_set_aside(tmp_path):
     (slot / EARLIER_LAST_NAMES).parent.mkdir(parents=True)
     (slot / EARLIER_LAST_NAMES).write_bytes(older)
     (slot / LIVE_LAST_NAMES).write_bytes(started_over)
-    os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
-    try:
+    with open(slot / LIVE_LAST_NAMES, "rb"):          # no FILE_SHARE_DELETE: it cannot be moved
         r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
-    finally:
-        os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
     assert r.returncode == 0, r.stdout + r.stderr
     assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over
     assert (slot / EARLIER_LAST_NAMES).read_bytes() == older
+    assert sorted(p.name for p in (slot / "Data" / "Last Names").iterdir()) == sorted(
+        [Path(EARLIER_LAST_NAMES).name, Path(LIVE_LAST_NAMES).name])
     assert not log.exists()
     assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
-                                NOT_SET_ASIDE.format("access denied, Windows error 5")], r.stdout
+                                NOT_SET_ASIDE.format("in use by another program, Windows error 32")], r.stdout
 
 
 NOT_SET_ASIDE = "  Last Names: the family's record could not be set aside ({}); it was kept where it is"
 
 
-@pytest.mark.parametrize("how", ["moved", "earlier file read-only", "record held open"])
+@pytest.mark.parametrize("how", ["moved", "beside a read-only earlier file", "record held open"])
 def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, how):
     """A deep save folder: the slot folder's path is 203 characters (the longest SlotRoot takes), so the Last Names
     record's path is past MAX_PATH (260). Start Over's set-aside reaches it by the same "\\\\?\\" long-path form as the
-    wipe: the record becomes the "(earlier family)" file byte for byte; or, when it cannot be moved (the older file
-    read-only, the record held open), it is kept where it is, byte for byte, and the record says why. Never deleted."""
+    wipe: the record becomes the "(earlier family)" file byte for byte (or, with an older one there, read-only here,
+    "(earlier family) 2.dat", the older one never replaced); or, when it cannot be moved (the record held open), it is
+    kept where it is, byte for byte, and the record says why. Never deleted."""
     harness = _start_over_harness(tmp_path / "build")   # skips first where Windows or the toolchain is missing
     short = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
     pad = 203 - len(str(short)) - 1
@@ -771,9 +796,11 @@ def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, ho
         f.write(b"x")
     os.makedirs(_long((slot / LIVE_LAST_NAMES).parent))
     for path, data in ((earlier, older), (live, started_over)):
+        if how == "moved" and path == earlier:
+            continue                                     # no earlier file yet: the record becomes it
         with open(path, "wb") as f:
             f.write(data)
-    if how == "earlier file read-only":
+    if how == "beside a read-only earlier file":
         os.chmod(earlier, stat.S_IREAD)
     held = open(live, "rb") if how == "record held open" else None   # no FILE_SHARE_DELETE: it cannot be moved
     try:
@@ -781,7 +808,8 @@ def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, ho
     finally:
         if held:
             held.close()
-        os.chmod(earlier, stat.S_IREAD | stat.S_IWRITE)
+        if os.path.exists(earlier):
+            os.chmod(earlier, stat.S_IREAD | stat.S_IWRITE)
     assert r.returncode == 0, r.stdout + r.stderr
     assert not os.path.exists(_long(log))
     with open(earlier, "rb") as f:
@@ -791,11 +819,17 @@ def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, ho
         assert not os.path.exists(live)
         assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier family's Last Names file"], r.stdout
         return
+    if how == "beside a read-only earlier file":
+        assert kept_earlier == older, "never replaced"
+        with open(_long(slot / EARLIER_LAST_NAMES.replace(").dat", ") 2.dat")), "rb") as f:
+            assert f.read() == started_over, "set aside byte for byte"
+        assert not os.path.exists(live)
+        assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files"], r.stdout
+        return
     with open(live, "rb") as f:
         assert f.read() == started_over, "kept where it is, never deleted"
     assert kept_earlier == older
-    why = "access denied, Windows error 5" if how == "earlier file read-only" else \
-        "in use by another program, Windows error 32"
+    why = "in use by another program, Windows error 32"
     assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
                                 NOT_SET_ASIDE.format(why)], r.stdout
 
@@ -877,8 +911,8 @@ def _new_family_harness(build: Path) -> Path:
                                              ("closed between", b"used\tCarter\r\n")],
                          ids=["one session", "game closed in between", "Last Names on"])
 def test_a_record_start_over_could_not_set_aside_outlives_the_new_familys_wipe(tmp_path, session, founder):
-    """Start Over could not set the family's Last Names record aside (the "(earlier family)" file read-only), so it
-    kept it where it is; the next family's founder wipes the slot again (OnGeneration, WipeForNewFamily), and that
+    """Start Over could not set the family's Last Names record aside (another program holds it open), so it kept it
+    where it is; the next family's founder wipes the slot again (OnGeneration, WipeForNewFamily), and that
     wipe keeps the record too, byte for byte, whether the game stayed open (one session) or was closed in between
     (the Start Over is read from the slot's log), and with the Last Names DLL on (its own set-aside at the founder's
     StartFamilyTree call failed the same way and its founder's "used" line was added). The older file stays too."""
@@ -890,7 +924,7 @@ def test_a_record_start_over_could_not_set_aside_outlives_the_new_familys_wipe(t
     (slot / EARLIER_LAST_NAMES).write_bytes(older)
     (slot / LIVE_LAST_NAMES).write_bytes(started_over)
     log = slot / "Logs/Family History/Family History 1.txt"
-    os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
+    held = open(slot / LIVE_LAST_NAMES, "rb")              # no FILE_SHARE_DELETE: it cannot be moved
     try:
         if session == "both":
             r = subprocess.run([str(harness), str(save), "3", "both"], capture_output=True, text=True)
@@ -903,7 +937,7 @@ def test_a_record_start_over_could_not_set_aside_outlives_the_new_familys_wipe(t
                 f.write(founder)
             r = subprocess.run([str(harness), str(save), "3", "new-family"], capture_output=True, text=True)
     finally:
-        os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
+        held.close()
     assert r.returncode == 0, r.stdout + r.stderr
     assert _lines(r.stdout) == ["after Start Over"], r.stdout
     assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over + founder
@@ -940,14 +974,14 @@ def test_a_record_the_last_names_dll_could_not_set_aside_outlives_every_wipe(tmp
              "Virtual Families 2 Last Names - Save 3 (waiting to be set aside).txt")
     for name in other:
         (slot / "Data/Last Names" / name).write_bytes(b"not kept")
-    os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD)
+    held = open(slot / LIVE_LAST_NAMES, "rb")              # no FILE_SHARE_DELETE: Start Over cannot move it either
     log = slot / "Logs/Family History/Family History 1.txt"
     log.parent.mkdir(parents=True)
     log.write_bytes(b"Family: (no name) (Save 3)\r\n[2026-12-01 10:00:00] Generation 1\r\n  Name: Ann\r\n")
     try:
         r = subprocess.run([str(harness), str(save), "3", step], capture_output=True, text=True)
     finally:
-        os.chmod(slot / EARLIER_LAST_NAMES, stat.S_IREAD | stat.S_IWRITE)
+        held.close()
     assert r.returncode == 0, r.stdout + r.stderr
     assert (slot / LIVE_LAST_NAMES).read_bytes() == earlier
     assert (slot / WAITING).read_bytes() == waiting

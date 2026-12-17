@@ -2881,11 +2881,12 @@ static void __fastcall EvictHook(void *tree, void *) {
 
 // Start Over's set-aside of the family's Last Names record (vf2lastnames_b200.dll, docs/LAST_NAMES.md), by the rule a
 // new family in a used slot follows (b200lastnames.cpp SetAside, at the new family's StartFamilyTree call):
-// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved over "... - Save <N> (earlier
-// family).dat" beside it, replacing an older one there; with no record, nothing is moved and an older one stays as it
-// is. Never deleted: the wipe that follows keeps the "(earlier family)" file (EarlierLastNames), and the new family's
-// StartFamilyTree then finds no record to move. A record that cannot be moved (the "(earlier family)" file read-only,
-// open elsewhere or a link) stays where it is and the wipe keeps it too (LiveLastNamesKept). As the wipe, never through
+// "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved to "... - Save <N> (earlier
+// family).dat" beside it, or, when an older one is there, to the first free numbered "... (earlier family) <k>.dat"
+// (k from 2): an earlier family's file is never replaced (before 2026-12-17 the record replaced it); with no record,
+// nothing is moved. Never deleted: the wipe that follows keeps every "(earlier family)" file (EarlierLastNames), and
+// the new family's StartFamilyTree then finds no record to move. A record that cannot be moved (open elsewhere, its
+// folder read-only, no name left) stays where it is and the wipe keeps it too (LiveLastNamesKept). As the wipe, never through
 // a link or junction: with Data or Data\Last Names one (or the record one), nothing is moved, and the wipe does not
 // enter it either. A path that does not fit is kept where it is, as one that cannot be moved.
 // Everything is reached by the wide long-path form, as the wipe walks (LongPath, DeleteTree): a record past MAX_PATH
@@ -2923,6 +2924,7 @@ static void SetAsideLastNames(const char *root, int slot) {
     }
     volatile wchar_t *to = aside;                                       // volatile: no CRT memcpy (as Copy)
     for (unsigned i = 0; i <= n; ++i) to[i] = path[i];
+    const unsigned stem = n;                                            // "...Save <N>", before ".dat"
     unsigned a = n;
     if (!WideAscii(path, room, n, ".dat") || !WideAscii(aside, room, a, " (earlier family).dat")) {
         KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
@@ -2933,11 +2935,25 @@ static void SetAsideLastNames(const char *root, int slot) {
     if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;   // none; a link is never moved
     DWORD old = AttributesW(aside, error);
     if (error) { KeepLastNames(slot, error); return; }
-    if (old != INVALID_FILE_ATTRIBUTES && (old & FILE_ATTRIBUTE_REPARSE_POINT)) {
-        KeepLastNames(slot, ERROR_CANT_ACCESS_FILE);                    // never moved over a link
-        return;
+    // An older "(earlier family)" file (or anything at that name) is never replaced: the record goes to the first free
+    // numbered "... (earlier family) <k>.dat", k from 2 (b200lastnames.cpp AsideTarget), which every wipe keeps too.
+    for (unsigned k = 2; old != INVALID_FILE_ATTRIBUTES; ++k) {
+        if (k >= 10000) { KeepLastNames(slot, ERROR_ALREADY_EXISTS); return; }   // no name left: kept where it is
+        char digits[8];
+        unsigned d = 0;
+        for (unsigned v = k; v; v /= 10) ++d;
+        digits[d] = 0;
+        for (unsigned v = k, i = d; i; v /= 10) digits[--i] = (char)('0' + v % 10);
+        a = stem;
+        if (!WideAscii(aside, room, a, " (earlier family) ") || !WideAscii(aside, room, a, digits) ||
+            !WideAscii(aside, room, a, ".dat")) {
+            KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
+            return;
+        }
+        old = AttributesW(aside, error);
+        if (error) { KeepLastNames(slot, error); return; }
     }
-    if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!MoveFileExW(path, aside, MOVEFILE_WRITE_THROUGH)) {
         DWORD e = GetLastError();
         if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);          // gone meanwhile: nothing left to keep
     }
