@@ -683,6 +683,70 @@ def test_the_setting_is_read_again_at_each_repair(tk_root, folder, tmp_path, mon
     dialog.destroy()
 
 
+# ---------------------------------------------------------------- the earlier family's file waits to be set aside
+EARLIER_NUMBERS = b"VF2 NUMBER NAMES v1\nauto\ton\nused\tBrunory\t7\n"
+WAITING_NUMBERS = b"VF2 NUMBER NAMES v1\nauto\ton\nused\tCole\t2\n"
+
+
+def waiting_numbers(folder: Path, numbered: int = 1) -> Path:
+    """vf2lastnames_b200.dll could not set the earlier family's Number Names file aside: it stays as it is, the
+    family's numbers are in the waiting file beside it, and ``numbered`` families that began while it waited are kept
+    in "(earlier family) <k>.dat"."""
+    live = nn.setting_path(folder, 1)
+    live.parent.mkdir(parents=True, exist_ok=True)
+    live.write_bytes(EARLIER_NUMBERS)
+    nn.waiting_path(folder, 1).write_bytes(WAITING_NUMBERS)
+    for k in range(2, 2 + numbered):
+        live.with_name(f"{live.stem} (earlier family) {k}.dat").write_bytes(b"VF2 NUMBER NAMES v1\nused\tDunn\t2\n")
+    return live
+
+
+def test_the_waiting_number_names_file_is_said_with_its_lines_and_numbered_files(folder):
+    live = nn.setting_path(folder, 1)
+    assert nn.waiting_state(folder, 1) is None and nn.numbered_paths(folder, 1) == []
+    waiting_numbers(folder, numbered=2)
+    live.with_name(f"{live.stem} (earlier family) 5x.dat").write_bytes(b"not numbered\n")
+    live.with_name("Virtual Families 2 Number Names - Save 2 (earlier family) 3.dat").write_bytes(b"another slot\n")
+    waits = nn.waiting_state(folder, 1)
+    assert waits.record == live and waits.path == nn.waiting_path(folder, 1)
+    assert waits.lines == ["auto\ton", "used\tCole\t2"], "the waiting file's lines, after its header"
+    assert [p.name for p in waits.numbered] == [f"{live.stem} (earlier family) 2.dat",
+                                                f"{live.stem} (earlier family) 3.dat"]
+
+
+def test_the_numbering_and_the_setting_write_the_waiting_file_never_the_earlier_familys(folder):
+    live = waiting_numbers(folder)
+    fix = next(f for f in lt.check(folder, 1).repairs if f.id == nn.KIND_ID)
+    assert live not in [c.path for c in fix.changes] and nn.waiting_path(folder, 1) in [c.path for c in fix.changes]
+    assert "Cole II" in nn.taken_names(nn.read_used(folder, 1)), "the waiting file's numbers, never the earlier's"
+    assert lt.save_number_auto(folder, 1, False, processes=Processes()) is True
+    assert live.read_bytes() == EARLIER_NUMBERS
+    assert nn.waiting_path(folder, 1).read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCole\t2\n"
+
+
+def test_the_checklist_says_plainly_the_number_names_file_waits_and_keeps_the_setting_in_the_waiting_file(
+        tk_root, folder, tmp_path, monkeypatch):
+    live = waiting_numbers(folder)
+    app, dialog, checklist, shown = checklist_for(tk_root, folder, tmp_path, monkeypatch)
+    text = checklist._vf2_numbers_waiting_var.get()
+    assert "is waiting to be set aside" in text and live.name in text, text
+    assert nn.waiting_path(folder, 1).name in text and f"{live.stem} (earlier family) 2.dat" in text, text
+    assert checklist._vf2_numbers_waiting_frame.winfo_manager() == "pack"
+    assert list(checklist._vf2_numbers_waiting_list.get(0, "end")) == ["auto   on", "used   Cole   2"]
+    checklist._vf2_number_auto.set(False)
+    checklist._vf2_start()
+    assert live.read_bytes() == EARLIER_NUMBERS, "the earlier family's file, byte for byte"
+    assert nn.waiting_path(folder, 1).read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCole\t2\n"
+    dialog.destroy()
+
+
+def test_the_checklist_shows_no_waiting_without_a_waiting_number_names_file(tk_root, folder, tmp_path, monkeypatch):
+    app, dialog, checklist, shown = checklist_for(tk_root, folder, tmp_path, monkeypatch)
+    assert checklist._vf2_numbers_waiting_var.get() == ""
+    assert not checklist._vf2_numbers_waiting_frame.winfo_manager()
+    dialog.destroy()
+
+
 # ---------------------------------------------------------------- every Repair: the numbers in use, the game, no refusal
 def jessie(folder: Path) -> tuple:
     return ("Jessie",) + next(key for key, name in living(folder).items() if name == "Jessie")
@@ -713,6 +777,17 @@ def test_every_repair_keeps_every_number_in_use_after_the_backup(numbered):
     path.write_bytes(b"something else\n")
     lt.back_up(numbered, processes=Processes(), slot=1, now=datetime(2026, 12, 13, 12, 10, 0))
     assert path.read_bytes() == b"something else\n", "a file that is not the patcher's is never replaced"
+
+
+def test_every_repair_keeps_the_numbers_in_the_waiting_file_never_the_earlier_familys(numbered):
+    # While the earlier family's Number Names file waits to be set aside, the numbers in use go to the waiting file
+    # (kept_path, as the DLL and save_number_auto write); the earlier family's file stays byte for byte.
+    live = waiting_numbers(numbered)
+    lt.back_up(numbered, processes=Processes(), slot=1, now=NOW)
+    assert live.read_bytes() == EARLIER_NUMBERS
+    after = nn.waiting_path(numbered, 1).read_bytes()
+    assert after.startswith(b"VF2 NUMBER NAMES v1\nauto\ton\n") and b"used\tCole\t2\n" in after
+    assert b"used\tJessie\t2\n" in after
 
 
 def test_a_repair_of_another_kind_keeps_every_number_in_use_too(numbered):

@@ -765,7 +765,7 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
 
 
 def _check_last_names(report: Report, folder: Path, slot: int) -> None:
-    path = last_names.record_path(folder, slot)
+    path = last_names.kept_path(folder, slot)
     label = _rel(folder, path)
     try:
         raw = _read(path)
@@ -956,7 +956,7 @@ def _rename_changes(ctx: Context, work) -> list[Change]:
         old = names.parse(before) if before is not None else []
         changes.append(Change(path, before, names.render(names.merged(old, work.entries))))
     if work.record is not None:
-        path = last_names.record_path(ctx.folder, ctx.slot)
+        path = last_names.kept_path(ctx.folder, ctx.slot)
         before = _read(path)
         after = last_names.render_record(work.record)
         if after != before:
@@ -1905,7 +1905,7 @@ def save_number_auto(folder: Path, slot: int, on: bool,
     _refuse_if_running(Path(folder), controller)
     if on == number_names.read_auto(folder, slot):
         return False
-    path = number_names.setting_path(folder, slot)
+    path = number_names.kept_path(folder, slot)          # the waiting file while there is one
     link = number_names.link_to(folder, slot)
     if link is not None:
         raise LogToolError(f"{link} is a link (a junction or a symbolic link) to another place, and nothing is ever "
@@ -1922,7 +1922,7 @@ def _used_change(folder: Path, slot: int) -> Change | None:
     family member is gone. None: nothing to add, the save could not be read, or the file is not this patcher's or is
     behind a link (never replaced)."""
     import vf2_number_names as number_names
-    path = number_names.setting_path(folder, slot)
+    path = number_names.kept_path(folder, slot)          # the waiting file while there is one (as save_number_auto)
     before = _read(path)
     if (before is not None and number_names.read_lines(folder, slot) is None) or \
             number_names.link_to(folder, slot) is not None:

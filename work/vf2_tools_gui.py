@@ -2011,6 +2011,34 @@ class ToolsTabMixin:
         auto_on = vf2_number_names.read_auto(folder, info.slot)
         auto_var = tk.BooleanVar(master=window, value=auto_on)
         numbering: dict = {"var": None, "tick": None, "found": False, "forced": False}
+        # vf2lastnames_b200.dll could not set the earlier family's Number Names file aside
+        # (vf2_number_names.waiting_state): said plainly above the numbering rows, with the lines that wait, as the Last
+        # Names window says it of its record, so the earlier family's numbers are never shown as this family's.
+        numbers_waits = vf2_number_names.waiting_state(folder, info.slot)
+        numbers_waiting_var = tk.StringVar(master=window)
+        numbers_waiting_frame = ttk.LabelFrame(frame, text="Waiting to be set aside", padding=6)
+        ttk.Label(numbers_waiting_frame, textvariable=numbers_waiting_var, wraplength=600, justify="left").grid(
+            row=0, column=0, sticky="w")
+        numbers_waiting_box, numbers_waiting_list = scrolled_listbox(numbers_waiting_frame, height=4, width=60,
+                                                                     exportselection=False)
+        numbers_waiting_box.grid(row=1, column=0, sticky="we", pady=(4, 0))
+        numbers_waiting_frame.columnconfigure(0, weight=1)
+        if numbers_waits is not None:
+            numbers_text = (f"The earlier family's Number Names file, {numbers_waits.record.name}, is waiting to be set aside: "
+                    "the Last Names patch could not move it to \"(earlier family)\" when this family began, so it is "
+                    "kept unchanged and is not this family's. This family's numbers and its numbering setting are in "
+                    f"the waiting file, {numbers_waits.path.name}, line by line below, and Repair writes there too. "
+                    "The patch sets the file aside and makes the waiting file this family's Number Names file at the "
+                    "next load or save once it can (vf2lastnames.log beside the patch says why it could not; make the "
+                    "\"(earlier family)\" file writable to let it).")
+            if numbers_waits.numbered:
+                count = len(numbers_waits.numbered)
+                who = "the family" if count == 1 else f"the {count} families"
+                numbers_text += (f" The numbers of {who} that began while it waited are kept in "
+                         + ", ".join(p.name for p in numbers_waits.numbered) + ".")
+            numbers_waiting_var.set(numbers_text)
+            for waiting_line in numbers_waits.lines or ["(no lines yet)"]:
+                numbers_waiting_list.insert("end", waiting_line.replace("\t", "   "))
         # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
         # additions) and the renames after them, in vf2_log_tools.KINDS order (the Virtual Villagers patcher's row
         # order), each kind ticked or not as its own default says. Every kind is a row: one with nothing to do is
@@ -2023,6 +2051,8 @@ class ToolsTabMixin:
                     anchor="w", pady=(12, 0))
             fix = row.fix
             if row.id == vf2_number_names.KIND_ID:
+                if numbers_waits is not None:
+                    numbers_waiting_frame.pack(anchor="w", fill="x", pady=(8, 0))
                 auto_tick = ttk.Checkbutton(frame, variable=auto_var, text="Number family members who share a name "
                                             "automatically (Soda I, Soda II...), in the game and the logs")
                 auto_tick.pack(anchor="w", pady=(6, 0))
@@ -2407,6 +2437,9 @@ class ToolsTabMixin:
         window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
         window._vf2_number_auto = auto_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_var = numbers_waiting_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_list = numbers_waiting_list  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_frame = numbers_waiting_frame  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)
@@ -2641,13 +2674,24 @@ class ToolsTabMixin:
         ttk.Label(frame, text="Family:").grid(row=2, column=0, sticky="nw", pady=(4, 0))
         slot_box, slot_list = scrolled_listbox(frame, height=5, width=60, exportselection=False)
         slot_box.grid(row=2, column=1, columnspan=2, sticky="we", pady=(4, 2))
+        # vf2lastnames_b200.dll could not set the earlier family's record aside (vf2_last_names.waiting_state): said
+        # plainly, with the lines that wait, so the earlier record is never shown as this family's
+        waiting_var = tk.StringVar()
+        waiting_frame = ttk.LabelFrame(frame, text="Waiting to be set aside", padding=6)
+        ttk.Label(waiting_frame, textvariable=waiting_var, wraplength=620, justify="left").grid(
+            row=0, column=0, sticky="w")
+        waiting_box, waiting_list = scrolled_listbox(waiting_frame, height=4, width=60, exportselection=False)
+        waiting_box.grid(row=1, column=0, sticky="we", pady=(4, 0))
+        waiting_frame.columnconfigure(0, weight=1)
+        waiting_frame.grid(row=3, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        waiting_frame.grid_remove()
         rules = ttk.LabelFrame(frame, text="The family's last name: babies get it", padding=6)
-        rules.grid(row=3, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        rules.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
         for n, (key, label) in enumerate(L.RULES.items()):
             ttk.Radiobutton(rules, text=label + (" (the default)" if key == L.DEFAULT_RULE else ""), value=key,
                             variable=rule_var).grid(row=n // 2, column=n % 2, sticky="w", padx=(0, 18))
         by_generation = ttk.LabelFrame(frame, text="By generation", padding=6)
-        by_generation.grid(row=4, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        by_generation.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
         ttk.Label(by_generation, text="Show generation:").grid(row=0, column=0, sticky="w")
         generation_box = ttk.Combobox(by_generation, textvariable=generation_var, state="readonly", width=16,
                                       values=[ALL_GENERATIONS])
@@ -2668,13 +2712,13 @@ class ToolsTabMixin:
                         "descendants follow by the rules.")).grid(row=1, column=0, columnspan=6, sticky="w",
                                                                     pady=(4, 0))
         people = ttk.LabelFrame(frame, text="Everyone in the family tree", padding=6)
-        people.grid(row=5, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        people.grid(row=6, column=0, columnspan=3, sticky="we", pady=(8, 0))
         ttk.Label(frame, textvariable=cannot_var, foreground="#a01010", wraplength=640, justify="left").grid(
-            row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
             row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
+            row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
         buttons = ttk.Frame(frame)
-        buttons.grid(row=8, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons.grid(row=9, column=0, columnspan=3, sticky="w", pady=(12, 0))
         suggest_button = ttk.Button(buttons, text="Suggest by the rules")
         suggest_button.pack(side="left")
         random_button = ttk.Button(buttons, text="Random last names...")
@@ -2684,7 +2728,7 @@ class ToolsTabMixin:
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
         ttk.Label(frame, textvariable=reconcile_var, wraplength=640, justify="left").grid(
-            row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=10, column=0, columnspan=3, sticky="w", pady=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
         normal_font = tkfont.nametofont("TkDefaultFont")
@@ -2861,6 +2905,32 @@ class ToolsTabMixin:
                 set_typed(row_id, last)
                 refill()
 
+        def show_waiting(info, where) -> None:
+            """The waiting state of the family's Last Names record, or nothing (vf2_last_names.waiting_state)."""
+            waiting_list.delete(0, "end")
+            waits = L.waiting_state(where, info.slot) if info is not None and where is not None else None
+            state["waiting"] = waits
+            if waits is None:
+                waiting_var.set("")
+                waiting_frame.grid_remove()
+                return
+            text = (f"The earlier family's Last Names record, {waits.record.name}, is waiting to be set aside: the "
+                    "Last Names patch could not move it to \"(earlier family)\" when this family began, so it is kept "
+                    "unchanged and is not this family's. This family's rules and last names are in the waiting file, "
+                    f"{waits.path.name}, line by line below, and Apply writes there too. The patch sets the record "
+                    "aside and makes the waiting file this family's record at the next load or save once it can "
+                    "(vf2lastnames.log beside the patch says why it could not; make the \"(earlier family)\" file "
+                    "writable to let it).")
+            if waits.numbered:
+                count = len(waits.numbered)
+                who = "the family" if count == 1 else f"the {count} families"
+                text += (f" The lines of {who} that began while it waited are kept in "
+                         + ", ".join(p.name for p in waits.numbered) + ".")
+            waiting_var.set(text)
+            for line in waits.lines or ["(no lines yet)"]:
+                waiting_list.insert("end", line.replace("\t", "   "))
+            waiting_frame.grid()
+
         def load_family(*_args) -> None:
             for child in people.winfo_children():
                 child.destroy()
@@ -2876,6 +2946,7 @@ class ToolsTabMixin:
                         L.read_family(where, info.slot)          # the reason it cannot be read
                 except (L.LastNamesError, vf2_genealogy.GenealogyError, OSError, ValueError) as exc:
                     state["tree"], state["error"] = None, lp.shown_path(exc)
+            show_waiting(info, where)
             tree = state["tree"]
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
@@ -3164,6 +3235,9 @@ class ToolsTabMixin:
         dialog._vf2_folder_box = folder_box
         dialog._vf2_folder_var = folder_var        # kept: a dropped StringVar empties its box
         dialog._vf2_rule_var = rule_var
+        dialog._vf2_waiting_var = waiting_var
+        dialog._vf2_waiting_list = waiting_list
+        dialog._vf2_waiting_frame = waiting_frame
         dialog._vf2_state = state
         dialog._vf2_problem_var = problem_var
         dialog._vf2_cannot_var = cannot_var

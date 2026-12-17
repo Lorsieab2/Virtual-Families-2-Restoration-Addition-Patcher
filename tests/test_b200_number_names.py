@@ -100,7 +100,11 @@ def test_the_names_agree_everywhere():
     for export in ("B200Numbers_Next", "B200Numbers_Numeral", "B200Numbers_Given"):
         assert f'GetProcAddress(numbers, "{export}")' in src
     # the file: <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Number Names\Virtual Families 2 Number Names...
-    assert 'DataPath(slot, "Number Names", file, sizeof(file))' in src
+    # (or, while the earlier family's waits to be set aside, the waiting file beside it: KeptPath)
+    assert 'return slot && KeptPath(slot, "Number Names", file, cap, 0);' in src
+    assert "bool known = NumbersFile(slot, file, sizeof(file));" in src
+    assert 'SidePaths(slot, what, path, sizeof(path), aside, sizeof(aside), held, sizeof(held))' in src
+    assert "DataPath(slot, what, path, pcap)" in src
     assert number_names.setting_path(Path("F"), 3) == (Path("F") / "Virtual Families 2 Patcher" / "Save 3" / "Data"
                                                        / "Number Names" / "Virtual Families 2 Number Names - Save 3.dat")
     bat = (NATIVE / "build_b200numbers.bat").read_text(encoding="utf-8")
@@ -120,7 +124,8 @@ def test_the_number_comes_right_after_the_last_name_and_before_the_tree():
     body = src[start:start + 4000]
     assert body.index("B200LastNames_Status.installed = 1;") < body.index("LoadNumbers();")
     # a new family sets the earlier family's numbers aside too
-    assert 'if (NumbersNext) SetAside(CurrentSlot(), "Number Names");' in src
+    # (or, numbering off, while an earlier family's file still waits to be set aside)
+    assert 'if (NumbersNext || Waiting(CurrentSlot(), "Number Names")) SetAside(CurrentSlot(), "Number Names");' in src
 
 
 def test_family_history_hears_where_the_last_name_came_from_once_the_baby_is_numbered():

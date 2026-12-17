@@ -92,6 +92,41 @@ at or moved for any reason but "not there", it is kept where it is, and the Star
 the family's record could not be set aside (access denied, Windows error 5); it was kept where it is". (Before
 2026-12-17 the set-aside used the plain path: past MAX_PATH it found no record, and the long-path wipe deleted it.)
 
+When the DLL's own set-aside at a new family's StartFamilyTree call fails (the `(earlier family)` file read-only, open
+elsewhere, or a link), the earlier family's record stays where it is, byte for byte: nothing of the new family is
+ever added to it and no record is started over it (b200lastnames.cpp SetAside, Waiting). The new family's
+record is the waiting file beside it instead, `... - Save <N> (waiting to be set aside).dat` (the record's format,
+started with just its header): its rules are the defaults, and every line of its own (the last names it uses, the
+Maid's and Gardener's, a sex or look change) is written there, each one logged. The waiting file outlives the game
+being closed, and the Family History DLL's wipes keep it and the record. The set-aside is tried again whenever the
+record is wanted (a new family member, the Maid or the Gardener, a sex or look change) and after each load and save
+(the Family History DLL calls `B200LastNames_Retry`); once the record is moved, the waiting file is moved into its
+place and is the family's record. A second new family while the record still waits: the waiting lines of the family
+before it are kept, never dropped, in the first free numbered file `... - Save <N> (earlier family) <k>.dat` (k = 2,
+3, ...), which every wipe keeps too, and the new family starts a fresh waiting file. Only when the waiting file
+itself cannot be written does the slot wait in memory alone, for as long as the game stays open, and each line that
+could not be kept is logged. All of it is logged, with the file, the Windows error and what was kept, in
+`vf2lastnames.log` beside the DLL. The patcher reads and writes the waiting file as the family's record while it is
+there (src/vf2_last_names.py kept_path): the Last Names window says plainly that the record is waiting to be set
+aside, names the files and lists the waiting lines, and Apply writes the waiting file, never the earlier family's
+record. Copy, Move Player Slot and Delete take the waiting and numbered files with the slot's record (their names
+say the target's number).
+
+The same SetAside sets the earlier family's Number Names file aside while Number Duplicate Names Automatically is on
+(docs/NUMBER_NAMES.md), and a failure there is handled the same way: the earlier family's file stays byte for byte and
+no number of the new family is ever added to it (that would keep the new family from numbers the earlier one gave).
+The new family's numbers are kept in `... Number Names - Save <N> (waiting to be set aside).dat` instead (started with
+its header; vf2numbers_b200.dll is given that file, b200lastnames.cpp NumbersFile), a second new family's in a
+numbered `(earlier family) <k>.dat` file, all tried again and logged as above. The slot waits from the failed
+set-aside until the file is moved or gone. The Family History DLL's wipes keep the earlier family's
+Number Names file, the waiting file and every numbered file (b200history.cpp KeptNumberNames; Codex on #777), and a waiting file removed by hand is written again at the
+next load, save or number, never the earlier family's file. The patcher's
+"Number family members who share a name automatically" reads and writes the waiting file while it is there
+(src/vf2_number_names.py kept_path), as does its numbering: Repair Saves & Logs says plainly, in a "Waiting to be set
+aside" box above its numbering rows, that the earlier family's Number Names file waits, names the files and lists the
+waiting lines (vf2_number_names.waiting_state). Copy, Move Player Slot and Delete take the Number Names waiting and
+numbered files with the slot's file, as the Last Names ones.
+
 ## The Last Names window (Tools tab)
 
 The Virtual Villagers patcher's last-names window (Repair Saves & Logs' "Rename in game + logs", with its Random

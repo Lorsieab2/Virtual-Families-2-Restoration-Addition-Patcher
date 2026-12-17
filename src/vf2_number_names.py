@@ -43,6 +43,7 @@ gave (so no number is ever taken out of the file).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -148,15 +149,78 @@ def setting_path(folder: Path, slot: int) -> Path:
             / f"Virtual Families 2 Number Names - Save {slot}.dat")
 
 
+# When vf2lastnames_b200.dll cannot set an earlier family's Number Names file aside as a new family begins (the
+# "(earlier family)" file read-only, open elsewhere, a link: b200lastnames.cpp SetAside, Waiting), that file stays where
+# it is, unchanged, and the new family's numbers are kept in the waiting file beside it until it can be moved, as the
+# Last Names record's (vf2_last_names.waiting_path).
+WAITING_TAIL = " (waiting to be set aside)"
+
+
+def waiting_path(folder: Path, slot: int) -> Path:
+    """The family's Number Names file while the earlier family's waits to be set aside: "... - Save <N> (waiting to
+    be set aside).dat"."""
+    path = setting_path(folder, slot)
+    return path.with_name(f"{path.stem}{WAITING_TAIL}{path.suffix}")
+
+
+def kept_path(folder: Path, slot: int) -> Path:
+    """The file that holds the family's numbers and setting now, as the DLL reads and writes it: the waiting file
+    while it is there, else the save's Number Names file. The earlier family's file is never read or written for the
+    family playing now."""
+    waiting = waiting_path(folder, slot)
+    return waiting if lp.long_path(waiting).is_file() else setting_path(folder, slot)
+
+
+# The waiting numbers of a family that began while the earlier family's file still waited are kept in a numbered
+# "(earlier family) <k>.dat" file (k = 2, 3, ...), as the Last Names record's (vf2_last_names.numbered_paths).
+_NUMBERED = re.compile(r"^Virtual Families 2 Number Names - Save (\d) \(earlier family\) ([1-9]\d*)\.dat$",
+                       re.IGNORECASE)
+
+
+def numbered_paths(folder: Path, slot: int) -> list[Path]:
+    """The numbered "(earlier family) <k>.dat" files beside the save's Number Names file, by k."""
+    where = setting_path(folder, slot).parent
+    if lp.is_link(where) or not lp.long_path(where).is_dir():
+        return []
+    found = [(int(m.group(2)), p) for p in lp.iterdir(where)
+             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1)) == slot and lp.long_path(p).is_file()]
+    return [p for _k, p in sorted(found)]
+
+
+@dataclass
+class Waiting:
+    """The slot's earlier family's Number Names file waits to be set aside (waiting_state)."""
+    record: Path                    # the earlier family's file, kept unchanged
+    path: Path                      # the waiting file: the family's numbers and setting until then
+    lines: list[str]                # its lines, after the header
+    numbered: list[Path]            # families that began while it waited: their numbers, kept
+
+
+def waiting_state(folder: Path, slot: int) -> Waiting | None:
+    """Whether the slot's earlier family's Number Names file waits to be set aside, and what waits with it (for
+    Repair Saves & Logs' "Waiting to be set aside" box, as the Last Names window's); None: it does not."""
+    path = waiting_path(folder, slot)
+    if not lp.long_path(path).is_file():
+        return None
+    try:
+        text = lp.long_path(path).read_bytes().decode("utf-8-sig", "replace")
+    except OSError:
+        text = ""
+    lines = [line for line in text.replace("\r\n", "\n").split("\n") if line]
+    if lines and lines[0] == SETTING_HEADER:
+        lines = lines[1:]
+    return Waiting(setting_path(folder, slot), path, lines, numbered_paths(folder, slot))
+
+
 def link_to(folder: Path, slot: int) -> Path | None:
     """The first link (a junction or a symbolic link) on the way from the save folder down to the file, the file
     included: the file is never written through one (it would land outside the save folder). None: no link."""
-    return lp.link_on_the_way(Path(folder), setting_path(folder, slot).relative_to(Path(folder)))
+    return lp.link_on_the_way(Path(folder), kept_path(folder, slot).relative_to(Path(folder)))
 
 
 def read_lines(folder: Path, slot: int) -> list[str] | None:
     try:
-        text = lp.long_path(setting_path(folder, slot)).read_bytes().decode("utf-8-sig")
+        text = lp.long_path(kept_path(folder, slot)).read_bytes().decode("utf-8-sig")
     except (OSError, UnicodeError):
         return None
     lines = text.splitlines()
@@ -206,8 +270,9 @@ def render(on: bool, used: dict[str, set[int]]) -> bytes:
 
 def file_after(folder: Path, slot: int, wanted: Numbering) -> tuple[Path, bytes | None, bytes | None]:
     """The file once a numbering is made: (its path, its bytes now (None: none), its bytes after (None: unchanged)).
-    A file that is not this patcher's, or one behind a link (link_to), is never replaced."""
-    path = setting_path(folder, slot)
+    A file that is not this patcher's, or one behind a link (link_to), is never replaced. While the earlier family's
+    file waits to be set aside, the waiting file (kept_path)."""
+    path = kept_path(folder, slot)
     try:
         before = lp.long_path(path).read_bytes()
     except OSError:

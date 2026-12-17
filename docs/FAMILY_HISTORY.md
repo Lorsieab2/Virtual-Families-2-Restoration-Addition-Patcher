@@ -271,13 +271,20 @@ stands.
   `Family Tree`, the exported ones in `Data\Family Tree` and the pasted ones in `Data\Family Tree\Pictures`), and the
   Last Names DLL's earlier family's record, `Data\Last Names\Virtual Families 2 Last Names - Save <N> (earlier
   family).dat` (never deleted: docs/LAST_NAMES.md), matched by that folder and that whole name only; a link is
-  never followed. Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
+  never followed. While that DLL's waiting file `... - Save <N> (waiting to be set aside).dat` is there (it could not
+  move the record), the waiting file and the slot's own record `... - Save <N>.dat` are kept too, by every wipe, and so
+  is every numbered `... - Save <N> (earlier family) <k>.dat` (the waiting lines of a family that began while the
+  record still waited). The Number Names files the Last Names DLL sets aside, the earlier family's
+  `Data\Number Names\Virtual Families 2 Number Names - Save <N> (earlier family).dat`, the waiting file `... (waiting
+  to be set aside).dat` and the numbered `... (earlier family) <k>.dat` files, are kept by every wipe too
+  (b200history.cpp KeptNumberNames; Codex on #777); after each load and
+  save this DLL asks the Last Names DLL to try the move again (`B200LastNames_Retry`). Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
   family does; docs/LAST_NAMES.md), so it is the family that was started over. The Start Over record says what it
   removed and kept; the new family's log opens with
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as
-  `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`) and `the earlier family's Last Names
-  file`, joined with `, ` and a last ` and `; it is left out when nothing was kept.
+  `Data\Backups`) was kept, every kept picture (`1 picture`, `2 pictures`), `the earlier family's Last Names
+  file` and `the set-aside Number Names file` (`files`), joined with `, ` and a last ` and `; it is left out when nothing was kept.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
