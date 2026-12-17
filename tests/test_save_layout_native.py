@@ -489,6 +489,29 @@ def test_every_call_works_past_max_path(long_calls, tmp_path):
     assert long_calls(f"mkdir\t{deep}") == ["error 183"]                  # ERROR_ALREADY_EXISTS, as it is
 
 
+ANSI_FILE_CALL = re.compile(r"\b(CreateFileA|MoveFileExA|MoveFileA|GetFileAttributesA|GetFileAttributesExA|DeleteFileA|"
+                            r"CreateDirectoryA|RemoveDirectoryA|FindFirstFileA|SetFileAttributesA|CopyFileA|ReplaceFileA)\s*\(")
+
+
+def test_no_dll_makes_an_ansi_file_call_but_the_one_helper():
+    """Every DLL's file call on a save's path goes by runtime/native/common/long_path.h (vf2_long_*): past MAX_PATH
+    (a deep save folder) by its long form, as the Start Over wipe has since #781. Only the helper itself (its short
+    path is the ANSI call unchanged) and the test harnesses (test programs, never shipped) call an ANSI file function;
+    a DLL that called one again would silently lose its file past 260 characters."""
+    sources = [p for p in NATIVE.rglob("*") if p.suffix in (".c", ".cpp", ".h", ".inc") and p.is_file()]
+    assert len(sources) > 50
+    found = []
+    for p in sources:
+        rel = p.relative_to(NATIVE).as_posix()
+        if rel == "common/long_path.h" or "harness" in p.name:
+            continue
+        for k, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if ANSI_FILE_CALL.search(code):
+                found.append(f"{rel}:{k}: {line.strip()}")
+    assert not found, "\n".join(found)
+
+
 def test_a_short_path_is_the_ansi_call_unchanged(long_calls, tmp_path):
     """Below VF2_LONG_FROM the same ANSI call as before, with the same answers (an error stays that error)."""
     file = tmp_path / "x.dat"

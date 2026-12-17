@@ -43,11 +43,27 @@ from both places (`vf2_layout_remove`). When both places have a file (rule 4), t
 the one the router chose; once it is gone, the other place's earlier copy is removed too (`vf2_layout_moved`, after
 b200kids, b200outfits, b200skin, b200slots and b200layers `RotateSidecars` and b200revive's save), as nothing may be
 written in its place (no layers, nobody left to revive): it would otherwise become the file and bring back what the
-player had just cleared (Codex, #775). It is removed only when it is an ordinary file the router answers. The router answers each question with FindFirstFileA on the exact path (what
+player had just cleared (Codex, #775). It is removed only when it is an ordinary file the router answers. The router answers each question with FindFirstFile on the exact path (`vf2_long_find`: what
 is there, when it was written, whether it is a link); with no save's own folder of a kind its answer is the older path,
 exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles the header and asks it the questions of
 `tests/test_save_layout.py` on real folders (the answers are the Python router's), and scans every native source for
 a path built by hand. The inventory's native line numbers below are as they were before this step.
+
+**Save folders past 260 characters.** Every DLL's file call on a save's path (the router's own, each sidecar,
+backup, temporary and set-aside file, the Family History log, Daily Changes, Family Statistics, Last Names, Number
+Names, the looks files, Revive, the Time Skip file and the Names file) goes through one shared header,
+`N\common\long_path.h` (`vf2_long_CreateFile`, `vf2_long_MoveFileEx`, `vf2_long_DeleteFile`,
+`vf2_long_GetFileAttributes`, `vf2_long_CreateDirectory`, `vf2_long_find`; `save_layout.h` includes it). A path
+shorter than `VF2_LONG_FROM` (248, CreateDirectoryA's own limit) is the very ANSI call it always was, with the
+same answers; a longer one is the wide call on its `\\?\` (or `\\?\UNC\`) form, converted from the ANSI code
+page (CP_ACP, as the game's MakeGameStatePath made it), with the same flags (REPLACE_EXISTING, WRITE_THROUGH) and
+the same link checks. A path that has no long form fails with ERROR_FILENAME_EXCED_RANGE (206), as any failed
+write does: the old file is kept, nothing is deleted, and a DLL with a log says so with the Windows error. The
+Start Over wipe's own long form (#781, #777) is this helper's (`LongPath`, `WideAscii`). Path buffers hold any
+path the router makes (`VF2_LAYOUT_CAP`, MAX_PATH + 128) or more (b200history `kHistPathCap`, family_stats.h
+`kFsPathCap`, MAX_PATH + 192; b200lastnames up to MAX_PATH + 176; the looks DLLs `kLooksPathCap`, MAX_PATH + 176). `tests/test_save_layout_native.py`
+fails when any native source but the helper and the test harnesses calls an ANSI file function, and every DLL
+family has a deep-folder test (a save folder of 200 or more characters, its files past 260).
 
 Every routed write goes through one of five functions, and each calls `log_written` right after its file reads back
 as written (section 5, rule 1): `vf2_names.write` (the Names file), `vf2_rename_family._write_atomically` (Rename
@@ -110,9 +126,9 @@ is for S (1..5) only.
 | `Family Tree\...` (the page, pictures and report) | `vf2_family_tree.reports_folder` 1553 | the Family Tree Maker |
 | `Logs\Reconciliation\...` | `vf2_reconcile.report_path` 552 | the same |
 
-Start Over and a new family wipe this folder: `b200history.cpp` DeleteTree 1275-1309 and WipeSlot 1813-1824 (called
-at 2181 for a new family and 2472 for Start Over) delete everything in it except any `Backups` folder and every picture
-(IsPicture 1269). Nothing in `Virtual Families 2 Patcher Data` is touched by it.
+Start Over and a new family wipe this folder: `b200history.cpp` DeleteTree 1391-1435 (its long form, from
+DeleteTree 1463-1468) and WipeSlot 1972-1984 (called by WipeForNewFamily 2465-2470 at 2487 for a new family, and at
+2864 for Start Over) delete everything in it except any `Backups` folder and every picture (IsPicture 1310). Nothing in `Virtual Families 2 Patcher Data` is touched by it.
 
 ## 3. Not per save, never moved
 
