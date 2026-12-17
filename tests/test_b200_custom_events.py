@@ -1169,6 +1169,7 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
                                               "content_notes": ("custom_events",),
                                               "more_events": ("custom_events", "render_unicode_in_game_fonts"),
                                               "every_event_can_happen": ("custom_events", "more_events"),
+                                              "family_event_packs": ("custom_events", "more_events"),
                                               "learning_skills_never_fails": ("core_executable",)}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
     marked = {r["id"]: r for r in exporter.mark_informational_settings(
