@@ -1,0 +1,833 @@
+"""One folder per save, the native half (owner #38): runtime/native/common/save_layout.h is the one router every DLL
+asks before it reads or writes a save's data file, and it must pick the very file src/vf2_save_layout.py's route()
+picks (docs/per-save-folders.md section 5).
+
+* always: the header's tables are the Python router's (the kinds and their extensions, the folder names, MAX_PATH
+  and the helper names' room); every approved caller (b200kids, b200outfits, b200skin, b200slots, b200layers,
+  b200revive, b200time's Time Skip, b200unicode's Names writer and b200history's Names reader) asks it; no native
+  source but the router builds a path in "Virtual Families 2 Patcher Data" or a save's own Data\\<Kind> itself (Custom
+  Events never moves); every writer logs the link note; the Time Skip's removal takes both places;
+* with Visual Studio (VF2_VCVARS32): the header is compiled (/W4 /WX, as the DLLs are) into a small harness and asked
+  the same questions as vf2_save_layout on real folders in tmp_path, one test per rule. The answers are the same.
+
+The DLLs' own runs (a file in the save's own folder read and written there, a link logged) are in
+tests/test_b200_revive.py (its real-DLL harness) and the emulator worlds, whose file systems answer the router's
+FindFirstFileA (tests/b200_time_emu.py find_first_file_seams).
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vf2_long_paths as lp  # noqa: E402
+import vf2_save_layout as layout  # noqa: E402
+from test_save_layout import native_router_kinds  # noqa: E402
+
+NATIVE = ROOT / "runtime" / "native"
+ROUTER = NATIVE / "common" / "save_layout.h"
+VCVARS = os.environ.get("VF2_VCVARS32")
+DATA = layout.DATA
+OWN = layout.SAVES
+
+# Every caller the main PC approved (area 7), the kind it asks for, and whether it writes (and so logs the link note).
+CALLERS = {
+    "b200kids/b200kids.cpp": ("VF2_KIND_CHILDREN", True),
+    "b200outfits/b200outfits.cpp": ("VF2_KIND_OUTFITS", True),
+    "b200skin/b200skin.cpp": ("VF2_KIND_SKIN_TONES", True),
+    "b200slots/b200slots.cpp": ("VF2_KIND_ITEM_SLOTS", True),
+    "b200layers/b200layers.cpp": ("VF2_KIND_FURNITURE_LAYERS", True),
+    "b200revive/b200revive.cpp": ("VF2_KIND_REVIVE", True),
+    "b200time/b200time_time.inc": ("VF2_KIND_TIME_SKIP", True),
+    "b200unicode/b200names.inc": ("VF2_KIND_NAMES", True),
+    "b200history/b200history.cpp": ("VF2_KIND_NAMES", False),
+}
+# The .cpp each caller is compiled in (an .inc is included by its DLL's .cpp): it includes the router.
+UNITS = {"b200time/b200time_time.inc": "b200time/b200time.cpp",
+         "b200unicode/b200names.inc": "b200unicode/b200unicode.cpp"}
+# Native sources that may name the older layout's folder themselves, each with the reason (keep this short):
+NAMES_THE_FOLDER = {
+    "b200customevents/b200customevents_writer.inc": "every save's written Custom Events: never moved",
+}
+LITERAL = re.compile(r'L?"((?:[^"\\\n]|\\.)*)"')
+
+
+def code_lines(text: str):
+    """(line number, the line's code) for each line, comments left out (// to the end of a line, /* ... */)."""
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    for number, line in enumerate(text.splitlines(), 1):
+        yield number, re.sub(r"//.*", "", line)
+
+
+def native_sources():
+    for path in sorted(NATIVE.rglob("*")):
+        if path.suffix.lower() in (".c", ".cpp", ".h", ".inc") and path != ROUTER:
+            yield path.relative_to(NATIVE).as_posix(), path.read_text(encoding="utf-8", errors="replace")
+
+
+def path_offenders(sources) -> list[str]:
+    """Every string literal outside the router that is (part of) a path of a kind that moves: one naming the older
+    layout's folder, or "\\\\<Kind>" / "<Kind>\\\\" of a kind the router routes. A test harness is not a DLL."""
+    kinds = "|".join(re.escape(k) for k in layout.KINDS)
+    piece = re.compile(rf"(^|\\\\)({kinds})(\\\\|$)", re.IGNORECASE)
+    out = []
+    for relative, text in sources:
+        if "harness" in relative or relative in NAMES_THE_FOLDER:
+            continue
+        for number, code in code_lines(text):
+            for literal in LITERAL.finditer(code):
+                s = literal.group(1)
+                if "Patcher Data" in s or ("\\\\" in s and piece.search(s)):
+                    out.append(f"{relative}:{number}: {s}")
+    return out
+
+
+# ===================================================================== always: the sources
+
+def test_the_header_tables_are_the_python_routers():
+    text = ROUTER.read_text(encoding="utf-8")
+    kinds = native_router_kinds()
+    assert {name: ext for name, ext in kinds.values()} == layout.KINDS
+    assert len(kinds) == len(layout.KINDS)
+    for macro, value in (("VF2_LAYOUT_DATA", f'"{layout.DATA}"'), ("VF2_LAYOUT_SAVES", f'"{layout.SAVES}"'),
+                         ("VF2_LAYOUT_SAVE_DATA", f'"{layout.SAVE_DATA}"'),
+                         ("VF2_LAYOUT_MAX_PATH", str(layout.MAX_PATH)),
+                         ("VF2_LAYOUT_HELPER_ROOM", str(layout.HELPER_ROOM))):
+        assert re.search(rf"^#define {macro} {re.escape(value)}(?=\s)", text, re.M), macro
+    # nothing is made, moved or written by the router itself (a removal is the caller's own, asked by name; a writer's
+    # temporary file kept out of a link has the older layout's two folders made for it, asked by vf2_layout_temp)
+    code = "\n".join(line for _n, line in code_lines(text))
+    helper = re.search(r"static __inline int vf2_layout_helper_at\(.*?\n}\n", code, re.S)
+    assert helper and helper.group(0).count("CreateDirectoryA(") == 1 and "if (make)" in helper.group(0)
+    rest = code.replace(helper.group(0), "")
+    for word in ("CreateDirectory", "MoveFile", "CreateFile", "WriteFile", "RemoveDirectory"):
+        assert word not in rest, word
+    for name, make in (("vf2_layout_temp", "1"), ("vf2_layout_helper", "0")):
+        body = re.search(rf"static __inline int {name}\(const char \*path.*?\n}}(?:\n|$)", code, re.S)
+        assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
+    # removals: vf2_layout_remove's two, and vf2_layout_moved's one (the other place's earlier copy, once the routed
+    # file was rotated away by its writer)
+    assert code.count("DeleteFileA(") == 3 and "vf2_layout_remove(const char *older)" in code
+    moved = re.search(r"static __inline void vf2_layout_moved\(const char \*routed\).*?\n}\n", code, re.S)
+    assert moved and moved.group(0).count("DeleteFileA(") == 1
+
+
+def test_every_approved_caller_asks_the_router():
+    for relative, (kind, _writes) in CALLERS.items():
+        text = (NATIVE / relative).read_text(encoding="utf-8")
+        code = "\n".join(line for _n, line in code_lines(text))
+        assert kind in code, relative
+        assert "vf2_layout_place(" in code or ("vf2_layout_older(" in code and "vf2_layout_route(" in code), relative
+        unit = (NATIVE / UNITS.get(relative, relative)).read_text(encoding="utf-8")
+        assert '#include "../common/save_layout.h"' in unit, relative
+
+
+def test_no_caller_builds_the_shared_path_itself():
+    offenders = path_offenders(native_sources())
+    assert offenders == [], "build these paths with runtime/native/common/save_layout.h:\n" + "\n".join(offenders)
+
+
+def test_every_allowlisted_source_still_needs_it():
+    for relative in NAMES_THE_FOLDER:
+        assert "Patcher Data" in (NATIVE / relative).read_text(encoding="utf-8"), relative
+
+
+def test_the_source_scan_finds_a_caller_that_builds_the_path_itself():
+    bad = [
+        ("b200x/x.cpp", 'static const char middle[] = "Virtual Families 2 Patcher Data\\\\Children\\\\";\n'
+                        'static const char sub[] = "\\\\Time Skip\\\\";\n'
+                        '// "Virtual Families 2 Patcher Data\\\\Outfits" in a comment is fine\n'
+                        'static const char own[] = "Data\\\\Skin Tones\\\\";\n'
+                        'Log("the Children folder");\n'),
+    ]
+    found = path_offenders(bad)
+    assert [f.split(":")[1] for f in found] == ["1", "2", "4"], found
+
+
+def test_every_writer_logs_the_link_note():
+    for relative, (_kind, writes) in CALLERS.items():
+        text = (NATIVE / relative).read_text(encoding="utf-8")
+        assert ("vf2_layout_link_note(" in text) == writes, relative
+
+
+def test_the_time_skip_is_removed_from_both_places():
+    """A Time Skip that is over is removed from both places (vf2_layout_remove): an earlier copy left in the other
+    place would otherwise be read back at the next load."""
+    code = "\n".join(line for _n, line in code_lines((NATIVE / "b200time" / "b200time_time.inc").read_text()))
+    assert "DeleteFileA(path)" not in code and "DeleteFileA(Restore.path)" not in code
+    assert code.count("vf2_layout_remove(") == 2
+
+
+# Every routed writer (CALLERS that write) and the name of the temporary file it writes before moving it over its file.
+WRITER_TEMPS = {
+    "b200kids/b200kids.cpp": ".tmp",
+    "b200outfits/b200outfits.cpp": ".tmp",
+    "b200skin/b200skin.cpp": ".tmp",
+    "b200slots/b200slots.cpp": ".tmp",
+    "b200layers/b200layers.cpp": ".tmp",
+    "b200revive/b200revive.cpp": ".revive-tmp",
+    "b200time/b200time_time.inc": ".new",
+    "b200unicode/b200names.inc": ".tmp",
+}
+
+
+def temp_offenders(sources) -> list[str]:
+    """Every writer (relative, text, its temporary file's suffix) that builds "<file><suffix>" itself instead of asking
+    vf2_layout_temp (with the file's own link), or that does not log the helper's line after it: a temporary file
+    whose own place in the save's own folder is a link would be written through it."""
+    out = []
+    for relative, text, suffix in sources:
+        lines = list(code_lines(text))
+        asks = 0
+        for number, code in lines:
+            if f'"{suffix}"' in code or re.search(r"\b(?:temp|tmp)\[[^\]]*\]\s*=\s*'\.'", code):
+                if re.search(rf'vf2_layout_temp\(\w+, \w+, "{re.escape(suffix)}", \w+, ', code):
+                    asks += 1
+                else:
+                    out.append(f"{relative}:{number}: {code.strip()}")
+        logged = sum(len(re.findall(r"(?:LogLink|vf2_layout_link_note)\(helperLink, \w+", code)) for _n, code in lines)
+        if not asks:
+            out.append(f"{relative}: never asks vf2_layout_temp")
+        elif logged != asks:
+            out.append(f"{relative}: {asks} temporary files, {logged} helper lines logged")
+    return out
+
+
+def test_every_writer_asks_the_router_for_its_temporary_file():
+    """A writer's temporary file is never built beside its file by hand: it asks vf2_layout_temp (beside the file, or
+    the older place when the temporary file's own place in the save's own folder is itself a link: Python's _link_at),
+    and logs the helper's line (vf2_save_layout.log_written of that helper) after the move."""
+    assert set(WRITER_TEMPS) == {relative for relative, (_kind, writes) in CALLERS.items() if writes}
+    sources = [(relative, (NATIVE / relative).read_text(encoding="utf-8"), suffix)
+               for relative, suffix in WRITER_TEMPS.items()]
+    offenders = temp_offenders(sources)
+    assert offenders == [], "ask vf2_layout_temp for these temporary files:\n" + "\n".join(offenders)
+
+
+def test_the_temporary_file_scan_finds_a_writer_that_builds_it_itself():
+    bad = [
+        ("a.cpp", 'Copy(temp + n, ".tmp", 5);\n', ".tmp"),
+        ("b.inc", "temp[n++] = '.'; temp[n++] = 'n'; temp[n++] = 'e'; temp[n++] = 'w'; temp[n] = 0;\n", ".new"),
+        ("c.cpp", 'if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, 9)) return;\n', ".tmp"),
+        ("d.cpp", 'if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, 9)) return;\n'
+                  "if (helperLink[0]) LogLink(helperLink, temp);\n", ".tmp"),
+    ]
+    assert temp_offenders(bad) == ["a.cpp:1: Copy(temp + n, \".tmp\", 5);", "a.cpp: never asks vf2_layout_temp",
+                                   "b.inc:1: temp[n++] = '.'; temp[n++] = 'n'; temp[n++] = 'e'; temp[n++] = 'w'; "
+                                   "temp[n] = 0;", "b.inc: never asks vf2_layout_temp",
+                                   "c.cpp: 1 temporary files, 0 helper lines logged"]
+
+
+def test_the_writers_log_lines_hold_the_whole_note():
+    """The note names two paths: every writer's log line has room for it (nothing is cut off)."""
+    for relative in ("b200kids/b200kids.cpp", "b200outfits/b200outfits.cpp", "b200slots/b200slots.cpp",
+                     "b200skin/b200skin.cpp", "b200layers/b200layers.cpp"):
+        text = (NATIVE / relative).read_text(encoding="utf-8")
+        assert "char line[800];" in text, relative
+        assert re.search(r"else if \(f\[0\] == '%' && f\[1\] == 's'\)|if \(f\[0\] == '%' && f\[1\] == 's'\)", text)
+
+
+# ===================================================================== with Visual Studio: the compiled router
+
+HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/test_save_layout_native.py).
+// One question a line on stdin, its fields separated by tabs; one answer a line on stdout. Never shipped.
+//   route <older>             OLDER|OWN|FAILED <tab> the path <tab> the link ("" none)
+//   older <save> <kind>       the older path ("" when it fails)
+//   remove <older>            removed
+//   moved <routed>            moved (vf2_layout_moved: the copy the router passed over, once <routed> is gone)
+//   olderof <path>            the older path of a place the router gave ("" when it does not fit)
+//   note <link> <written>     the writer's log line
+//   kinds                     <id> <tab> <folder> <tab> <extension>, one line each
+#include "save_layout.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static char Line[4096];
+
+int main() {
+    while (fgets(Line, sizeof(Line), stdin)) {
+        char *field[4] = {Line, 0, 0, 0};
+        int count = 1;
+        for (char *p = Line; *p; ++p) {
+            if (*p == '\r' || *p == '\n') { *p = 0; break; }
+            if (*p == '\t' && count < 4) { *p = 0; field[count++] = p + 1; }
+        }
+        char out[VF2_LAYOUT_CAP], link[VF2_LAYOUT_CAP];
+        if (!lstrcmpA(field[0], "route") && count == 2) {
+            int where = vf2_layout_route(field[1], out, sizeof(out), link, sizeof(link));
+            printf("%s\t%s\t%s\n", where == VF2_LAYOUT_OWN ? "OWN" : where == VF2_LAYOUT_OLDER ? "OLDER" : "FAILED",
+                   where ? out : "", link);
+        } else if (!lstrcmpA(field[0], "older") && count == 3) {
+            int ok = vf2_layout_older(field[1], atoi(field[2]), out, sizeof(out));
+            printf("%s\n", ok ? out : "");
+        } else if (!lstrcmpA(field[0], "remove") && count == 2) {
+            vf2_layout_remove(field[1]);
+            printf("removed\n");
+        } else if (!lstrcmpA(field[0], "moved") && count == 2) {
+            vf2_layout_moved(field[1]);
+            printf("moved\n");
+        } else if (!lstrcmpA(field[0], "olderof") && count == 2) {
+            int ok = vf2_layout_older_of(field[1], out, sizeof(out));
+            printf("%s\n", ok ? out : "");
+        } else if (!lstrcmpA(field[0], "note") && count == 3) {
+            char note[2 * VF2_LAYOUT_CAP + 64];
+            printf("%s\n", vf2_layout_link_note(field[1], field[2], note, sizeof(note)));
+        } else if (!lstrcmpA(field[0], "kinds")) {
+            for (int k = 0; k < VF2_KIND_COUNT; ++k)
+                printf("%d\t%s\t%s\n", k, vf2_layout_kind_name(k), vf2_layout_kind_ext(k));
+        } else {
+            printf("?\n");
+        }
+        fflush(stdout);
+    }
+    return 0;
+}
+'''
+
+
+HELPER_HARNESS = r'''// The test harness of save_layout.h's helper files (tests/test_save_layout_native.py). Never shipped.
+// One question a line on stdin, its fields separated by tabs; one answer a line on stdout.
+//   helper <path> <file's link> <suffix>   vf2_layout_helper: the helper's place <tab> the link ("" none)
+//   temp <path> <file's link> <suffix>     vf2_layout_temp (a writer's: the older folders made when it is there)
+//   note <link> <written>                  the writer's log line
+#include "save_layout.h"
+#include <stdio.h>
+
+static char Line[4096];
+
+int main() {
+    while (fgets(Line, sizeof(Line), stdin)) {
+        char *field[4] = {Line, 0, 0, 0};
+        int count = 1;
+        for (char *p = Line; *p; ++p) {
+            if (*p == '\r' || *p == '\n') { *p = 0; break; }
+            if (*p == '\t' && count < 4) { *p = 0; field[count++] = p + 1; }
+        }
+        char out[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM], link[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM];
+        if ((!lstrcmpA(field[0], "helper") || !lstrcmpA(field[0], "temp")) && count == 4) {
+            int ok = !lstrcmpA(field[0], "temp")
+                ? vf2_layout_temp(field[1], field[2], field[3], out, sizeof(out), link, sizeof(link))
+                : vf2_layout_helper(field[1], field[2], field[3], out, sizeof(out), link, sizeof(link));
+            printf("%s\t%s\n", ok ? out : "FAILED", ok ? link : "");
+        } else if (!lstrcmpA(field[0], "note") && count == 3) {
+            char note[2 * VF2_LAYOUT_CAP + 128];
+            printf("%s\n", vf2_layout_link_note(field[1], field[2], note, sizeof(note)));
+        } else {
+            printf("?\n");
+        }
+        fflush(stdout);
+    }
+    return 0;
+}
+'''
+
+
+def build_harness(tmp_path_factory, name: str, source: str):
+    """`source` compiled with the header (/W4 /WX, the DLLs' warnings) into `name`.exe, answering on stdin."""
+    if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
+    build = tmp_path_factory.mktemp(name)
+    (build / f"{name}.cpp").write_text(source, encoding="ascii")
+    (build / "build.bat").write_text(
+        "@echo off\r\n"
+        f'call "{VCVARS}" >nul || exit /b 1\r\n'
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /I "{ROUTER.parent}" {name}.cpp '
+        f"/Fe{name}.exe /link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    r = subprocess.run(["cmd.exe", "/c", str(build / "build.bat")], cwd=build, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    exe = build / f"{name}.exe"
+
+    def ask(*questions: str) -> list[str]:
+        text = "".join(q + "\n" for q in questions).encode("mbcs")
+        out = subprocess.run([str(exe)], input=text, capture_output=True, timeout=60)
+        assert out.returncode == 0, out.stderr
+        return out.stdout.decode("mbcs").splitlines()
+    return ask
+
+
+@pytest.fixture(scope="module")
+def router(tmp_path_factory):
+    """The header compiled into the harness, answering on stdin."""
+    return build_harness(tmp_path_factory, "save_layout_harness", HARNESS)
+
+
+@pytest.fixture(scope="module")
+def helpers(tmp_path_factory):
+    """The header compiled into the helper files' harness (vf2_layout_helper, vf2_layout_temp), answering on stdin."""
+    return build_harness(tmp_path_factory, "save_layout_helpers", HELPER_HARNESS)
+
+
+def put(path: Path, data: bytes = b"x", written_ns: int | None = None) -> Path:
+    target = lp.long_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    if written_ns is not None:
+        os.utime(target, ns=(written_ns, written_ns))
+    return path
+
+
+def old_children(save: Path, number: int = 1) -> Path:
+    return save / DATA / "Children" / f"Virtual Families 2{number}.ldw.dat"
+
+
+def new_children(save: Path, slot: int = 1, number: int = 1) -> Path:
+    return save / OWN / f"Save {slot}" / "Data" / "Children" / f"Virtual Families 2{number}.ldw.dat"
+
+
+def agree(router, old: Path) -> tuple[str, str]:
+    """The native answer for `old`, checked against vf2_save_layout.route (and, for the link, the one log_written
+    names: the first on the way to the file's own place, else a helper file's own place that is itself a link, at
+    any length): (OLDER or OWN, the link)."""
+    where, path, link = (router(f"route\t{old}")[0].split("\t") + ["", ""])[:3]
+    python = layout.route(old)
+    assert Path(path) == python, (where, path, python)
+    assert where == ("OLDER" if python == old else "OWN")
+    own = layout.per_save_place(old)
+    unit = own.with_name(layout._unit_name(old.name, layout.KINDS[own.parent.name])) if own is not None else None
+    expected = layout._link_at(own, unit) if own is not None else None
+    assert (Path(link) if link else None) == expected, (link, expected)
+    return where, link
+
+
+T1, T2, T3 = 1_000_000_000_000_000_000, 2_000_000_000_000_000_000, 3_000_000_000_000_000_000   # 100 ns multiples
+
+
+def test_the_compiled_kinds_are_the_python_routers(router):
+    lines = router("kinds")
+    assert {line.split("\t")[1]: line.split("\t")[2] for line in lines} == layout.KINDS
+
+
+def test_only_the_older_place_has_it(router, tmp_path):
+    old = put(old_children(tmp_path))
+    assert agree(router, old) == ("OLDER", "")
+
+
+def test_only_the_new_place_has_it(router, tmp_path):
+    put(new_children(tmp_path))
+    assert agree(router, old_children(tmp_path)) == ("OWN", "")
+
+
+def test_both_have_it_the_one_written_last_wins_a_tie_the_new(router, tmp_path):
+    old = put(old_children(tmp_path), written_ns=T2)
+    new = put(new_children(tmp_path), written_ns=T1)
+    assert agree(router, old)[0] == "OLDER"
+    os.utime(lp.long_path(new), ns=(T3, T3))
+    assert agree(router, old)[0] == "OWN"
+    os.utime(lp.long_path(old), ns=(T3, T3))
+    assert agree(router, old)[0] == "OWN"
+
+
+def test_neither_has_it_and_the_kind_was_never_moved_stays_old(router, tmp_path):
+    (tmp_path / OWN / "Save 1" / "Data" / "Family Tree").mkdir(parents=True)
+    assert agree(router, old_children(tmp_path))[0] == "OLDER"
+
+
+def test_the_saves_own_kind_folder_exists_but_is_empty(router, tmp_path):
+    new_children(tmp_path).parent.mkdir(parents=True)
+    assert agree(router, old_children(tmp_path))[0] == "OWN"
+    old = put(old_children(tmp_path))
+    assert agree(router, old)[0] == "OLDER"
+
+
+def test_a_folder_where_the_file_should_be_is_counted_as_there(router, tmp_path):
+    (new_children(tmp_path)).mkdir(parents=True)               # a folder with the file's name: there, not a file
+    old = put(old_children(tmp_path), written_ns=T3)
+    assert agree(router, old)[0] == "OWN"
+
+
+def test_a_helper_file_follows_its_file(router, tmp_path):
+    put(new_children(tmp_path, 2, 22))
+    for name in ("Virtual Families 222.ldw.dat.tmp", "Virtual Families 222.ldw.unreadable-1.dat",
+                 "Virtual Families 222.ldw.dat.revive-tmp", "Virtual Families 222.ldw.dat.new"):
+        assert agree(router, tmp_path / DATA / "Children" / name)[0] == "OWN", name
+
+
+def test_a_new_place_too_long_for_max_path_is_never_used(router, tmp_path):
+    room = layout.MAX_PATH - len(str(new_children(tmp_path))) - 32
+    save = tmp_path / ("d" * room)
+    old = put(old_children(save))
+    put(new_children(save), written_ns=4_000_000_000_000_000_000)
+    assert agree(router, old)[0] == "OLDER"
+    lp.long_path(old).unlink()
+    assert agree(router, old)[0] == "OLDER"
+
+
+def test_a_helper_file_follows_its_file_at_the_length_limit(router, tmp_path):
+    room = layout.MAX_PATH - len(str(new_children(tmp_path))) - 32 - 2
+    save = tmp_path / ("d" * room)
+    put(new_children(save))
+    old = old_children(save)
+    assert agree(router, old)[0] == "OWN"
+    assert agree(router, old.with_name(old.name + ".tmp"))[0] == "OWN"
+    assert agree(router, old.with_name("Virtual Families 21.ldw.unreadable-12.dat"))[0] == "OWN"
+
+
+@pytest.fixture
+def junction(tmp_path):
+    """make(link, target): a directory junction (mklink /J, inside tmp_path); skips when one cannot be made. Each
+    is removed by itself (never recursively) afterwards."""
+    made: list[Path] = []
+
+    def make(link: Path, target: Path) -> Path:
+        link.parent.mkdir(parents=True, exist_ok=True)
+        target.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+        if result.returncode != 0 or not lp.is_link(link):
+            pytest.skip(f"mklink /J is not available here: {result.stdout}{result.stderr}".strip())
+        made.append(link)
+        return link
+
+    try:
+        yield make
+    finally:
+        for link in reversed(made):
+            if lp.is_link(link):
+                os.rmdir(link)
+
+
+@pytest.mark.parametrize("linked", [("Data", "Children"), ("Data",), (), None])
+def test_a_link_on_the_way_to_the_new_place_makes_it_unusable(router, tmp_path, junction, linked):
+    """A junction at Virtual Families 2 Patcher, Save 1, Save 1\\Data or Save 1\\Data\\Children: the new place is never
+    used through it (the file behind it, even written last, is not read), and the link is named."""
+    save = tmp_path / "save"
+    link = save / OWN if linked is None else save / OWN / "Save 1"
+    for part in linked or ():
+        link = link / part
+    junction(link, tmp_path / "Outside")
+    put(new_children(save), written_ns=4_000_000_000_000_000_000)
+    old = old_children(save)
+    assert agree(router, old) == ("OLDER", str(link))
+    put(old, written_ns=T1)
+    assert agree(router, old) == ("OLDER", str(link))
+    assert agree(router, old.with_name(old.name + ".tmp")) == ("OLDER", str(link))
+
+
+def test_unicode_names_in_the_ansi_code_page(router, tmp_path):
+    name = "Zoë Ångström"
+    try:
+        name.encode("mbcs", "strict")
+    except UnicodeEncodeError:
+        pytest.skip("this code page has no é")
+    save = tmp_path / name / "LDW"
+    old = put(old_children(save, 21))
+    assert agree(router, old)[0] == "OLDER"
+    put(new_children(save, 1, 21), written_ns=5_000_000_000_000_000_000)
+    os.utime(lp.long_path(old), ns=(T1, T1))
+    assert agree(router, old)[0] == "OWN"
+
+
+@pytest.mark.parametrize("relative", [
+    f"{DATA}/Custom Events/Written Events.dat",
+    f"{DATA}/Revive/Before backfill/2026-12-01 10-00-00/Virtual Families 21.ldw.dat",
+    f"{DATA}/Children/Virtual Families 20.ldw.dat",
+    f"{DATA}/Children/Virtual Families 26.ldw.dat",
+    f"{DATA}/Children/Virtual Families 241.ldw.dat",
+    f"{DATA}/Children/Virtual Families1.ldw.dat",
+    f"{DATA}/Names/Virtual Families 21.ldw.dat",
+    f"{DATA}/Children/Virtual Families 21.ldw.txt",
+    f"{DATA}/Children/Virtual Families 21.ldw.datx",
+    f"{DATA}/Children/Virtual Families 21.ldw.unreadable-.dat",
+    f"{DATA}/Children/notes.txt",
+    f"{DATA}/Last Names/Virtual Families 2 Last Names - Save 1.dat",
+    "Virtual Families 21.ldw",
+    f"{OWN}/Save 1/Data/Children/Virtual Families 21.ldw.dat",
+    "slot1.sav",
+])
+def test_what_never_moves_is_used_where_it_is(router, tmp_path, relative):
+    """Even with every save's own kind folder there, a file that does not move is used at its own path."""
+    for slot in range(1, 6):
+        for kind in layout.KINDS:
+            (tmp_path / OWN / f"Save {slot}" / "Data" / kind).mkdir(parents=True, exist_ok=True)
+    old = tmp_path / relative
+    assert agree(router, old)[0] == "OLDER"
+
+
+@pytest.mark.parametrize("kind, name, slot", [
+    ("Children", "Virtual Families 21.ldw.dat", 1),
+    ("Children", "Virtual Families 223.ldw.dat", 3),
+    ("Revive", "Virtual Families 225.ldw.dat", 5),
+    ("Revive", "Virtual Families 25.ldw.dat.revive-tmp", 5),
+    ("Skin Tones", "Virtual Families 22.ldw.unreadable-4.dat", 2),
+    ("Outfits", "Virtual Families 24.ldw.dat.tmp", 4),
+    ("Item Slots", "Virtual Families 21.ldw.dat", 1),
+    ("Furniture Layers", "Virtual Families 222.ldw.dat", 2),
+    ("Time Skip", "Virtual Families 23.ldw.dat.new", 3),
+    ("Names", "Virtual Families 21.ldw.txt", 1),
+    ("names", "virtual families 221.LDW.TXT", 1),
+])
+def test_each_kind_starts_in_its_moved_folder(router, tmp_path, kind, name, slot):
+    """Neither place has the file and the save's own kind folder is there: the save's own place, keeping the name."""
+    canonical = next(k for k in layout.KINDS if k.casefold() == kind.casefold())
+    (tmp_path / OWN / f"Save {slot}" / "Data" / canonical).mkdir(parents=True)
+    old = tmp_path / DATA.lower() / kind / name
+    assert agree(router, old)[0] == "OWN"
+
+
+def test_the_older_path_is_built_as_the_python_router_names_it(router, tmp_path):
+    save = tmp_path / "Virtual Families 2" / "Virtual Families 23.ldw"
+    kinds = {line.split("\t")[1]: int(line.split("\t")[0]) for line in router("kinds")}
+    for kind, ext in layout.KINDS.items():
+        (built,) = router(f"older\t{save}\t{kinds[kind]}")
+        assert Path(built) == layout.older_place(save.parent, kind, save.name + ext), kind
+    assert router(f"older\t{save.name}\t0", f"older\t{tmp_path}\\\t0", f"older\t{save}\t99") == ["", "", ""]
+
+
+def test_a_removal_takes_the_file_from_both_places(router, tmp_path, junction):
+    old = put(old_children(tmp_path, 3))
+    new = put(new_children(tmp_path, 3, 3))
+    assert router(f"remove\t{old}") == ["removed"]
+    assert not lp.long_path(old).exists() and not lp.long_path(new).exists()
+    put(new)
+    assert router(f"remove\t{old}") == ["removed"]                  # only the save's own place had it
+    assert not lp.long_path(new).exists()
+    behind = put(tmp_path / "Outside" / "Virtual Families 23.ldw.dat")
+    lp.long_path(new.parent).rmdir()
+    junction(new.parent, behind.parent)
+    assert router(f"remove\t{old}") == ["removed"]                  # never through a link
+    assert lp.long_path(behind).read_bytes() == b"x"
+
+
+def test_the_older_path_of_a_routed_place(router, tmp_path):
+    old, new = old_children(tmp_path, 23), new_children(tmp_path, 3, 23)
+    assert router(f"olderof\t{new}", f"olderof\t{old}") == [str(old), str(old)]
+    other = tmp_path / OWN / "Save 3" / "Notes" / "Children" / old.name        # not a save's own Data folder
+    assert router(f"olderof\t{other}") == [str(other)]
+
+
+def test_a_rotated_file_leaves_no_earlier_copy_behind(router, tmp_path, junction):
+    """Codex, #775: both places have the file and the writer rotates the one the router chose (to the backup, or sets
+    it aside) and writes none in its place: the other place's earlier copy is removed (vf2_layout_moved), so the next
+    load never reads it back as this save's. Nothing while the file is still there, and never through a link."""
+    elsewhere = tmp_path / "rotated"
+    elsewhere.mkdir()
+    old = put(old_children(tmp_path), b"older", written_ns=T1)
+    new = put(new_children(tmp_path), b"own", written_ns=T2)
+    assert agree(router, old)[0] == "OWN"
+    assert router(f"moved\t{new}") == ["moved"]                      # still there: nothing is removed
+    assert lp.long_path(old).read_bytes() == b"older" and lp.long_path(new).read_bytes() == b"own"
+    os.replace(lp.long_path(new), elsewhere / "a")
+    assert agree(router, old)[0] == "OLDER"                          # what the next load would read: the earlier copy
+    assert router(f"moved\t{new}") == ["moved"]
+    assert not lp.long_path(old).exists() and (elsewhere / "a").read_bytes() == b"own"
+    # the other way round: the older place was written last
+    put(old, b"older", written_ns=T3)
+    put(new, b"own", written_ns=T1)
+    assert agree(router, old)[0] == "OLDER"
+    os.replace(lp.long_path(old), elsewhere / "b")
+    assert router(f"moved\t{old}") == ["moved"]
+    assert not lp.long_path(new).exists()
+    # a tie: the save's own wins, and the older copy goes once it is rotated
+    put(old, b"older", written_ns=T2)
+    put(new, b"own", written_ns=T2)
+    os.replace(lp.long_path(new), elsewhere / "c")
+    assert router(f"moved\t{new}") == ["moved"] and not lp.long_path(old).exists()
+    # nothing else there: nothing happens
+    assert router(f"moved\t{new}", f"moved\t{old}") == ["moved", "moved"]
+    # a link on the way to the save's own place: the file behind it is never touched
+    behind = put(tmp_path / "Outside" / new.name, b"behind")
+    lp.long_path(new.parent).rmdir()
+    junction(new.parent, behind.parent)
+    assert router(f"moved\t{old}") == ["moved"]
+    assert lp.long_path(behind).read_bytes() == b"behind"
+
+
+def test_a_folder_in_the_other_place_is_never_removed(router, tmp_path):
+    old = put(old_children(tmp_path), b"older", written_ns=T3)
+    new = new_children(tmp_path)
+    lp.long_path(new).mkdir(parents=True)                             # a folder with the file's name
+    assert router(f"moved\t{old}") == ["moved"]                     # the older place is still there: nothing
+    os.remove(lp.long_path(old))
+    assert router(f"moved\t{old}") == ["moved"]
+    assert lp.long_path(new).is_dir()
+
+
+# The writers that rotate their file with the game's save (or set it aside) and may then write none: each tells the
+# router it moved them (vf2_layout_moved), the file and its backup's.
+ROTATORS = {
+    "b200kids/b200kids.cpp": ("path", "backup"),
+    "b200outfits/b200outfits.cpp": ("path", "backup"),
+    "b200skin/b200skin.cpp": ("path", "backup"),
+    "b200slots/b200slots.cpp": ("path", "backup"),
+    "b200layers/b200layers.cpp": ("path", "backup"),
+    "b200revive/b200revive.cpp": ("side", "prevSide"),
+}
+
+
+def test_every_rotating_writer_leaves_no_earlier_copy_behind():
+    for relative, names in ROTATORS.items():
+        code = "\n".join(line for _n, line in code_lines((NATIVE / relative).read_text(encoding="utf-8")))
+        for name in names:
+            assert f"vf2_layout_moved({name});" in code, (relative, name)
+
+
+@pytest.mark.parametrize("linked", [("Data", "Children"), ("Data",), (), None])
+def test_the_link_note_is_the_python_routers_line(router, tmp_path, junction, linked):
+    """The writer's log line (a link kept the file out of the save's own folder) is vf2_save_layout.log_written's,
+    word for word: the paths relative to the save folder, for the file and for a helper file beside it."""
+    save = tmp_path / "save"
+    link = save / OWN if linked is None else save / OWN / "Save 3"
+    for part in linked or ():
+        link = link / part
+    junction(link, tmp_path / "Outside")
+    for name in ("Virtual Families 23.ldw.dat", "Virtual Families 223.ldw.dat.tmp"):
+        old = save / DATA / "Children" / name
+        where, found = agree(router, old)
+        assert where == "OLDER" and Path(found) == link
+        (line,) = router(f"note\t{found}\t{old}")
+        assert line == layout.log_written(old), name
+    assert router(f"note\t{link}\t{save / DATA / 'Children' / 'Virtual Families 23.ldw.dat'}")[0] == (
+        f"A link (a junction or a symbolic link) was found at {link.relative_to(save)}, so Virtual Families 23.ldw.dat "
+        f"was written in the older place, {DATA}\\Children, instead.")
+
+
+# ---- a helper file whose own place in the save's own folder is itself a link (vf2_save_layout._link_at)
+SUFFIXES = (".tmp", ".new", ".revive-tmp")
+
+
+def plus(path: Path, suffix: str) -> Path:
+    return path.with_name(path.name + suffix)
+
+
+def make_link(how: str, link: Path, tmp_path: Path, junction) -> Path:
+    """`link` made a REAL junction (to a folder outside) or a symbolic link (to a file outside; skipped without the
+    privilege)."""
+    if how == "junction":
+        return junction(link, tmp_path / "Outside")
+    outside = put(tmp_path / "Outside.dat")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.symlink(outside, link)
+    except OSError as exc:
+        pytest.skip(f"a symbolic link cannot be made here: {exc}")
+    assert lp.is_link(link)
+    return link
+
+
+def helper_place(helpers, command: str, path: Path, suffix: str, file_link: str = "") -> tuple[str, str]:
+    """vf2_layout_helper or vf2_layout_temp: (the helper's place, the link for its line, "" none)."""
+    (line,) = helpers(f"{command}\t{path}\t{file_link}\t{suffix}")
+    place, link = line.split("\t")
+    assert place != "FAILED"
+    return place, link
+
+
+@pytest.mark.parametrize("suffix", SUFFIXES)
+@pytest.mark.parametrize("how", ["junction", "symbolic-link"])
+def test_a_helper_file_that_is_a_link_is_never_used(router, helpers, tmp_path, junction, how, suffix):
+    """The file is ordinary and routed to the save's own place, but its helper there (".tmp", ".new", ".revive-tmp")
+    is a REAL link: the native router gives the helper's older place (Python's route of the helper), never anything
+    through the link, and names the link, and the writer's line is log_written's of the helper, word for word. The
+    file itself still routes to the save's own place, as Python's does."""
+    save = tmp_path / "save"
+    put(new_children(save), written_ns=T3)
+    old = put(old_children(save), written_ns=T1)
+    link = make_link(how, plus(new_children(save), suffix), tmp_path, junction)
+    assert agree(router, old) == ("OWN", "")                                    # the file: the save's own place
+    assert agree(router, plus(old, suffix)) == ("OLDER", str(link))             # its helper: the older place
+    (line,) = router(f"note\t{link}\t{plus(old, suffix)}")
+    assert line == layout.log_written(plus(old, suffix))
+    assert line == (f"A link (a junction or a symbolic link) was found at {link.relative_to(save)}, so Virtual "
+                    f"Families 21.ldw.dat{suffix} was written in the older place, {DATA}\\Children, instead.")
+    assert layout.log_written(old) is None                                      # the file's own way has no link
+    for command in ("helper", "temp"):                                          # from the path the writer writes
+        assert helper_place(helpers, command, new_children(save), suffix) == (str(plus(old, suffix)), str(link))
+    (note,) = helpers(f"note\t{link}\t{plus(old, suffix)}")
+    assert note == line
+
+
+def test_a_helper_file_that_is_a_link_beside_a_file_only_in_the_older_place(router, helpers, tmp_path, junction):
+    """Only the older place has the file (the save's own kind folder is there): the helper is beside it in the older
+    place either way, but a link at its own place is still named and logged, as log_written does."""
+    save = tmp_path / "save"
+    old = put(old_children(save))
+    link = junction(plus(new_children(save), ".tmp"), tmp_path / "Outside")
+    assert agree(router, old) == ("OLDER", "")
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    assert helper_place(helpers, "temp", old, ".tmp") == (str(plus(old, ".tmp")), str(link))
+    (line,) = router(f"note\t{link}\t{plus(old, '.tmp')}")
+    assert line == layout.log_written(plus(old, ".tmp"))
+
+
+def test_a_writers_temporary_file_is_never_written_through_a_link(helpers, tmp_path, junction):
+    """vf2_layout_temp works from the path the writer writes (no new answer of the router): the file is in the save's
+    own place (the older layout never made), its ".tmp" there is a junction: the temporary file's place is the older
+    one, whose two folders are made for it, nothing is made behind the link, and the link is named."""
+    save = tmp_path / "save"
+    new = put(new_children(save))
+    link = junction(plus(new, ".tmp"), tmp_path / "Outside")
+    assert not (save / DATA).exists()
+    assert helper_place(helpers, "helper", new, ".tmp") == (str(plus(old_children(save), ".tmp")), str(link))
+    assert not (save / DATA).exists()                                           # vf2_layout_helper makes nothing
+    assert helper_place(helpers, "temp", new, ".tmp") == (str(plus(old_children(save), ".tmp")), str(link))
+    assert (save / DATA / "Children").is_dir() and not any((save / DATA / "Children").iterdir())
+    assert not any((tmp_path / "Outside").iterdir())
+    assert layout.route(plus(old_children(save), ".tmp")) == plus(old_children(save), ".tmp")
+
+
+@pytest.mark.parametrize("older_ns, own_ns", [(T2, T1), (T1, T2), (None, T1), (T1, None)],
+                         ids=["older-written-last", "own-written-last", "only-own", "only-older"])
+def test_a_helper_file_goes_where_its_file_goes(router, helpers, tmp_path, older_ns, own_ns):
+    """No link: the helper is beside the file, wherever the router puts it, as the Python router says, and no line."""
+    if older_ns is not None:
+        put(old_children(tmp_path), written_ns=older_ns)
+    if own_ns is not None:
+        put(new_children(tmp_path), written_ns=own_ns)
+    old = old_children(tmp_path)
+    agree(router, old)
+    routed = layout.route(old)
+    for suffix in SUFFIXES:
+        assert agree(router, plus(old, suffix)) == ("OLDER" if routed == old else "OWN", "")
+        for command in ("helper", "temp"):
+            assert helper_place(helpers, command, routed, suffix) == (str(plus(routed, suffix)), "")
+            assert Path(helper_place(helpers, command, routed, suffix)[0]) == layout.route(plus(old, suffix))
+
+
+def test_a_link_on_the_files_way_is_the_helpers_too(router, helpers, tmp_path, junction):
+    """A link on the way to the file's own place (its kind folder): the file and its helper are in the older place, the
+    helper's line names the file's link (Python's _link_at: the file's first); a writer that logs the file's line
+    (vf2_layout_temp with the file's link) puts the helper beside it and logs no second line."""
+    save = tmp_path / "save"
+    link = junction(new_children(save).parent, tmp_path / "Outside")
+    old = old_children(save)
+    assert agree(router, old) == ("OLDER", str(link))
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    assert helper_place(helpers, "helper", old, ".tmp", str(link)) == (str(plus(old, ".tmp")), str(link))
+    (line,) = router(f"note\t{link}\t{plus(old, '.tmp')}")
+    assert line == layout.log_written(plus(old, ".tmp"))
+    assert helper_place(helpers, "temp", old, ".tmp", str(link)) == (str(plus(old, ".tmp")), "")
+
+
+@pytest.mark.parametrize("where", ["at-save-1", "at-the-helper"])
+def test_a_link_on_the_way_to_a_place_too_long_is_still_logged(router, helpers, tmp_path, junction, where):
+    """The save's own place is too long by one (never used: the older place), but a link is on the way to it, at
+    Save 1 or at the helper file's own place: Python's log_written looks at links only, whatever the length, so the
+    native router still names the link and its writer logs the very same line, for the file and for its helper."""
+    room = layout.MAX_PATH - layout.HELPER_ROOM - len(str(new_children(tmp_path))) - 1
+    save = tmp_path / ("d" * room)
+    new = new_children(save)
+    assert not layout._fits(new) and layout._fits(new.with_name(new.name[:-1]))
+    old = put(old_children(save))
+    if where == "at-save-1":
+        link = junction(save / OWN / "Save 1", tmp_path / "Outside")
+        (link / "Data" / "Children").mkdir(parents=True)
+        file_link = str(link)
+    else:
+        put(new, written_ns=T3)
+        link = junction(plus(new, ".tmp"), tmp_path / "Outside")
+        file_link = ""
+    assert agree(router, old) == ("OLDER", file_link)
+    assert agree(router, plus(old, ".tmp")) == ("OLDER", str(link))
+    for written in (old, plus(old, ".tmp")):
+        expected = layout.log_written(written)
+        if expected is not None:
+            (line,) = router(f"note\t{link}\t{written}")
+            assert line == expected
+    assert (layout.log_written(old) is None) == (where == "at-the-helper")
+    assert helper_place(helpers, "helper", old, ".tmp", file_link) == (str(plus(old, ".tmp")), str(link))

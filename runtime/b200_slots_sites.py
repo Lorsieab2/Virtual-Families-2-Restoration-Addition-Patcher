@@ -62,8 +62,8 @@ STARTUP_EXPORT = "B200Slots_Startup"
 STATUS_EXPORT = "B200Slots_Status"
 STATUS_MAGIC = 0x534C3242               # 'B2LS'
 OUTFITS_DLL_NAME = "vf2outfits_b200.dll"
-# The file beside a save: <save folder>\Virtual Families 2 Patcher Data\Item Slots\<save file>.dat
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
+# The file beside a save: <save folder>\Virtual Families 2 Patcher Data\Item Slots\<save file>.dat, or the save's own
+# Save <S>\Data\Item Slots, where the one native router puts it (native/common/save_layout.h VF2_KIND_ITEM_SLOTS)
 SIDECAR_FOLDER = "Item Slots"
 SIDECAR_MAGIC = b"VF2SLOTS"
 SIDECAR_GAME_TAG = b"VF2B200\0"

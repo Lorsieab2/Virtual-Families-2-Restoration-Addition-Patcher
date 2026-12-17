@@ -7,8 +7,8 @@ what never moves, and the rules every reader and writer will follow. Each row wa
 `file:line` names the line that builds the path or touches the file (`N\` is `runtime\native\`).
 
 NOTHING MOVES AUTOMATICALLY. Every reader and writer builds today's path and asks the router
-(`src/vf2_save_layout.py`, twin `work/vf2_save_layout.py`; later its native twin) where the file is. Only the player's
-own "Move Files to Save Folders..." (Repair Saves & Logs, a later step) moves files, and only once every installed DLL
+(`src/vf2_save_layout.py`, twin `work/vf2_save_layout.py`; the DLLs' twin `runtime/native/common/save_layout.h`)
+where the file is. Only the player's own "Move Files to Save Folders..." (Repair Saves & Logs, a later step) moves files, and only once every installed DLL
 routes too.
 
 **The Python side routes (step 4).** No module but the router names `Virtual Families 2 Patcher Data`: each reader and
@@ -20,7 +20,34 @@ writer asks `place` (one file: `vf2_names.names_path`, `vf2_genealogy.children_s
 itself) is only for what never moves: the Revive backfill's "Before backfill" copies and a message's folder name.
 `tests/test_save_layout.py` scans every Python source for this, and `tests/test_save_layout_callers.py` runs each kind
 of caller on a file in the save's own folder. The tables' Python column names the callers (and their lines) as they
-were before this step. The native callers still build the older path (a later step).
+were before this step.
+
+**The native side routes (steps 5 and 6).** No DLL but the router builds a path in `Virtual Families 2 Patcher Data`
+(Custom Events, which never moves, aside): each asks `runtime/native/common/save_layout.h` (`vf2_layout_place`, or
+`vf2_layout_older` and `vf2_layout_route`) and reads and writes where it answers. The callers: b200kids, b200outfits,
+b200skin, b200slots and b200layers `SidecarPath`, b200revive `Paths`, b200time_time.inc `SkipFilePath`, b200names.inc
+`NamesPath` and b200history.cpp `NamesPath` (a reader). A writer whose file a link kept out of the save's own folder
+logs the line of section 5, rule 1, in the same words (`vf2_layout_link_note`, the paths relative to the save folder)
+to its own log (`vf2kids.log` and the others; English, as all of them). Each writer asks the router for its
+temporary file too (`vf2_layout_temp`, the native twin of the helper check of section 5, rule 1, `_link_at`;
+`vf2_layout_helper` gives the same answer without making anything): b200kids, b200outfits, b200skin, b200slots and
+b200layers (`.tmp`), b200revive (`.revive-tmp`), b200time_time.inc (`.new`) and b200names.inc (`.tmp`). It works from
+the path the writer writes (never a new answer of the router: the file may have moved since) and asks one question,
+what is at the temporary file's own place in the save's own folder: beside its file, except when that place is itself
+a link; then the temporary file is written in the older place (its two folders made), moved over the file, and the
+writer logs the line `log_written` gives for that helper (`vf2_layout_link_note`). Nothing is ever opened through the
+link. A save's own place that is too long to use still has its links looked at (the file's way and a helper's own
+place), so a writer logs a link there as `log_written` does (it looks at links only, whatever the length).
+A Time Skip that is over is removed
+from both places (`vf2_layout_remove`). When both places have a file (rule 4), the writer rotates or sets aside only
+the one the router chose; once it is gone, the other place's earlier copy is removed too (`vf2_layout_moved`, after
+b200kids, b200outfits, b200skin, b200slots and b200layers `RotateSidecars` and b200revive's save), as nothing may be
+written in its place (no layers, nobody left to revive): it would otherwise become the file and bring back what the
+player had just cleared (Codex, #775). It is removed only when it is an ordinary file the router answers. The router answers each question with FindFirstFileA on the exact path (what
+is there, when it was written, whether it is a link); with no save's own folder of a kind its answer is the older path,
+exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles the header and asks it the questions of
+`tests/test_save_layout.py` on real folders (the answers are the Python router's), and scans every native source for
+a path built by hand. The inventory's native line numbers below are as they were before this step.
 
 Every routed write goes through one of five functions, and each calls `log_written` right after its file reads back
 as written (section 5, rule 1): `vf2_names.write` (the Names file), `vf2_rename_family._write_atomically` (Rename

@@ -98,7 +98,9 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     cpp = (SRC / "b200kids.cpp").read_text()
     assert "UpTo28Children" in cpp and "vf2kids.ini" in cpp and "B200Kids_Startup" in cpp
-    assert "Virtual Families 2 Patcher Data\\\\Children\\\\" in cpp
+    assert "vf2_layout_place(save, VF2_KIND_CHILDREN," in cpp
+    import test_save_layout as layout_native
+    assert (S.DATA_KIND_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_CHILDREN"]
     assert "'.', 'v', 'f', '2', 'k', 'i', 'd', 't'" in cpp
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('UP_TO_28_CHILDREN_FLAG_SECTION = ".vf2kids"', 'UP_TO_28_CHILDREN_TABLE_SECTION = ".vf2kidt"',
