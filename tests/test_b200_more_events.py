@@ -182,7 +182,9 @@ def test_an_amount_the_words_name_or_call_small_is_never_scaled():
     assert "unsigned kept;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
     # MePlay draws each choice's outcome with it, so the line and the money made agree
     play = func(DLL, "static int MePlay(int index, int person) {")
-    assert play.index("gMeKeptAmount = MeKeepsItsAmount(m, k, outcome[k]);") < play.index("CeResultText(o,") < \
+    # a choice with no outcome left shows "(no effect)" (kCeNoOutcome), which has no amount to keep
+    assert play.index("gMeKeptAmount = outcome[k] >= 0 && MeKeepsItsAmount(m, k, outcome[k]);") < \
+        play.index("CeResultText(o,") < \
         play.index("gMeKeptAmount = false;")
     scaled = func(DLL, "static int MeMoneyScaled(int amount) {")
     assert "if (gMeKeptAmount) return amount;" in scaled
