@@ -38,6 +38,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "b200looks_sites.h"
+#include "../common/long_path.h"   // a file past MAX_PATH (a deep save folder) by its long form
 
 // ================================================================ the game in the live image
 static unsigned gPin[LOOKS_PIN_COUNT];
@@ -196,6 +197,10 @@ struct Text {
 
 static unsigned Length(const char *s) { unsigned n = 0; while (s && s[n]) ++n; return n; }
 
+// Every path buffer of the files: room for a save folder up to MAX_PATH and the deepest file below it (DataPath,
+// ".tmp", ".other-<k>.dat"). A path past MAX_PATH (a deep save folder) goes by its long form (long_path.h).
+static const unsigned kLooksPathCap = MAX_PATH + 176;
+
 // <save folder>\ (from the game's own save path, MakeGameStatePath, theGameState vtable +0Ch), as Family History.
 typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
 static bool SaveFolder(char *out, unsigned cap) {
@@ -225,22 +230,22 @@ static bool DataPath(int slot, const char *kind, const char *ext, char *out, uns
 }
 
 static void MakeParents(const char *path) {
-    char p[MAX_PATH + 64];
+    char p[kLooksPathCap];
     unsigned n = Length(path);
     if (n >= sizeof(p)) return;
     for (unsigned i = 0; i <= n; ++i) p[i] = path[i];
     for (unsigned i = 3; i < n; ++i) {
-        if (p[i] == '\\') { p[i] = 0; CreateDirectoryA(p, 0); p[i] = '\\'; }
+        if (p[i] == '\\') { p[i] = 0; vf2_long_CreateDirectory(p, 0); p[i] = '\\'; }
     }
 }
 
-static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
+static bool Exists(const char *path) { return vf2_long_GetFileAttributes(path) != INVALID_FILE_ATTRIBUTES; }
 
 // The whole file into `buf` (0-terminated); false when it is missing or cannot be read.
 static bool ReadAll(const char *path, char *buf, unsigned cap, unsigned *got) {
     *got = 0;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
-                           FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD n = 0;
     BOOL ok = ReadFile(h, buf, cap - 1, &n, 0);
@@ -256,19 +261,19 @@ static bool ReadAll(const char *path, char *buf, unsigned cap, unsigned *got) {
 
 // Written to "<path>.tmp" first, then moved over `path` (never half a file).
 static bool WriteReplace(const char *path, const char *text, unsigned len) {
-    char temp[MAX_PATH + 80];
+    char temp[kLooksPathCap];
     Text t;
     t.Init(temp, sizeof(temp));
     t.S(path).S(".tmp");
     if (t.Full()) return false;
     MakeParents(path);
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, text, len, &written, 0) && written == len && FlushFileBuffers(h);
     CloseHandle(h);
-    if (!ok || !MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileA(temp);
+    if (!ok || !vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        vf2_long_DeleteFile(temp);
         return false;
     }
     return true;
@@ -276,7 +281,8 @@ static bool WriteReplace(const char *path, const char *text, unsigned len) {
 
 static inline bool Append(const char *path, const char *text, unsigned len) {
     MakeParents(path);
-    HANDLE h = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                                   0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
     BOOL ok = WriteFile(h, text, len, &written, 0) && written == len;
@@ -289,14 +295,14 @@ static bool RenameAside(const char *path) {
     unsigned n = Length(path);
     if (n < 5) return false;
     for (int k = 1; k < 1000; ++k) {
-        char aside[MAX_PATH + 80];
+        char aside[kLooksPathCap];
         Text t;
         t.Init(aside, sizeof(aside));
         for (unsigned i = 0; i + 4 < n; ++i) t.C(path[i]);
         t.S(".other-").I(k).S(".dat");
         if (t.Full()) return false;
         if (Exists(aside)) continue;
-        return MoveFileExA(path, aside, MOVEFILE_WRITE_THROUGH) != FALSE;
+        return vf2_long_MoveFileEx(path, aside, MOVEFILE_WRITE_THROUGH) != FALSE;
     }
     return false;
 }
@@ -447,7 +453,7 @@ static unsigned RenderStore(const Store &st) {
 static bool Flush(Store &st) {
     if (!st.bound) return false;
     if (!st.dirty) return !st.failed;
-    char path[MAX_PATH + 80];
+    char path[kLooksPathCap];
     unsigned len = RenderStore(st);
     bool ok = len && DataPath(st.slot, st.kind, ".dat", path, sizeof(path)) && WriteReplace(path, gFileText, len);
     st.lastWrite = GetTickCount();
@@ -509,7 +515,7 @@ static bool Bind(Store &st) {
     st.founder = founder;
     for (int k = 0; k < 3; ++k) st.founderLook[k] = look[k];
     st.sawNoFamily = false;
-    char path[MAX_PATH + 80];
+    char path[kLooksPathCap];
     if (!DataPath(slot, st.kind, ".dat", path, sizeof(path))) return false;
     unsigned got = 0;
     if (Exists(path)) {
