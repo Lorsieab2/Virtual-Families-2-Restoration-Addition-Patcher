@@ -120,8 +120,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
-  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and an earlier
-  family's Last Names record (`Data\Last Names\... - Save <N> (earlier family).dat`).
+  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and the Last Names
+  record of the family it started over, set aside first as `Data\Last Names\... - Save <N> (earlier family).dat`.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
