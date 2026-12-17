@@ -47,6 +47,7 @@
 #include <windows.h>
 
 #include "b200outfits_sites.h"
+#include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
 
 // ---------------------------------------------------------------- the sites
 static unsigned Sites[OUTF_SITE_COUNT];
@@ -120,7 +121,7 @@ static void Log(const char *fmt, unsigned a = 0, unsigned b = 0, const char *tex
     const wchar_t *name = L"vf2outfits.log";
     for (unsigned i = 0; name[i]; ++i) path[n++] = name[i];
     path[n] = 0;
-    char line[600];
+    char line[800];
     unsigned len = 0;
     unsigned which = 0;
     for (const char *f = fmt; *f && len + 2 < sizeof(line); ++f) {
@@ -576,9 +577,12 @@ static const unsigned kSidecarPathCap = MAX_PATH + 64;
 
 static unsigned Length(const char *s) { unsigned n = 0; while (s[n]) ++n; return n; }
 
-// The sidecar of the save file the game uses for `slot`: <save folder>\Virtual Families 2 Patcher
-// Data\Outfits\<save file name>.dat. `folder` (optional) receives the Outfits folder.
-static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder) {
+// The sidecar of the save file the game uses for `slot`, where the router says it is read and written
+// (../common/save_layout.h): <save folder>\Virtual Families 2 Patcher Data\Outfits\<save file name>.dat, or the
+// same name in the save's own Virtual Families 2 Patcher\Save <S>\Data\Outfits. `folder` (optional) receives the
+// folder it is in; `link` (optional, kSidecarPathCap) the link that kept it out of the save's own folder ("" none).
+static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder,
+                        char *link = 0) {
     if (!state) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[OUTF_LDW_PATH_VSLOT / 4])(state, slot);
@@ -586,21 +590,21 @@ static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *sa
     unsigned n = Length(save);
     if (n == 0 || n + 1 >= MAX_PATH) return false;
     if (saveOut) Copy(saveOut, save, n + 1);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    if (cut == 0 || cut == n) return false;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Outfits\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n + m + 5 >= cap) return false;
-    Copy(out, save, cut);
-    Copy(out + cut, middle, m);
+    if (!vf2_layout_place(save, VF2_KIND_OUTFITS, out, cap, 0, link, link ? kSidecarPathCap : 0)) return false;
     if (folder) {
-        Copy(folder, out, cut + m - 1);
-        folder[cut + m - 1] = 0;
+        unsigned cut = Length(out);
+        while (cut > 0 && out[cut - 1] != '\\') --cut;
+        if (cut < 2) return false;
+        Copy(folder, out, cut - 1);
+        folder[cut - 1] = 0;
     }
-    Copy(out + cut + m, save + cut, n - cut);
-    Copy(out + cut + m + (n - cut), ".dat", 5);
     return true;
+}
+
+// A link kept the file out of the save's own folder: the writer says where it went (save_layout.h).
+static void LogLink(const char *link, const char *written) {
+    char note[2 * kSidecarPathCap + 64];
+    Log("%s", 0, 0, vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
 static void EnsureFolders(const char *outfits) {
@@ -612,7 +616,7 @@ static void EnsureFolders(const char *outfits) {
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder (an existing one is fine)
+        CreateDirectoryA(path, 0);       // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
     CreateDirectoryA(path, 0);
@@ -657,7 +661,8 @@ static bool AnyKnown() {
     return false;
 }
 
-static bool WriteSidecar(const char *path, const char *folder, unsigned long long saveHash, unsigned saveSize) {
+static bool WriteSidecar(const char *path, const char *folder, const char *link, unsigned long long saveHash,
+                         unsigned saveSize) {
     Zero(FileBuffer, kFileSize);
     Copy(FileBuffer, "VF2OUTFT", 8);
     Put32(FileBuffer + 8, OUTF_SIDECAR_VERSION);
@@ -673,11 +678,9 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     Put32(FileBuffer + kFileSize - 8, (unsigned)sum);
     Put32(FileBuffer + kFileSize - 4, (unsigned)(sum >> 32));
     EnsureFolders(folder);
-    char temp[kSidecarPathCap + 8];
-    unsigned n = Length(path);
-    if (n + 5 > sizeof(temp)) return false;
-    Copy(temp, path, n);
-    Copy(temp + n, ".tmp", 5);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD written = 0;
@@ -686,6 +689,7 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     CloseHandle(h);
     if (!ok) { DeleteFileA(temp); return false; }
     if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
 
@@ -821,6 +825,7 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     if (old == FILE_OK) clear = DeleteFileA(backup) != 0;       // its save is the one the game removes now
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
     // old == FILE_SHUT: the backup's sidecar is left as it is
+    vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
         if (clear) MoveFileExA(path, backup, 0);
     } else if (backups) {
@@ -831,15 +836,16 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
             return false;
         }
     }
+    vf2_layout_moved(path);         // rotated or set aside, maybe none written now: no earlier copy takes its place
     return true;
 }
 
 static bool __fastcall SaveHook(void *state, void *, int slot) {
     if (slot <= 0) return NextSave(state, slot);            // the settings file
     Sweep();
-    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap];
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], link[kSidecarPathCap];
     char backup[kSidecarPathCap], backupSave[MAX_PATH];
-    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder)
+    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder, link)
         && SidecarPath(state, slot + (int)OUTF_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
     bool writable = named && RotateSidecars(slot, path, save, backup, backupSave);
     bool saved = NextSave(state, slot);
@@ -848,8 +854,9 @@ static bool __fastcall SaveHook(void *state, void *, int slot) {
     if (!AnyKnown()) { B200Outfits_Status.lastSave = 2; return saved; }
     unsigned long long hash = 0;
     unsigned size = 0;
-    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size)) {
+    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, link, hash, size)) {
         B200Outfits_Status.lastSave = 1;
+        if (link[0]) LogLink(link, path);
     } else {
         B200Outfits_Status.lastSave = 3;
         Log("slot %u: the sidecar could not be written", (unsigned)slot);

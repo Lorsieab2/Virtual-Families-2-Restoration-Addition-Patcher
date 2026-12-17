@@ -49,8 +49,7 @@ STATUS_EXPORT = "B200Layers_Status"
 STATUS_MAGIC = 0x594C3242               # 'B2LY'
 SETTING = "furniture_layering"
 
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
-SIDECAR_FOLDER = "Furniture Layers"
+SIDECAR_FOLDER = "Furniture Layers"     # its kind folder (native/common/save_layout.h VF2_KIND_FURNITURE_LAYERS)
 SIDECAR_MAGIC = b"VF2LAYER"
 SIDECAR_GAME_TAG = b"VF2B200\0"
 SIDECAR_VERSION = 1

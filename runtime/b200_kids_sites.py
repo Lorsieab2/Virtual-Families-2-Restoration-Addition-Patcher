@@ -51,8 +51,8 @@ TABLE_SECTION = ".vf2kidt"
 TABLE_MAGIC = 0x544B3256                # 'V2KT'
 TABLE_VERSION = 1
 
-# The sidecar: one file per save file, beside the saves.
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
+# The sidecar: one file per save file, beside the saves, where the one native router puts it
+# (runtime/native/common/save_layout.h; the DLL names only its kind, VF2_KIND_CHILDREN).
 DATA_KIND_FOLDER = "Children"
 SIDECAR_MAGIC = b"VF2KIDS\0"
 SIDECAR_VERSION = 1

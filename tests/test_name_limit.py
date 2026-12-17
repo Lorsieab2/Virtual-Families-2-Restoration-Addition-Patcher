@@ -366,6 +366,11 @@ class NamesWorld(DrawWorld):
             "MoveFileExA": self._move, "DeleteFileA": self._delete, "CreateDirectoryA": lambda em: (1, 8),
             "CloseHandle": self._close,
         })
+        # the one native router's questions (runtime/native/common/save_layout.h) over the same folder
+        from b200_time_emu import find_first_file_seams
+        e.imports.update(find_first_file_seams(
+            lambda p: "file" if p in self.fs else "folder" if any(k.startswith(p + "\\") for k in self.fs) else None,
+            lambda code: setattr(e, "last_error", code)))
         # SetCanEdit's allocator and free: the game's operator new[] (with guard bytes after) and delete
         _va, targets = _locate(exe_path, "ldwTextControl", S.SET_CAN_EDIT)
         self.buffers = []

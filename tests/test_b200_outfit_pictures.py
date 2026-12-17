@@ -87,7 +87,7 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     cpp = (SRC / "b200outfits.cpp").read_text()
     for needle in ('L"vf2outfits.ini"', 'L"OutfitPictures"', "B200Outfits_Startup", 'L"vf2outfits.log"',
-                   '"Virtual Families 2 Patcher Data\\\\Outfits\\\\"', '"VF2OUTFT"', "'V', 'F', '2', 'O', 'U', 'T', 'F', 'T'"):
+                   "vf2_layout_place(save, VF2_KIND_OUTFITS,", '"VF2OUTFT"', "'V', 'F', '2', 'O', 'U', 'T', 'F', 'T'"):
         assert needle in cpp, needle
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('OUTFIT_PICTURES_DLL_NAME = "vf2outfits_b200.dll"', 'OUTFIT_PICTURES_INI_NAME = "vf2outfits.ini"',
@@ -105,7 +105,9 @@ def test_names_agree_everywhere():
     assert gen.index("    patch_family_history_manifest(manifest)\n") < gen.index("    patch_outfit_pictures_manifest(manifest)\n")
     assert gen.count("VF2LoadOutfitPicturesDll") == 2
     assert S.DLL_NAME == "vf2outfits_b200.dll" and S.INI_KEY == "OutfitPictures" and S.INI_NAME == "vf2outfits.ini"
-    assert S.PATCHER_FOLDER == "Virtual Families 2 Patcher Files" and S.DATA_FOLDER == "Virtual Families 2 Patcher Data"
+    assert S.PATCHER_FOLDER == "Virtual Families 2 Patcher Files"
+    import test_save_layout as layout_native
+    assert (S.SIDECAR_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_OUTFITS"]
     bat = (RUNTIME / "native" / "build_b200outfits.bat").read_text()
     assert "/W4 /WX" in bat and "/DB200OUTFITS_TEST" in bat and "vf2outfits_b200" in bat
 
