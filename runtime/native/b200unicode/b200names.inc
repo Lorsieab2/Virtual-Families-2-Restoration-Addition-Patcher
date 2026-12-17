@@ -211,11 +211,13 @@ static bool AddEntry(unsigned slot, unsigned room, const unsigned char *s, unsig
     return true;
 }
 
+// Every file call on the slot's Names file goes by ../common/long_path.h: a path past MAX_PATH (a deep save folder)
+// by its long form, a shorter one as it always did; its buffers hold any path the router makes (VF2_LAYOUT_CAP).
 static void LoadSlot(unsigned slot) {
-    char path[MAX_PATH + 64];
+    char path[VF2_LAYOUT_CAP];
     if (!NamesPath(slot, path, sizeof(path), 0)) return;
     SlotLoaded[slot] = true;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD size = GetFileSize(h, 0), got = 0;
     unsigned char *text = size && size < (4u << 20) ? (unsigned char *)Alloc(size + 1) : 0;
@@ -251,19 +253,19 @@ static void EnsureNames() {
 }
 
 static void MakeFolders(const char *names) {
-    char path[MAX_PATH + 64];
+    char path[VF2_LAYOUT_CAP];
     unsigned n = ut::Length((const unsigned char *)names);
     if (n + 1 >= sizeof(path)) return;
     for (unsigned i = 0; i <= n; ++i) path[i] = names[i];
     unsigned cut = n;
     while (cut > 0 && path[cut - 1] != '\\') --cut;
-    if (cut > 0) { path[cut - 1] = 0; CreateDirectoryA(path, 0); path[cut - 1] = '\\'; }
-    CreateDirectoryA(path, 0);
+    if (cut > 0) { path[cut - 1] = 0; vf2_long_CreateDirectory(path, 0); path[cut - 1] = '\\'; }
+    vf2_long_CreateDirectory(path, 0);
 }
 
 static bool SaveSlot(unsigned slot) {
-    char path[MAX_PATH + 64], folder[MAX_PATH + 64], temp[MAX_PATH + 72], link[MAX_PATH + 64];
-    char helperLink[MAX_PATH + 72];
+    char path[VF2_LAYOUT_CAP], folder[VF2_LAYOUT_CAP], temp[VF2_LAYOUT_CAP + 8], link[VF2_LAYOUT_CAP];
+    char helperLink[VF2_LAYOUT_CAP + 8];
     if (!NamesPath(slot, path, sizeof(path), folder, link)) return false;
     unsigned size = 16;
     for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) size += 4 * (Names[i].shortLen + Names[i].wholeLen) + 32;
@@ -291,15 +293,15 @@ static bool SaveSlot(unsigned slot) {
     MakeFolders(folder);
     // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
     HANDLE h = vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))
-        ? CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
+        ? vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
     bool ok = h != INVALID_HANDLE_VALUE;
     if (ok) {
         DWORD wrote = 0;
         ok = WriteFile(h, buf, k, &wrote, 0) && wrote == k;
         if (ok) ok = FlushFileBuffers(h) != FALSE;
         CloseHandle(h);
-        if (ok) ok = MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
-        if (!ok) DeleteFileA(temp);
+        if (ok) ok = vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        if (!ok) vf2_long_DeleteFile(temp);
     }
     Release(buf);
     if (ok) {
@@ -307,12 +309,12 @@ static bool SaveSlot(unsigned slot) {
         for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) Names[i].pending = false;
         if (link[0]) {
             // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
-            char note[2 * (MAX_PATH + 64) + 64];
+            char note[2 * VF2_LAYOUT_CAP + 64];
             Log(vf2_layout_link_note(link, path, note, sizeof(note)));
         }
         if (helperLink[0]) {
             // its temporary file was written in the older place because of a link: the writer says so too
-            char note[2 * (MAX_PATH + 72) + 64];
+            char note[2 * (VF2_LAYOUT_CAP + 8) + 64];
             Log(vf2_layout_link_note(helperLink, temp, note, sizeof(note)));
         }
     } else {
