@@ -278,6 +278,15 @@ class Home:
         self.fam.peep(0, "Ann Bo", 1, 3, 4, 0)
         self.fam.peep(1, "Bob Lee", 0, 7, 8, 1)
         self.births = 0
+        # B200's family-tree appearance observer: AddOffspring's last call (ft_add_offspring + 0x7B, inside the proved
+        # pin) hands it the new record. For a villager the manager holds (these babies are in the household array)
+        # it goes on into the game's own text manager and CRT heap, whose imports this emulator never binds, so it is
+        # a seam here as in b200_kids_scenarios.py and b200_history_scenarios.py. It keeps the name each record had.
+        at = self.sites["FT_ADD_OFFSPRING"] + 0x7B
+        assert self.e.read(at, 1) == b"\xE8"
+        self.observed: list[str] = []
+        self.e.seam_live(_handler(self.w, at),
+                         lambda emu: (self.observed.append(T.decode(self.w.text(emu.arg(0), 25))), (0, 4))[1])
 
     def put(self, slot, name, gender, head, body, active=1, left=0, health=100):
         e, v = self.e, self.array + slot * H.VILLAGER_STRIDE
@@ -308,6 +317,7 @@ def test_a_baby_named_like_someone_at_home_is_numbered_before_the_tree_records_i
     h.put(1, "Cid Lee", 0, 9, 9)                      # a living Cid Lee at home
     baby = h.born(2, "Cid")
     assert h.fam.name(baby) == "Cid Lee II" and h.fam.child_record(0) == "Cid Lee II"
+    assert h.observed == ["Cid Lee II"]                       # the game's observer saw the numbered record
     asked = [c for c in numbers.calls if c[0] == "next"][0]
     assert asked[1].lower() == NUMBERS_FILE.lower() and asked[2] == "Cid Lee"
     assert sorted(asked[3]) == ["Ann Bo", "Cid Lee"]          # everyone else at home, never the baby
