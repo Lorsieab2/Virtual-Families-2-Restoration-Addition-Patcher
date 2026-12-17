@@ -2049,10 +2049,16 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
         # Read the result back through the checker: what was repaired is not offered again. The answers given in this
         # Repair are read with it, as the repairs were planned: a kept answer changed or cleared here is still in the
         # answers file until the caller keeps the change (Codex on VF1 #315; the same here).
-        left = {r.id for r in check(folder, slot, number_order, answers).repairs}
+        after = check(folder, slot, number_order, answers)
+        left = {r.id for r in after.repairs}
         still = [fix.title for fix in planned if fix.id in left]
         if still:
             raise LogToolError("After repairing, the check still finds: " + "; ".join(still) + ".")
+        # Every rename done kept as an alias entry beside the player's answers (vf2_answered_questions.keep), whether
+        # or not any answer is kept with it, so an answer kept under a family member's older name follows them
+        # (Codex on #773). Only a new rename writes the file; a failure puts every file back, as any other.
+        aliases_kept = _keep_renames(folder, slot, after.family or None,
+                                     [person for fix in applied for person in fix.renamed])
     except (OSError, LogToolError) as exc:
         problems = _undo(done)
         if problems:
@@ -2061,7 +2067,21 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                                f"{backup.backup_folder}") from exc
         raise LogToolError(f"The repair failed ({exc}); every file was put back as it was. The backup is kept: "
                            f"{backup.backup_folder}") from exc
-    return RepairResult(folder, slot, backup, applied, [c.path for c in done])
+    return RepairResult(folder, slot, backup, applied, [c.path for c in done] + aliases_kept)
+
+
+def _keep_renames(folder: Path, slot: int, family: str | None, renamed: list[tuple]) -> list[Path]:
+    """Keep each rename of ``renamed`` ((old, new, age, sex, head, body), RepairResult.people_renamed) as an alias entry
+    in the slot's answers file (vf2_answered_questions.keep: one per name, never twice). Returns [the file] when it
+    was written, else []."""
+    import vf2_answered_questions
+    moved = {(old, head, body, sex): new for old, new, _age, sex, head, body in renamed if new and new != old}
+    if not moved:
+        return []
+    target = vf2_answered_questions.path(folder, slot)
+    before = _read(target)
+    vf2_answered_questions.keep(folder, slot, family, [], {}, renamed=moved)
+    return [target] if _read(target) != before else []
 
 
 REPAIR_HOW = "Repair Saves & Logs"

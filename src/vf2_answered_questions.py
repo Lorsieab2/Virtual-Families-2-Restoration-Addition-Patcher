@@ -405,11 +405,19 @@ def _keep(folder: Path, slot: int, family: str | None, asked: list[Question], an
         else:
             lines.append(E("answers.log_answered", "Answered: {question} -- {answer}", question=_short(q.english),
                            answer=verdict))
+    # The renames, as alias entries: one per (name, head, body), so the file never grows by a rename kept again. A new
+    # one for a name replaces the older one; and a family member renamed to a name an alias of the file carries away
+    # (Ann -> Beth kept, then Beth -> Ann) has that name now, so that alias goes (Codex on #773). A chain across
+    # Repairs (Ann -> Beth, then Beth -> Clara) stays as its links, which forward follows to the name now.
     known = _aliases_of(out)
-    added = [{"kind": ALIAS_KIND, "family": family, "name": key[0], "head": key[1], "body": key[2], "field": new,
-              "verdict": "renamed", "edited": False, "date": when}
+    fresh = {tuple(key[:3]): {"kind": ALIAS_KIND, "family": family, "name": key[0], "head": key[1], "body": key[2],
+                              "field": new, "verdict": "renamed", "edited": False, "date": when}
              for key, new in sorted((renamed or {}).items(), key=lambda kv: (str(kv[0]), kv[1]))
-             if new and new != key[0] and known.get(tuple(key[:3])) != (new, key[1], key[2])]
+             if new and new != key[0] and known.get(tuple(key[:3])) != (new, key[1], key[2])}
+    added = list(fresh.values())
+    gone = set(fresh) | {(d["field"], d["head"], d["body"]) for d in added}
+    out = [d for d in out
+           if not (d.get("kind") == ALIAS_KIND and (d.get("name"), d.get("head"), d.get("body")) in gone)]
     out += added
     if lines or added:
         _write(target, out)
