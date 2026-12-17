@@ -227,7 +227,8 @@ def test_repair_asks_the_questions_and_keeps_only_the_answers(app, folder):
     answers._vf2_keep()
     checklist._vf2_start()
     # The answers file, and the Family History log's "Repaired" record of the answers (the Virtual Villagers
-    # patcher's Repairs log record): no backup, the save and every other file as they were.
+    # patcher's Repairs log record), after the backup the Virtual Villagers patcher's Repair always makes first
+    # (vv_log_tools.approve_repair): the save and every other file as they were.
     after = tree(folder)
     assert set(after) - set(before) == {"Virtual Families 2 Patcher/Save 1/Data/Log Checks/"
                                         "Virtual Families 2 Log Decisions - Save 1.json"}
@@ -237,9 +238,11 @@ def test_repair_asks_the_questions_and_keeps_only_the_answers(app, folder):
     history = "Virtual Families 2 Patcher/Save 1/Logs/Family History/Family History 1.txt"
     assert after[history].startswith(before[history])
     assert b"] Repaired 1\r\n  Checked: " in after[history][len(before[history]):]
-    assert not (folder / sb.BACKUPS_FOLDER).exists()
+    assert (folder / sb.BACKUPS_FOLDER).is_dir(), "backed up first, as the Virtual Villagers patcher's Repair"
+    assert not list((folder / sb.BACKUPS_FOLDER).rglob("Virtual Families 2 Log Decisions - Save 1.json"))
     assert aq.answered(folder, 1) == {"lost|('Zelda', 99, 98)|log": question.options_en[0]}
-    assert app.shown[-1][0] == "showinfo" and "questions you answered: 1" in app.shown[-1][1][1]
+    assert app.shown[-1][0] == "showinfo" and app.shown[-1][1][1].startswith("Backup: ")
+    assert "questions you answered: 1" in app.shown[-1][1][1]
     assert app.status_var.get() == ("Repair Saves & Logs: Lorsieab2: 1 answer(s) kept, changed or cleared; the save "
                                     "was not changed.")
     log = app.log_text.get("1.0", "end")
@@ -248,13 +251,59 @@ def test_repair_asks_the_questions_and_keeps_only_the_answers(app, folder):
     dialog.destroy()
 
 
-def test_repair_with_nothing_ticked_and_nothing_answered_writes_nothing(app, folder):
+def test_repair_with_nothing_ticked_and_nothing_answered_only_backs_up(app, folder):
+    # The Virtual Villagers patcher's Repair always runs, whatever is ticked (vv_log_tools.approve_repair backs the
+    # save folder up first): the backup, and nothing else written.
     stranger(folder)
     dialog, checklist = checklist_of(app, folder)
     before = tree(folder)
     checklist._vf2_start()
-    assert app.shown[-1][0] == "showinfo" and "Tick at least one" in app.shown[-1][1][1]
-    assert not aq.path(folder, 1).exists() and not (folder / sb.BACKUPS_FOLDER).exists()
+    assert app.shown[-1][0] == "showinfo" and app.shown[-1][1][1].startswith("Backup: ")
+    assert not aq.path(folder, 1).exists() and (folder / sb.BACKUPS_FOLDER).is_dir()
+    assert {k: v for k, v in tree(folder).items() if "/Logs/Reconciliation/" not in k} == \
+        {k: v for k, v in before.items() if "/Logs/Reconciliation/" not in k}
+    dialog.destroy()
+
+
+def answer_first(checklist):
+    answers = checklist._vf2_answer_questions()
+    question, var = next(iter(answers._vf2_choices.values()))
+    var.set(question.options[0])
+    answers._vf2_keep()
+    return question
+
+
+def test_a_ticked_repair_that_turns_out_empty_still_backs_up_and_keeps_the_answers(app, folder):
+    """The Virtual Villagers patcher's Repair has no "nothing to repair" refusal: a ticked repair with nothing left to
+    do is a Repair all the same, backed up first, and the answers are kept."""
+    stranger(folder)
+    dialog, checklist = checklist_of(app, folder)
+    question = answer_first(checklist)
+    var = checklist._vf2_ticks[0][1].__class__(master=checklist, value=True)
+    checklist._vf2_ticks.append(("cut_names", var))                     # nothing to restore
+    checklist._vf2_start()
+    assert app.shown[-1][0] == "showinfo", app.shown[-1]
+    assert (folder / sb.BACKUPS_FOLDER).is_dir() and len(sb.list_backups(folder)) == 1
+    assert aq.answered(folder, 1) == {"lost|('Zelda', 99, 98)|log": question.options_en[0]}
+    dialog.destroy()
+
+
+def test_a_failed_backup_keeps_neither_the_answers_nor_the_setting(app, folder, monkeypatch):
+    import vf2_number_names as nn
+    stranger(folder)
+    dialog, checklist = checklist_of(app, folder)
+    answer_first(checklist)
+    checklist._vf2_number_auto.set(False)
+
+    def broken(*args, **kwargs):
+        raise sb.BackupError("the disk is full")
+
+    monkeypatch.setattr(sb, "copy_save_folder", broken)
+    before = tree(folder)
+    checklist._vf2_start()
+    assert app.shown[-1][0] == "showerror" and "the disk is full" in app.shown[-1][1][1]
+    assert not aq.path(folder, 1).exists() and aq.answered(folder, 1) == {}
+    assert nn.read_auto(folder, 1) is True and not nn.setting_path(folder, 1).exists()
     assert {k: v for k, v in tree(folder).items() if "/Logs/Reconciliation/" not in k} == \
         {k: v for k, v in before.items() if "/Logs/Reconciliation/" not in k}
     dialog.destroy()

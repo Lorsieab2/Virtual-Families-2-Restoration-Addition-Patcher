@@ -462,8 +462,8 @@ def test_the_checklist_always_opens_and_shows_every_kind(app, folder):
     assert "Reset values the game cannot hold: 0 found" in shown
     assert "Reset values the game cannot hold: every family member's values are within the game's ranges." in shown
     assert "Backups…" in shown and "Game speed…" in shown
-    checklist._vf2_start()
-    assert app.shown[-1][0] == "showinfo" and "Tick at least one" in app.shown[-1][1][1]
+    checklist._vf2_start()                  # nothing ticked: backed up, as the Virtual Villagers patcher's Repair
+    assert app.shown[-1][0] == "showinfo" and app.shown[-1][1][1].startswith("Backup: ")
 
 
 def test_found_rows_are_ticked_and_repaired(app, folder):
