@@ -353,7 +353,13 @@ def test_the_wipe_never_deletes_the_earlier_familys_last_names_by_its_source():
     its whole name."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
-    assert 'at = Append(out, at, cap, "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save ");' in names
+    # The record's path is DataPath(slot, "Last Names"), shared with the Number Names file since Number Duplicate
+    # Names Automatically: "...\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat"
+    assert 'return DataPath(slot, "Last Names", out, cap);' in names
+    data_path = names[names.index("static bool DataPath("):names.index("static bool RecordPath(")]
+    for piece in ('"\\\\Data\\\\"', "what", '"\\\\Virtual Families 2 "', '" - Save "', '".dat"'):
+        assert f"at = Append(out, at, cap, {piece});" in data_path, piece
+    assert 'SetAside(CurrentSlot(), "Last Names");' in names
     assert 'Append(aside, k, sizeof(aside), " (earlier family).dat");' in names
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
     assert "if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }" in body

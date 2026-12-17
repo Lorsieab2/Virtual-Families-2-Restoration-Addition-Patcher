@@ -509,7 +509,13 @@ Details screen cut "Bartholomew Christopher" to "Bartholomew"; the log's whole
 name for the same looks and sex comes back), and Number duplicate names (two
 called Soda become Soda I and Soda II, oldest first, the dead too). The Family
 Tree Maker's Number duplicate names asks (OK / Cancel) to do the same in the
-save and logs.
+save and logs. With the Number Duplicate Names Automatically patch on (with
+Last Names), a baby named like someone at home is numbered as it is conceived
+("Chip Kenobi" is born "Chip Kenobi II"); a number is never given twice, as
+every number used is kept in Virtual Families 2 Patcher\Save N\Data\Number
+Names. Number family members who share a name automatically (on unless you
+untick it) is each save's own setting: off, no baby of that save is numbered
+and the duplicate names row is ticked only if you tick it.
 The read-only reconciliation's questions are asked in Repair Saves & Logs:
 Answer the questions... gives each its choices and "Don't know (leave it)".
 Any other answer is kept (in Virtual Families 2 Patcher\Save <N>\Data\Log
