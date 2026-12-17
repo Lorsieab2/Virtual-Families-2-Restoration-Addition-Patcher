@@ -75,6 +75,23 @@ _count_tk_roots()
 
 
 @pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    # A mutation test (test_every_mutation_is_caught) builds a mutant DLL and its emulated worlds (tests/b200_time_emu.py).
+    # With the automatic collector off (above), an emulator's unicorn engine, which a reference cycle keeps alive,
+    # would wait for the next full collection: up to FULL_EVERY tests' worth of engines, each with the executable
+    # mapped and its own code buffer. Every emulator the test body made is closed as soon as it returns. Only the
+    # body's: a fixture's world (made at setup, maybe shared by the module) is left alone.
+    emu = sys.modules.get("b200_time_emu") if item.name.startswith("test_every_mutation") else None
+    before = set(emu.LIVE) if emu is not None and hasattr(emu, "LIVE") else None
+    try:
+        yield
+    finally:
+        emu = sys.modules.get("b200_time_emu")
+        if item.name.startswith("test_every_mutation") and emu is not None and hasattr(emu, "close_since"):
+            emu.close_since(before or set())
+
+
+@pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_setup(item):
     item._vf2_tk_events = _tk_events[0]
     yield

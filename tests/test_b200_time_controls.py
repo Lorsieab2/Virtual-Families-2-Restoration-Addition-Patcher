@@ -627,9 +627,11 @@ MUTATIONS = [
 def _mutant_dll(work: Path, name: str, rel: str, old: str, new: str) -> Path:
     src = work / "src"
     shutil.copytree(SRC, src)
-    # b200time.cpp includes "../shared/scroll_both.h" (dialog scroll bars), so the copy needs runtime\native\shared
-    # beside it, or every mutant fails to compile for a reason that has nothing to do with the mutation.
-    shutil.copytree(NATIVE / "shared", work / "shared")
+    # b200time.cpp includes "../shared/scroll_both.h" (dialog scroll bars) and "../common/save_layout.h" (the one
+    # native router), so the copy needs runtime\native\shared and runtime\native\common beside it, or every mutant
+    # fails to compile for a reason that has nothing to do with the mutation.
+    for beside in ("shared", "common"):
+        shutil.copytree(NATIVE / beside, work / beside)
     path = src / rel
     text = path.read_text()
     assert text.count(old) == 1, f"mutation {name!r}: the original text matches {text.count(old)} times"
