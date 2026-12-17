@@ -147,7 +147,8 @@ static bool Exists(const char *path) { return vf2_long_GetFileAttributes(path) !
 static const unsigned kFilePathCap = VF2_LAYOUT_CAP;
 
 // The Windows error of the last write that failed (logged with it: nothing fails silently).
-static DWORD WriteError;
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize;
 
 static void MakeParents(const char *path) {
     char dir[kFilePathCap];
@@ -174,11 +175,14 @@ static bool WriteReplace(const char *path, const char *link, const unsigned char
     MakeParents(path);
     HANDLE h = vf2_long_CreateFile(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, data, len, &written, 0) && written == len && FlushFileBuffers(h);
+    WriteSize = len;
+    BOOL ok = vf2_long_write_all(h, data, len, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok || !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (ok && !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         WriteError = GetLastError();
+        ok = FALSE;
+    }
+    if (!ok) {
         vf2_long_DeleteFile(tmp);
         return false;
     }
@@ -892,8 +896,9 @@ static void AppendLog(const char *line) {
 static void LogWriteFailed(const char *path, DWORD error) {
     unsigned k = AppendText(Line, 0, "the Revive file \"");
     k = AppendText(Line, k, path);
-    k = AppendText(Line, k, "\" could not be written (Windows error ");
-    k = AppendNum(Line, k, (int)error);
+    char why[64];
+    k = AppendText(Line, k, "\" could not be written (");
+    k = AppendText(Line, k, vf2_long_write_why(why, sizeof(why), error, WriteDone, WriteSize));
     AppendText(Line, k, ")");
     AppendLog(Line);
 }

@@ -230,6 +230,7 @@ class FakeFiles:
         self.error = 0
         self.next = 0x100
         self.shut: set[str] = set()      # paths another program holds
+        self.short_write = None          # a temporary file's write is cut short to this many bytes (no error set)
         e.imports.update({
             "CreateFileA": self.create, "ReadFile": self.read, "WriteFile": self.write, "CloseHandle": self.close,
             "FlushFileBuffers": lambda em: (1, 4), "MoveFileExA": self.move, "DeleteFileA": self.delete,
@@ -278,6 +279,8 @@ class FakeFiles:
     def write(self, em):
         h, buf, n, done = em.arg(0), em.arg(1), em.arg(2), em.arg(3)
         k, pos, data, _w = self.handles[h]
+        if self.short_write is not None and k.endswith(".tmp"):
+            n = min(n, self.short_write)                       # it says it wrote fewer: no Windows error is set
         data[pos:pos + n] = em.read(buf, n)
         self.handles[h][1] = pos + n
         em.w32(done, n)
@@ -772,6 +775,27 @@ def test_a_deep_save_folder_keeps_its_file(built, delta, case):
     case(w)
     assert not w.e.too_long, w.e.too_long                     # no ANSI call was ever given a path past its limit
     assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in w.e.long_calls
+
+
+def test_a_short_write_says_so(world):
+    """A write Windows cuts short (it says it wrote fewer bytes, and sets no error) is logged as one, never with a stale
+    error left by an earlier call; the file before it is kept and its temporary file goes. Before it the line named
+    whatever GetLastError held after CloseHandle (here an earlier call's ERROR_ACCESS_DENIED)."""
+    from b200_time_emu import last_log
+    w = world
+    w.chain()
+    w.hold(0)
+    w.draw()
+    w.press(0)
+    w.hold(None)
+    w.draw()
+    assert w.save() == 1 and w.status()["lastSave"] == 1
+    before = w.fs.get(w.sidecar_path(1))
+    w.fs.short_write, w.fs.error = 40, 5                       # the error: an earlier call's, stale
+    assert w.save() == 1 and w.status()["lastSave"] == 3
+    assert w.fs.get(w.sidecar_path(1) + ".tmp") is None
+    assert last_log(w.e, "B200Layers_TestLastLog") == \
+        f"slot 1: the furniture layers file could not be written (a short write, 40 of {len(before)} bytes)"
 
 
 def test_a_reset_save_never_brings_back_the_other_places_copy(world):

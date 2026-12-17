@@ -441,7 +441,9 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     (out_dir / "build.bat").write_text(
         "@echo off\r\n"
         f'call "{VCVARS}" >nul || exit /b 1\r\n'
-        "cl /nologo /O2 /MT /EHsc /W4 /WX /DB200KIDS_TEST /LD /GS b200kids.cpp /Fevf2kids_b200_test.dll "
+        # /I the real source folder: b200kids.cpp includes "../common/save_layout.h" (the one native router),
+        # which is found from there, not from this copy's folder
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200KIDS_TEST /LD /GS /I "{SRC}" b200kids.cpp /Fevf2kids_b200_test.dll '
         "/link kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1\r\n", encoding="ascii")
     r = subprocess.run(["cmd.exe", "/c", str(out_dir / "build.bat")], cwd=out_dir, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr

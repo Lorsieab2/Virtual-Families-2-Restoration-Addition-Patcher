@@ -107,6 +107,7 @@ class FileSystem:
         self.log = []
         self.shut = {}           # key -> opens still refused (None: every one), as another program holding it
         self.sleeps = []
+        self.short_write = None  # a temporary file's write is cut short to this many bytes (Windows says so, no error)
 
     def hold(self, path, opens=None):
         """Another program holds the file: `opens` refused opens (None: until released)."""
@@ -192,6 +193,8 @@ class FileSystem:
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
             assert st["write"]
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
@@ -813,6 +816,21 @@ def scenario_save_and_load_keep_the_pictures(w: OutfitWorld):
     assert w.put_on(w.villager(0), MALE) == 5
 
 
+def scenario_a_short_write_says_so(w: OutfitWorld):
+    """A sidecar write Windows cuts short (fewer bytes, no error) is logged as one, never with a stale error left by an
+    earlier call; the sidecar before it is kept and its temporary file goes."""
+    from b200_time_emu import last_log
+    two_males(w)
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.sidecar_path(1))
+    w.fs.short_write = 40
+    w.fs.last_error = 5                                       # stale: an earlier call's
+    assert w.save(1) == 1 and w.status()["lastSave"] == 3
+    assert not w.fs.exists(w.sidecar_path(1) + ".tmp")
+    assert last_log(w.e, "B200Outfits_TestLastLog") == \
+        f"slot 1: the sidecar could not be written (a short write, 40 of {len(before)} bytes)"
+
+
 def scenario_settings_saves_and_loads_are_left_alone(w: OutfitWorld):
     two_males(w)
     assert w.save(0) == 1 and w.load(0) == 1
@@ -1045,7 +1063,7 @@ def scenario_deep_save_folder(make):
         assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in w.e.long_calls, scenario.__name__
 
 
-ALL = [scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_shows_and_puts_on_its_own,
+ALL = [scenario_a_short_write_says_so, scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_shows_and_puts_on_its_own,
        scenario_female_outfits, scenario_both_sexes_apart, scenario_a_click_swap_moves_the_pictures,
        scenario_a_drag_and_drop_moves_the_pictures, scenario_a_used_place_forgets_and_a_new_buy_remembers,
        scenario_an_outfit_the_dll_did_not_see_is_stock, scenario_a_new_family_forgets,

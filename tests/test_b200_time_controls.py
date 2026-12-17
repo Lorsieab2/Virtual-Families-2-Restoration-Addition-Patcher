@@ -16,6 +16,7 @@ Layers (nothing here starts the game; there is no live test):
 from __future__ import annotations
 
 import concurrent.futures
+import gc
 import hashlib
 import os
 import re
@@ -279,10 +280,46 @@ def _scen():
 
 
 def _run(scen, dll, delta, fn, installed):
-    w = scen.World(CORE_EXE, str(dll), delta, install=installed)
-    if not installed:
-        w.test_plan(False)
-    fn(w)
+    import b200_time_emu as E
+    before = set(E.LIVE)
+    try:
+        w = scen.World(CORE_EXE, str(dll), delta, install=installed)
+        if not installed:
+            w.test_plan(False)
+        fn(w)
+    finally:
+        # free every emulator the scenario made (its World, and any second World it built) now, not at some
+        # later garbage collection: see b200_time_emu.LIVE
+        E.close_since(before)
+        before.clear()
+
+
+MEMORY_CAP = 4 << 30      # the mutation test fails, rather than starve the PC, past 4 GB of private memory
+
+
+def _private_bytes() -> int:
+    """This process's private (committed) bytes: GetProcessMemoryInfo's PrivateUsage (no psutil needed)."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes
+    from ctypes import wintypes
+
+    class PMC(ctypes.Structure):     # PROCESS_MEMORY_COUNTERS_EX
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + \
+                   [(n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                                   "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                                   "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                                                   "PrivateUsage")]
+    pmc = PMC()
+    pmc.cb = ctypes.sizeof(PMC)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+    psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+    if not psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return pmc.PrivateUsage
 
 
 def _names(group):
@@ -590,6 +627,11 @@ MUTATIONS = [
 def _mutant_dll(work: Path, name: str, rel: str, old: str, new: str) -> Path:
     src = work / "src"
     shutil.copytree(SRC, src)
+    # b200time.cpp includes "../shared/scroll_both.h" (dialog scroll bars) and "../common/save_layout.h" (the one
+    # native router), so the copy needs runtime\native\shared and runtime\native\common beside it, or every mutant
+    # fails to compile for a reason that has nothing to do with the mutation.
+    for beside in ("shared", "common"):
+        shutil.copytree(NATIVE / beside, work / beside)
     path = src / rel
     text = path.read_text()
     assert text.count(old) == 1, f"mutation {name!r}: the original text matches {text.count(old)} times"
@@ -615,6 +657,8 @@ def _scenarios_fail(dll: Path) -> str | None:
                 return f"{fn.__name__} @ {delta:#x}: {type(e).__name__}"
     # The scenarios replace the DLL's byte-by-byte ScanPattern by a native one (too slow to emulate
     # for every scenario); the real one is judged here, once, so a mutation of it is caught too.
+    import b200_time_emu as E
+    before = set(E.LIVE)
     try:
         w = scen.World(CORE_EXE, str(dll), 0x1A0000, install=False, native_scan=False)
         status, writes = w.test_plan(True)
@@ -625,6 +669,9 @@ def _scenarios_fail(dll: Path) -> str | None:
             assert w.e.r32(out + 4 * i) == w.s(name), name
     except BaseException as e:  # noqa: BLE001
         return f"the real scan: {type(e).__name__}"
+    finally:
+        E.close_since(before)
+        before.clear()
     return None
 
 
@@ -647,4 +694,9 @@ def test_every_mutation_is_caught(built, tmp_path):
         verdict = _scenarios_fail(dll)
         if verdict is None:
             survivors.append(name)
+        gc.collect()
+        used = _private_bytes()
+        assert used <= MEMORY_CAP, (
+            f"after mutation {name!r} this process holds {used / (1 << 30):.1f} GB of private memory (cap "
+            f"{MEMORY_CAP >> 30} GB): the emulators are no longer freed per mutation (b200_time_emu.LIVE)")
     assert not survivors, "mutations the scenarios did not catch: " + ", ".join(survivors)

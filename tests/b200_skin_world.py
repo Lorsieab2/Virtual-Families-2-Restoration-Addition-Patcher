@@ -127,6 +127,8 @@ class Files:
         self.log: list = []
         self.opened: list[str] = []
         self.overrides: dict[str, bytes | None] = {}    # game / mask files replaced (None: missing)
+        self.log_lines: list[str] | None = None   # vf2skin.log's lines, when kept (else its open fails)
+        self.short_write = None   # a temporary file's write is cut short to this many bytes (Windows says so, no error)
 
     @staticmethod
     def key(path: str) -> str:
@@ -200,7 +202,12 @@ class Files:
         def create_w(e):
             path = e.wstr(e.arg(0))
             if path.lower().endswith("vf2skin.log"):
-                return INVALID, 28
+                if fs.log_lines is None:
+                    return INVALID, 28
+                h = fs.next
+                fs.next += 4
+                fs.handles[h] = {"key": "<log>", "data": bytearray(), "pos": 0, "writing": True, "log": True}
+                return h, 28
             if path.startswith("\\\\?\\"):           # the long form of a save's file (common/long_path.h): as
                 plain = long_form_plain(path)          # the ANSI call it stands in for, past MAX_PATH
                 e.long_calls.append(("CreateFileW", plain))
@@ -221,12 +228,17 @@ class Files:
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
             assert st["writing"], "the DLL writes only a file it created"
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
 
         def close(e):
             st = fs.handles.pop(e.arg(0))
+            if st.get("log"):
+                fs.log_lines += bytes(st["data"]).decode("latin-1").splitlines()
+                return 1, 4
             if st["writing"]:
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4

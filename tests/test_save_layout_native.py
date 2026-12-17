@@ -421,6 +421,8 @@ LONG_HARNESS = r'''// The test harness of runtime/native/common/long_path.h (tes
 //   attributes <path>          vf2_long_GetFileAttributes
 //   find <path>                vf2_long_find: the attributes
 //   delete <path>              vf2_long_DeleteFile
+//   pathw <path>               vf2_long_path_w (the path made wide, as a wide caller built it)
+//   why <error> <written> <size>   vf2_long_write_why
 #include "long_path.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -483,6 +485,17 @@ int main() {
             else printf("ok %lu\n", a);
         } else if (!lstrcmpA(field[0], "delete") && count == 2) {
             Answer(vf2_long_DeleteFile(field[1]));
+        } else if (!lstrcmpA(field[0], "pathw") && count == 2) {
+            wchar_t wide[VF2_LONG_ROOM], out[VF2_LONG_ROOM];
+            char narrow[4 * VF2_LONG_ROOM];
+            MultiByteToWideChar(CP_ACP, 0, field[1], -1, wide, VF2_LONG_ROOM);
+            if (!vf2_long_path_w(wide, out, VF2_LONG_ROOM)) { Answer(FALSE); continue; }
+            WideCharToMultiByte(CP_ACP, 0, out, -1, narrow, sizeof(narrow), 0, 0);
+            printf("ok %s\n", narrow);
+        } else if (!lstrcmpA(field[0], "why") && count == 4) {
+            char words[64];
+            printf("ok %s\n", vf2_long_write_why(words, sizeof(words), (DWORD)atoi(field[1]), (DWORD)atoi(field[2]),
+                                                  (DWORD)atoi(field[3])));
         } else {
             printf("?\n");
         }
@@ -568,6 +581,61 @@ def test_every_call_works_past_max_path(long_calls, tmp_path):
     assert long_calls(f"move\t{file}\t{deep / 'aside.dat'}\t0", f"delete\t{deep / 'aside.dat'}",
                       f"read\t{file}") == ["ok", "ok", "error 2"]
     assert long_calls(f"mkdir\t{deep}") == ["error 183"]                  # ERROR_ALREADY_EXISTS, as it is
+
+
+def _near(tmp_path, length, tail):
+    """A folder below tmp_path whose path plus `tail` is `length` characters."""
+    room = length - len(str(tmp_path)) - 1 - len(tail)
+    assert room > 10, room
+    return tmp_path / ("p" * room)
+
+
+@pytest.mark.parametrize("length", [250, 255, 259, 300])
+def test_dot_dot_and_a_trailing_dot_are_resolved_as_the_ansi_call_resolves_them(long_calls, tmp_path, length):
+    """The long form is taken literally, so it is made from the path's full form (GetFullPathNameW): a path of 248 to
+    259 bytes (where the ANSI call took it) or longer, with "sub\\.." and a folder named with a trailing dot ("kept."),
+    reaches the very file the ANSI call reaches ("kept\\Written.dat"). Before it the literal long form failed there
+    (ERROR_INVALID_NAME 123, ERROR_PATH_NOT_FOUND 3)."""
+    tail = "\\sub\\..\\kept.\\Written.dat"
+    base = _near(tmp_path, length, tail)
+    lp.long_path(base / "kept").mkdir(parents=True)
+    asked = f"{base}{tail}"
+    assert len(asked) == length and len(asked) >= 248
+    assert long_calls(f"write\t{asked}\tdotted", f"read\t{asked}", f"attributes\t{asked}",
+                      f"find\t{asked}") == ["ok", "ok dotted", "ok 32", "ok 32"]
+    assert lp.long_path(base / "kept" / "Written.dat").read_bytes() == b"dotted"
+    assert long_calls(f"move\t{asked}\t{base}\\sub\\..\\kept.\\Moved.dat\t9", f"delete\t{base}\\kept\\Moved.dat") == \
+        ["ok", "ok"]
+    assert not lp.long_path(base / "kept" / "Written.dat").exists()
+
+
+def test_a_long_server_path_keeps_its_unc_form(long_calls):
+    """A server's path is "\\\\?\\UNC\\server\\share\\...", its ".." resolved as well, at any length."""
+    deep = "\\\\server\\share\\" + "\\".join(["q" * 40] * 6)
+    assert long_calls(f"form\t{deep}\\sub\\..\\x.dat") == [f"ok \\\\?\\UNC{deep[1:]}\\x.dat"]
+
+
+def test_a_wide_callers_path_is_unchanged_short_and_long_past_it(long_calls, tmp_path):
+    """vf2_long_path_w (a wide caller, Custom Events' written file): shorter than 248 as it is; longer by its long form,
+    from its full form."""
+    short = f"{tmp_path}\\a\\..\\b.dat"
+    assert long_calls(f"pathw\t{short}") == [f"ok {short}"]
+    tail = "\\sub\\..\\kept.\\Written.dat"
+    base = _near(tmp_path, 252, tail)
+    assert long_calls(f"pathw\t{base}{tail}") == [f"ok \\\\?\\{base}\\kept\\Written.dat"]
+
+
+def test_a_failed_write_says_its_error_or_its_short_write():
+    """vf2_long_write_why: a Windows error as "Windows error <n>"; none (a short write) as "a short write, <n> of <m>
+    bytes", never a stale error left from an earlier call."""
+    text = (NATIVE / "common" / "long_path.h").read_text(encoding="utf-8")
+    body = re.search(r"static __inline BOOL vf2_long_write_all\(.*?\n}\n", text, re.S).group(0)
+    assert body.index("*error = GetLastError(); return FALSE; }") < body.index("if (*written != size) return FALSE;")
+
+
+def test_the_write_failure_words(long_calls):
+    assert long_calls("why\t112\t0\t100", "why\t0\t37\t100") == ["ok Windows error 112",
+                                                                     "ok a short write, 37 of 100 bytes"]
 
 
 ANSI_FILE_CALL = re.compile(r"\b(CreateFileA|MoveFileExA|MoveFileA|GetFileAttributesA|GetFileAttributesExA|DeleteFileA|"

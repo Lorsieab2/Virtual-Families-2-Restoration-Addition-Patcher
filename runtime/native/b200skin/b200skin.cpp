@@ -2785,7 +2785,8 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
 static const unsigned kSidecarPathCap = VF2_LAYOUT_CAP;
 
 // The Windows error of the last write or set-aside that failed (logged with it: nothing fails silently).
-static DWORD WriteError, AsideError;
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize, AsideError;
 
 static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder,
                         char *link = 0) {
@@ -2907,11 +2908,10 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
     if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, FileBuffer, size, &written, 0) && written == size;
-    if (ok) ok = FlushFileBuffers(h);
+    WriteSize = size;
+    BOOL ok = vf2_long_write_all(h, FileBuffer, size, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok) { WriteError = GetLastError(); vf2_long_DeleteFile(temp); return false; }
+    if (!ok) { vf2_long_DeleteFile(temp); return false; }
     if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         WriteError = GetLastError();               // the file itself is kept as it was; the temporary file goes
         vf2_long_DeleteFile(temp);
@@ -2999,8 +2999,8 @@ static void AfterLoad(void *state, int slot) {
         bool moved = MoveAside(path);
         B200Skin_Status.lastLoad = moved ? 5 : 7;
         Log(moved ? "slot %u: an unreadable skin tones' file was moved aside"
-                  : "slot %u: an unreadable skin tones' file could not be moved aside (Windows error %u); "
-                    "it is left as it is", (unsigned)slot, AsideError);
+                  : "slot %u: an unreadable skin tones' file could not be moved aside (Windows error %u); it is left as it is",
+            (unsigned)slot, AsideError);
         if (!moved) { Suspended = true; return; }
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size) {
@@ -3075,7 +3075,9 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
         if (link[0]) LogLink(link, path);
     } else {
         B200Skin_Status.lastSave = 3;
-        Log("slot %u: the skin tones' file could not be written (Windows error %u)", (unsigned)slot, WriteError);
+        static char why[64];                        // static: the test build keeps the line's text
+        Log("slot %u: the skin tones' file could not be written (%s)", (unsigned)slot, 0,
+            vf2_long_write_why(why, sizeof(why), WriteError, WriteDone, WriteSize));
     }
     return saved;
 }

@@ -184,9 +184,12 @@ class ReadmeCountsTests(unittest.TestCase):
             # on in Owner's Defaults).
             # Twenty-eight since B212's in-place update: Revive is off by default too (the owner, 2026-12-08, as
             # the Virtual Villagers patcher's Revive).
+            # Thirty-one since B213's in-place update: Family Event Packs (#770, on in Owner's Defaults),
+            # Random Events Scale With Money (#776) and Number Duplicate Names Automatically (#732; the
+            # owner, 2026-12-17: "Off by default", on in Owner's Defaults and Select All) are off by default.
             self.assertEqual(
-                28, off,
-                "the legend names exactly twenty-eight default-off settings; update it "
+                31, off,
+                "the legend names exactly thirty-one default-off settings; update it "
                 "if the bundle ever ships a different number",
             )
 
