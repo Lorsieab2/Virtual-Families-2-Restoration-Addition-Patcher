@@ -1670,25 +1670,30 @@ def scenario_start_over_keeps_backups_and_pictures_as_vv(w: HistoryWorld):
             root + "\\Data\\Family Tree\\Pictures\\scan.bmp", root + "\\Data\\Family Tree\\Pictures\\a.gif"]
     gone = [root + f"\\Family Tree\\{stem}.html", root + f"\\Family Tree\\{stem}.txt",
             root + f"\\Data\\Family Tree\\{stem}.tree", root + "\\Data\\Family Tree\\Edits - Save 1.json",
-            root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat",
             root + "\\Statistics\\Family Statistics.txt", root + "\\Statistics\\Family Statistics.dat",
             root + "\\Data\\Family Tree\\Pictures\\notes.png.txt"]
+    # the family's Last Names record is set aside as the "(earlier family)" file before the wipe, which keeps it
+    names = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat"
+    earlier = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1 (earlier family).dat"
     held = root + "\\Data\\Sex Changes\\Sex Changes - Save 1.txt"
-    for path in kept + gone + [held]:
+    for path in kept + gone + [names, held]:
         w.fs.write(path, b"x")
     w.fs.write(f"{ROOT}2\\Data\\Family Tree\\other.tree", b"other slot")
     w.fs.locked.add(w.fs.key(held))
     w.start_over()
     log = w.history_path(1, 1)
-    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]])
+    kept.append(earlier)
+    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]]), w.fs.under(root)
     assert all(w.fs.read(p) == b"x" for p in kept)
     assert w.fs.read(f"{ROOT}2\\Data\\Family Tree\\other.tree") == b"other slot"
-    assert w.fs.key(root + "\\Data\\Last Names") not in w.fs.dirs, "an emptied folder goes"
+    assert w.fs.key(root + "\\Statistics") not in w.fs.dirs, "an emptied folder goes"
     assert w.fs.key(root + "\\Data\\Family Tree\\Pictures") in w.fs.dirs, "a folder with a kept picture stays"
-    # the old log and the eight files above went; seven pictures stayed; the held file is said
-    said = (["  The earlier family's history was cleared."] + wiped("9 files", "the Backups folder and 7 pictures")
+    # the old log and the seven files above went; seven pictures and the earlier family's Last Names file
+    # stayed; the held file is said
+    said = (["  The earlier family's history was cleared."]
+            + wiped("8 files", "the Backups folder, 7 pictures and the earlier family's Last Names file")
             + ["  Not removed: 1 file (in use or read-only)"])
-    assert w.records() == [("Start Over 1", said)]
+    assert w.records() == [("Start Over 1", said)], w.records()
     # the next family: the pictures are still there, and its log opens with the Start Over record, its own
     # first record saying nothing more about the wipe (Start Over's already did)
     w.fs.locked.clear()
