@@ -1431,6 +1431,7 @@ class LostQuestion:
     father: tuple | None
     ages: list                     # her age at death as each of them says it (None: not said)
     why: str                       # why the records cannot settle it
+    labels: list | None = None     # each record's "Yes" as the question about every record names it (None: its own)
 
     def question(self, tr=None) -> str:
         babies = "1 baby" if self.babies == 1 else f"{self.babies} babies"
@@ -1442,6 +1443,8 @@ class LostQuestion:
 
     def yes_choices(self, tr=None) -> list[str]:
         """One "Yes" per record, in the records' order."""
+        if self.labels is not None:
+            return list(self.labels)
         out: list[str] = []
         for age in self.ages:
             words = "Yes: her Death record" if age is None else f"Yes: her Death record, age {age}"
@@ -1598,14 +1601,14 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
         father, when = (conceived[id(base)][0], conceived[id(base)][3]) if base is not None else (None, "(unknown)")
         who = (key[0], _qid_number(key[1]), _qid_number(key[2]))
         qid = f"{LOST_QID}|{who!r}|conceived {when}|died " + ", ".join(str(r.entry.when) for r in every)
-        question = LostQuestion(qid, recs, *key, babies, father, [died_at(r) for r in recs], why)
+        # Each record's "Yes" is named as the question about ``every`` record names it ("..., age 40 (another)"), even
+        # when fewer are asked about: an answer kept here means the same record when the records narrow no more
+        # (Codex on #773).
+        full = LostQuestion(qid, every, *key, babies, father, [died_at(r) for r in every], why).yes_choices()
+        labels = [next(words for r, words in zip(every, full) if r is rec) for rec in recs]
+        question = LostQuestion(qid, recs, *key, babies, father, [died_at(r) for r in recs], why, labels)
         answer = answers.get(question.qid)
         rec = question.chosen(answer)
-        if rec is None and len(every) > len(recs):
-            # A Yes given when every record was asked about names its record as that question did ("..., age 40
-            # (another)"); it counts only for a record that may still be hers.
-            named = LostQuestion(qid, every, *key, babies, father, [died_at(r) for r in every], why).chosen(answer)
-            rec = named if any(named is r for r in recs) else None
         if rec is not None:
             line, lost = not rec.nursing, id(rec) not in recorded
             if line or lost:
@@ -2057,8 +2060,9 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
         # Every rename done kept as an alias entry beside the player's answers (vf2_answered_questions.keep), whether
         # or not any answer is kept with it, so an answer kept under a family member's older name follows them
         # (Codex on #773). Only a new rename writes the file; a failure puts every file back, as any other.
+        written = len(done)             # the answers file's changes (added below) are counted once, in aliases_kept
         aliases_kept = _keep_renames(folder, slot, after.family or None,
-                                     [person for fix in applied for person in fix.renamed])
+                                     [person for fix in applied for person in fix.renamed], done)
     except (OSError, LogToolError) as exc:
         problems = _undo(done)
         if problems:
@@ -2067,20 +2071,35 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                                f"{backup.backup_folder}") from exc
         raise LogToolError(f"The repair failed ({exc}); every file was put back as it was. The backup is kept: "
                            f"{backup.backup_folder}") from exc
-    return RepairResult(folder, slot, backup, applied, [c.path for c in done] + aliases_kept)
+    return RepairResult(folder, slot, backup, applied, [c.path for c in done[:written]] + aliases_kept)
 
 
-def _keep_renames(folder: Path, slot: int, family: str | None, renamed: list[tuple]) -> list[Path]:
+def _keep_renames(folder: Path, slot: int, family: str | None, renamed: list[tuple],
+                  done: list[Change]) -> list[Path]:
     """Keep each rename of ``renamed`` ((old, new, age, sex, head, body), RepairResult.people_renamed) as an alias entry
     in the slot's answers file (vf2_answered_questions.keep: one per name, never twice). Returns [the file] when it
-    was written, else []."""
+    was written, else []. The answers file is part of the Repair: its changes are added to ``done``, so a Repair that
+    fails after (or while) keeping them puts it back as it was, an unreadable file keep() moved aside moved back too
+    (Codex on VF1 #324; the same here)."""
     import vf2_answered_questions
     moved = {(old, head, body, sex): new for old, new, _age, sex, head, body in renamed if new and new != old}
     if not moved:
         return []
     target = vf2_answered_questions.path(folder, slot)
     before = _read(target)
-    vf2_answered_questions.keep(folder, slot, family, [], {}, renamed=moved)
+    pattern = target.name + ".unreadable*"
+    aside_before = set(lp.glob(target.parent, pattern)) if lp.long_path(target.parent).is_dir() else set()
+    try:
+        vf2_answered_questions.keep(folder, slot, family, [], {}, renamed=moved)
+    finally:
+        # Undone in reverse: the file keep() wrote removed first, then the unreadable one moved back into its place.
+        aside = set(lp.glob(target.parent, pattern)) - aside_before if lp.long_path(target.parent).is_dir() else set()
+        set_aside = next((p for p in aside if _read(p) == before), None) if before is not None else None
+        if set_aside is not None:
+            done.append(Change(target, before, moved_to=set_aside))
+            done.append(Change(target, None))
+        else:
+            done.append(Change(target, before))
     return [target] if _read(target) != before else []
 
 

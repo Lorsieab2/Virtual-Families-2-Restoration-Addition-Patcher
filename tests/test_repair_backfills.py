@@ -18,6 +18,7 @@ Every save, log and folder here is synthetic, built in tmp_path; no real save, g
 """
 from __future__ import annotations
 
+import re
 import struct
 import sys
 from datetime import datetime
@@ -482,10 +483,34 @@ def test_a_kept_namesake_answer_is_found_again_when_only_her_nursing_line_is_mis
         assert p.describe().endswith(f"Death {number} gets its Nursing line (your answer)") and notes == []
         assert (p.line, p.lost, p.answer) == (True, False, answer)
         (again,) = asks(missing)
-        assert again.qid == q.qid and again.choices(None) == [f"Yes: her Death record, age {ages[number - 1]}",
-                                                              "Don't know (add nothing)"], "unanswered: asked"
+        # The narrowed question names its record as the question about every record did ("age 40 (another)"), so
+        # an answer given there means the same record when the records narrow no more (Codex on #773).
+        assert again.qid == q.qid and again.choices(None) == [answer, "Don't know (add nothing)"], "unanswered: asked"
         (p,), _ = plan(missing, answers={q.qid: again.choices(None)[0]})
         assert p.describe().endswith(f"Death {number} gets its Nursing line (your answer)"), "answered there"
+
+
+def test_an_answer_to_a_narrowed_namesake_question_replays_onto_the_same_record():
+    """Two age-40 namesake Death records; her Lost before birth record follows the second, which lacks its Nursing
+    line, so she is asked about it alone. The answer given there is kept in the second record's words ("age 40
+    (another)"), so when her Lost before birth record later goes missing, the kept answer adds it back to the second
+    record, never to the first (Codex on #773)."""
+    text = conception(1, ZOE, 25) + mother_death(1, ZOE, 40) + mother_death(2, ZOE, 40)
+    (q,) = asks(text)
+    kept = {q.qid: "Yes: her Death record, age 40 (another)"}
+    found, _ = plan(text, answers=kept)
+    new = lt.lost_babies_files([text.encode("utf-8")], found, 1)[0].decode("utf-8")
+    missing = new.replace(ZOE_LINE + "\r\n", "", 1)
+    (narrowed,) = asks(missing)
+    answer = narrowed.choices(None)[0]
+    assert answer == "Yes: her Death record, age 40 (another)"
+    found, _ = plan(missing, answers={q.qid: answer})
+    restored = lt.lost_babies_files([missing.encode("utf-8")], found, 1)[0].decode("utf-8")
+    gone = re.sub(r"\[[^\]]*\] Lost before birth 1\r\n.*?\r\n\r\n", "", restored, count=1, flags=re.S)
+    assert "] Lost before birth " not in gone and ZOE_LINE in gone
+    (p,), notes = plan(gone, answers={q.qid: answer})
+    assert (p.line, p.lost, p.answer) == (False, True, answer) and notes == []
+    assert p.describe().endswith("a Lost before birth record goes after Death 2 (your answer)"), p.describe()
 
 
 def test_only_the_family_in_the_save_counts():
