@@ -13,6 +13,7 @@ struct LnCallHook { unsigned char site; unsigned char function; char kind; };   
 #define LN_FAMILY_RECORD_BASE 0x6C0u
 #define LN_FAMILY_RECORD_SIZE 0x6C8u
 #define LN_GAME_STATE_SLOT 0x25B20u
+#define LN_HOUSEHOLD_SLOTS 0x1Eu
 #define LN_LDW_PATH_VSLOT 0xCu
 #define LN_NAME_ROOM 0x12u
 #define LN_PEEP_BODY 0x24u
@@ -29,14 +30,18 @@ struct LnCallHook { unsigned char site; unsigned char function; char kind; };   
 #define LN_TREE_CHILDREN 0x6u
 #define LN_TREE_GENERATIONS 0x1Eu
 #define LN_TREE_GENERATIONS_FIELD 0x4u
+#define LN_VILLAGER_ACTIVE 0x1BB84u
 #define LN_VILLAGER_BODY 0x6A84u
 #define LN_VILLAGER_FATHER_BODY 0x6AECu
 #define LN_VILLAGER_FATHER_HEAD 0x6AF0u
 #define LN_VILLAGER_GENDER 0x6A58u
 #define LN_VILLAGER_HEAD 0x6A80u
+#define LN_VILLAGER_HEALTH 0x6B00u
+#define LN_VILLAGER_LEFT_HOME 0x1BB88u
 #define LN_VILLAGER_NAME 0x6A64u
 #define LN_VILLAGER_NAME_LEN 0x19u
 #define LN_VILLAGER_SLOT 0x1BB48u
+#define LN_VILLAGER_STRIDE 0x1CC0Cu
 
 enum LnSite {
     LN_SITE_FT_ADD_OFFSPRING,

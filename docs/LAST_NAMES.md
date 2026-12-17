@@ -89,7 +89,7 @@ the wipe, the set-aside never goes through a link or junction: with `Data` or `D
 
 When the DLL's own set-aside at a new family's StartFamilyTree call fails (the `(earlier family)` file read-only, open
 elsewhere, or a link), the earlier family's record stays where it is, byte for byte: nothing of the new family is
-ever added to it and no record is started over it (b200lastnames.cpp SetAsideRecord, Waiting). The new family's
+ever added to it and no record is started over it (b200lastnames.cpp SetAside, Waiting). The new family's
 record is the waiting file beside it instead, `... - Save <N> (waiting to be set aside).dat` (the record's format,
 started with just its header): its rules are the defaults, and every line of its own (the last names it uses, the
 Maid's and Gardener's, a sex or look change) is written there, each one logged. The waiting file outlives the game
@@ -106,6 +106,17 @@ there (src/vf2_last_names.py kept_path): the Last Names window says plainly that
 aside, names the files and lists the waiting lines, and Apply writes the waiting file, never the earlier family's
 record. Copy, Move Player Slot and Delete take the waiting and numbered files with the slot's record (their names
 say the target's number).
+
+The same SetAside sets the earlier family's Number Names file aside while Number Duplicate Names Automatically is on
+(docs/NUMBER_NAMES.md), and a failure there is handled the same way: the earlier family's file stays byte for byte and
+no number of the new family is ever added to it (that would keep the new family from numbers the earlier one gave).
+The new family's numbers are kept in `... Number Names - Save <N> (waiting to be set aside).dat` instead (started with
+its header; vf2numbers_b200.dll is given that file, b200lastnames.cpp NumbersFile), a second new family's in a
+numbered `(earlier family) <k>.dat` file, all tried again and logged as above. The slot waits from the failed
+set-aside until the file is moved or gone: the Family History DLL's new-family wipe removes Data files, and a waiting
+file it removed is written again at the next load, save or number, never the earlier family's file. The patcher's
+"Number family members who share a name automatically" reads and writes the waiting file while it is there
+(src/vf2_number_names.py kept_path).
 
 ## The Last Names window (Tools tab)
 

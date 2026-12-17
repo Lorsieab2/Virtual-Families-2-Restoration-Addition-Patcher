@@ -1032,7 +1032,13 @@ def _kind_number_names(ctx: Context) -> Repair | None:
     lines = list(wanted.lines) + [f"Left as it is: {note}." for note in wanted.notes]
     lines.append("The numbered names go into the save, every data file, the Family History log, the Family Tree "
                  "Maker's files, the Names file and the Last Names file.")
-    return Repair(number_names.KIND_ID, number_names.LABEL, lines, _rename_changes(ctx, work),
+    changes = _rename_changes(ctx, work)
+    # The save's Number Names file keeps every number now in use, so none is ever given again (vf2numbers_b200.dll
+    # reads it at each baby; the Virtual Villagers patcher's record_used).
+    path, before, after = number_names.file_after(ctx.folder, ctx.slot, wanted)
+    if after is not None:
+        changes.append(Change(path, before, after))
+    return Repair(number_names.KIND_ID, number_names.LABEL, lines, changes,
                   renamed=_renamed(ctx, wanted.renamed), count=len(wanted.renamed))
 
 
@@ -1701,6 +1707,43 @@ def _write(path: Path, data: bytes) -> None:
     if lp.long_path(path).read_bytes() != data:
         raise LogToolError(f"{path.name} did not read back as written.")
     layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
+
+
+def save_number_auto(folder: Path, slot: int, on: bool,
+                     processes: save_backup.ProcessController | None = None) -> bool:
+    """Repair Saves & Logs' "Number family members who share a name automatically": the save's own setting, the
+    "auto" line of its Number Names file (vf2_number_names; the Virtual Villagers patcher's save_auto). Refused while
+    the game runs (vf2numbers_b200.dll reads it at each baby); the numbers the file keeps are kept with it, and a file
+    that is not this patcher's is never replaced. True when it changed."""
+    import vf2_number_names as number_names
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    _refuse_if_running(Path(folder), controller)
+    if on == number_names.read_auto(folder, slot):
+        return False
+    path = number_names.kept_path(folder, slot)          # the waiting file while there is one
+    link = number_names.link_to(folder, slot)
+    if link is not None:
+        raise LogToolError(f"{link} is a link (a junction or a symbolic link) to another place, and nothing is ever "
+                           "written through a link, so the setting was not kept.")
+    if lp.long_path(path).exists() and number_names.read_lines(folder, slot) is None:
+        raise LogToolError(f"{path.name} is not this patcher's file, so it was not changed.")
+    _write(path, number_names.render(on, number_names.read_used(folder, slot)))
+    return True
+
+
+def back_up(folder: Path, processes: save_backup.ProcessController | None = None,
+            now: datetime | None = None) -> save_backup.BackupResult:
+    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair: only "Number
+    family members who share a name automatically" changed. The Virtual Villagers patcher's Repair backs the save
+    folder up first whatever is ticked (vv_log_tools.approve_repair), then keeps the setting (save_number_auto).
+    Refused while the game runs."""
+    folder = Path(folder)
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    _refuse_if_running(folder, controller)
+    try:
+        return save_backup.copy_save_folder(folder, now or datetime.now(), suffix=BACKUP_LABEL)
+    except save_backup.BackupError as exc:
+        raise LogToolError(f"The backup before repairing failed, so nothing was changed. {exc}") from exc
 
 
 def _undo(done: list[Change]) -> list[str]:

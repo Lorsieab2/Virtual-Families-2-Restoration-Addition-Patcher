@@ -1254,7 +1254,7 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     " - Page <k>.png"), the pictures Export as Picture saves in Data\Family Tree (its first folder) and the pasted
 //     pictures the tree shows, Data\Family Tree\Pictures\Pasted <date>.png.
 //   * the Last Names DLL's earlier family's record, "Data\Last Names\Virtual Families 2 Last Names - Save <N>
-//     (earlier family).dat" (b200lastnames.cpp SetAsideRecord: moved aside when a new family begins, never deleted),
+//     (earlier family).dat" (b200lastnames.cpp SetAside: moved aside when a new family begins, never deleted),
 //     matched by that folder of the slot folder and that whole name, nothing else (EarlierLastNames); the numbered
 //     "... (earlier family) <k>.dat" files and the waiting file "... (waiting to be set aside).dat" that DLL writes
 //     while it cannot set a record aside (b200lastnames.cpp Waiting); and the family's own record beside them,
@@ -1287,7 +1287,7 @@ static bool IsPicture(const char *name) {
 // The earlier family's Last Names record: `name` in the folder `path` (`len` characters) is
 // "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <1-5> (earlier family).dat", any case; or a
 // numbered one, "... (earlier family) <k>.dat", k from 2 with no leading zero (the waiting lines of a family that
-// began while the record still waited to be set aside, b200lastnames.cpp SetAsideRecord); or "... - Save <N>.dat"
+// began while the record still waited to be set aside, b200lastnames.cpp SetAside); or "... - Save <N>.dat"
 // for the slot whose record Start Over could not set aside (LiveLastNamesKept); or the Last Names DLL's waiting file,
 // "... - Save <1-5> (waiting to be set aside).dat" (b200lastnames.cpp Waiting: the new family's record while the
 // earlier family's beside it waits to be set aside; it outlives the wipe, as the record it waits on does).
@@ -2619,7 +2619,7 @@ static void __fastcall EvictHook(void *tree, void *) {
 }
 
 // Start Over's set-aside of the family's Last Names record (vf2lastnames_b200.dll, docs/LAST_NAMES.md), by the rule a
-// new family in a used slot follows (b200lastnames.cpp SetAsideRecord, at the new family's StartFamilyTree call):
+// new family in a used slot follows (b200lastnames.cpp SetAside, at the new family's StartFamilyTree call):
 // "<slot folder>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat" is moved over "... - Save <N> (earlier
 // family).dat" beside it, replacing an older one there; with no record, nothing is moved and an older one stays as it
 // is. Never deleted: the wipe that follows keeps the "(earlier family)" file (EarlierLastNames), and the new family's

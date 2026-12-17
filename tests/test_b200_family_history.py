@@ -348,12 +348,19 @@ EARLIER_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3 (ea
 
 
 def test_the_wipe_never_deletes_the_earlier_familys_last_names_by_its_source():
-    """b200lastnames moves an earlier family's Last Names record aside, never deleted (SetAsideRecord: "... - Save <N>
+    """b200lastnames moves an earlier family's Last Names record aside, never deleted (SetAside: "... - Save <N>
     (earlier family).dat" beside the record): the wipe (Start Over, a new family) keeps it, matched by its folder and
     its whole name."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
-    assert 'at = Append(out, at, cap, "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save ");' in names
+    # The record's path is DataPath(slot, "Last Names"), shared with the Number Names file since Number Duplicate
+    # Names Automatically: "...\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat"
+    assert "DataPath(slot, what, path, pcap)" in names                    # SidePaths: the record, its waiting file
+    assert 'KeptPath(slot, "Last Names", path, sizeof(path), 0)' in names
+    data_path = names[names.index("static bool DataPath("):names.index("static char LogLine[")]
+    for piece in ('"\\\\Data\\\\"', "what", '"\\\\Virtual Families 2 "', '" - Save "', '".dat"'):
+        assert f"at = Append(out, at, cap, {piece});" in data_path, piece
+    assert 'SetAside(CurrentSlot(), "Last Names");' in names
     assert 'kAsideTail[] = " (earlier family).dat"' in names
     assert "Beside(path, kAsideTail, aside, acap)" in names
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
@@ -453,11 +460,12 @@ def _start_over_harness(build: Path) -> Path:
 
 def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_source():
     """Start Over moves the family's Last Names record aside before the wipe, by b200lastnames' new-family rule
-    (SetAsideRecord: the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no record, nothing
-    moved), so the family that was started over is the "(earlier family)" one, as after a new family in a used slot."""
+    (SetAside(slot, "Last Names"): the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no
+    record, nothing moved), so the family that was started over is the "(earlier family)" one, as after a new family in
+    a used slot."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
-    rule = names[names.index("static void SetAsideRecord("):]
+    rule = names[names.index("static void SetAside(int slot, const char *what) {"):]
     rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
     assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
     assert "if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;" in rule

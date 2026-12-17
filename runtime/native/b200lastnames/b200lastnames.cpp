@@ -29,7 +29,7 @@
 // and every last name given is added to its "used" lines (only ever added). Without a record the rule is From the
 // father. A new family's set-aside of the earlier family's record that fails leaves that record unchanged and the new
 // family's lines in "... - Save <N> (waiting to be set aside).dat" beside it until it can be moved (Waiting; logged in
-// vf2lastnames.log beside the DLL).
+// vf2lastnames.log beside the DLL); the Number Names file the same (SetAside).
 //
 // The B200 executable is RELOCATED and each matrix variant links to different addresses, so this DLL holds NO game
 // address: b200lastnames_sites.h (generated and proved by runtime/tools/gen_b200_lastnames_sites.py) holds pinned
@@ -38,6 +38,15 @@
 // (which retargets three of the same calls and requires the stock target), and calls B200LastNames_Startup() once.
 // Installing is: setting -> resolve -> plan -> apply, all or nothing; each hooked call may go to the stock function
 // or to a handler outside the executable (another companion's), and the handler here calls whichever it found.
+//
+// NUMBER DUPLICATE NAMES AUTOMATICALLY (docs/NUMBER_NAMES.md): while vf2numbers.ini beside this DLL says [Patches]
+// NumberNamesAutomatically=1, this DLL loads vf2numbers_b200.dll from its own folder and, right after a baby's last
+// name (each birth's AddOffspring call, before the call), asks it for the baby's number: a baby named like a living
+// family member takes the next number ("Chip Kenobi" is born "Chip Kenobi II"), written into the baby's name before
+// the Family Tree, Up to 28 Children's record or any log sees it. The Virtual Villagers patcher's companion that names
+// a baby calls its "VVFP Number Names.dll" at the same point, right after the last-name rule. Everyone else living at
+// home is read from the household array the baby is in (its slot field gives its place; every other villager there
+// is checked to hold its own place).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -49,9 +58,10 @@
 
 // ---------------------------------------------------------------- status
 struct LnStatus {
-    unsigned magic, version, requested, resolved, installed, writeMask, births, arrivals, given;
+    unsigned magic, version, requested, resolved, installed, writeMask, births, arrivals, given, numbered;
 };
-extern "C" __declspec(dllexport) volatile LnStatus B200LastNames_Status = { LN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) volatile LnStatus B200LastNames_Status = { LN_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0,
+                                                                            0 };
 
 static unsigned Sites[LN_SITE_COUNT];
 #define SITE(name) (Sites[LN_SITE_##name])
@@ -413,9 +423,8 @@ static unsigned Append(char *out, unsigned at, unsigned cap, const char *s) {
     return at;
 }
 
-// <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat;
-// `folders` (optional) gets the four folders to make, nul-separated.
-static bool RecordPath(int slot, char *out, unsigned cap) {
+// "<save folder>\Virtual Families 2 Patcher\Save <N>\Data\<what>\Virtual Families 2 <what> - Save <N>.dat".
+static bool DataPath(int slot, const char *what, char *out, unsigned cap) {
     unsigned gs = GameState();
     if (!gs || slot < 1 || slot > 5) return false;
     const unsigned *vtable = *(const unsigned *const *)gs;
@@ -431,14 +440,18 @@ static bool RecordPath(int slot, char *out, unsigned cap) {
     char digit[2] = { (char)('0' + slot), 0 };
     at = Append(out, at, cap, "Virtual Families 2 Patcher\\Save ");
     at = Append(out, at, cap, digit);
-    at = Append(out, at, cap, "\\Data\\Last Names\\Virtual Families 2 Last Names - Save ");
+    at = Append(out, at, cap, "\\Data\\");
+    at = Append(out, at, cap, what);
+    at = Append(out, at, cap, "\\Virtual Families 2 ");
+    at = Append(out, at, cap, what);
+    at = Append(out, at, cap, " - Save ");
     at = Append(out, at, cap, digit);
     at = Append(out, at, cap, ".dat");
     return at + 1 < cap;
 }
 
 // ---------------------------------------------------------------- vf2lastnames.log
-// Beside the DLL, in plain words, added to at the end: what became of a record that could not be set aside (below).
+// Beside the DLL, in plain words, added to at the end: what became of a file that could not be set aside (below).
 static char LogLine[3072];
 static unsigned LogAt;
 static void LogBegin() { LogAt = 0; LogLine[0] = 0; }
@@ -495,29 +508,45 @@ static void LogEnd() {
     CloseHandle(h);
 }
 
-// ---------------------------------------------------------------- a record that could not be set aside
-// A new family's set-aside (SetAsideRecord, below) can fail: the "(earlier family)" file read-only, open elsewhere,
-// or a link. The earlier family's record then stays where it is, byte for byte: nothing of the new family is ever
-// added to it, and no record is ever started over it. The new family's own lines go to a record of their own beside
-// it instead, the waiting file
+// ---------------------------------------------------------------- a file that could not be set aside
+// A new family's set-aside (SetAside, below) of the earlier family's Last Names record, and of its Number Names file
+// (the numbers it gave, docs/NUMBER_NAMES.md), can fail: the "(earlier family)" file read-only, open elsewhere, or a
+// link. The earlier family's file then stays where it is, byte for byte: nothing of the new family is ever added to
+// it, and no file is ever started over it. The new family's own lines go to a file of their own beside it instead,
+// the waiting file
 //   "... - Save <N> (waiting to be set aside).dat"
-// (the record's format; LoadRecord reads it and every line is added to it while it is there, so the new family's rules
-// and names outlive the game being closed, and the Family History DLL's wipes keep it and the record). The set-aside
-// is tried again each time the record is wanted (a new family member, the Maid or the Gardener, a sex or look change)
-// and after each load and save (the Family History DLL calls B200LastNames_Retry). Once the record is moved (or is not
-// there any more), the waiting file is moved into its place: the new family's record. A new family while one still
-// waits: the waiting lines of the family before are kept, never dropped, in the first free numbered file
+// (the same format; LoadRecord reads the Last Names one and every line is added to it while it is there, and
+// vf2numbers_b200.dll is given the Number Names one (NumberBorn), so the new family's rules, names and numbers
+// outlive the game being closed; the Family History DLL's wipes keep the Last Names record and its waiting file). The
+// set-aside is tried again each time the file is wanted (a new family member, the Maid or the Gardener, a sex or look
+// change, a baby numbered) and after each load and save (the Family History DLL calls B200LastNames_Retry). Once the
+// earlier family's file is moved (or is not there any more), the waiting file is moved into its place: the new
+// family's file. A new family while one still waits: the waiting lines of the family before are kept, never dropped,
+// in the first free numbered file
 //   "... - Save <N> (earlier family) <k>.dat"   (k = 2, 3, ...)
-// and the new family starts a fresh waiting file. Only when the waiting file itself cannot be written does the slot
-// wait in memory alone (Blocked: for as long as the game stays open; each line that could not be kept is logged).
-// Everything is logged in vf2lastnames.log.
+// and the new family starts a fresh waiting file. The slot waits (Blocked) from the failed set-aside until the earlier
+// family's file is moved or gone, even when the waiting file itself cannot be written (the slot then waits in memory
+// alone, for as long as the game stays open; each Last Names line that could not be kept is logged) or is removed
+// (the Family History DLL's new-family wipe removes the Number Names one: it is written again, never the earlier
+// family's file). Everything is logged in vf2lastnames.log.
 static const char kAsideTail[] = " (earlier family).dat", kWaitingTail[] = " (waiting to be set aside).dat";
-static const char kHeader[] = "VF2 LAST NAMES v1\n";
-static bool WaitLogged[6], Blocked[6];
+static const char kHeader[] = "VF2 LAST NAMES v1\n", kNumbersHeader[] = "VF2 NUMBER NAMES v1\n";
+// The two kinds of file set aside: 0 the Last Names record, 1 the Number Names file (DataPath's `what`).
+static const char *const kKindHeader[2] = { kHeader, kNumbersHeader };
+static const char *const kKindFile[2] = { "record", "file" };
+static const char *const kKindLines[2] = { "last names", "numbers" };
+static bool WaitLogged[2][6], Blocked[2][6];
+
+static unsigned KindOf(const char *what) {
+    static const char numbers[] = "Number Names";
+    unsigned n = Len(what, 32);
+    return n == sizeof(numbers) - 1 && Same((const unsigned char *)what, n, (const unsigned char *)numbers, n) ? 1u
+                                                                                                              : 0u;
+}
 
 static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
 
-// "<the record's path without .dat><tail>", beside the record.
+// "<the file's path without .dat><tail>", beside the file.
 static bool Beside(const char *path, const char *tail, char *out, unsigned cap) {
     unsigned n = Len(path, cap), k = 0;
     if (n < 4) return false;
@@ -526,12 +555,13 @@ static bool Beside(const char *path, const char *tail, char *out, unsigned cap) 
     return Append(out, k, cap, tail) + 1 < cap;
 }
 
-static bool SidePaths(int slot, char *path, unsigned pcap, char *aside, unsigned acap, char *waiting, unsigned wcap) {
-    return slot >= 1 && slot <= 5 && RecordPath(slot, path, pcap) && Beside(path, kAsideTail, aside, acap)
+static bool SidePaths(int slot, const char *what, char *path, unsigned pcap, char *aside, unsigned acap, char *waiting,
+                      unsigned wcap) {
+    return slot >= 1 && slot <= 5 && DataPath(slot, what, path, pcap) && Beside(path, kAsideTail, aside, acap)
         && Beside(path, kWaitingTail, waiting, wcap);
 }
 
-// "... (earlier family) <k>.dat" beside the record, the first k from 2 with no file there.
+// "... (earlier family) <k>.dat" beside the file, the first k from 2 with no file there.
 static bool NumberedAside(const char *path, char *out, unsigned cap) {
     for (unsigned k = 2; k < 10000; ++k) {
         char tail[48], digits[8];
@@ -556,71 +586,117 @@ static void MakeFolders(char *path) {
     }
 }
 
-static void LogNotSetAside(const char *path, const char *aside, const char *waiting, DWORD err, bool again) {
-    LogBegin();
-    LogS(again ? "Still not set aside: the earlier family's Last Names record \""
-               : "Not set aside: the earlier family's Last Names record \"");
+// "the earlier family's <what> <record|file> \"<path>\""
+static void LogEarlier(unsigned k, const char *what, const char *path) {
+    LogS("the earlier family's ");
+    LogS(what);
+    LogS(" ");
+    LogS(kKindFile[k]);
+    LogS(" \"");
     LogS(path);
-    LogS("\" could not be moved to \"");
+    LogS("\"");
+}
+
+static void LogNotSetAside(unsigned k, const char *what, const char *path, const char *aside, const char *waiting,
+                           DWORD err, bool again) {
+    LogBegin();
+    LogS(again ? "Still not set aside: " : "Not set aside: ");
+    LogEarlier(k, what, path);
+    LogS(" could not be moved to \"");
     LogS(aside);
     LogS("\" (");
     LogError(err);
-    LogS("). The earlier family's record was kept unchanged. The last names of the family playing now are written to \"");
+    LogS("). The earlier family's ");
+    LogS(kKindFile[k]);
+    LogS(" was kept unchanged. The ");
+    LogS(kKindLines[k]);
+    LogS(" of the family playing now are written to \"");
     LogS(waiting);
     LogS("\" instead until it can be moved; that is tried again at each new family member, load and save. Make that "
          "\"(earlier family)\" file writable (not read-only, not open elsewhere) to let it.");
     LogEnd();
 }
 
-static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
+// The whole file `path` is `out` (`n` bytes), written through "<file>.tmp" and MoveFileEx. False: nothing changed.
+static bool WriteWhole(const char *path, const unsigned char *out, unsigned n) {
+    char tmp[MAX_PATH + 140];
+    if (n > kRecordMax) return false;
+    unsigned k = Append(tmp, 0, sizeof(tmp), path);
+    Append(tmp, k, sizeof(tmp), ".tmp");
+    HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
+    CloseHandle(h);
+    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD err = GetLastError();
+        DeleteFileA(tmp);
+        SetLastError(err);                  // the failure's, for the log
+        return false;
+    }
+    return true;
+}
 
-// The new family's fresh waiting file (its record while the earlier family's waits): just the header.
-static void StartWaiting(int slot, const char *waiting) {
+// A fresh waiting file (the new family's while the earlier family's file waits): just the header.
+static bool WriteWaiting(unsigned k, const char *waiting) {
     char make[MAX_PATH + 160];
     Append(make, 0, sizeof(make), waiting);
     MakeFolders(make);
-    if (StoreRecord(waiting, (const unsigned char *)kHeader, sizeof(kHeader) - 1)) {
-        Blocked[slot] = false;
-        return;
-    }
+    return WriteWhole(waiting, (const unsigned char *)kKindHeader[k], Len(kKindHeader[k], 64));
+}
+
+// The slot waits from here until the earlier family's file is moved or gone (Waiting).
+static void StartWaiting(int slot, unsigned k, const char *waiting) {
+    Blocked[k][slot] = true;
+    if (WriteWaiting(k, waiting)) return;
     DWORD err = GetLastError();
-    Blocked[slot] = true;
     LogBegin();
     LogS("The waiting file \"");
     LogS(waiting);
     LogS("\" could not be written (");
     LogError(err);
-    LogS("). The earlier family's record still waits to be set aside and is never written to; writing that file is "
-         "tried again at each new last name, and each one that cannot be kept is logged.");
+    LogS("). The earlier family's ");
+    LogS(kKindFile[k]);
+    LogS(" still waits to be set aside and is never written to; writing that file is tried again at each new ");
+    LogS(k ? "number" : "last name");
+    LogS(k ? "." : ", and each one that cannot be kept is logged.");
     LogEnd();
 }
 
-// True while the slot's earlier family's record waits to be set aside; it is tried again first, and once it is moved
-// the waiting file is moved into the record's place.
-static bool Waiting(int slot) {
+// True while the slot's earlier family's `what` file waits to be set aside; it is tried again first, and once it is
+// moved (or gone) the waiting file is moved into its place.
+static bool Waiting(int slot, const char *what) {
     if (slot < 1 || slot > 5) return false;
+    unsigned k = KindOf(what);
     char path[MAX_PATH + 128], aside[MAX_PATH + 160], waiting[MAX_PATH + 160];
-    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting))) return Blocked[slot];
+    if (!SidePaths(slot, what, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting)))
+        return Blocked[k][slot];
     bool queued = Exists(waiting);
-    if (!queued && !Blocked[slot]) return false;
+    if (!queued && !Blocked[k][slot]) return false;
     if (Exists(path)) {
         if (!MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             DWORD err = GetLastError();
-            if (!WaitLogged[slot]) { WaitLogged[slot] = true; LogNotSetAside(path, aside, waiting, err, true); }
+            if (!WaitLogged[k][slot]) {
+                WaitLogged[k][slot] = true;
+                LogNotSetAside(k, what, path, aside, waiting, err, true);
+            }
+            Blocked[k][slot] = true;
+            if (!queued) WriteWaiting(k, waiting);    // removed (a wipe) or never written: again, so it outlives the game
             return true;
         }
         LogBegin();
-        LogS("Set aside now: the earlier family's Last Names record \"");
-        LogS(path);
-        LogS("\" was moved to \"");
+        LogS("Set aside now: ");
+        LogEarlier(k, what, path);
+        LogS(" was moved to \"");
         LogS(aside);
         LogS("\".");
         LogEnd();
     }
     if (queued && !MoveFileExA(waiting, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
-        if (!WaitLogged[slot]) {
-            WaitLogged[slot] = true;
+        Blocked[k][slot] = true;
+        if (!WaitLogged[k][slot]) {
+            WaitLogged[k][slot] = true;
             LogBegin();
             LogS("The lines that wait in \"");
             LogS(waiting);
@@ -633,17 +709,21 @@ static bool Waiting(int slot) {
         }
         return true;
     }
-    Blocked[slot] = false;
-    WaitLogged[slot] = false;
+    Blocked[k][slot] = false;
+    WaitLogged[k][slot] = false;
     LogBegin();
     if (queued) {
         LogS("The lines that waited in \"");
         LogS(waiting);
-        LogS("\" are now the record \"");
+        LogS("\" are now the ");
+        LogS(kKindFile[k]);
+        LogS(" \"");
         LogS(path);
         LogS("\" of the family playing now.");
     } else {
-        LogS("Nothing waits to be set aside any more: the new last names are written to \"");
+        LogS("Nothing waits to be set aside any more: the new ");
+        LogS(kKindLines[k]);
+        LogS(" are written to \"");
         LogS(path);
         LogS("\".");
     }
@@ -651,12 +731,12 @@ static bool Waiting(int slot) {
     return false;
 }
 
-// The file the slot's family's lines are read from and written to: its record, or, while the earlier family's record
+// The file the slot's family's `what` lines are read from and written to: its own, or, while the earlier family's
 // waits to be set aside (Waiting), the waiting file (`*waiting` says which). False: no path.
-static bool KeptPath(int slot, char *out, unsigned cap, bool *waiting) {
+static bool KeptPath(int slot, const char *what, char *out, unsigned cap, bool *waiting) {
     char path[MAX_PATH + 128], aside[MAX_PATH + 160], held[MAX_PATH + 160];
-    if (!slot || !SidePaths(slot, path, sizeof(path), aside, sizeof(aside), held, sizeof(held))) return false;
-    bool w = Waiting(slot);
+    if (!slot || !SidePaths(slot, what, path, sizeof(path), aside, sizeof(aside), held, sizeof(held))) return false;
+    bool w = Waiting(slot, what);
     if (waiting) *waiting = w;
     return Append(out, 0, cap, w ? held : path) + 1 < cap;
 }
@@ -689,7 +769,7 @@ static void LogWaitingLine(const char *waiting, const unsigned char *line, unsig
 static void LoadRecord(int slot) {
     RecordSize = 0;
     char path[MAX_PATH + 160];
-    if (KeptPath(slot, path, sizeof(path), 0)) {
+    if (KeptPath(slot, "Last Names", path, sizeof(path), 0)) {
         HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
                                FILE_ATTRIBUTE_NORMAL, 0);
         if (h != INVALID_HANDLE_VALUE) {
@@ -707,18 +787,20 @@ static void LoadRecord(int slot) {
 // earlier family's record -- its rules and the names it used -- is not this family's. It is moved aside, never
 // deleted, to "...Save <N> (earlier family).dat" beside it (replacing an older one there), so the new family starts
 // with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
-// A record that cannot be moved stays where it is, unchanged, and waits (Waiting, above): the new family's lines go to
-// the waiting file. A new family while an earlier one still waits: the record stays as it is, the waiting lines of
-// the family before are kept in a numbered "(earlier family) <k>.dat" file, and the new family starts a fresh waiting
+// The Number Names file (the numbers the earlier family gave) is set aside the same way while numbering is on.
+// A file that cannot be moved stays where it is, unchanged, and waits (Waiting, above): the new family's lines go to
+// the waiting file. A new family while an earlier one still waits: the file stays as it is, the waiting lines of the
+// family before are kept in a numbered "(earlier family) <k>.dat" file, and the new family starts a fresh waiting
 // file.
-static void SetAsideRecord(int slot) {
+static void SetAside(int slot, const char *what) {
     char path[MAX_PATH + 128], aside[MAX_PATH + 160], waiting[MAX_PATH + 160];
-    if (!SidePaths(slot, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting))) return;
-    if (Waiting(slot)) {
+    if (!SidePaths(slot, what, path, sizeof(path), aside, sizeof(aside), waiting, sizeof(waiting))) return;
+    unsigned k = KindOf(what);
+    if (Waiting(slot, what)) {
         LogBegin();
-        LogS("A new family begins while the earlier family's Last Names record \"");
-        LogS(path);
-        LogS("\" still waits to be set aside: it is kept unchanged");
+        LogS("A new family begins while ");
+        LogEarlier(k, what, path);
+        LogS(" still waits to be set aside: it is kept unchanged");
         if (Exists(waiting)) {
             char side[MAX_PATH + 176];
             if (!NumberedAside(path, side, sizeof(side))
@@ -728,7 +810,9 @@ static void SetAsideRecord(int slot) {
                 LogS(waiting);
                 LogS("\" (");
                 LogError(err);
-                LogS("), so they stay there and the new family's last names are added to them.");
+                LogS("), so they stay there and the new family's ");
+                LogS(kKindLines[k]);
+                LogS(" are added to them.");
                 LogEnd();
                 return;
             }
@@ -738,19 +822,21 @@ static void SetAsideRecord(int slot) {
             LogS(side);
             LogS("\"");
         }
-        LogS(". The new family's last names are written to \"");
+        LogS(". The new family's ");
+        LogS(kKindLines[k]);
+        LogS(" are written to \"");
         LogS(waiting);
         LogS("\" until it can be moved.");
         LogEnd();
-        StartWaiting(slot, waiting);
+        StartWaiting(slot, k, waiting);
         return;
     }
     if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
     if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
     DWORD err = GetLastError();
-    WaitLogged[slot] = true;
-    LogNotSetAside(path, aside, waiting, err, false);
-    StartWaiting(slot, waiting);
+    WaitLogged[k][slot] = true;
+    LogNotSetAside(k, what, path, aside, waiting, err, false);
+    StartWaiting(slot, k, waiting);
 }
 
 // The record with a "used" line for `last` when it has none (the names a family has used are only ever added):
@@ -761,12 +847,14 @@ static void RememberUsed(int slot, const Name &last) {
     if (AppendRecordLine(slot, "used\t", last)) AddUsed(Rec, last);
 }
 
+static bool StoreRecord(const char *path, const unsigned char *out, unsigned n);
+
 // The record with one more line, `prefix` + `last` (UTF-8), at its end (a new record when there is none). While the
 // earlier family's record waits to be set aside, the waiting file's (KeptPath): that record is never added to.
 static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
     char path[MAX_PATH + 160];
     bool waiting = false;
-    if (!KeptPath(slot, path, sizeof(path), &waiting)) return false;
+    if (!KeptPath(slot, "Last Names", path, sizeof(path), &waiting)) return false;
     static unsigned char out[kRecordMax + 256];
     unsigned n = 0;
     if (Rec.present) {
@@ -793,10 +881,7 @@ static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
         if (waiting) LogWaitingLine(path, out + line, n - line, false, GetLastError());
         return false;
     }
-    if (waiting) {
-        Blocked[slot] = false;              // the waiting file is there now
-        LogWaitingLine(path, out + line, n - line, true, 0);
-    }
+    if (waiting) LogWaitingLine(path, out + line, n - line, true, 0);
     Rec.present = true;
     return true;
 }
@@ -806,36 +891,20 @@ static bool AppendRecordLine(int slot, const char *prefix, const Name &last) {
 static bool KeepRecord(int slot, const unsigned char *out, unsigned n) {
     char path[MAX_PATH + 160];
     bool waiting = false;
-    if (!KeptPath(slot, path, sizeof(path), &waiting)) return false;
+    if (!KeptPath(slot, "Last Names", path, sizeof(path), &waiting)) return false;
     static const char what[] = "a change to the rules of the family playing now";
     if (!StoreRecord(path, out, n)) {
         if (waiting) LogWaitingLine(path, (const unsigned char *)what, sizeof(what) - 1, false, GetLastError());
         return false;
     }
-    if (waiting) {
-        Blocked[slot] = false;
-        LogWaitingLine(path, (const unsigned char *)what, sizeof(what) - 1, true, 0);
-    }
+    if (waiting) LogWaitingLine(path, (const unsigned char *)what, sizeof(what) - 1, true, 0);
     return true;
 }
 
-// The record's new text, written through "<file>.tmp" and MoveFileEx; RecordText follows. False: nothing changed.
+// The record's new text, written through "<file>.tmp" and MoveFileEx (WriteWhole); RecordText follows. False: nothing
+// changed.
 static bool StoreRecord(const char *path, const unsigned char *out, unsigned n) {
-    char tmp[MAX_PATH + 140];
-    if (n > kRecordMax) return false;
-    unsigned k = Append(tmp, 0, sizeof(tmp), path);
-    Append(tmp, k, sizeof(tmp), ".tmp");
-    HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, out, n, &written, 0) && written == n;
-    CloseHandle(h);
-    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DWORD err = GetLastError();
-        DeleteFileA(tmp);
-        SetLastError(err);                  // the failure's, for the log
-        return false;
-    }
+    if (!WriteWhole(path, out, n)) return false;
     Copy(RecordText, out, n);
     RecordSize = n;
     RecordText[n] = 0;
@@ -1001,15 +1070,19 @@ static void CollectUsed() {
 }
 
 // ================================================================ the new people
-// A given last name is logged with where it came from, on the person's next Family History record.
-static void Give(unsigned char *villager, const Name &last, int slot, const char *from) {
-    if (!last.n) return;
-    if (AppendLastName(villager + LN_VILLAGER_NAME, last)) {
-        ++B200LastNames_Status.given;
-        RememberUsed(slot, last);
-        HistoryLastNameGivenFn given = (HistoryLastNameGivenFn)History("B200History_LastNameGiven");
-        if (given && from) given(I32(villager, LN_VILLAGER_SLOT), from);
-    }
+// A given last name is logged with where it came from, on the person's next Family History record. Family History
+// keeps the name as it is when told, and writes the line only on a record with that very name: it is told once the
+// name is final (a baby's after its number: Born).
+static void Tell(unsigned char *villager, const char *from) {
+    HistoryLastNameGivenFn given = (HistoryLastNameGivenFn)History("B200History_LastNameGiven");
+    if (given && from) given(I32(villager, LN_VILLAGER_SLOT), from);
+}
+static bool Give(unsigned char *villager, const Name &last, int slot, const char *from) {
+    if (!last.n || !AppendLastName(villager + LN_VILLAGER_NAME, last)) return false;
+    ++B200LastNames_Status.given;
+    RememberUsed(slot, last);
+    Tell(villager, from);
+    return true;
 }
 
 static bool UsedNowHas(const Name &n) {
@@ -1103,12 +1176,14 @@ static void OnAdopted(unsigned char *villager) {
     if (last.n && Fits(field, n, last)) Give(villager, last, slot, from);
 }
 
-static void OnBirth(unsigned char *mother, unsigned char *baby) {
-    if (!mother || !baby) return;
+// The baby's last name. Returns where it came from when one was given (Born tells Family History once the baby is
+// numbered), else 0.
+static const char *OnBirth(unsigned char *mother, unsigned char *baby) {
+    if (!mother || !baby) return 0;
     ++B200LastNames_Status.births;
     unsigned char *field = baby + LN_VILLAGER_NAME;
     unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
-    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
+    if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return 0;
     int slot = CurrentSlot();
     LoadRecord(slot);
     const unsigned char *mname = mother + LN_VILLAGER_NAME;
@@ -1149,7 +1224,114 @@ static void OnBirth(unsigned char *mother, unsigned char *baby) {
     const char *from = 0;
     BirthLastName(rule, fatherLast, motherLast, father != 0, field, n, UsedNow, rule == 'v' ? UsedNowCount : 0, last,
                   &from);
-    if (last.n && Fits(field, n, last)) Give(baby, last, slot, from);
+    return last.n && Fits(field, n, last) && Give(baby, last, slot, 0) ? from : 0;
+}
+
+// ================================================================ Number Duplicate Names Automatically
+// vf2numbers_b200.dll (loaded by B200LastNames_Startup while vf2numbers.ini says NumberNamesAutomatically=1). Names
+// cross in UTF-8; the save's file is
+//   <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Number Names\Virtual Families 2 Number Names - Save <N>.dat
+typedef int (__cdecl *NumbersNextFn)(const char *file, const char *name, const char *const *living, int count);
+typedef int (__cdecl *NumbersNumeralFn)(int number, char *out, int cap);
+typedef int (__cdecl *NumbersGivenFn)(const char *file, const char *name, int number);
+static NumbersNextFn NumbersNext;
+static NumbersNumeralFn NumbersNumeral;
+static NumbersGivenFn NumbersGiven;
+
+// A stored name (`n` bytes) in UTF-8, without trailing spaces; false when it does not fit or is empty.
+static bool StoredUtf8(const unsigned char *s, unsigned n, char *out, unsigned cap) {
+    unsigned cps[64];
+    unsigned count = ut::Decode(s, n, cps, 64), m = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        unsigned char b[4];
+        unsigned k = ut::PutUtf8(cps[i], b);
+        if (!k || m + k >= cap) return false;
+        Copy(out + m, b, k);
+        m += k;
+    }
+    while (m && out[m - 1] == ' ') --m;
+    out[m] = 0;
+    return m != 0;
+}
+
+// The Number Names file a baby's number is read from and kept in: the family's own, or its waiting file while the
+// earlier family's waits to be set aside (KeptPath, SetAside): the earlier family's file is never given a number of the
+// family playing now. False: the save is not known yet (only the living count).
+static bool NumbersFile(int slot, char *file, unsigned cap) {
+    return slot && KeptPath(slot, "Number Names", file, cap, 0);
+}
+
+// The baby numbered when someone living at home has their full name (vf2numbers_b200.dll decides; nothing happens
+// without it). Right after the baby's last name, so the name numbered is the name the baby keeps.
+static bool InImage(unsigned va);
+static char NumbersLiving[LN_HOUSEHOLD_SLOTS][4 * kNameMax + 4];
+// The babies of this conception named so far (Born; the first baby's call starts the list). Impregnate names every
+// baby at the conception and each stays inactive until the delivery (it writes the baby's active byte 0 right after
+// its AddOffspring), so an earlier twin is a namesake though not active yet.
+static unsigned char *Siblings[3];
+static unsigned SiblingCount;
+static bool IsSibling(const unsigned char *v) {
+    for (unsigned k = 0; k < SiblingCount; ++k)
+        if (Siblings[k] == v) return true;
+    return false;
+}
+static void NumberBorn(unsigned char *baby) {
+    if (!NumbersNext || !NumbersNumeral || !NumbersGiven || !baby) return;
+    unsigned char *field = baby + LN_VILLAGER_NAME;
+    unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
+    while (n && field[n - 1] == ' ') --n;
+    static char u[4 * kNameMax + 4], file[MAX_PATH + 160], numeral[24];
+    if (!n || EndsWithMark(field, n) || !StoredUtf8(field, n, u, sizeof(u))) return;
+    int place = I32(baby, LN_VILLAGER_SLOT);
+    if (place < 0 || place >= (int)LN_HOUSEHOLD_SLOTS) return;
+    unsigned char *first = baby - (unsigned)place * LN_VILLAGER_STRIDE;
+    // the household array is the villager manager's, a global of the executable: a baby anywhere else is not numbered
+    if (!InImage((unsigned)first) || !InImage((unsigned)first + LN_HOUSEHOLD_SLOTS * LN_VILLAGER_STRIDE - 1)) return;
+    const char *living[LN_HOUSEHOLD_SLOTS];
+    int count = 0;
+    for (int i = 0; i < (int)LN_HOUSEHOLD_SLOTS; ++i) {
+        unsigned char *v = first + (unsigned)i * LN_VILLAGER_STRIDE;
+        if (v == baby || I32(v, LN_VILLAGER_SLOT) != i) continue;      // not the household array's own villager
+        // an earlier baby of this conception counts though not delivered yet; any other inactive slot never does
+        if (!IsSibling(v) && (!v[LN_VILLAGER_ACTIVE] || v[LN_VILLAGER_LEFT_HOME] || I32(v, LN_VILLAGER_HEALTH) <= 0))
+            continue;
+        const unsigned char *other = v + LN_VILLAGER_NAME;
+        if (StoredUtf8(other, Len((const char *)other, LN_VILLAGER_NAME_LEN - 1), NumbersLiving[count],
+                       sizeof(NumbersLiving[count])))
+            living[count] = NumbersLiving[count], ++count;
+    }
+    int slot = CurrentSlot();
+    bool known = NumbersFile(slot, file, sizeof(file));
+    int number = NumbersNext(known ? file : 0, u, living, count);
+    int nl = number >= 2 ? NumbersNumeral(number, numeral, (int)sizeof(numeral)) : 0;
+    if (nl <= 0 || n + 1 + (unsigned)nl > LN_NAME_ROOM) return;   // no number, or no room: left for Repair
+    unsigned char out[LN_VILLAGER_NAME_LEN];
+    Zero(out, sizeof(out));
+    Copy(out, field, n);
+    out[n] = ' ';
+    Copy(out + n + 1, numeral, (unsigned)nl);
+    Copy(field, out, LN_VILLAGER_NAME_LEN);
+    ++B200LastNames_Status.numbered;
+    NumbersGiven(known ? file : 0, u, number);
+}
+
+// vf2numbers_b200.dll beside this one, while vf2numbers.ini says [Patches] NumberNamesAutomatically=1. Without it (the
+// setting off, the file missing or not that DLL) no baby is numbered.
+static void LoadNumbers() {
+    wchar_t path[MAX_PATH];
+    unsigned n = 0;
+    while (Folder[n] && n + 24 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    const wchar_t *ini = L"vf2numbers.ini";
+    for (unsigned i = 0; i <= 14; ++i) path[n + i] = ini[i];
+    if (GetPrivateProfileIntW(L"Patches", L"NumberNamesAutomatically", 0, path) != 1) return;
+    const wchar_t *dll = L"vf2numbers_b200.dll";
+    for (unsigned i = 0; i <= 19; ++i) path[n + i] = dll[i];
+    HMODULE numbers = LoadLibraryW(path);
+    if (!numbers) return;
+    NumbersNext = (NumbersNextFn)GetProcAddress(numbers, "B200Numbers_Next");
+    NumbersNumeral = (NumbersNumeralFn)GetProcAddress(numbers, "B200Numbers_Numeral");
+    NumbersGiven = (NumbersGivenFn)GetProcAddress(numbers, "B200Numbers_Given");
+    if (!NumbersNext || !NumbersNumeral || !NumbersGiven) NumbersNext = 0;
 }
 
 // ================================================================ the hooks
@@ -1159,9 +1341,23 @@ static TreeVillagerFn NextBirth[3], NextNewFamily, NextArrival[3];
 static TreeTwoFn NextMarriage;
 static unsigned char *gMother;
 
-static bool __fastcall Birth1(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[0](tree, baby); }
-static bool __fastcall Birth2(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[1](tree, baby); }
-static bool __fastcall Birth3(void *tree, void *, void *baby) { OnBirth(gMother, (unsigned char *)baby); return NextBirth[2](tree, baby); }
+// Each baby: its last name (OnBirth), then its number (NumberBorn), before AddOffspring records it; then Family
+// History is told where the last name came from, for the name the baby keeps (numbered or not). The baby then counts
+// for its twins' numbers (Siblings).
+static void Born(void *baby) {
+    unsigned char *b = (unsigned char *)baby;
+    const char *from = OnBirth(gMother, b);
+    NumberBorn(b);
+    Tell(b, from);
+    if (SiblingCount < 3) Siblings[SiblingCount++] = b;
+}
+static bool __fastcall Birth1(void *tree, void *, void *baby) {     // the first baby of a conception
+    SiblingCount = 0;
+    Born(baby);
+    return NextBirth[0](tree, baby);
+}
+static bool __fastcall Birth2(void *tree, void *, void *baby) { Born(baby); return NextBirth[1](tree, baby); }
+static bool __fastcall Birth3(void *tree, void *, void *baby) { Born(baby); return NextBirth[2](tree, baby); }
 static void *BirthHandlers[3] = { (void *)&Birth1, (void *)&Birth2, (void *)&Birth3 };
 // Impregnate's mother is edi at each of its AddOffspring calls (this, kept in edi through the whole function): the
 // stub keeps it and goes on to the handler with the stack as the call left it (the return address, the baby).
@@ -1182,7 +1378,9 @@ static bool __fastcall Marriage(void *tree, void *, void *a, void *b) {
     return NextMarriage(tree, a, b);
 }
 static bool __fastcall NewFamily(void *tree, void *, void *villager) {
-    SetAsideRecord(CurrentSlot());          // the earlier family's rules are not the new family's
+    SetAside(CurrentSlot(), "Last Names");  // the earlier family's rules are not the new family's
+    // nor the numbers it gave: while numbering is on, or while an earlier family's file still waits to be set aside
+    if (NumbersNext || Waiting(CurrentSlot(), "Number Names")) SetAside(CurrentSlot(), "Number Names");
     OnArrival((unsigned char *)villager);
     return NextNewFamily(tree, villager);
 }
@@ -1480,10 +1678,14 @@ extern "C" __declspec(dllexport) int __cdecl B200LastNames_LookChanged(const uns
 }
 
 // The Family History DLL (vf2history_b200.dll), after each load and save of a family slot: every slot's earlier
-// family's record that waits to be set aside is tried again (Waiting), and the lines held for it written once it is.
+// family's Last Names record and Number Names file that waits to be set aside is tried again (Waiting), and the lines
+// held for it written once it is.
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_Retry() {
     if (!B200LastNames_Status.installed) return;
-    for (int slot = 1; slot <= 5; ++slot) Waiting(slot);
+    for (int slot = 1; slot <= 5; ++slot) {
+        Waiting(slot, "Last Names");
+        Waiting(slot, "Number Names");
+    }
 }
 
 // Called once by the executable's loader, before the game loop starts.
@@ -1507,6 +1709,7 @@ extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     B200LastNames_Status.resolved = 1;
     if (!Apply(plan)) return;
     B200LastNames_Status.installed = 1;
+    LoadNumbers();
     // the Maid and the Gardener: on their own, so a game without the site still gets the family's last names
     static HookWrite staff;
     if (PlanStaff(staff)) {
