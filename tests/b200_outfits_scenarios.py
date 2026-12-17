@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_outfits_sites as S  # noqa: E402
 import gen_b200_outfits_sites as G  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, deep_folder, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
@@ -261,6 +261,7 @@ class FileSystem:
 
 class OutfitWorld:
     """One emulated process: the B200 core executable + the test DLL."""
+    save_dir = SAVE_DIR          # the game's save folder (a deep one: scenario_deep_save_folder)
 
     @classmethod
     def bare(cls, exe, dll, delta=0, native_scan=True):
@@ -403,10 +404,10 @@ class OutfitWorld:
         self.villagers = {}
 
     def save_path(self, slot):
-        return f"{SAVE_DIR}\\Virtual Families 2{slot}.ldw"
+        return f"{self.save_dir}\\Virtual Families 2{slot}.ldw"
 
     def sidecar_path(self, slot):
-        return f"{SAVE_DIR}\\Virtual Families 2 Patcher Data\\Outfits\\Virtual Families 2{slot}.ldw.dat"
+        return f"{self.save_dir}\\Virtual Families 2 Patcher Data\\Outfits\\Virtual Families 2{slot}.ldw.dat"
 
     def sidecar(self, slot=1):
         raw = self.fs.read(self.sidecar_path(slot))
@@ -1028,6 +1029,22 @@ def scenario_the_save_model_is_the_games(w: OutfitWorld):
     assert real[0][3] == (0, 1) and real[0][4] == (0, 1) and real[0][2] == (MALE, 1)
 
 
+def scenario_deep_save_folder(make):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the sidecar, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (ERROR_FILENAME_EXCED_RANGE): no sidecar was written and every outfit showed the stock picture again."""
+    for scenario in (scenario_save_and_load_keep_the_pictures, scenario_the_backup_slot_follows_its_save,
+                     scenario_a_damaged_sidecar_is_moved_aside, scenario_a_damaged_backup_sidecar_is_set_aside):
+        w = make(True)
+        w.save_dir = deep_folder(SAVE_DIR)
+        w.fs.mkdirs(w.save_dir)
+        assert len(w.save_path(21)) < 260 < len(w.sidecar_path(1)), (len(w.save_path(21)), len(w.sidecar_path(1)))
+        scenario(w)
+        assert not w.e.too_long, w.e.too_long                 # no ANSI call was ever given a path past its limit
+        assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in w.e.long_calls, scenario.__name__
+
+
 ALL = [scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_shows_and_puts_on_its_own,
        scenario_female_outfits, scenario_both_sexes_apart, scenario_a_click_swap_moves_the_pictures,
        scenario_a_drag_and_drop_moves_the_pictures, scenario_a_used_place_forgets_and_a_new_buy_remembers,
@@ -1040,7 +1057,7 @@ ALL = [scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_show
        scenario_the_backup_slot_follows_its_save, scenario_a_third_save_drops_the_oldest,
        scenario_a_damaged_backup_sidecar_is_set_aside, scenario_a_failed_load_forgets,
        scenario_the_save_model_is_the_games]
-FACTORY = [scenario_expansion_outfits_are_unchanged]
+FACTORY = [scenario_expansion_outfits_are_unchanged, scenario_deep_save_folder]
 
 
 # ====================================================================== the setting off / on

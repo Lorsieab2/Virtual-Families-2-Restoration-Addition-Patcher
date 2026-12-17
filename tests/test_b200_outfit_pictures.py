@@ -447,7 +447,7 @@ MUTATIONS = [
      "scenario_a_wrong_version_or_picture_is_damaged"),
     ("a locked sidecar replaced", "    if (mine == FILE_SHUT || ShutSlot == slot) {", "    if (mine == FILE_SHUT && ShutSlot == slot && slot > 100) {",
      "scenario_a_locked_sidecar_is_never_replaced"),
-    ("the backup's sidecar not rotated", "        if (clear) MoveFileExA(path, backup, 0);", "        (void)clear;",
+    ("the backup's sidecar not rotated", "        if (clear) vf2_long_MoveFileEx(path, backup, 0);", "        (void)clear;",
      "scenario_the_backup_slot_follows_its_save"),
     ("the backup's sidecar not read", "        Adopt(backupFile);", "        (void)backupFile;",
      "scenario_the_backup_slot_follows_its_save"),
