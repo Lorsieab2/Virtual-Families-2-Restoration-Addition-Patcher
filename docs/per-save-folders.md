@@ -38,6 +38,9 @@ a link; then the temporary file is written in the older place (its two folders m
 writer logs the line `log_written` gives for that helper (`vf2_layout_link_note`). Nothing is ever opened through the
 link. A save's own place that is too long to use still has its links looked at (the file's way and a helper's own
 place), so a writer logs a link there as `log_written` does (it looks at links only, whatever the length).
+An unreadable file's `.unreadable-<k>.dat` is never routed and never replaces anything (no MOVEFILE_REPLACE_EXISTING);
+a set-aside that fails is never silent: the DLL logs `vf2_layout_aside_note` (the file, Windows' error, its number and
+words, and that the file was kept where it is), and b200revive never writes over a file it could not set aside.
 A Time Skip that is over is removed
 from both places (`vf2_layout_remove`). When both places have a file (rule 4), the writer rotates or sets aside only
 the one the router chose; once it is gone, the other place's earlier copy is removed too (`vf2_layout_moved`, after

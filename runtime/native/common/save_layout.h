@@ -414,6 +414,66 @@ static __inline const char *vf2_layout_link_note(const char *link, const char *w
     return out;
 }
 
+/* Windows' own English words for `error` (FormatMessage's text, without its final period), into `out` (cap): the
+   errors a rename beside the file gives from a table, so the line is English on any Windows, as every line of the
+   DLLs' own logs; any other from FormatMessage, in English when Windows has it, else in its own language. */
+static __inline const char *vf2_layout_error_words(DWORD error, char *out, unsigned cap) {
+    static const struct { DWORD code; const char *words; } known[] = {
+        { ERROR_FILE_NOT_FOUND, "The system cannot find the file specified" },
+        { ERROR_PATH_NOT_FOUND, "The system cannot find the path specified" },
+        { ERROR_ACCESS_DENIED, "Access is denied" },
+        { ERROR_WRITE_PROTECT, "The media is write protected" },
+        { ERROR_NOT_READY, "The device is not ready" },
+        { ERROR_SHARING_VIOLATION, "The process cannot access the file because it is being used by another process" },
+        { ERROR_LOCK_VIOLATION,
+          "The process cannot access the file because another process has locked a portion of the file" },
+        { ERROR_FILE_EXISTS, "The file exists" },
+        { ERROR_INVALID_NAME, "The filename, directory name, or volume label syntax is incorrect" },
+        { ERROR_BAD_PATHNAME, "The specified path is invalid" },
+        { ERROR_ALREADY_EXISTS, "Cannot create a file when that file already exists" },
+        { ERROR_FILENAME_EXCED_RANGE, "The filename or extension is too long" },
+    };
+    DWORD n, flags = FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS | FORMAT_MESSAGE_MAX_WIDTH_MASK;
+    unsigned i;
+    for (i = 0; i < sizeof(known) / sizeof(known[0]); ++i)
+        if (known[i].code == error) return known[i].words;
+    n = FormatMessageA(flags, 0, error, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), out, cap, 0);
+    if (n == 0) n = FormatMessageA(flags, 0, error, 0, out, cap, 0);
+    if (n == 0 || n >= cap) return "Windows has no words for it";
+    while (n > 0 && (out[n - 1] == ' ' || out[n - 1] == '.' || out[n - 1] == '\r' || out[n - 1] == '\n')) --n;
+    out[n] = 0;
+    return n ? out : "Windows has no words for it";
+}
+
+/* A set-aside that failed is never silent. A DLL sets a save's unreadable file aside beside itself, where it was read
+   ("<name less .dat>.unreadable-<k>.dat": never routed, never over another file, never deleted); when that rename
+   fails (or no name is left), it logs this line, into out (cap, the nul included), with the file and Windows' error:
+       The unreadable file <path> could not be set aside (Windows error <number>: <Windows' words>), so it was kept
+       where it is.
+   English, as every line of the DLLs' own logs (never shown in the game). The file is then left exactly as it was.
+   VF2_LAYOUT_ASIDE_NOTE is room for it with any path a DLL builds. */
+#define VF2_LAYOUT_ASIDE_NOTE (VF2_LAYOUT_CAP + 400)
+static __inline const char *vf2_layout_aside_note(const char *path, DWORD error, char *out, unsigned cap) {
+    static const char file[] = "The unreadable file ", could[] = " could not be set aside (Windows error ",
+                      kept[] = "), so it was kept where it is.";
+    char number[12], words[256];
+    const char *said;
+    unsigned at = 0, k = 0;
+    DWORD v = error;
+    if (!cap) return out;
+    out[0] = 0;
+    do { number[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < sizeof(number));
+    said = vf2_layout_error_words(error, words, sizeof(words));
+    vf2_layout_put(out, &at, cap, file, sizeof(file) - 1);
+    vf2_layout_put(out, &at, cap, path, vf2_layout_len(path));
+    vf2_layout_put(out, &at, cap, could, sizeof(could) - 1);
+    while (k) vf2_layout_put(out, &at, cap, &number[--k], 1);
+    vf2_layout_put(out, &at, cap, ": ", 2);
+    vf2_layout_put(out, &at, cap, said, vf2_layout_len(said));
+    vf2_layout_put(out, &at, cap, kept, sizeof(kept) - 1);
+    return out;
+}
+
 /* The place of a helper file (its name plus `suffix`: ".tmp", ".new", ".revive-tmp") of the file at `path`, a place
    vf2_layout_route gave (either one), into out (cap, the nul included): beside the file, except when the helper's own
    place in the save's own folder is itself a link (a junction or a symbolic link; vf2_save_layout._link_at): it would
