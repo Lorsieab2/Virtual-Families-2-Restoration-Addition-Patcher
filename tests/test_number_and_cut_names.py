@@ -779,6 +779,17 @@ def test_every_repair_keeps_every_number_in_use_after_the_backup(numbered):
     assert path.read_bytes() == b"something else\n", "a file that is not the patcher's is never replaced"
 
 
+def test_every_repair_keeps_the_numbers_in_the_waiting_file_never_the_earlier_familys(numbered):
+    # While the earlier family's Number Names file waits to be set aside, the numbers in use go to the waiting file
+    # (kept_path, as the DLL and save_number_auto write); the earlier family's file stays byte for byte.
+    live = waiting_numbers(numbered)
+    lt.back_up(numbered, processes=Processes(), slot=1, now=NOW)
+    assert live.read_bytes() == EARLIER_NUMBERS
+    after = nn.waiting_path(numbered, 1).read_bytes()
+    assert after.startswith(b"VF2 NUMBER NAMES v1\nauto\ton\n") and b"used\tCole\t2\n" in after
+    assert b"used\tJessie\t2\n" in after
+
+
 def test_a_repair_of_another_kind_keeps_every_number_in_use_too(numbered):
     data = with_name((numbered / SAVE1).read_bytes(), MARCINO, CUT)
     (numbered / SAVE1).write_bytes(data)

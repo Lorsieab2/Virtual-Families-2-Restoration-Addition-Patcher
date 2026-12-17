@@ -1743,7 +1743,7 @@ def _used_change(folder: Path, slot: int) -> Change | None:
     family member is gone. None: nothing to add, the save could not be read, or the file is not this patcher's or is
     behind a link (never replaced)."""
     import vf2_number_names as number_names
-    path = number_names.setting_path(folder, slot)
+    path = number_names.kept_path(folder, slot)          # the waiting file while there is one (as save_number_auto)
     before = _read(path)
     if (before is not None and number_names.read_lines(folder, slot) is None) or \
             number_names.link_to(folder, slot) is not None:
