@@ -112,7 +112,11 @@ def test_the_header_tables_are_the_python_routers():
     for name, make in (("vf2_layout_temp", "1"), ("vf2_layout_helper", "0")):
         body = re.search(rf"static __inline int {name}\(const char \*path.*?\n}}(?:\n|$)", code, re.S)
         assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
-    assert code.count("DeleteFileA(") == 2 and "vf2_layout_remove(const char *older)" in code
+    # removals: vf2_layout_remove's two, and vf2_layout_moved's one (the other place's earlier copy, once the routed
+    # file was rotated away by its writer)
+    assert code.count("DeleteFileA(") == 3 and "vf2_layout_remove(const char *older)" in code
+    moved = re.search(r"static __inline void vf2_layout_moved\(const char \*routed\).*?\n}\n", code, re.S)
+    assert moved and moved.group(0).count("DeleteFileA(") == 1
 
 
 def test_every_approved_caller_asks_the_router():
