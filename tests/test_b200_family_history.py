@@ -537,8 +537,8 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
     rule = names[names.index("static void SetAside(int slot, const char *what) {"):]
     rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
-    assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
-    assert "if (MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;" in rule
+    assert "if (vf2_long_GetFileAttributes(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
+    assert "if (vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;" in rule
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
     mine = text[text.index("static void KeepLastNames("):text.index("static void __fastcall StartOverHook(")]
