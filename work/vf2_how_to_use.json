@@ -194,7 +194,7 @@
         "The one who had the name first becomes \"I\" when you run Repair Saves & Logs' Number duplicate names.",
         "A name too long for the game (18 plain letters), or one that already ends in a number, is left as it is.",
         "Each save can turn it off: untick Number family members who share a name automatically in Repair Saves & Logs.",
-        "Needs Last Names. It is on by default. It is not yet tested in a running game, so back up your saves first."
+        "Needs Last Names. It is off by default; Owner's Defaults and Select All tick it. It is not yet tested in a running game, so back up your saves first."
       ]
     },
     "change_sex_and_gender": {

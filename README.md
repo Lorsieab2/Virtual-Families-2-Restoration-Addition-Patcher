@@ -1440,8 +1440,9 @@ release bundle, like almost everything else)
   call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
   Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
   `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
-- **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **on by default**, as the
-  Virtual Villagers patcher's "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a
+- **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **off by default**; Owner's
+  Defaults and Select All tick it (the owner, 2026-12-17: "Off by default"); the Virtual Villagers patcher's
+  "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a
   baby named like a living family member is numbered the moment it is conceived, right after its last name: it takes
   the next number after the highest one a living namesake holds, an unnumbered one counting as I ("Chip Kenobi" is
   born "Chip Kenobi II"), and never a number given before: every number given, by the DLL or by Repair Saves & Logs'
@@ -1524,7 +1525,7 @@ release bundle, like almost everything else)
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
 **Most of the release bundle is on by default.** Of B213's 84
-settings, 54 arrive enabled when you pick **Default Patches**; the 30 off are the seven B210 had off (the four
+settings, 53 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
@@ -1533,11 +1534,11 @@ Tones**, **Sharp Full Screen Picture (AI 4K Filter)**, **Content Filters**, **Co
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation**, **All Children Collect Together**
 (on in Owner's Defaults), from B212's in-place update, **Revive**, as the Virtual Villagers patcher's Revive
 (the owner, 2026-12-08; B212's first build had 51 of 78 on and 27 off), and, from B213's in-place update,
-**Family Event Packs** (on in Owner's Defaults, as the Virtual Villagers patcher's event collection) and **Random
-Events Scale With Money** (off in Owner's Defaults too). The new rows **Full Names on the
+**Number Duplicate Names Automatically** (on in Owner's Defaults and Select All; the owner, 2026-12-17: "Off by
+default"), **Family Event Packs** (on in Owner's Defaults, as the Virtual Villagers patcher's event collection)
+and **Random Events Scale With Money** (off in Owner's Defaults too). The new rows **Full Names on the
 Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
-**Furniture Layering**, **Free Placement** and **Number Duplicate Names Automatically** are on (B213's first
-upload and B212: 53 of 81 on; B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+**Furniture Layering** and **Free Placement** are on (B213's first upload and B212: 53 of 81 on; B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
