@@ -418,8 +418,8 @@ Changelog
   2 Patcher Files folder only while Last Names is on; the executable's own
   .vf2lnam loader loads it, right after the Family History DLL.
 
-- Number Duplicate Names Automatically (an Optional patch, on by default;
-  needs Last Names): a baby named like a living family member is numbered the
+- Number Duplicate Names Automatically (an Optional patch, off by default;
+  Owner's Defaults and Select All tick it; needs Last Names): a baby named like a living family member is numbered the
   moment it is conceived, right after its last name ("Chip Kenobi" is born
   "Chip Kenobi II"), never with a number given before. Every number given is
   added to Virtual Families 2 Patcher\Save N\Data\Number Names in the save

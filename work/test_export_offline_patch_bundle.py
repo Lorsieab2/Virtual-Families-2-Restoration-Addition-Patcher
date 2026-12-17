@@ -248,13 +248,16 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # in Owner's Defaults, as the Virtual Villagers patcher's Island Events Scale With Stored Food row; Select All
     # ticks it (tests/test_b200_money_events.py).
     MONEY_EXCEPTIONS = frozenset({"events_scale_with_money"})
+    # Number Duplicate Names Automatically (the owner, 2026-12-17: "Off by default", both Virtual Families patchers):
+    # off by default, ticked by Owner's Defaults and Select All (tests/test_b200_number_names.py).
+    NUMBER_NAMES_EXCEPTIONS = frozenset({"number_names_automatically"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
                 | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
                 | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS)
-                | set(self.MONEY_EXCEPTIONS))
+                | set(self.MONEY_EXCEPTIONS) | set(self.NUMBER_NAMES_EXCEPTIONS))
 
     def test_revive_is_off_by_default_and_out_of_the_release_profile(self):
         rows = {row["id"]: row for row in exporter.SETTINGS}
