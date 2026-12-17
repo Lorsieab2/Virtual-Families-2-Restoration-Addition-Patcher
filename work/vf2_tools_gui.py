@@ -2262,8 +2262,13 @@ class ToolsTabMixin:
                 # slot's Log Decisions file, not asked again, and in the Run Log.
                 kept = [q for q in lost_asked if q.qid in row_answers]
                 family = reconciled.family if reconciled else (result.family or None)
+                # They are kept under the questions as asked, before the repairs just run renamed anyone (Give last
+                # names to everyone in the family tree...): each of those renames is kept beside them as an alias
+                # entry, as a name given back is, so an answer follows its mother to her new name (Codex on #773).
+                moved = {(old, head, body, sex): new for old, new, _age, sex, head, body in done.people_renamed()
+                         if new and new != old}
                 try:
-                    lines = answered_questions.keep(folder, info.slot, family, kept, answers)
+                    lines = answered_questions.keep(folder, info.slot, family, kept, answers, renamed=moved)
                 except OSError as exc:
                     error = lp.shown_path(exc)
                     self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers about babies lost with their "
