@@ -89,7 +89,8 @@ def test_the_names_agree_everywhere():
     # (DataPath, shared with the Number Names file: docs/NUMBER_NAMES.md)
     assert "Virtual Families 2 Patcher\\\\Save " in src and '"\\\\Data\\\\"' in src
     assert '"\\\\Virtual Families 2 "' in src and '" - Save "' in src
-    assert 'return DataPath(slot, "Last Names", out, cap);' in src
+    assert 'KeptPath(slot, "Last Names", path, sizeof(path), 0)' in src      # LoadRecord: the record (or waiting file)
+    assert "DataPath(slot, what, path, pcap)" in src                         # SidePaths
     assert "VF2 LAST NAMES v1" in src and L.RECORD_HEADER == "VF2 LAST NAMES v1"
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     assert 'LAST_NAMES_DLL_NAME = "vf2lastnames_b200.dll"' in gen and 'LAST_NAMES_INI_NAME = "vf2lastnames.ini"' in gen
