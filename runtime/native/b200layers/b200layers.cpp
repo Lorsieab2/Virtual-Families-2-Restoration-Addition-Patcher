@@ -828,8 +828,8 @@ static void AfterLoad(void *state, int slot) {
         bool moved = MoveAside(path);
         B200Layers_Status.lastLoad = moved ? 5 : 7;
         if (moved) Log("slot %u: an unreadable furniture layers file was moved aside", (unsigned)slot);
-        else Log("slot %u: an unreadable furniture layers file could not be moved aside (Windows error %u); "
-                 "it is left as it is", (unsigned)slot, AsideError);
+        else Log("slot %u: an unreadable furniture layers file could not be moved aside (Windows error %u); it is left as it is",
+                 (unsigned)slot, AsideError);
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size) {
         Adopt(Loaded);
