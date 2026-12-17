@@ -1110,7 +1110,7 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     assert f"CE_MAX_EFFECTS = {ce.MAX_EFFECTS}" in DLL
     assert ("CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6" in WRITER_SOURCE
             and set(ce.SYMPTOMS.values()) == {2, 5, 6})
-    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",), "hair": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
     assert "CE_FILTER_F27 = 1u << 26" in WRITER_SOURCE
     # every refusal names its range, in the patcher's own numbers
     for words in ("from 1 to 1,000", "1 to 60 characters", "1 to 20,000 characters", "from -1,000,000 to 1,000,000",

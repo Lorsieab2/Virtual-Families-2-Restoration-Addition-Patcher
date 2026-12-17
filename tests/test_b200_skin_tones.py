@@ -84,7 +84,7 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     cpp = (SRC / "b200skin.cpp").read_text()
     for needle in ('L"vf2skin.ini"', 'L"SkinTones"', "B200Skin_Startup", 'L"vf2skin.log"', 'L"Skin Masks\\\\"',
-                   '"Virtual Families 2 Patcher Data\\\\Skin Tones\\\\"', '"VF2SKIN\\0"', '"VF2B200\\0"',
+                   "vf2_layout_place(save, VF2_KIND_SKIN_TONES,", '"VF2SKIN\\0"', '"VF2B200\\0"',
                    "B200Skin_ToneOf", "B200Skin_ToneGive", 'L"vf2revive_b200.dll"', '"B200Revive_Members"'):
         assert needle in cpp, needle
     history = (RUNTIME / "native" / "b200history" / "b200history.cpp").read_text()

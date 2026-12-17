@@ -51,8 +51,8 @@ INI_KEY = "OutfitPictures"
 STARTUP_EXPORT = "B200Outfits_Startup"
 STATUS_EXPORT = "B200Outfits_Status"
 STATUS_MAGIC = 0x504F3242               # 'B2OP'
-# The sidecar of a save file: <save folder>\Virtual Families 2 Patcher Data\Outfits\<save file>.dat
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
+# The sidecar of a save file: <save folder>\Virtual Families 2 Patcher Data\Outfits\<save file>.dat, or the save's own
+# Save <S>\Data\Outfits, where the one native router puts it (runtime/native/common/save_layout.h VF2_KIND_OUTFITS)
 SIDECAR_FOLDER = "Outfits"
 SIDECAR_MAGIC = b"VF2OUTFT"
 SIDECAR_GAME_TAG = b"VF2B200\0"

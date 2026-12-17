@@ -193,6 +193,12 @@ class GameRunning(LogToolError):
     """The game that saves in this folder is running."""
 
 
+class NothingToRepair(LogToolError):
+    """What was ticked has nothing left to do: nothing was backed up or changed. Repair Saves & Logs then backs up and
+    keeps the setting and the answers all the same (back_up), as the Virtual Villagers patcher's Repair, which has no
+    such refusal."""
+
+
 # ---------------------------------------------------------------------------
 # The report
 # ---------------------------------------------------------------------------
@@ -1901,19 +1907,52 @@ def save_number_auto(folder: Path, slot: int, on: bool,
     return True
 
 
+def _used_change(folder: Path, slot: int) -> Change | None:
+    """The save's Number Names file keeping every number a family member now carries (the Virtual Villagers patcher's
+    record_used, which every Repair runs when the numbering does not), so the DLL never gives one again, even once that
+    family member is gone. None: nothing to add, the save could not be read, or the file is not this patcher's or is
+    behind a link (never replaced)."""
+    import vf2_number_names as number_names
+    path = number_names.setting_path(folder, slot)
+    before = _read(path)
+    if (before is not None and number_names.read_lines(folder, slot) is None) or \
+            number_names.link_to(folder, slot) is not None:
+        return None
+    try:
+        village = gen.load_village(folder, slot=slot, remember=True, write_memory=False)
+    except (gen.GenealogyError, OSError, ValueError, struct.error):
+        return None
+    used = number_names.used_after(number_names.read_used(folder, slot), [p.name for p in village.known()])
+    if before is None and not used:
+        return None
+    after = number_names.render(number_names.read_auto(folder, slot), used)
+    return None if after == before else Change(path, before, after)
+
+
 def back_up(folder: Path, processes: save_backup.ProcessController | None = None,
-            now: datetime | None = None) -> save_backup.BackupResult:
-    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair: only "Number
-    family members who share a name automatically" changed. The Virtual Villagers patcher's Repair backs the save
-    folder up first whatever is ticked (vv_log_tools.approve_repair), then keeps the setting (save_number_auto).
+            now: datetime | None = None, slot: int | None = None) -> save_backup.BackupResult:
+    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair (only "Number
+    family members who share a name automatically" changed, only questions answered, or nothing at all). The Virtual
+    Villagers patcher's Repair backs the save folder up first whatever is ticked (vv_log_tools.approve_repair), then
+    keeps the setting (save_number_auto) and the answers (vf2_answered_questions.keep).
     Refused while the game runs."""
     folder = Path(folder)
     controller = processes if processes is not None else save_backup.WindowsProcesses()
     _refuse_if_running(folder, controller)
     try:
-        return save_backup.copy_save_folder(folder, now or datetime.now(), suffix=BACKUP_LABEL)
+        backup = save_backup.copy_save_folder(folder, now or datetime.now(), suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
         raise LogToolError(f"The backup before repairing failed, so nothing was changed. {exc}") from exc
+    # The backup took a moment; the game may have been started meanwhile (vv_log_tools.approve_repair checks again).
+    _refuse_if_running(folder, controller)
+    change = _used_change(folder, slot) if slot is not None else None
+    if change is not None:
+        try:
+            _write(change.path, change.updated)
+        except (OSError, LogToolError) as exc:
+            raise LogToolError(f"The numbers in use could not be kept ({exc}). The backup is kept: "
+                               f"{backup.backup_folder}") from exc
+    return backup
 
 
 def _undo(done: list[Change]) -> list[str]:
@@ -1953,7 +1992,7 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
     _refuse_if_running(folder, controller)
     planned = [r for r in check(folder, slot, number_order, answers).repairs if r.id in chosen]
     if not planned:
-        raise LogToolError("There is nothing to repair. Nothing was changed.")
+        raise NothingToRepair("There is nothing to repair. Nothing was changed.")
     link = _link_in_the_way(folder, [change for fix in planned for change in fix.changes])
     if link is not None:
         raise LogToolError(save_backup.link_refusal(link))
@@ -1989,6 +2028,11 @@ def repair(folder: Path, slot: int, chosen_ids, processes: save_backup.ProcessCo
                         raise LogToolError(f"{change.moved_to.name} did not read back as it was.")
                 else:
                     _write(change.path, change.updated)
+        # Every number in use kept, whatever was ticked (the Virtual Villagers patcher's record_used).
+        used = _used_change(folder, slot)
+        if used is not None:
+            done.append(used)
+            _write(used.path, used.updated)
         # The Family History log's record of what was done (the owner, 2026-12-06: "everything is important and must
         # be logged for everything"): one Repaired record per repair, one Renamed record per person given a last name.
         add = history.appended_records(folder, slot, history_records(folder, slot, applied), when)

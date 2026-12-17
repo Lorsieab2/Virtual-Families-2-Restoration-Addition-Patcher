@@ -42,6 +42,7 @@
 #include "b200names_file.h"      // the Names file: header, CRC-32, one record (the Unicode text DLL writes it)
 #include "b200unicode_text.h"    // the stored form and characters, as the Unicode text DLL reads the Names file
 #include "../b200stats/family_stats_live.h"   // Family Statistics: what this DLL hands vf2stats_b200.dll at a save
+#include "../common/save_layout.h"   // where the Names file is (the one native router)
 
 // Names (docs/UNICODE_TEXT.md, "Names up to 1,200 bytes"; runtime/native/b200unicode/b200names.inc): with a Unicode
 // text setting on, a name longer than its save field is kept in the save as a SHORT FORM ("Maximilianus Fi...",
@@ -696,23 +697,18 @@ static bool EndsWithMark(const char *s, unsigned n) {
     return n >= 3 && s[n - 1] == '.' && s[n - 2] == '.' && s[n - 3] == '.';
 }
 
-// <save folder>\Virtual Families 2 Patcher Data\Names\<the slot's save file>.txt (b200names.inc NamesPath).
+// The slot's Names file, where the router says it is (../common/save_layout.h, as b200names.inc NamesPath asks it):
+// <save folder>\Virtual Families 2 Patcher Data\Names\<the slot's save file>.txt, or the same name in the save's own
+// Virtual Families 2 Patcher\Save <S>\Data\Names. Read only.
 static bool NamesPath(int slot, char *out, unsigned cap) {
     unsigned char *state = GameState();
     if (!state || slot < 1 || slot > 5) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[HIST_LDW_PATH_VSLOT / 4])(state, slot);
-    unsigned n = Length(save);
-    if (!save || n == 0) return false;
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Names\\";
-    unsigned m = sizeof(middle) - 1;
-    if (cut == 0 || n + m + 5 >= cap) return false;
-    Text t;
-    t.Init(out, cap);
-    t.Name(save, cut).S(middle).Name(save + cut, n - cut).S(".txt");
-    return t.n == n + m + 4;
+    if (!save || !Length(save)) return false;
+    for (unsigned i = 0; save[i]; ++i)
+        if (save[i] == '\t' || save[i] == '\r' || save[i] == '\n') return false;   // never a path's
+    return vf2_layout_place(save, VF2_KIND_NAMES, out, cap, 0, 0, 0) != 0;
 }
 
 // A whole name the Names file may hold (b200names.inc NameOk).

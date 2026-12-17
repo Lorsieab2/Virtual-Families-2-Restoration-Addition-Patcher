@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_outfits_sites as S  # noqa: E402
 import gen_b200_outfits_sites as G  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
@@ -253,6 +253,10 @@ class FileSystem:
             "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class OutfitWorld:
