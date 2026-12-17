@@ -86,6 +86,11 @@ the wipe keeps it too (LiveLastNamesKept; the `Kept:` line counts it with the `(
 next family's wipe when its founder is adopted (b200history.cpp WipeForNewFamily: after a Start Over, read from the
 slot's log, so also when the game was closed in between, the slot's own record is kept as it is). As
 the wipe, the set-aside never goes through a link or junction: with `Data` or `Data\Last Names` one, nothing is moved.
+The set-aside reaches the record by the wipe's own long-path form (`\\?\`, b200history.cpp LongPath), so a record
+past MAX_PATH (260 characters) in a deep save folder is set aside like any other. Whenever the record cannot be looked
+at or moved for any reason but "not there", it is kept where it is, and the Start Over record says so: "Last Names:
+the family's record could not be set aside (access denied, Windows error 5); it was kept where it is". (Before
+2026-12-17 the set-aside used the plain path: past MAX_PATH it found no record, and the long-path wipe deleted it.)
 
 ## The Last Names window (Tools tab)
 

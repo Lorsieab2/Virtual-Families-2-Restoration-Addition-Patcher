@@ -308,7 +308,7 @@ def test_the_wipe_on_a_real_folder(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert _lines(r.stdout) == ["8 7 1 1",                 # removed, pictures kept, not removed, Backups there
                                      REMOVED.format("8 files"), "  Kept: the Backups folder and 7 pictures",
-                                     "  Not removed: 1 file (in use or read-only)"], r.stdout
+                                     "  Not removed: 1 file (in use by another program, Windows error 32)"], r.stdout
     for name in kept + [held]:
         assert (slot / name).read_bytes() == b"x", name
     for name in gone:
@@ -318,6 +318,74 @@ def test_the_wipe_on_a_real_folder(tmp_path):
     assert not (slot / "Logs").exists() and not (slot / "Statistics").exists() and not (slot / "Data/Last Names").exists()
     assert (slot / "Data/Family Tree/Pictures").is_dir()
     os.rmdir(slot / "Linked")
+
+
+def _long(path: Path) -> str:
+    """`path` in the long-path form, so the test reaches it past MAX_PATH whatever the machine's long-path setting."""
+    return "\\\\?\\" + str(path)
+
+
+def test_the_wipe_deletes_files_past_max_path(tmp_path):
+    """A deep save folder: the slot folder's path is 203 characters (the longest SlotRoot takes), so most of the
+    family's files are past MAX_PATH (260), and one is past the DLL's old path buffer (MAX_PATH + 64). Every one of them
+    goes (the wipe walks by the "\\\\?\\" long-path form), none is left behind and called "in use"; the Backups folder,
+    the pictures and the earlier family's Last Names file stay there too; a junction there is never followed; a file
+    held open is said with the Windows error it was refused with."""
+    harness = _wipe_harness(tmp_path / "build")         # skips first where Windows or the toolchain is missing
+    import _winapi                                      # Windows only: after the skip
+    short = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    pad = 203 - len(str(short)) - 1
+    assert pad > 0, "the base folder is too deep for the test (use a short --basetemp)"
+    slot = tmp_path / ("d" * pad) / "Virtual Families 2 Patcher" / "Save 3"
+    assert len(str(slot)) == 203
+    kept = ["Backups/b.txt", "Backups/" + "k" * 80 + ".txt",
+            "Family Tree/Virtual Families 2 Family Tree - Save 3 - Page 2.png",
+            "Data/Family Tree/Pictures/" + "p" * 120 + ".png", "Data/Backups/deeper.txt"]
+    gone = ["Logs/Family History/Family History 1.txt",
+            "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat",
+            "Data/Family Tree/Virtual Families 2 Family Tree - Save 3.tree",
+            "Data/Family Tree/Edits - Save 3.json" + "e" * 40 + ".json",
+            "Statistics/Family Statistics " + "s" * 60 + ".txt",
+            "Data/Family Tree/Pictures/" + "n" * 150 + ".txt",            # past MAX_PATH + 64 as well
+            "Data/Read only " + "r" * 60 + ".txt"]                        # read-only: deleted all the same
+    held = "Data/Sex Changes/Sex Changes - Save 3 " + "h" * 60 + ".txt"
+    for name in kept + gone + [held]:
+        os.makedirs(_long((slot / name).parent), exist_ok=True)
+        with open(_long(slot / name), "wb") as f:
+            f.write(b"x")
+    with open(_long(slot / EARLIER_LAST_NAMES), "wb") as f:
+        f.write(b"earlier")
+    assert sum(len(str(slot / name)) > 260 for name in gone) >= 5
+    assert len(str(slot / gone[5])) > 260 + 64
+    os.chmod(_long(slot / gone[6]), stat.S_IREAD)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "not mine.txt").write_bytes(b"outside")
+    linked = slot / "Data" / ("Linked " + "j" * 60)
+    _winapi.CreateJunction(str(outside), _long(linked))
+    try:
+        with open(_long(slot / held), "rb"):                # held open: DeleteFile is refused (no FILE_SHARE_DELETE)
+            r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert _lines(r.stdout) == [
+            f"{len(gone)} 2 1 1", REMOVED.format(f"{len(gone)} files"),
+            "  Kept: the Backups folder, 2 pictures and the earlier family's Last Names file",
+            "  Not removed: 1 file (in use by another program, Windows error 32)"], r.stdout
+        for name in gone:
+            assert not os.path.exists(_long(slot / name)), name
+        for name in kept + [held]:
+            with open(_long(slot / name), "rb") as f:
+                assert f.read() == b"x", name
+        with open(_long(slot / EARLIER_LAST_NAMES), "rb") as f:
+            assert f.read() == b"earlier"
+        assert not os.path.exists(_long(slot / "Logs")) and not os.path.exists(_long(slot / "Statistics"))
+        assert sorted(os.listdir(_long(slot / "Data" / "Last Names"))) == [Path(EARLIER_LAST_NAMES).name]
+        assert (outside / "not mine.txt").read_bytes() == b"outside", "a junction is never followed"
+        assert os.path.isdir(_long(linked)), "nor deleted"
+    finally:
+        os.rmdir(_long(linked))
+        if os.path.exists(_long(slot / gone[6])):
+            os.chmod(_long(slot / gone[6]), stat.S_IREAD | stat.S_IWRITE)
 
 
 @pytest.mark.parametrize("there,kept", [
@@ -422,7 +490,8 @@ LIVE_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat"
 def _start_over_harness(build: Path) -> Path:
     """Start Over's file work, compiled from b200history.cpp into a small harness (VF2_VCVARS32), in StartOverHook's
     order: `start_over_harness.exe <slot folder> <slot>` sets the slot's Last Names record aside (SetAsideLastNames)
-    and then wipes the folder (the real DeleteTree), and prints the record's lines (WipedLines)."""
+    and then wipes the folder (the real DeleteTree), and prints the record's lines (WipedLines, then SetAsideLines:
+    what the set-aside could not do)."""
     vcvars = os.environ.get("VF2_VCVARS32")
     if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
         pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
@@ -440,6 +509,7 @@ def _start_over_harness(build: Path) -> Path:
         "    Text t;\n"
         "    t.Init(lines, sizeof(lines));\n"
         "    WipedLines(t);\n"
+        "    SetAsideLines(t);\n"
         '    printf("%s", lines);\n'
         "    return 0;\n"
         "}\n", encoding="ascii")
@@ -467,13 +537,23 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in rule
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
-    mine = text[text.index("static void SetAsideLastNames("):text.index("static void __fastcall StartOverHook(")]
+    mine = text[text.index("static bool WideAscii("):text.index("static void __fastcall StartOverHook(")]
+    # reached by the wipe's own long-path form (LongPath), so a record past MAX_PATH is never left for it to delete
+    assert "unsigned n = LongPath(root, Length(root), path, room), error = 0;" in mine
+    assert "GetFileAttributesA" not in mine and "MoveFileExA" not in mine
     assert "if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;" in mine
-    # a record not set aside is kept by the wipe (LiveLastNamesKept); never through a link (as DeleteTree)
-    assert "|| !MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))" in mine
-    assert "LiveLastNamesKept = slot;" in mine and "if (LinkAt(path, r + 5) || LinkAt(path, r + 16)) return;" in mine
-    assert '"\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save "' in mine
+    # a record not set aside is kept by the wipe (LiveLastNamesKept), whatever stopped it but "not there", and said;
+    # never through a link (as DeleteTree): Data and Data\Last Names are each looked at
+    assert "if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {" in mine
+    assert "if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);" in mine
+    assert "if (error) { KeepLastNames(slot, error); return; }" in mine
+    assert "LiveLastNamesKept = slot;" in mine and "LastNamesNotSetAside = error" in mine
+    assert 'if (!WideAscii(path, room, n, "\\\\Data\\\\Last Names"))' in mine
+    assert 'const unsigned folders[] = { r + 5, r + 16 };' in mine
+    assert "if (at & FILE_ATTRIBUTE_REPARSE_POINT) return;" in mine
+    assert '"\\\\Virtual Families 2 Last Names - Save "' in mine
     assert '" (earlier family).dat"' in mine
+    assert hook.index("WipedLines(t);") < hook.index("SetAsideLines(t);") < hook.index('Write(slot, "Start Over"')
 
 
 def test_start_over_keeps_the_family_it_started_over_as_the_earlier_family(tmp_path):
@@ -550,7 +630,61 @@ def test_start_over_keeps_the_record_it_could_not_set_aside(tmp_path):
     assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over
     assert (slot / EARLIER_LAST_NAMES).read_bytes() == older
     assert not log.exists()
-    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files"], r.stdout
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
+                                NOT_SET_ASIDE.format("access denied, Windows error 5")], r.stdout
+
+
+NOT_SET_ASIDE = "  Last Names: the family's record could not be set aside ({}); it was kept where it is"
+
+
+@pytest.mark.parametrize("how", ["moved", "earlier file read-only", "record held open"])
+def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, how):
+    """A deep save folder: the slot folder's path is 203 characters (the longest SlotRoot takes), so the Last Names
+    record's path is past MAX_PATH (260). Start Over's set-aside reaches it by the same "\\\\?\\" long-path form as the
+    wipe: the record becomes the "(earlier family)" file byte for byte; or, when it cannot be moved (the older file
+    read-only, the record held open), it is kept where it is, byte for byte, and the record says why. Never deleted."""
+    harness = _start_over_harness(tmp_path / "build")   # skips first where Windows or the toolchain is missing
+    short = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    pad = 203 - len(str(short)) - 1
+    assert pad > 0, "the base folder is too deep for the test (use a short --basetemp)"
+    slot = tmp_path / ("d" * pad) / "Virtual Families 2 Patcher" / "Save 3"
+    assert len(str(slot)) == 203
+    live, earlier = _long(slot / LIVE_LAST_NAMES), _long(slot / EARLIER_LAST_NAMES)
+    assert len(str(slot / LIVE_LAST_NAMES)) > 260 and len(str(slot / EARLIER_LAST_NAMES)) > 260
+    older, started_over = b"rule\tfather\r\nused\tAbbott\r\n", bytes(range(256)) + b"\r\nused\tBaker\r\n"
+    log = slot / "Logs/Family History/Family History 1.txt"
+    os.makedirs(_long(log.parent))
+    with open(_long(log), "wb") as f:
+        f.write(b"x")
+    os.makedirs(_long((slot / LIVE_LAST_NAMES).parent))
+    for path, data in ((earlier, older), (live, started_over)):
+        with open(path, "wb") as f:
+            f.write(data)
+    if how == "earlier file read-only":
+        os.chmod(earlier, stat.S_IREAD)
+    held = open(live, "rb") if how == "record held open" else None   # no FILE_SHARE_DELETE: it cannot be moved
+    try:
+        r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    finally:
+        if held:
+            held.close()
+        os.chmod(earlier, stat.S_IREAD | stat.S_IWRITE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not os.path.exists(_long(log))
+    with open(earlier, "rb") as f:
+        kept_earlier = f.read()
+    if how == "moved":
+        assert kept_earlier == started_over, "set aside byte for byte"
+        assert not os.path.exists(live)
+        assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier family's Last Names file"], r.stdout
+        return
+    with open(live, "rb") as f:
+        assert f.read() == started_over, "kept where it is, never deleted"
+    assert kept_earlier == older
+    why = "access denied, Windows error 5" if how == "earlier file read-only" else \
+        "in use by another program, Windows error 32"
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
+                                NOT_SET_ASIDE.format(why)], r.stdout
 
 
 @pytest.mark.parametrize("linked", ["Data", "Data/Last Names"])
@@ -1011,8 +1145,8 @@ MUTATIONS = [
      '    return EndsWithNameIgnoringCase(name, ".png") || EndsWithNameIgnoringCase(name, ".jpgx")',
      "scenario_start_over_keeps_backups_and_pictures_as_vv"),
     ("the Start Over record does not say what went",
-     "            WipedLines(t);\n            Write(slot, \"Start Over\", Body);",
-     "            Write(slot, \"Start Over\", Body);", "scenario_start_over_wipes_the_slot"),
+     "            WipedLines(t);\n            SetAsideLines(t);\n            Write(slot, \"Start Over\", Body);",
+     "            SetAsideLines(t);\n            Write(slot, \"Start Over\", Body);", "scenario_start_over_wipes_the_slot"),
     ("a new family's record does not say what went", "    if (cleared) WipedLines(t);",
      "    if (cleared && !slot) WipedLines(t);",
      "scenario_new_family_wipes_the_old_one"),

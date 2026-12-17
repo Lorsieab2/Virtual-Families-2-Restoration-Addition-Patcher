@@ -192,8 +192,8 @@ class FileSystem:
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4
 
-        def attributes(e):
-            k = fs.key(e.cstr(e.arg(0)))
+        def attributes(e, path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
             if k in fs.files:
                 return 0x80, 4
             if k in fs.dirs:
@@ -213,9 +213,9 @@ class FileSystem:
             fs.dirs.add(k)
             return 1, 8
 
-        def delete(e):
-            path = e.cstr(e.arg(0))
-            fs.log.append(("DeleteFileA", path))
+        def delete(e, name="DeleteFileA", path=None):
+            path = e.cstr(e.arg(0)) if path is None else path
+            fs.log.append((name, path))
             if fs.key(path) in fs.locked:
                 fs.last_error = 32                  # ERROR_SHARING_VIOLATION
                 return 0, 4
@@ -224,9 +224,11 @@ class FileSystem:
                 return 0, 4
             return 1, 4
 
-        def move(e):
-            src, dst, flags = e.cstr(e.arg(0)), e.cstr(e.arg(1)), e.arg(2)
-            fs.log.append(("MoveFileExA", src, dst, flags))
+        def move(e, name="MoveFileExA", src=None, dst=None):
+            if src is None:
+                src, dst = e.cstr(e.arg(0)), e.cstr(e.arg(1))
+            flags = e.arg(2)
+            fs.log.append((name, src, dst, flags))
             # MOVEFILE_REPLACE_EXISTING (1) always; MOVEFILE_WRITE_THROUGH (8) allowed (Start Over's set-aside of the
             # Last Names record passes 1 | 8 = 9); never MOVEFILE_COPY_ALLOWED (2) or any other flag
             assert flags in (1, 9), (
@@ -238,9 +240,9 @@ class FileSystem:
             fs.files[fs.key(dst)] = data
             return 1, 12
 
-        def rmdir(e):
-            k = fs.key(e.cstr(e.arg(0)))
-            fs.log.append(("RemoveDirectoryA", k))
+        def rmdir(e, name="RemoveDirectoryA", path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
+            fs.log.append((name, k))
             if any(f.startswith(k + "\\") for f in fs.files) or any(d.startswith(k + "\\") for d in fs.dirs):
                 return 0, 4
             fs.dirs.discard(k)
@@ -256,9 +258,22 @@ class FileSystem:
             lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
             lambda code: setattr(fs, "last_error", code))["FindFirstFileA"]
 
-        def find_first(e):
-            pattern, out = e.cstr(e.arg(0)), e.arg(1)
+        def entry_w(e, out, name, is_dir):
+            e.write(out, bytes(592))                       # WIN32_FIND_DATAW
+            e.w32(out, 0x10 if is_dir else 0x80)
+            e.write(out + 44, name.encode("utf-16-le") + b"\0\0")
+
+        def long_form(path):
+            """The wipe's wide "\\\\?\\" long-path form (DeleteTree) as the plain path the dict holds."""
+            if path.startswith("\\\\?\\UNC\\"):
+                return "\\" + path[7:]
+            assert path.startswith("\\\\?\\"), f"the wipe walks by the long-path form: {path}"
+            return path[4:]
+
+        def find_first(e, wide=False):
+            pattern, out = (long_form(e.wstr(e.arg(0))) if wide else e.cstr(e.arg(0))), e.arg(1)
             if "*" not in pattern:
+                assert not wide, "the router asks with FindFirstFileA"
                 return exact(e)
             assert pattern.endswith("\\*"), pattern
             folder = fs.key(pattern[:-2])
@@ -274,17 +289,33 @@ class FileSystem:
                     names.append((f[len(folder) + 1:], False))
             h = fs.next
             fs.next += 4
-            fs.finds[h] = names[1:]
-            entry(e, out, *names[0])
+            fs.finds[h] = (wide, names[1:])
+            (entry_w if wide else entry)(e, out, *names[0])
             return h, 8
 
         def find_next(e):
             h, out = e.arg(0), e.arg(1)
-            if not fs.finds[h]:
+            wide, names = fs.finds[h]
+            if not names:
                 fs.last_error = ERROR_NO_MORE_FILES
                 return 0, 8
-            entry(e, out, *fs.finds[h].pop(0))
+            (entry_w if wide else entry)(e, out, *names.pop(0))
             return 1, 8
+
+        def multi_byte_to_wide(e):
+            """MultiByteToWideChar(CP_ACP, 0, text, n, out, room): the save folder's path (the stand-in's code page is
+            Latin-1)."""
+            code_page, text, n, out, room = e.arg(0), e.arg(2), s32(e.arg(3)), e.arg(4), e.arg(5)
+            assert code_page == 0, "CP_ACP: the game's own paths"
+            raw = e.read(text, n) if n >= 0 else e.cstr(text).encode("latin-1") + b"\0"
+            wide = raw.decode("latin-1").encode("utf-16-le")
+            if room == 0:
+                return len(wide) // 2, 24
+            if len(wide) // 2 > room:
+                fs.last_error = 122                        # ERROR_INSUFFICIENT_BUFFER
+                return 0, 24
+            e.write(out, wide)
+            return len(wide) // 2, 24
 
         def find_close(e):
             fs.finds.pop(e.arg(0), None)
@@ -317,6 +348,14 @@ class FileSystem:
             "GetFileAttributesA": attributes, "CreateDirectoryA": mkdir, "DeleteFileA": delete, "MoveFileExA": move,
             "RemoveDirectoryA": rmdir, "SetFileAttributesA": lambda e: (1, 8), "FindFirstFileA": find_first,
             "FindNextFileA": find_next, "FindClose": find_close, "GetLastError": lambda e: (fs.last_error, 0),
+            # the wipe (DeleteTree) walks by the wide long-path form, "\\?\C:\..."
+            "FindFirstFileW": lambda e: find_first(e, wide=True), "FindNextFileW": find_next,
+            "DeleteFileW": lambda e: delete(e, "DeleteFileW", long_form(e.wstr(e.arg(0)))),
+            "RemoveDirectoryW": lambda e: rmdir(e, "RemoveDirectoryW", long_form(e.wstr(e.arg(0)))),
+            "SetFileAttributesW": lambda e: (1, 8), "MultiByteToWideChar": multi_byte_to_wide,
+            # Start Over's set-aside of the Last Names record reaches it by the same long-path form (SetAsideLastNames)
+            "GetFileAttributesW": lambda e: attributes(e, long_form(e.wstr(e.arg(0)))),
+            "MoveFileExW": lambda e: move(e, "MoveFileExW", long_form(e.wstr(e.arg(0))), long_form(e.wstr(e.arg(1)))),
             "GetLocalTime": local_time, "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0), "GetFileSize": file_size,
             "GetProcessHeap": lambda e: (0x7A000000, 0), "HeapAlloc": heap_alloc, "HeapFree": lambda e: (1, 12),
@@ -1689,10 +1728,10 @@ def scenario_start_over_keeps_backups_and_pictures_as_vv(w: HistoryWorld):
     assert w.fs.key(root + "\\Statistics") not in w.fs.dirs, "an emptied folder goes"
     assert w.fs.key(root + "\\Data\\Family Tree\\Pictures") in w.fs.dirs, "a folder with a kept picture stays"
     # the old log and the seven files above went; seven pictures and the earlier family's Last Names file
-    # stayed; the held file is said
+    # stayed; the held file is said, with the real Windows error
     said = (["  The earlier family's history was cleared."]
             + wiped("8 files", "the Backups folder, 7 pictures and the earlier family's Last Names file")
-            + ["  Not removed: 1 file (in use or read-only)"])
+            + ["  Not removed: 1 file (in use by another program, Windows error 32)"])
     assert w.records() == [("Start Over 1", said)], w.records()
     # the next family: the pictures are still there, and its log opens with the Start Over record, its own
     # first record saying nothing more about the wipe (Start Over's already did)
