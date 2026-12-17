@@ -840,9 +840,10 @@ def test_the_window_dont_know_adds_nothing_keeps_nothing_and_asks_again(app, fol
     checklist = lost_checklist(app, folder)
     before = log_path(folder).read_bytes()
     checklist._vf2_start()
-    assert app.shown[-1][0] == "showinfo" and "Tick at least one" in app.shown[-1][1][1]
+    # A Repair always runs and backs up first (#762, as the Virtual Villagers patcher's); it adds and keeps nothing.
+    assert app.shown[-1][0] == "showinfo" and app.shown[-1][1][1].startswith("Backup: ")
     assert log_path(folder).read_bytes() == before and not aq.path(folder, 1).exists()
-    assert not (folder / sb.BACKUPS_FOLDER).exists()
+    assert (folder / sb.BACKUPS_FOLDER).is_dir(), "backed up first, as the Virtual Villagers patcher's Repair"
     assert QID in [q.qid for q in open_checklist(app, folder)._vf2_asked]
 
 
@@ -854,7 +855,8 @@ def test_the_window_unticked_row_leaves_its_answer_unused_and_unkept(app, folder
         var.set(False)
     before = log_path(folder).read_bytes()
     checklist._vf2_start()
-    assert app.shown[-1][0] == "showinfo" and "Tick at least one" in app.shown[-1][1][1]
+    # A Repair always runs and backs up first (#762); the unticked row's answer is neither carried out nor kept.
+    assert app.shown[-1][0] == "showinfo" and app.shown[-1][1][1].startswith("Backup: ")
     assert log_path(folder).read_bytes() == before and not aq.path(folder, 1).exists()
 
 
@@ -903,7 +905,7 @@ def test_the_window_a_kept_yes_cleared_in_answered_questions_adds_nothing(app, f
     assert "Lost before birth" not in added and "Nursing:" not in added, "the cleared Yes added nothing"
     # Only the answers' Repaired record, which writes every answer kept, changed or cleared (the owner's Q59).
     assert "Repaired" in added and "Answer cleared (asked again): " in added
-    assert not (folder / sb.BACKUPS_FOLDER).exists(), "nothing was repaired, so no backup"
+    assert (folder / sb.BACKUPS_FOLDER).is_dir(), "nothing was repaired, but Repair always backs up first (#762)"
     assert QID not in aq.answered(folder, 1)
     assert "Answer cleared (asked again): " in app.log_text.get("1.0", "end")
     assert QID in [q.qid for q in open_checklist(app, folder)._vf2_asked]
