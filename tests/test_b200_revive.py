@@ -252,19 +252,23 @@ def test_a_moved_file_is_read_and_written_in_the_saves_own_folder(built, tmp_pat
 
 
 def test_a_rotated_file_never_brings_back_the_other_places_copy(built, tmp_path):
-    """Codex, #775: the file is in both places (an earlier copy left in the older one). The last of the dead is revived
-    and the game saved: the router's copy goes to the backup with its save and no new file is written (nobody left to
-    offer), so the other place's copy must go too, or the next load offers the revived villager again."""
+    """Codex, #775: the file is in both places (an earlier copy left in the older one). The game saves: the router's
+    copy goes to the backup with its save, so the other place's earlier copy must go too: were no new file written in
+    its place (nobody left to offer), the next load would read it back as this save's. (The harness's dead record stays
+    in the house, so the save captures it again and writes a new file; the earlier copy must be gone all the same.)"""
     g = Game(built, tmp_path)
     g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
-    new1, _new21 = _move_in(g, 1), _move_in(g, 21)
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
     earlier = g.saves / OLDER / "Revive" / new1.name
     shutil.copy2(new1, earlier)
+    before = new1.read_bytes()
     out = g.run("load", "1", "cands")
     assert "cands 1" in out and cands(out)[0][1] == "Bob"
     out = g.run("load", "1", "done", "0", "5", "Parent (married in)", "cands", "save", "1")
     assert "cands 0" in out
-    assert not new1.exists() and not earlier.exists()                  # neither place has this save's file now
+    assert not earlier.exists()                                        # the earlier copy is gone
+    assert new21.read_bytes() == before                               # the router's copy went with its save
+    assert rv.sidecar_path(g.saves, 1) == new1 and g.describes(1)     # this save's file is the one just written
     out = g.run("load", "1", "cands")
     assert "cands 0" in out, out
 
