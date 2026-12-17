@@ -170,19 +170,19 @@ static void Append(wchar_t *out, unsigned cap, const wchar_t *a, const wchar_t *
 
 // ---------------------------------------------------------------- the DLL's own log (vf2skin.log beside it)
 static bool LogStarted;
-// fmt: %u = a; %s = text.
-static void Log(const char *fmt, unsigned a = 0, unsigned = 0, const char *text = 0) {
+// fmt: %u = a, then b; %s = text.
+static void Log(const char *fmt, unsigned a = 0, unsigned b = 0, const char *text = 0) {
     wchar_t path[MAX_PATH];
     Append(path, MAX_PATH, Folder, L"vf2skin.log");
     char line[800];
-    unsigned len = 0;
+    unsigned len = 0, which = 0;
     for (const char *f = fmt; *f && len + 14 < sizeof(line); ++f) {
         if (f[0] == '%' && f[1] == 's') {
             for (const char *t = text; t && *t && len + 3 < sizeof(line); ++t) line[len++] = *t;
             ++f;
         } else if (f[0] == '%' && f[1] == 'u') {
             char d[12];
-            unsigned k = 0, v = a;
+            unsigned k = 0, v = which++ ? b : a;
             do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v && k < 11);
             while (k) line[len++] = d[--k];
             ++f;
@@ -2749,7 +2749,8 @@ static bool Transient(DWORD e) { return e == ERROR_SHARING_VIOLATION || e == ERR
 
 static HANDLE OpenForRead(const char *path, DWORD *error) {
     for (unsigned k = 0;; ++k) {
-        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                                       0);
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
@@ -2779,7 +2780,13 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
     return r;
 }
 
-static const unsigned kSidecarPathCap = MAX_PATH + 64;
+// Every path buffer of the file: the router's own (../common/save_layout.h), so its deepest place fits; a path
+// past MAX_PATH (a deep save folder) is read and written by its long form (../common/long_path.h).
+static const unsigned kSidecarPathCap = VF2_LAYOUT_CAP;
+
+// The Windows error of the last write or set-aside that failed (logged with it: nothing fails silently).
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize, AsideError;
 
 static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder,
                         char *link = 0) {
@@ -2808,18 +2815,18 @@ static void LogLink(const char *link, const char *written) {
 }
 
 static void EnsureFolders(const char *tones) {
-    char path[MAX_PATH];
+    char path[kSidecarPathCap];
     unsigned n = Length(tones);
-    if (n + 1 >= MAX_PATH) return;
+    if (n + 1 >= kSidecarPathCap) return;
     Copy(path, tones, n + 1);
     unsigned cut = n;
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder, or the save's own Data (an existing one is fine)
+        vf2_long_CreateDirectory(path, 0);   // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
-    CreateDirectoryA(path, 0);
+    vf2_long_CreateDirectory(path, 0);
 }
 
 static bool EntryValid(const Entry &e) {
@@ -2890,15 +2897,19 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
     EnsureFolders(folder);
     // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
     char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    WriteError = ERROR_FILENAME_EXCED_RANGE;
     if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, FileBuffer, size, &written, 0) && written == size;
-    if (ok) ok = FlushFileBuffers(h);
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
+    WriteSize = size;
+    BOOL ok = vf2_long_write_all(h, FileBuffer, size, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!ok) { vf2_long_DeleteFile(temp); return false; }
+    if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        WriteError = GetLastError();               // the file itself is kept as it was; the temporary file goes
+        vf2_long_DeleteFile(temp);
+        return false;
+    }
     if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
@@ -2906,6 +2917,7 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
 static bool MoveAside(const char *path) {
     char aside[kSidecarPathCap + 32];
     unsigned n = Length(path);
+    AsideError = ERROR_FILENAME_EXCED_RANGE;
     if (n < 4 || n + 17 > sizeof(aside)) return false;
     Copy(aside, path, n - 4);
     for (unsigned k = 1; k < 1000; ++k) {
@@ -2918,8 +2930,9 @@ static bool MoveAside(const char *path) {
         do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
         while (d) aside[m++] = digits[--d];
         Copy(aside + m, ".dat", 5);
-        if (MoveFileExA(path, aside, 0)) return true;
-        if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) return false;
+        if (vf2_long_MoveFileEx(path, aside, 0)) return true;
+        AsideError = GetLastError();
+        if (AsideError != ERROR_ALREADY_EXISTS && AsideError != ERROR_FILE_EXISTS) return false;
     }
     return false;
 }
@@ -2976,7 +2989,8 @@ static void AfterLoad(void *state, int slot) {
         bool moved = MoveAside(path);
         B200Skin_Status.lastLoad = moved ? 5 : 7;
         Log(moved ? "slot %u: an unreadable skin tones' file was moved aside"
-                  : "slot %u: an unreadable skin tones' file could not be moved aside; it is left as it is", (unsigned)slot);
+                  : "slot %u: an unreadable skin tones' file could not be moved aside (Windows error %u); it is left as it is",
+            (unsigned)slot, AsideError);
         if (!moved) { Suspended = true; return; }
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size) {
@@ -3014,13 +3028,13 @@ static bool RotateSidecars(const char *path, const char *save, const char *backu
     if (mine == FILE_SHUT) return false;
     int old = Classify(backup, backupSave, &OldFile);
     bool clear = old == FILE_MISSING;
-    if (old == FILE_OK) clear = DeleteFileA(backup) != 0;
+    if (old == FILE_OK) clear = vf2_long_DeleteFile(backup) != 0;
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
     vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
-        if (clear) MoveFileExA(path, backup, 0);
+        if (clear) vf2_long_MoveFileEx(path, backup, 0);
     } else if (backups) {
-        DeleteFileA(path);
+        vf2_long_DeleteFile(path);
     } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
         if (!MoveAside(path)) return false;
     }
@@ -3051,7 +3065,9 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
         if (link[0]) LogLink(link, path);
     } else {
         B200Skin_Status.lastSave = 3;
-        Log("slot %u: the skin tones' file could not be written", (unsigned)slot);
+        static char why[64];                        // static: the test build keeps the line's text
+        Log("slot %u: the skin tones' file could not be written (%s)", (unsigned)slot, 0,
+            vf2_long_write_why(why, sizeof(why), WriteError, WriteDone, WriteSize));
     }
     return saved;
 }

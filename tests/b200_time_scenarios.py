@@ -1848,6 +1848,41 @@ def scenario_time_skip_survives_a_quit(w: World):
     assert _skip_file(w.e.files[path(2)])[:3] == (9, 6, 3)
 
 
+def scenario_time_skip_in_a_deep_save_folder(w: World):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the slot's Time Skip file (and its
+    ".new" file) is past it (260): written whole, moved over the old file with REPLACE_EXISTING | WRITE_THROUGH and
+    read at the load by its long form (runtime/native/common/long_path.h), as in a short folder. Before it the ANSI
+    calls failed past MAX_PATH: the skip was never kept, and a quit charged it again."""
+    from b200_time_emu import deep_folder
+    folder = deep_folder("C:\\Saves", 215)
+    _warps, _skips, _cheats = _skip_logs(w)
+    path = _skip_file_system(w, folder)
+    assert len(folder + "\\slot2.sav") < 260 < len(path(2)), len(path(2))
+    _three_at_home(w)
+    w.set_money(10_000.0)
+    w.open_time_dialog()
+    _start_skip(w, 9)
+    _first_step(w)
+    _save(w, 2)
+    assert _skip_file(w.e.files[path(2)])[:5] == (9, 3, 6, 2000, 0)
+    assert ("MoveFileExW", path(2) + ".new", path(2)) in w.e.long_calls, w.e.long_calls
+    assert [c for c in w.e.calls if c[0] == "MoveFileExA"][-1][3] == 0x9, "REPLACE_EXISTING | WRITE_THROUGH"
+    assert path(2) + ".new" not in w.e.files and not w.e.too_long, w.e.too_long
+    again = World(w.exe_path, w.dll_path, w.delta, install=True)
+    _skip_logs(again)
+    _skip_file_system(again, folder)
+    _game_screens(again)
+    again.e.files = dict(w.e.files)
+    _three_at_home(again)
+    for k in (0, 1, 2):
+        again.set_villager(k, age=162)
+    again.set_money(100.0)
+    _load(again, 2)
+    _pass(again)
+    assert again.test_time(9) == 3 and again.test_time(10) == 9, "the same family goes on with the rest"
+    assert ("CreateFileW", path(2)) in again.e.long_calls and not again.e.too_long, again.e.too_long
+
+
 def scenario_time_skip_dropped_for_another_family(w: World):
     """The slot's file names a family that is not the one loaded (most of its members not at home at the age it holds):
     dropped, with its "Time Skip" end record, and the file goes. A damaged file is never used. A save of a slot with no
@@ -2083,7 +2118,7 @@ def scenario_story_page_button(w: World):
     assert off.e.call(off.e.dll_export("B200Time_ChooseTimeSkip"), (0x4444,)) == 0 and not off.messages()
 
 
-ALL = [
+ALL = [scenario_time_skip_in_a_deep_save_folder, 
     scenario_time_skip_runs_as_time_warps,
     scenario_time_skip_one_year,
     scenario_time_skip_72_years,

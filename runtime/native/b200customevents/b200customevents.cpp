@@ -73,6 +73,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include "../common/long_path.h"   // the written events' file in a deep save folder (CeLongName)
 
 #pragma comment(lib, "user32.lib")
 
@@ -301,6 +302,7 @@ static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
 static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' file (b200customevents_writer.inc)
+static bool CeLongName(const wchar_t *plain, wchar_t *out);   // its name for a file call (past MAX_PATH: long form)
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
 // damage are in memory, so the next save first sets the file aside (CeSaveWritten), never writing over the rest.
 static bool gCeWrittenDamaged;
@@ -470,8 +472,9 @@ static void LoadCustomEvents() {
     if (gCustomEventsLoaded) return;
     gCustomEventsLoaded = true;
     for (int which = 0; which < 2; ++which) {
-        wchar_t path[MAX_PATH];
-        if (which == 0 ? !FolderFile(path, L"Custom Events.dat") : !CeWrittenPath(path, false)) continue;
+        wchar_t path[VF2_LONG_ROOM], plain[VF2_LONG_ROOM];      // the written file's: a deep save folder's, long
+        if (which == 0 ? !FolderFile(path, L"Custom Events.dat")
+                       : !CeWrittenPath(plain, false) || !CeLongName(plain, path)) continue;
         // The written file is never written over unless it was read whole (CeSaveWritten sets a damaged one aside
         // first): a file that is there but could not be opened or read, one too big to read, or one with a NUL inside
         // it (the reader would stop there) counts as damaged. Only a file that is not there at all is a fresh start.

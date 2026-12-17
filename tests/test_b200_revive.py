@@ -155,11 +155,20 @@ def built():
 
 
 class Game:
-    def __init__(self, built: Path, tmp: Path, setting: bool = True):
+    def __init__(self, built: Path, tmp: Path, setting: bool = True, deep: bool = False):
+        """`deep`: a save folder so deep that the game's save path stays under MAX_PATH but the Revive file, its
+        temporary file, its backup's and its set-aside name are past it (260), each read and written by its long form
+        (runtime/native/common/long_path.h). Before it the ANSI calls failed there (ERROR_FILENAME_EXCED_RANGE): no
+        death was ever kept for a revival. `files` is the folder as the test reads it: by its long form when deep."""
         self.bin = tmp / "bin"
         self.saves = tmp / "saves"
+        if deep:
+            from b200_time_emu import deep_folder
+            self.saves = Path(deep_folder(str(self.saves)))
+            assert len(str(self.saves / "Virtual Families 221.ldw")) < 260 < len(str(rv.sidecar_path(self.saves, 1)))
+        self.files = Path("\\\\?\\" + str(self.saves)) if deep else self.saves
         self.bin.mkdir(parents=True)
-        self.saves.mkdir(parents=True)
+        self.files.mkdir(parents=True)
         for name in ("vf2revive_b200.dll", "vf2revive_harness.exe"):
             shutil.copy2(built / name, self.bin / name)
         shutil.copy2(built / "vf2skin_standin.dll", self.bin / "vf2skin_b200.dll")    # loaded only by "skin"
@@ -173,21 +182,25 @@ class Game:
         return out.stdout.splitlines()
 
     def snapshots(self, number: int = 1):
-        f = rv.read_file(rv.sidecar_path(self.saves, number).read_bytes())
+        f = rv.read_file(rv.sidecar_path(self.files, number).read_bytes())
         assert f is not None
         return f
 
     def describes(self, number: int) -> bool:
-        return rv.describes(rv.sidecar_path(self.saves, number).read_bytes(),
-                            (self.saves / f"Virtual Families 2{number}.ldw").read_bytes())
+        return rv.describes(rv.sidecar_path(self.files, number).read_bytes(),
+                            (self.files / f"Virtual Families 2{number}.ldw").read_bytes())
 
 
 def cands(lines):
     return [line.split()[1:] for line in lines if line.startswith("cand ")]
 
 
-def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path):
-    g = Game(built, tmp_path)
+DEEP = pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+
+
+@DEEP
+def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     out = g.run("family", "save", "1", "load", "1", "age", "3", "120", "kill", "1", "2", "kill", "3", "0", "save", "1",
                 "status")
     assert "installed 1" in out
@@ -205,19 +218,21 @@ def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path):
     assert fay.role == rv.ROLE_CHILD + 1
 
 
-def test_the_file_goes_with_the_save_the_game_moves_to_n_plus_20(built, tmp_path):
-    g = Game(built, tmp_path)
+@DEEP
+def test_the_file_goes_with_the_save_the_game_moves_to_n_plus_20(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
     assert g.describes(1) and g.describes(21)
     assert {s.name_text for s in g.snapshots(21).entries} == {"Bob"}
 
 
-def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path):
-    g = Game(built, tmp_path)
+@DEEP
+def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
     out = g.run("load", "1", "cands")
     assert "cands 1" in out and cands(out)[0][1] == "Bob"
-    path = rv.sidecar_path(g.saves, 1)
+    path = rv.sidecar_path(g.files, 1)
     path.write_bytes(b"VF2REVIV broken")
     out = g.run("load", "1", "status")
     assert (path.parent / "Virtual Families 21.ldw.unreadable-1.dat").read_bytes() == b"VF2REVIV broken"

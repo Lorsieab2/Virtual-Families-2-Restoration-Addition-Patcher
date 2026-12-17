@@ -73,7 +73,15 @@ static void Zero(void *dst, unsigned n) {
 // vf2layers.log beside the DLL: what this launch installed, and one line per load and save that used or wrote a
 // file. Not in the emulator test build.
 #ifdef B200LAYERS_TEST
-static void Log(const char *, unsigned = 0, unsigned = 0, const char * = 0) {}
+// the last log line asked for (B200Layers_TestLastLog): the emulator test build writes no file
+static const char *TestLogFormat, *TestLogText;
+static unsigned TestLogA, TestLogB;
+static void Log(const char *fmt, unsigned a = 0, unsigned b = 0, const char *text = 0) {
+    TestLogFormat = fmt;
+    TestLogA = a;
+    TestLogB = b;
+    TestLogText = text;
+}
 #else
 static bool LogStarted;
 
@@ -559,7 +567,8 @@ static bool Transient(DWORD e) {
 
 static HANDLE OpenForRead(const char *path, DWORD *error) {
     for (unsigned k = 0;; ++k) {
-        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                                       0);
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
@@ -591,7 +600,13 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
     return r;
 }
 
-static const unsigned kSidecarPathCap = MAX_PATH + 64;
+// Every path buffer of the file: the router's own (../common/save_layout.h), so its deepest place fits; a path
+// past MAX_PATH (a deep save folder) is read and written by its long form (../common/long_path.h).
+static const unsigned kSidecarPathCap = VF2_LAYOUT_CAP;
+
+// The Windows error of the last write or set-aside that failed (logged with it: nothing fails silently).
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize, AsideError;
 
 static unsigned Length(const char *s) { unsigned n = 0; while (s[n]) ++n; return n; }
 
@@ -627,18 +642,18 @@ static void LogLink(const char *link, const char *written) {
 }
 
 static void EnsureFolders(const char *layers) {
-    char path[MAX_PATH];
+    char path[kSidecarPathCap];
     unsigned n = Length(layers);
-    if (n + 1 >= MAX_PATH) return;
+    if (n + 1 >= kSidecarPathCap) return;
     Copy(path, layers, n + 1);
     unsigned cut = n;
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder, or the save's own Data (an existing one is fine)
+        vf2_long_CreateDirectory(path, 0);   // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
-    CreateDirectoryA(path, 0);
+    vf2_long_CreateDirectory(path, 0);
 }
 
 static bool StepOk(int step) { return step != 0 && step <= (int)LY_STEP_LIMIT && step >= -(int)LY_STEP_LIMIT; }
@@ -739,15 +754,19 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
     EnsureFolders(folder);
     // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
     char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    WriteError = ERROR_FILENAME_EXCED_RANGE;
     if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, FileBuffer, size, &written, 0) && written == size;
-    if (ok) ok = FlushFileBuffers(h);
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
+    WriteSize = size;
+    BOOL ok = vf2_long_write_all(h, FileBuffer, size, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!ok) { vf2_long_DeleteFile(temp); return false; }
+    if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        WriteError = GetLastError();               // the file itself is kept as it was; the temporary file goes
+        vf2_long_DeleteFile(temp);
+        return false;
+    }
     if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
@@ -757,6 +776,7 @@ static bool WriteSidecar(const char *path, const char *folder, const char *link,
 static bool MoveAside(const char *path) {
     char aside[kSidecarPathCap + 32];
     unsigned n = Length(path);
+    AsideError = ERROR_FILENAME_EXCED_RANGE;
     if (n < 4 || n + 17 > sizeof(aside)) return false;
     Copy(aside, path, n - 4);
     for (unsigned k = 1; k < 1000; ++k) {
@@ -769,8 +789,9 @@ static bool MoveAside(const char *path) {
         do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
         while (d) aside[m++] = digits[--d];
         Copy(aside + m, ".dat", 5);
-        if (MoveFileExA(path, aside, 0)) return true;
-        if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) return false;
+        if (vf2_long_MoveFileEx(path, aside, 0)) return true;
+        AsideError = GetLastError();
+        if (AsideError != ERROR_ALREADY_EXISTS && AsideError != ERROR_FILE_EXISTS) return false;
     }
     return false;
 }
@@ -815,7 +836,8 @@ static void AfterLoad(void *state, int slot) {
         bool moved = MoveAside(path);
         B200Layers_Status.lastLoad = moved ? 5 : 7;
         if (moved) Log("slot %u: an unreadable furniture layers file was moved aside", (unsigned)slot);
-        else Log("slot %u: an unreadable furniture layers file could not be moved aside; it is left as it is", (unsigned)slot);
+        else Log("slot %u: an unreadable furniture layers file could not be moved aside (Windows error %u); it is left as it is",
+                 (unsigned)slot, AsideError);
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size) {
         Adopt(Loaded);
@@ -868,16 +890,17 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     }
     int old = Classify(backup, backupSave, &oldFile);
     bool clear = old == FILE_MISSING;
-    if (old == FILE_OK) clear = DeleteFileA(backup) != 0;       // its save is the one the game removes now
+    if (old == FILE_OK) clear = vf2_long_DeleteFile(backup) != 0;       // its save is the one the game removes now
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
     vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
-        if (clear) MoveFileExA(path, backup, 0);
+        if (clear) vf2_long_MoveFileEx(path, backup, 0);
     } else if (backups) {
-        DeleteFileA(path);                                       // validated, and its save is removed now
+        vf2_long_DeleteFile(path);                                       // validated, and its save is removed now
     } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
         if (!MoveAside(path)) {
-            Log("slot %u: a furniture layers file could not be moved aside; it is left as it is", (unsigned)slot);
+            Log("slot %u: a furniture layers file could not be moved aside (Windows error %u); it is left as it is",
+                (unsigned)slot, AsideError);
             return false;
         }
     }
@@ -907,7 +930,9 @@ static bool __fastcall SaveHook(void *state, void *, int slot) {
         Log("slot %u: %u furniture layers written", (unsigned)slot, count);
     } else {
         B200Layers_Status.lastSave = 3;
-        Log("slot %u: the furniture layers file could not be written", (unsigned)slot);
+        static char why[64];                        // static: the test build keeps the line's text
+        Log("slot %u: the furniture layers file could not be written (%s)", (unsigned)slot, 0,
+            vf2_long_write_why(why, sizeof(why), WriteError, WriteDone, WriteSize));
     }
     return saved;
 }
@@ -1023,6 +1048,12 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 // ---------------------------------------------------------------- test builds only
 #ifdef B200LAYERS_TEST
 // Plans without writing. out: [status, count, then per write: va, len, data, the first four bytes]. sites: every site.
+extern "C" __declspec(dllexport) void __cdecl B200Layers_TestLastLog(unsigned *out) {
+    out[0] = (unsigned)TestLogFormat;
+    out[1] = TestLogA;
+    out[2] = TestLogB;
+    out[3] = (unsigned)TestLogText;
+}
 extern "C" __declspec(dllexport) int __cdecl B200Layers_TestPlan(unsigned *out, unsigned *sites) {
     static Plan plan;
     int built = BuildPlan(plan);

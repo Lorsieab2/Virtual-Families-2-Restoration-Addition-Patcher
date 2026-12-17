@@ -649,8 +649,8 @@ struct SkipFile {
 static struct {
     bool pending;           // read at a load, not yet compared with the family at home
     SkipFile f;
-    char path[MAX_PATH + 64];
-    char older[MAX_PATH + 64];  // its older-layout path (a removal takes it from both places)
+    char path[VF2_LAYOUT_CAP];  // past MAX_PATH in a deep save folder: read by its long form (long_path.h)
+    char older[VF2_LAYOUT_CAP];  // its older-layout path (a removal takes it from both places)
 } Restore;
 
 static unsigned SkipHash(const unsigned char *p, unsigned n) {
@@ -682,7 +682,7 @@ static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool fo
     if (!save) return false;
     unsigned n = 0;
     while (save[n]) { if (++n >= MAX_PATH) return false; }
-    char first[MAX_PATH + 64];
+    char first[VF2_LAYOUT_CAP];
     if (!vf2_layout_older(save, VF2_KIND_TIME_SKIP, first, sizeof(first))) return false;
     int where = vf2_layout_route(first, out, cap, link, link ? cap : 0);   // fails when the older path does not fit
     if (where == VF2_LAYOUT_FAILED) return false;
@@ -695,9 +695,9 @@ static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool fo
         unsigned kind = at - 1;
         while (kind > 0 && out[kind - 1] != '\\') --kind;    // ... in the Patcher Data folder
         out[kind - 1] = 0;
-        CreateDirectoryA(out, 0);
+        vf2_long_CreateDirectory(out, 0);
         out[kind - 1] = '\\';
-        CreateDirectoryA(out, 0);
+        vf2_long_CreateDirectory(out, 0);
         out[at - 1] = '\\';
     }
     return true;
@@ -705,13 +705,14 @@ static bool SkipFilePath(void *state, int slot, char *out, unsigned cap, bool fo
 
 // A link kept the file out of the save's own folder: the writer says where it went (save_layout.h).
 static void SkipLogLink(const char *link, const char *written) {
-    char note[2 * (MAX_PATH + 64) + 64];
+    char note[2 * VF2_LAYOUT_CAP + 64];
     Log("%s", vf2_layout_link_note(link, written, note, sizeof(note)));
 }
 
-// The whole file, or nothing (a damaged, short, long or wrong file is never used).
+// The whole file, or nothing (a damaged, short, long or wrong file is never used). Every file call here goes by
+// ../common/long_path.h: a path past MAX_PATH (a deep save folder) by its long form, a shorter one as it always did.
 static bool SkipFileRead(const char *path, SkipFile &f) {
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     unsigned char b[kSkipFileBytes + 1];
     DWORD got = 0;
@@ -740,7 +741,7 @@ static bool SkipFileRead(const char *path, SkipFile &f) {
 // is a link: `link` is the file's own, as SkipFilePath gave it; save_layout.h), then moved over the file (a write cut
 // short leaves the old file whole).
 static bool SkipFileWrite(const char *path, const char *link, const SkipFile &f) {
-    char temp[MAX_PATH + 72], helperLink[MAX_PATH + 72];
+    char temp[VF2_LAYOUT_CAP + 8], helperLink[VF2_LAYOUT_CAP + 8];
     if (!vf2_layout_temp(path, link, ".new", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
     unsigned char b[kSkipFileBytes];
     static const unsigned char magic[8] = { 'V', 'F', '2', 'T', 'S', 'K', 'I', 'P' };
@@ -751,13 +752,16 @@ static bool SkipFileWrite(const char *path, const char *link, const SkipFile &f)
     for (int i = 0; i < 30; ++i) Put32(b + 32 + 4 * i, (unsigned)f.age[i]);
     Put32(b + 152, (unsigned)f.stepYears); Put32(b + 156, f.pending);
     Put32(b + kSkipFileBytes - 4, SkipHash(b, kSkipFileBytes - 4));
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD put = 0;
     BOOL ok = WriteFile(h, b, kSkipFileBytes, &put, 0);
     CloseHandle(h);
-    if (!ok || put != kSkipFileBytes) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileA(temp); return false; }
+    if (!ok || put != kSkipFileBytes) { vf2_long_DeleteFile(temp); return false; }
+    if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        vf2_long_DeleteFile(temp);
+        return false;
+    }
     if (helperLink[0]) SkipLogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
@@ -767,7 +771,7 @@ static bool SkipFileWrite(const char *path, const char *link, const SkipFile &f)
 // removes the file. A file read at the last load and not yet compared with the family stays as it is.
 static void SkipSaved(void *state, int slot) {
     if (Restore.pending) return;
-    char path[MAX_PATH + 64], older[MAX_PATH + 64], link[MAX_PATH + 64];
+    char path[VF2_LAYOUT_CAP], older[VF2_LAYOUT_CAP], link[VF2_LAYOUT_CAP];
     if (!SkipFilePath(state, slot, path, sizeof(path), Skip.active && Skip.charged, older, link)) return;
     if (!(Skip.active && Skip.charged)) { vf2_layout_remove(older); return; }   // from both places
     SkipFile f;

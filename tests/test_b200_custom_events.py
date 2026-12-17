@@ -458,8 +458,9 @@ static void Dump() {
 }
 
 static void File() {
-    wchar_t path[MAX_PATH];
-    CeWrittenPath(path, false);
+    wchar_t plain[CE_PATH_ROOM], path[CE_PATH_ROOM];
+    CeWrittenPath(plain, false);
+    CeLongName(plain, path);
     FILE *f = 0;
     if (_wfopen_s(&f, path, L"rb") != 0) f = 0;
     printf("FILE<<");
@@ -495,9 +496,10 @@ static HWND gWin[6], gEditor;
 static int gMessages, gDeleteQuestions, gRisk = IDCANCEL, gPrice = IDOK;
 static void Post(HWND dlg, int id) { PostMessageW(dlg, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), 0); }
 static void Bak() {
-    wchar_t path[MAX_PATH], bak[MAX_PATH];
+    wchar_t path[CE_PATH_ROOM], plain[CE_PATH_ROOM], bak[CE_PATH_ROOM];
     CeWrittenPath(path, false);
-    _snwprintf_s(bak, MAX_PATH, _TRUNCATE, L"%s.before delete.bak", path);
+    _snwprintf_s(plain, CE_PATH_ROOM, _TRUNCATE, L"%s.before delete.bak", path);
+    CeLongName(plain, bak);
     FILE *f = 0;
     if (_wfopen_s(&f, bak, L"rb") != 0) f = 0;
     printf("BAK<<");
@@ -900,6 +902,46 @@ DAMAGED = ("VF2CE\t1\n" + GOOD_EVENT + "E\tSecond\t0\t1\nP\tBroken.\t1\nC\tGo\t1
            + LATER_EVENT).encode("utf-8")
 
 
+def _long(path: Path) -> str:
+    """`path` as Python's own file calls take it past MAX_PATH (its long form)."""
+    return "\\\\?\\" + str(path)
+
+
+def test_a_deep_save_folder_keeps_the_written_events(writer_harness, tmp_path):
+    """A save folder so deep that Written Events.dat, its new file, its set-aside copy and its before-delete copy are
+    past MAX_PATH (260): each is written, read back, set aside and copied by its long form (runtime/native/common/
+    long_path.h), exactly as in a short folder. Before it every file call failed there: no written event was ever
+    saved, and a damaged file was never copied aside."""
+    deep = tmp_path
+    while len(str(deep)) < 245:
+        deep = deep / ("d" * min(40, 245 - len(str(deep)) - 1))
+    deep = deep / "written"
+    file = deep / "Written Events.dat"
+    assert len(str(deep)) < 260 < len(str(file)) + len(".before delete.bak"), len(str(deep))
+    assert len(str(file)) > 260 or len(str(file)) + len(".new") > 260
+    os.makedirs(_long(deep.parent), exist_ok=True)
+    # a written event saved, edited, deleted (the copy before the delete) and read back
+    run = subprocess.run([str(writer_harness), "roundtrip", str(deep)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode("utf-8")
+    assert "at 0\nat 1\nat 2\n" in out and "delete -2 2\n" in out, out[:400]
+    assert file_block(out, 1) != "(none)"
+    assert os.path.isfile(_long(file)) and not os.path.exists(_long(deep / "Written Events.dat.new"))
+    # a damaged one: copied aside (never written over), then saved
+    os.remove(_long(file))
+    with open(_long(file), "wb") as f:
+        f.write(DAMAGED)
+    run = subprocess.run([str(writer_harness), "damaged", str(deep)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    lines = run.stdout.decode("utf-8").splitlines()
+    assert lines[0] == "loaded 1" and "at 1" in lines and lines[-1] == "loaded 2", lines
+    with open(_long(deep / "Written Events.dat.damaged"), "rb") as f:
+        assert f.read() == DAMAGED                                            # every event kept, as it was
+    with open(_long(file), encoding="utf-8") as f:
+        saved = f.read()
+    assert "E\tFirst\t" in saved and "E\tAdded\t" in saved
+
+
 def test_a_damaged_file_stays_in_place_when_the_save_fails_after_it_was_kept(writer_harness, tmp_path):
     """The reviewer on #669: the damaged file was MOVED aside before the new one was written, so a save that failed
     after that (the new file not made, not written, not moved over) left no "Written Events.dat" at all. It is copied
@@ -1121,7 +1163,10 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     assert "MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)" in WRITER_SOURCE
     # (the save folder from the one native resolver, Custom Save Folder: never Documents looked up here)
     assert r'L"\\Virtual Families 2 Patcher Data", L"\\Custom Events"' in WRITER_SOURCE
-    assert "vf_save_folder_w(path, MAX_PATH, make ? 1 : 0)" in WRITER_SOURCE
+    assert "vf_save_folder_w(path, CE_PATH_ROOM, make ? 1 : 0)" in WRITER_SOURCE
+    # (a deep save folder's file goes by its long form: runtime/native/common/long_path.h, the one helper)
+    assert '#include "../common/long_path.h"' in WRITER_SOURCE
+    assert "vf2_long_path_w(plain, out, CE_PATH_ROOM)" in WRITER_SOURCE
     assert '#include "../common/save_folder.h"' in WRITER_SOURCE and "CSIDL_PERSONAL" not in WRITER_SOURCE
     assert "FolderFile(" not in WRITER_SOURCE
     # every message box goes through one place (the harness answers it), and the dialogs never draw an event
