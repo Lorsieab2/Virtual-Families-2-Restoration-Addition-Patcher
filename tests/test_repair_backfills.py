@@ -704,8 +704,13 @@ def test_the_checklist_always_opens_and_shows_every_kind(app, folder):
     (folder / "Virtual Families 21.ldw").write_bytes(lone_family())
     checklist = open_checklist(app, folder)
     assert checklist is not None and not app.shown, "no \"nothing to repair\" box"
-    assert [kind_id for kind_id, _t in checklist._vf2_rows] == [k.id for k in lt.KINDS]
-    assert [kind_id for kind_id, tick in checklist._vf2_rows if not tick.instate(["disabled"])] == []
+    # Every kind's row, and the numbering setting's own tick just before Number duplicate names (always
+    # changeable: it is a setting, not a repair)
+    rows = [kind_id for kind_id, _t in checklist._vf2_rows]
+    assert rows.index("number_names_auto") + 1 == rows.index("number_names")
+    assert [kind_id for kind_id in rows if kind_id != "number_names_auto"] == [k.id for k in lt.KINDS]
+    assert [kind_id for kind_id, tick in checklist._vf2_rows if not tick.instate(["disabled"])] == \
+        ["number_names_auto"]
     assert checklist._vf2_ticks == []
     shown = texts(checklist)
     assert "Reset values the game cannot hold: 0 found" in shown

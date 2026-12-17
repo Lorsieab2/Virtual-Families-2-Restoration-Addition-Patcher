@@ -122,6 +122,18 @@ def modded_copy_exe(folder: Path | str | None) -> Path | None:
     return (modded or exes or [None])[0]
 
 
+def auto_number_tick(auto: bool, found: bool, ticked: bool, forced: bool) -> tuple[bool, bool]:
+    """Repair Saves & Logs' "Number duplicate names" row under "Number family members who share a name
+    automatically" (the Virtual Villagers patcher's auto_number_tick): (ticked, forced) after the setting changes. With
+    the setting on and names to number, the row is ticked, and remembered as ticked by the setting unless the player had
+    ticked it already; with the setting off, a tick the setting made is taken back and a tick the player made stays."""
+    if auto and found:
+        return True, forced or not ticked
+    if forced:
+        return False, False
+    return ticked, False
+
+
 def _who(info) -> str:
     """A family's name for Check Saves & Logs / Repair Saves & Logs (a save the game cannot load has none)."""
     return vf2_rename_family.shown(info.name) if info.name is not None else f"Save {info.slot}"
@@ -1991,6 +2003,14 @@ class ToolsTabMixin:
         ticks: list[tuple[str, tk.BooleanVar]] = []
         shown_rows: list[tuple[str, ttk.Checkbutton]] = []
         lists: dict[str, object] = {}
+        # Number family members who share a name automatically (the Virtual Villagers patcher's tick, on by default):
+        # the save's own setting, the "auto" line of its Number Names file (vf2_number_names). On, vf2numbers_b200.dll
+        # numbers a baby named like someone at home, and every Repair numbers the duplicates (the row below ticked and
+        # held); off, nothing is numbered unless the row below is ticked. Kept when Repair is pressed.
+        import vf2_number_names
+        auto_on = vf2_number_names.read_auto(folder, info.slot)
+        auto_var = tk.BooleanVar(master=window, value=auto_on)
+        numbering: dict = {"var": None, "tick": None, "found": False, "forced": False}
         # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
         # additions) and the renames after them, in vf2_log_tools.KINDS order (the Virtual Villagers patcher's row
         # order), each kind ticked or not as its own default says. Every kind is a row: one with nothing to do is
@@ -2002,12 +2022,19 @@ class ToolsTabMixin:
                 ttk.Label(frame, text="Add what older records lack:", font=("Segoe UI", 9, "bold")).pack(
                     anchor="w", pady=(12, 0))
             fix = row.fix
+            if row.id == vf2_number_names.KIND_ID:
+                auto_tick = ttk.Checkbutton(frame, variable=auto_var, text="Number family members who share a name "
+                                            "automatically (Soda I, Soda II...), in the game and the logs")
+                auto_tick.pack(anchor="w", pady=(6, 0))
+                shown_rows.append(("number_names_auto", auto_tick))
             var = tk.BooleanVar(master=window, value=(fix.default if fix is not None else row.questions > 0))
             line = ttk.Frame(frame)
             line.pack(anchor="w", pady=(6, 0))
             tick = ttk.Checkbutton(line, text=row.text, variable=var)
             tick.pack(side="left")
             shown_rows.append((row.id, tick))
+            if row.id == vf2_number_names.KIND_ID:
+                numbering.update(var=var, tick=tick, found=fix is not None)
             if row.id == "tree_last_names":
                 # Choose... (the Virtual Villagers patcher's "Give villagers last names" row): the Last Names
                 # window at this family, to choose each one's last name -- there even when nobody lacks one.
@@ -2038,6 +2065,19 @@ class ToolsTabMixin:
                 ttk.Button(line, text="Show the list…", command=show).pack(side="left", padx=(8, 0))
             ttk.Label(frame, text="\n".join(preview), wraplength=620, justify="left",
                       foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+
+        def auto_changed(*_args) -> None:
+            if numbering["var"] is None:
+                return
+            ticked, numbering["forced"] = auto_number_tick(auto_var.get(), numbering["found"],
+                                                           numbering["var"].get(), numbering["forced"])
+            if ticked != numbering["var"].get():
+                numbering["var"].set(ticked)
+            if numbering["found"]:
+                numbering["tick"].state(["disabled"] if auto_var.get() else ["!disabled"])
+
+        auto_var.trace_add("write", auto_changed)
+        auto_changed()
         # This folder's backups and what each one holds (the Virtual Villagers patcher's Backups... row), read-only.
         backups_row = ttk.Frame(frame)
         backups_row.pack(anchor="w", pady=(12, 0))
@@ -2132,6 +2172,27 @@ class ToolsTabMixin:
             window.destroy()
             self._regrab(parent)
 
+        # The setting as the save keeps it, read again at each Repair: a change kept by an earlier Repair (or elsewhere)
+        # is not reported again.
+        numbering_now = {"on": auto_on}
+
+        def keep_auto() -> str | None:
+            """The numbering setting, when it was changed: its line for the report and the Run Log (also when it could
+            not be kept: why), or None (unchanged)."""
+            if auto_var.get() == numbering_now["on"]:
+                return None
+            try:
+                changed = vf2_log_tools.save_number_auto(folder, info.slot, auto_var.get())
+            except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                not_kept = f"The numbering setting was not kept. {lp.shown_path(exc)}"
+                messagebox.showerror("Repair Saves & Logs", not_kept, parent=window)
+                return not_kept
+            numbering_now["on"] = auto_var.get()
+            if not changed:
+                return None
+            return ("Number family members who share a name automatically: "
+                    + ("on." if auto_var.get() else "off."))
+
         def answering() -> bool:
             """The reconciliation's questions answered, changed or cleared (the rows' questions: lost_given)."""
             return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked if q.qid not in lost_ids)
@@ -2160,11 +2221,14 @@ class ToolsTabMixin:
                     for r in vf2_log_tools.check(folder, info.slot, answers={**pending, **row_answers}).repairs):
                 ids.remove(vf2_log_tools.LOST_ID)   # its repair was only the answers now changed or cleared
             row_answers = {**pending, **row_answers}
-            if not ids and not answering():
+            numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
+            if not ids and not answering() and auto_var.get() == numbering_now["on"]:
                 messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair, or answer a question.",
                                     parent=window)
                 return
             done = None
+            ran = False                         # a backup made: by the repairs, or for the setting alone
+            message = []
             if ids:
                 try:
                     done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
@@ -2175,13 +2239,36 @@ class ToolsTabMixin:
                     self.status_var.set("Repair Saves & Logs: nothing was repaired.")
                     messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
                     return
+                report = vf2_log_tools.describe(done)
+                kept = keep_auto()              # after the repairs, as the Virtual Villagers patcher keeps it
+                if kept:
+                    report += "\n" + kept
                 self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
                 # Every change in the Run Log too (the Family History log has its records): each repair and what it
                 # changed, and the backup made first.
-                self._append_log(f"Repair Saves & Logs: {vf2_log_tools.describe(done)}\n")
+                self._append_log(f"Repair Saves & Logs: {report}\n")
                 self._log_links("Repair Saves & Logs", done.backup.links)
                 self._log_history_links("Repair Saves & Logs", folder, [info.slot])
-            message = [vf2_log_tools.describe(done)] if done is not None else []
+                message.append(report)
+                ran = True
+            elif auto_var.get() != numbering_now["on"]:
+                # Only the setting changed (and perhaps answers): a Repair as the Virtual Villagers patcher's (its
+                # Repair runs whatever is ticked): the save folder backed up first, then the setting kept, and both
+                # reported.
+                try:
+                    backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                 lambda: vf2_log_tools.back_up(folder))
+                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                    self._regrab(window)
+                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
+                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
+                    return
+                kept = keep_auto()
+                report = "\n".join(([kept] if kept else []) + [f"Backup: {backup.backup_folder}"])
+                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: 0 repair(s) done.")
+                self._append_log(f"Repair Saves & Logs: {report}\n")
+                message.append(report)
+                ran = True
             if done is not None and row_answers:
                 # The answers carried out are kept once the repair is done (a repair that fails keeps none): in the
                 # slot's Log Decisions file, not asked again, and in the Run Log.
@@ -2295,13 +2382,13 @@ class ToolsTabMixin:
                                    "Repaired record). "
                                    + ("Your answers changed nothing in the save." if given is None else
                                       "Only the names given back changed anything else."))
-                    if done is None and given is None:
+                    if not ran and given is None:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(lines)} answer(s) kept, changed "
                                             "or cleared; the save was not changed.")
-                    elif done is None:
+                    elif not ran:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(given.renames)} name(s) given "
                                             f"back; {len(lines)} answer(s) kept, changed or cleared.")
-            if failed is not None and done is None:
+            if failed is not None and not ran:
                 self._regrab(window)
                 messagebox.showerror("Repair Saves & Logs", "\n\n".join(message), parent=window)
                 return
@@ -2325,6 +2412,7 @@ class ToolsTabMixin:
         window._vf2_backups = backups  # type: ignore[attr-defined]
         window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
+        window._vf2_number_auto = auto_var  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)

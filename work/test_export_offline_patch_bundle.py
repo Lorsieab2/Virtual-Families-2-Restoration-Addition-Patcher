@@ -228,7 +228,11 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Owner's Defaults and Select All; its forty added events replace 30% of natural ones (the slider; 50% in Owner's
     # Defaults). Every Random Event Can
     # Happen (Virtual Families 1's #125): the same, and it only lifts More Events' age limits and needs.
-    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen"})
+    # Family Event Packs (the owner, Q62 of 2026-12-14: "the packs get their own row like VV's: off by default, and
+    # Owner's Defaults and Select All tick it", as the Virtual Villagers patcher's Isola Grand Event Collection row;
+    # tests/test_b200_more_events.py): the same again, for More Events' two packs.
+    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen",
+                                    "family_event_packs"})
     # Learning Skills Never Fails (owner, 2026-12-03: the Virtual Villagers patcher's row, in both Virtual Families
     # patchers) is that same rule's "succeed in skills 100%, no failing": off by default and in Owner's Defaults;
     # Select All ticks it, as in the Virtual Villagers patcher (2026-12-08).

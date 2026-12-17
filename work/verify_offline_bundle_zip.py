@@ -41,6 +41,10 @@ RUNNER_WRITTEN_SETTINGS = {
     "every_event_can_happen": ("offline_vf2_patcher.py",
                                ('EVERY_EVENT_SETTING = "every_event_can_happen"', "EveryEventCanHappen="),
                                "custom_events"),
+    # FamilyEventPacks=1 in "More Events.ini": the packs' events are built into the Custom Events DLL
+    "family_event_packs": ("offline_vf2_patcher.py",
+                           ('FAMILY_EVENT_PACKS_SETTING = "family_event_packs"', "FamilyEventPacks="),
+                           "custom_events"),
     # writes the Skill/Career Practice Success slider's .vf2sldr word as 10x (that slider's own post record)
     "learning_skills_never_fails": ("vf2_difficulty_sliders.py",
                                     ('NEVER_FAILS_SETTING_ID = "learning_skills_never_fails"',
