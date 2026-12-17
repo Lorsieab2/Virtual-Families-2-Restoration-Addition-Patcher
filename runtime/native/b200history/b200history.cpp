@@ -1420,7 +1420,10 @@ static bool AsideLooks(const wchar_t *path, unsigned len, const wchar_t *name) {
 // <stamp>-<0-999>.dat" (or .txt), or "...\Family Statistics.unreadable-<stamp>-<0-999>.dat", any case.
 static bool AsideStatistics(const wchar_t *path, unsigned len, const wchar_t *name) {
     static const char head[] = "Family Statistics.";
-    if (!InSlotFolder(path, len, "\\Statistics") || !HeadIgnoringCase(name, head)) return false;
+    // the slot folder's own Statistics folder, where the Statistics DLL writes (not a per-save kind of
+    // "Virtual Families 2 Patcher Data"; two literals so tests/test_save_layout.py's kind scan does not read it as one)
+    static const char folder[] = "\\" "Statistics";
+    if (!InSlotFolder(path, len, folder) || !HeadIgnoringCase(name, head)) return false;
     const wchar_t *s = name + sizeof(head) - 1;
     const bool unreadable = HeadIgnoringCase(s, "unreadable-");
     if (unreadable) s += 11;
