@@ -2011,6 +2011,34 @@ class ToolsTabMixin:
         auto_on = vf2_number_names.read_auto(folder, info.slot)
         auto_var = tk.BooleanVar(master=window, value=auto_on)
         numbering: dict = {"var": None, "tick": None, "found": False, "forced": False}
+        # vf2lastnames_b200.dll could not set the earlier family's Number Names file aside
+        # (vf2_number_names.waiting_state): said plainly above the numbering rows, with the lines that wait, as the Last
+        # Names window says it of its record, so the earlier family's numbers are never shown as this family's.
+        numbers_waits = vf2_number_names.waiting_state(folder, info.slot)
+        numbers_waiting_var = tk.StringVar(master=window)
+        numbers_waiting_frame = ttk.LabelFrame(frame, text="Waiting to be set aside", padding=6)
+        ttk.Label(numbers_waiting_frame, textvariable=numbers_waiting_var, wraplength=600, justify="left").grid(
+            row=0, column=0, sticky="w")
+        numbers_waiting_box, numbers_waiting_list = scrolled_listbox(numbers_waiting_frame, height=4, width=60,
+                                                                     exportselection=False)
+        numbers_waiting_box.grid(row=1, column=0, sticky="we", pady=(4, 0))
+        numbers_waiting_frame.columnconfigure(0, weight=1)
+        if numbers_waits is not None:
+            numbers_text = (f"The earlier family's Number Names file, {numbers_waits.record.name}, is waiting to be set aside: "
+                    "the Last Names patch could not move it to \"(earlier family)\" when this family began, so it is "
+                    "kept unchanged and is not this family's. This family's numbers and its numbering setting are in "
+                    f"the waiting file, {numbers_waits.path.name}, line by line below, and Repair writes there too. "
+                    "The patch sets the file aside and makes the waiting file this family's Number Names file at the "
+                    "next load or save once it can (vf2lastnames.log beside the patch says why it could not; make the "
+                    "\"(earlier family)\" file writable to let it).")
+            if numbers_waits.numbered:
+                count = len(numbers_waits.numbered)
+                who = "the family" if count == 1 else f"the {count} families"
+                numbers_text += (f" The numbers of {who} that began while it waited are kept in "
+                         + ", ".join(p.name for p in numbers_waits.numbered) + ".")
+            numbers_waiting_var.set(numbers_text)
+            for waiting_line in numbers_waits.lines or ["(no lines yet)"]:
+                numbers_waiting_list.insert("end", waiting_line.replace("\t", "   "))
         # The repairs of what is wrong; then what older records lack (the Virtual Villagers patcher's retroactive
         # additions) and the renames after them, in vf2_log_tools.KINDS order (the Virtual Villagers patcher's row
         # order), each kind ticked or not as its own default says. Every kind is a row: one with nothing to do is
@@ -2023,6 +2051,8 @@ class ToolsTabMixin:
                     anchor="w", pady=(12, 0))
             fix = row.fix
             if row.id == vf2_number_names.KIND_ID:
+                if numbers_waits is not None:
+                    numbers_waiting_frame.pack(anchor="w", fill="x", pady=(8, 0))
                 auto_tick = ttk.Checkbutton(frame, variable=auto_var, text="Number family members who share a name "
                                             "automatically (Soda I, Soda II...), in the game and the logs")
                 auto_tick.pack(anchor="w", pady=(6, 0))
@@ -2348,6 +2378,9 @@ class ToolsTabMixin:
         window._vf2_speed = speed  # type: ignore[attr-defined]
         window._vf2_ticks = ticks  # type: ignore[attr-defined]
         window._vf2_number_auto = auto_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_var = numbers_waiting_var  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_list = numbers_waiting_list  # type: ignore[attr-defined]
+        window._vf2_numbers_waiting_frame = numbers_waiting_frame  # type: ignore[attr-defined]
         window._vf2_start = start  # type: ignore[attr-defined]
         window._vf2_close = close  # type: ignore[attr-defined]
         window.protocol("WM_DELETE_WINDOW", close)

@@ -43,6 +43,7 @@ gave (so no number is ever taken out of the file).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -168,6 +169,47 @@ def kept_path(folder: Path, slot: int) -> Path:
     family playing now."""
     waiting = waiting_path(folder, slot)
     return waiting if lp.long_path(waiting).is_file() else setting_path(folder, slot)
+
+
+# The waiting numbers of a family that began while the earlier family's file still waited are kept in a numbered
+# "(earlier family) <k>.dat" file (k = 2, 3, ...), as the Last Names record's (vf2_last_names.numbered_paths).
+_NUMBERED = re.compile(r"^Virtual Families 2 Number Names - Save (\d) \(earlier family\) ([1-9]\d*)\.dat$",
+                       re.IGNORECASE)
+
+
+def numbered_paths(folder: Path, slot: int) -> list[Path]:
+    """The numbered "(earlier family) <k>.dat" files beside the save's Number Names file, by k."""
+    where = setting_path(folder, slot).parent
+    if lp.is_link(where) or not lp.long_path(where).is_dir():
+        return []
+    found = [(int(m.group(2)), p) for p in lp.iterdir(where)
+             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1)) == slot and lp.long_path(p).is_file()]
+    return [p for _k, p in sorted(found)]
+
+
+@dataclass
+class Waiting:
+    """The slot's earlier family's Number Names file waits to be set aside (waiting_state)."""
+    record: Path                    # the earlier family's file, kept unchanged
+    path: Path                      # the waiting file: the family's numbers and setting until then
+    lines: list[str]                # its lines, after the header
+    numbered: list[Path]            # families that began while it waited: their numbers, kept
+
+
+def waiting_state(folder: Path, slot: int) -> Waiting | None:
+    """Whether the slot's earlier family's Number Names file waits to be set aside, and what waits with it (for
+    Repair Saves & Logs' "Waiting to be set aside" box, as the Last Names window's); None: it does not."""
+    path = waiting_path(folder, slot)
+    if not lp.long_path(path).is_file():
+        return None
+    try:
+        text = lp.long_path(path).read_bytes().decode("utf-8-sig", "replace")
+    except OSError:
+        text = ""
+    lines = [line for line in text.replace("\r\n", "\n").split("\n") if line]
+    if lines and lines[0] == SETTING_HEADER:
+        lines = lines[1:]
+    return Waiting(setting_path(folder, slot), path, lines, numbered_paths(folder, slot))
 
 
 def link_to(folder: Path, slot: int) -> Path | None:

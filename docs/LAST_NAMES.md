@@ -116,7 +116,10 @@ numbered `(earlier family) <k>.dat` file, all tried again and logged as above. T
 set-aside until the file is moved or gone: the Family History DLL's new-family wipe removes Data files, and a waiting
 file it removed is written again at the next load, save or number, never the earlier family's file. The patcher's
 "Number family members who share a name automatically" reads and writes the waiting file while it is there
-(src/vf2_number_names.py kept_path).
+(src/vf2_number_names.py kept_path), as does its numbering: Repair Saves & Logs says plainly, in a "Waiting to be set
+aside" box above its numbering rows, that the earlier family's Number Names file waits, names the files and lists the
+waiting lines (vf2_number_names.waiting_state). Copy, Move Player Slot and Delete take the Number Names waiting and
+numbered files with the slot's file, as the Last Names ones.
 
 ## The Last Names window (Tools tab)
 
