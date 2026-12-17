@@ -239,6 +239,86 @@ def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path, d
     assert any("load 3" in line for line in out)
 
 
+# ---- a set-aside that fails is never silent (the main PC's ruling): REAL failing renames on the real file system
+ASIDE_WORDS = {32: "The process cannot access the file because it is being used by another process",
+               183: "Cannot create a file when that file already exists"}
+
+
+def aside_note(path: Path, error: int) -> str:
+    return (f"The unreadable file {path} could not be set aside (Windows error {error}: {ASIDE_WORDS[error]}), "
+            "so it was kept where it is.")
+
+
+def aside_name(path: Path, k: int) -> Path:
+    return path.with_name(path.name[:-len(".dat")] + f".unreadable-{k}.dat")
+
+
+def take_every_aside_name(path: Path, outside: Path) -> Path:
+    """"<name>.unreadable-1.dat" a junction to the folder `outside`, 2 to 999 files: no name is left. The junction."""
+    outside.mkdir()
+    link = aside_name(path, 1)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    for k in range(2, 1000):
+        aside_name(path, k).write_bytes(b"taken")
+    return link
+
+
+def test_a_damaged_file_another_program_holds_is_logged_and_kept(built, tmp_path):
+    """Another program holds the damaged file open (it can be read, not renamed): the load's set-aside fails,
+    vf2revive.log names the file, Windows' error and its words, and says it was kept where it is; the file is left
+    byte for byte and nothing is made beside it."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    path = rv.sidecar_path(g.saves, 1)
+    path.write_bytes(b"VF2REVIV broken")
+    with open(path, "rb"):
+        out = g.run("load", "1", "status")
+    assert any("load 3" in line for line in out)
+    assert path.read_bytes() == b"VF2REVIV broken" and not aside_name(path, 1).exists()
+    log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+    assert log.count(aside_note(path, 32) + "\n") == 1, log
+
+
+def test_an_unreadable_older_copy_that_cannot_be_set_aside_is_never_replaced(built, tmp_path):
+    """The file of save N+20 is unreadable and every "<name>.unreadable-<k>.dat" is taken (the first a junction): the
+    save's rotation logs that it could not be set aside and does not move file N over it; nothing goes through the
+    junction."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    older = rv.sidecar_path(g.saves, 21)
+    older.write_bytes(b"VF2REVIV broken older copy")
+    outside = tmp_path / "outside"
+    link = take_every_aside_name(older, outside)
+    try:
+        g.run("load", "1", "save", "1")
+        assert older.read_bytes() == b"VF2REVIV broken older copy"
+        assert not any(outside.iterdir()) and aside_name(older, 2).read_bytes() == b"taken"
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert log.count(aside_note(older, 183) + "\n") == 1, log
+    finally:
+        os.rmdir(link)
+
+
+def test_an_unreadable_file_that_cannot_be_set_aside_is_never_replaced_by_the_save(built, tmp_path):
+    """The save's own file is unreadable and every "<name>.unreadable-<k>.dat" is taken: the load and the save each
+    log that it could not be set aside, and the save does not write the new file over it."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    path = rv.sidecar_path(g.saves, 1)
+    path.write_bytes(b"VF2REVIV broken")
+    outside = tmp_path / "outside"
+    link = take_every_aside_name(path, outside)
+    try:
+        g.run("load", "1", "kill", "3", "0", "save", "1")
+        assert path.read_bytes() == b"VF2REVIV broken" and not any(outside.iterdir())
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert log.count(aside_note(path, 183) + "\n") == 2, log
+    finally:
+        os.rmdir(link)
+
+
 # ---- one folder per save (owner #38): the DLL asks the one native router (runtime/native/common/save_layout.h)
 OLDER = "Virtual Families 2 Patcher Data"
 
