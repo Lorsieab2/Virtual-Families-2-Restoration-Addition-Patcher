@@ -85,7 +85,7 @@
         "The cheats are off: Cheat Upgrades, Free and Guaranteed Cheats, All 36 Flea Market goods and All outfits and hairstyles always for sale. So are the Experimental patches.",
         "Swap Invisible Furniture Graphics with Transparent Graphics is off too: place the invisible furniture first, then tick it. So is Sharp Full Screen Picture (AI 4K Filter).",
         "Also off: Skin Tones, Change Sex and Gender Presentation, Revive, Use Unicode Font and Learning Skills Never Fails.",
-        "So are Content Filters, Content Notes, More Events, Every Random Event Can Happen and the Difficulty Sliders.",
+        "So are Content Filters, Content Notes, More Events, Every Random Event Can Happen, Family Event Packs and the Difficulty Sliders.",
         "Every Difficulty Slider's number goes back to 1x (the bank to the game's 10%), the normal game.",
         "No AI Icons stays waiting: it changes Cheat Upgrades icons, so it comes back on when you tick Cheat Upgrades."
       ]
@@ -182,6 +182,19 @@
         "A last name is added only when the whole name fits the room a name has (18 plain letters; fewer with some accents or emoji). Others keep their names: Tools > Last Names gives them one.",
         "The last name is part of the name the game saves, so it stays even if the patch is removed later. Needs no other patch.",
         "It is on by default. It is not yet tested in a running game, so back up your saves first."
+      ]
+    },
+    "number_names_automatically": {
+      "section": "Patching",
+      "title": "Number Duplicate Names Automatically",
+      "setting": true,
+      "guide": [
+        "A baby named like someone at home gets the next number: \"Chip Kenobi\" is born \"Chip Kenobi II\".",
+        "A number is never given twice, even when the namesake has died or left: every number is kept in Virtual Families 2 Patcher\\Save N\\Data\\Number Names.",
+        "The one who had the name first becomes \"I\" when you run Repair Saves & Logs' Number duplicate names.",
+        "A name too long for the game (18 plain letters), or one that already ends in a number, is left as it is.",
+        "Each save can turn it off: untick Number family members who share a name automatically in Repair Saves & Logs.",
+        "Needs Last Names. It is on by default. It is not yet tested in a running game, so back up your saves first."
       ]
     },
     "change_sex_and_gender": {
@@ -433,7 +446,8 @@
         "Each time a natural event is due, a 30% chance (50% in Owner's Defaults; set it in Settings...) brings one of these, of the same kind, instead.",
         "It is picked evenly among those that can happen now; when none can, the game's own event comes as always.",
         "Pick an Event lists them after the game's own. They follow the Content Filters and Content Notes.",
-        "Needs Custom Events. Off by default; Select All and Owner's Defaults tick it."
+        "Needs Custom Events. Off by default; Select All and Owner's Defaults tick it.",
+        "Family Event Packs, a row of its own, adds family-friendly events about families of every kind, chosen names and coming out."
       ]
     },
     "more_events_replace_percent": {
@@ -457,6 +471,19 @@
         "Only what is technically impossible still stops one: an event that shows the TV needs a TV, and a package needs a free tray slot.",
         "The spam e-mail \"Funny\", which Virtual Families 1 never sends, already comes in Virtual Families 2 (as a popup): nothing changes for it.",
         "The game's own events and how often events come are unchanged. Needs More Events (and Custom Events).",
+        "Off by default; Owner's Defaults and Select All Patches tick it."
+      ]
+    },
+    "family_event_packs": {
+      "section": "Patching",
+      "title": "Family Event Packs",
+      "setting": true,
+      "guide": [
+        "Adds 6 family-friendly Random Events (1 Email Event and 5 Popup Events) to More Events, in two packs: Families of Every Kind, and Names, Coming Out and Presentation.",
+        "They are adapted from the owner's own anthology of events. Nobody is ever renamed by them: a new name stays in the story, and no look changes.",
+        "They come as More Events' own do: as natural Random Events and from Pick an Event. They follow the Content Filters and Content Notes.",
+        "With it off, none of them comes, and Pick an Event does not list them.",
+        "Needs More Events (and Custom Events): ticking it ticks them.",
         "Off by default; Owner's Defaults and Select All Patches tick it."
       ]
     },
@@ -1006,9 +1033,9 @@
       "title": "Repair Saves & Logs",
       "guide": [
         "Quit the game first, then pick the save folder and the family; the logs are checked. Only what can be put right safely is offered; Check Saves & Logs lists everything else.",
-        "Tick what to do, then Repair. Your saves are backed up first, as \"Backup <date> (before repair)\", so it can be undone with Restore Saves.",
+        "Tick what to do, then Repair. Your saves are backed up first (\"Backup <date> (before repair)\"); Restore Saves undoes it. Give last names (off until ticked) names anyone in the family tree with none.",
         "Repairs: end cut-off records, set damaged data files aside (never deleted), restore long names the logs prove, and put values the game cannot hold back in its range.",
-        "Restore names the Details screen cut short and number duplicate names (Soda I, Soda II...), ticked when found; Give last names (off until ticked) gives one to anyone in the family tree who has none.",
+        "Restore names the Details screen cut short; number duplicates (Soda I, Soda II...): ticked if found. If on, Number ... automatically (per save) numbers babies too and keeps that row ticked.",
         "Add renamed records: someone a backup or the previous save proves was renamed (same looks and parents; nobody else it could be) gets a record, marked as recorded afterwards.",
         "Add death and revive records: someone the Family Tree shows dead with no Death record gets one, marked as recorded afterwards; those who died with no Revive record get one (this family only).",
         "Answer the questions... asks the read-only reconciliation's questions: any answer but \"Don't know\" is kept, logged, not asked again. \"Give the name back\" renames in the save and logs, after a backup.",

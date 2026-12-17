@@ -34,7 +34,7 @@ def test_the_command_line_takes_it():
 def test_the_ini_and_the_folders_own_choice(tmp_path):
     assert patcher.more_events_ini(False).endswith(b"\r\nReplacePercent=30\r\n")
     assert patcher.more_events_ini(True, True, 50) == \
-        b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=1\r\nReplacePercent=50\r\n"
+        b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=1\r\nFamilyEventPacks=0\r\nReplacePercent=50\r\n"
     assert patcher.read_more_events_replace_percent(None) is None
     assert patcher.read_more_events_replace_percent(tmp_path) is None                 # no file
     folder = tmp_path / patcher.SKIN_TONES_FOLDER

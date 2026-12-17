@@ -387,8 +387,14 @@ Changelog
   those family members in the save, the Names and Last Names files, the
   Family History log (a Renamed record each), the Up to 28 Children, outfit
   pictures, Revive and Skin Tones files (re-matched to the changed save) and
-  the Family Tree Maker's files of that family. Every repair is also written
-  to the patcher's Run Log.
+  the Family Tree Maker's files of that family. Number duplicate names also
+  adds every number then in use to the slot's Number Names file (never a file
+  that is not the patcher's, nor one behind a link). Its tick Number family
+  members who share a name automatically, when changed, rewrites only the
+  "auto" line of that same file, after the backup (made even when that tick
+  is the only change, as every Repair; the numbers it keeps are kept; refused
+  while the game runs, or when a link is on the way to the file).
+  Every repair is also written to the patcher's Run Log.
 
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
@@ -403,6 +409,18 @@ Changelog
   Installs vf2lastnames_b200.dll and vf2lastnames.ini in the Virtual Families
   2 Patcher Files folder only while Last Names is on; the executable's own
   .vf2lnam loader loads it, right after the Family History DLL.
+
+- Number Duplicate Names Automatically (an Optional patch, on by default;
+  needs Last Names): a baby named like a living family member is numbered the
+  moment it is conceived, right after its last name ("Chip Kenobi" is born
+  "Chip Kenobi II"), never with a number given before. Every number given is
+  added to Virtual Families 2 Patcher\Save N\Data\Number Names in the save
+  folder (written through a temporary file beside it); a new family's file is
+  moved aside, never deleted. A name that already ends in a numeral, or a
+  numbered name longer than 18 bytes, is left as it is. Not yet tested in a
+  running game. Installs vf2numbers_b200.dll and vf2numbers.ini in the
+  Virtual Families 2 Patcher Files folder only while it and Last Names are on;
+  the Last Names DLL loads it (no executable byte of its own).
 
 - Skin Tones (an Optional patch, off by default and in Select All; Owner's
   Defaults ticks it; held out of B210, offered again in the next release):
@@ -1245,6 +1263,20 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   Virtual Families 2 Patcher Data\Custom Events\Written Events.dat, so
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
+
+- Next release (Family Event Packs, a new row; the owner, 2026-12-14: "the
+  packs get their own row like VV's: off by default, and Owner's Defaults
+  and Select All tick it"): More Events' family-friendly packs, Families
+  of Every Kind and Names, Coming Out and Presentation (6 events, adapted
+  from the owner's anthology in the Virtual Villagers patcher), come only
+  with this row. It needs More Events. The patcher writes
+  FamilyEventPacks=1 in "More Events.ini" while it is on; the Custom
+  Events DLL marks each pack event in its table and, without that line,
+  keeps every one of them out, as a ticked Content Filter keeps an event
+  out: never drawn, never listed by Pick an Event, never played from a
+  pick made before. Nobody is ever renamed and no look changes. Only the
+  Custom Events DLL and the patcher change; tested with their own tests;
+  never tested in a running game.
 
 Have fun! -Lorsieab2 :)
 

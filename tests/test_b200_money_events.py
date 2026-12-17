@@ -117,7 +117,8 @@ def test_the_setting_row():
     row = next(s for s in X.SETTINGS if s["id"] == ROW)
     assert row["label"] == "Random Events Scale With Money"
     assert row["default"] is False and row["category"] == "optional"
-    assert ids.index(ROW) == ids.index("every_event_can_happen") + 1
+    # after the More Events rows: Every Random Event Can Happen, then Family Event Packs (More Events' own packs)
+    assert ids.index(ROW) == ids.index("family_event_packs") + 1 == ids.index("every_event_can_happen") + 2
     assert ROW in X.SOURCE_BACKED_OPTIONAL_SETTINGS and ROW not in X.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert ROW not in X.RUNTIME_FLAG_SECTION_BY_SETTING, "no executable byte of its own"
     d = row["description"]
