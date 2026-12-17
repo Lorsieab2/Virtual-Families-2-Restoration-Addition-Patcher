@@ -854,28 +854,32 @@ def test_a_record_the_last_names_dll_could_not_set_aside_outlives_every_wipe(tmp
 
 NUMBERS = "Data/Number Names/Virtual Families 2 Number Names - Save 3"
 NUMBERS_WAITING = NUMBERS + " (waiting to be set aside).dat"
+NUMBERS_EARLIER = NUMBERS + " (earlier family).dat"
 NUMBERS_EARLIER_2 = NUMBERS + " (earlier family) 2.dat"
 NUMBERS_EARLIER_12 = NUMBERS + " (earlier family) 12.dat"
 
 
 @pytest.mark.parametrize("step", ["start-over", "new-family", "both"])
-def test_the_waiting_number_names_files_outlive_every_wipe(tmp_path, step):
+def test_the_set_aside_number_names_files_outlive_every_wipe(tmp_path, step):
     """Codex on #777: with Last Names and Family History both on, a new family while the earlier family's Number Names
     file is blocked (its "(earlier family)" file read-only) has the Last Names DLL move the waiting numbers of the
     family before into a numbered "(earlier family) <k>.dat" file and start a fresh waiting file (b200lastnames.cpp
     SetAside, "Number Names"); the new family's wipe that follows (OnGeneration, WipeForNewFamily, DeleteTree) must
-    keep both, byte for byte, as it keeps the Last Names ones (WaitingNumberNames), whatever their case. Only those
+    keep them, byte for byte, and the plain "(earlier family).dat" (the earlier family's numbers, set aside first), as
+    it keeps the Last Names ones (KeptNumberNames), whatever their case. Only those
     names in that folder: a temporary or other name, another save's number and the same name in another folder go."""
     harness = _new_family_harness(tmp_path / "build")
     save = tmp_path / "save"
     slot = save / "Virtual Families 2 Patcher" / "Save 3"
-    kept = {NUMBERS_WAITING: b"VF2 NUMBER NAMES v1\n",
+    kept = {NUMBERS_EARLIER: b"VF2 NUMBER NAMES v1\ngiven\tCid\t2\n",
+            NUMBERS_WAITING: b"VF2 NUMBER NAMES v1\n",
             NUMBERS_EARLIER_2: b"VF2 NUMBER NAMES v1\ngiven\tAnn\t2\n",
             NUMBERS_EARLIER_12: b"VF2 NUMBER NAMES v1\ngiven\tBob\t3\n",
             "data/number names/VIRTUAL FAMILIES 2 NUMBER NAMES - SAVE 3 (EARLIER FAMILY) 3.DAT": b"case"}
     other = [NUMBERS + " (waiting to be set aside).dat.tmp", NUMBERS + " (earlier family) 02.dat",
              NUMBERS + " (earlier family) 1.dat", NUMBERS + " (earlier family) x.dat",
-             NUMBERS + " (earlier family) 2.dat.tmp",
+             NUMBERS + " (earlier family) 2.dat.tmp", NUMBERS + " (earlier family).dat.tmp",
+             "Data/Last Names/Virtual Families 2 Number Names - Save 3 (earlier family).dat",
              "Data/Number Names/Virtual Families 2 Number Names - Save 33 (waiting to be set aside).dat",
              "Data/Number Names/Virtual Families 2 Last Names - Save 3 (waiting to be set aside).dat",
              "Data/Virtual Families 2 Number Names - Save 3 (waiting to be set aside).dat",
@@ -898,15 +902,17 @@ def test_the_waiting_number_names_files_outlive_every_wipe(tmp_path, step):
     assert [name for name in other if (slot / name).exists()] == []
 
 
-def test_the_kept_line_names_the_waiting_number_names_files(tmp_path):
+def test_the_kept_line_names_the_set_aside_number_names_files(tmp_path):
     harness = _wipe_harness(tmp_path / "build")
     slot = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
-    for name, kept in ((["Backups/b.txt", NUMBERS_WAITING], "the Backups folder and the waiting Number Names file"),
+    for name, kept in ((["Backups/b.txt", NUMBERS_WAITING], "the Backups folder and the set-aside Number Names file"),
                        ([NUMBERS_WAITING, NUMBERS_EARLIER_2, EARLIER_LAST_NAMES],
-                        "the earlier family's Last Names file and the waiting Number Names files"),
+                        "the earlier family's Last Names file and the set-aside Number Names files"),
                        (["Backups/b.txt", "one.png", EARLIER_LAST_NAMES, NUMBERS_EARLIER_12],
-                        "the Backups folder, 1 picture, the earlier family's Last Names file and the waiting Number "
-                        "Names file")):
+                        "the Backups folder, 1 picture, the earlier family's Last Names file and the set-aside Number "
+                        "Names file"),
+                       ([NUMBERS_EARLIER], "the set-aside Number Names file"),
+                       ([NUMBERS_EARLIER, NUMBERS_EARLIER_2, NUMBERS_WAITING], "the set-aside Number Names files")):
         if slot.exists():
             shutil.rmtree(slot)
         for each in ["Logs/Family History/Family History 1.txt"] + name:
@@ -918,19 +924,20 @@ def test_the_kept_line_names_the_waiting_number_names_files(tmp_path):
         assert all((slot / each).read_bytes() == b"x" for each in name)
 
 
-def test_the_wipe_keeps_the_waiting_number_names_files_by_its_source():
+def test_the_wipe_keeps_the_set_aside_number_names_files_by_its_source():
     """The Number Names files the wipe keeps are where the Last Names DLL sets them aside: DataPath(slot, "Number
     Names") is "<slot folder>\\Data\\Number Names\\Virtual Families 2 Number Names - Save <N>.dat", its waiting file
-    and its numbered "(earlier family) <k>.dat" files beside it."""
+    the earlier family's "(earlier family).dat" and the numbered "(earlier family) <k>.dat" files beside it."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
     assert 'SetAside(CurrentSlot(), "Number Names");' in names
     assert 'kWaitingTail[] = " (waiting to be set aside).dat"' in names
     assert 'unsigned t = Append(tail, 0, sizeof(tail), " (earlier family) ");' in names
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
-    assert "if (!dir && WaitingNumberNames(path, len, name)) { ++Wiped.numbers; continue; }" in body
-    match = text[text.index("static bool WaitingNumberNames("):text.index("static void DeleteTree(")]
+    assert "if (!dir && KeptNumberNames(path, len, name)) { ++Wiped.numbers; continue; }" in body
+    match = text[text.index("static bool KeptNumberNames("):text.index("static void DeleteTree(")]
     assert '"\\\\Data\\\\Number Names"' in match and '"Virtual Families 2 Number Names - Save "' in match
+    assert '" (earlier family).dat"' in match
 
 
 def test_a_waiting_file_past_max_path_still_keeps_the_record_at_a_new_familys_wipe(tmp_path):

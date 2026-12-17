@@ -1263,10 +1263,11 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 //     while it cannot set a record aside (b200lastnames.cpp Waiting); and the family's own record beside them,
 //     "... - Save <N>.dat", when Start Over could not set it aside, at the next family's wipe after a Start Over and
 //     while the waiting file is there (LiveLastNamesKept, WipeForNewFamily).
-//   * the Number Names waiting file "Data\Number Names\Virtual Families 2 Number Names - Save <N> (waiting to be set
-//     aside).dat" and its numbered "... (earlier family) <k>.dat" files (b200lastnames.cpp SetAside, "Number Names":
-//     the numbers given while the earlier family's Number Names file waits to be set aside), by that folder and those
-//     whole names (WaitingNumberNames).
+//   * the Number Names files the Last Names DLL sets aside (b200lastnames.cpp SetAside, "Number Names"): the earlier
+//     family's "Data\Number Names\Virtual Families 2 Number Names - Save <N> (earlier family).dat", the waiting file
+//     "... (waiting to be set aside).dat" and the numbered "... (earlier family) <k>.dat" files (the numbers given while
+//     the earlier family's Number Names file waits to be set aside), by that folder and those whole names
+//     (KeptNumberNames).
 // Everything else goes: the logs, the statistics, every data file (the .tree file and the tree's edits, Last Names,
 // Sex Changes, the looks) and the tree's page and report (.html, .txt). A link or junction is never followed or
 // deleted (as VV's). A folder that still holds something kept stays (RemoveDirectory refuses it). What it did is
@@ -1350,12 +1351,14 @@ static bool EarlierLastNames(const wchar_t *path, unsigned len, const wchar_t *n
 // characters) is "<slot folder>\Data\Number Names\Virtual Families 2 Number Names - Save <1-5> (waiting to be set
 // aside).dat" (the new family's numbers), or a numbered "... (earlier family) <k>.dat", k from 2 with no leading zero
 // (the waiting numbers of the family before, moved there when a new family began while the file still waited), any
-// case. Kept by every wipe, as the Last Names ones (EarlierLastNames), so no number given is ever lost (Codex on
+// case; or the earlier family's own, "... (earlier family).dat" (set aside when a new family began, the first of
+// them). Kept by every wipe, as the Last Names ones (EarlierLastNames), so no number given is ever lost (Codex on
 // #777). The file DataPath(slot, "Number Names") names; nothing else of that folder is kept.
-static bool WaitingNumberNames(const wchar_t *path, unsigned len, const wchar_t *name) {
+static bool KeptNumberNames(const wchar_t *path, unsigned len, const wchar_t *name) {
     static const char folder[] = "\\Data\\Number Names";
     static const char head[] = "Virtual Families 2 Number Names - Save ", waiting[] = " (waiting to be set aside).dat";
-    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, w = sizeof(waiting) - 1;
+    static const char tail[] = " (earlier family).dat";
+    const unsigned f = sizeof(folder) - 1, h = sizeof(head) - 1, w = sizeof(waiting) - 1, t = sizeof(tail) - 1;
     if (len != Wiped.root + f || !SameNameIgnoringCase(path + Wiped.root, folder)) return false;
     unsigned n = Length(name);
     if (n < h + 1 || name[h] < '1' || name[h] > '5') return false;
@@ -1363,7 +1366,8 @@ static bool WaitingNumberNames(const wchar_t *path, unsigned len, const wchar_t 
         if (LowerW(name[i]) != (wchar_t)(unsigned char)Lower(head[i])) return false;
     const wchar_t *rest = name + h + 1;
     unsigned r = n - h - 1;
-    return (r == w && SameNameIgnoringCase(rest, waiting)) || NumberedAside(rest, r);
+    return (r == w && SameNameIgnoringCase(rest, waiting)) || (r == t && SameNameIgnoringCase(rest, tail)) ||
+           NumberedAside(rest, r);
 }
 
 // A file the wipe could not delete, with the Windows error it gave (GetLastError), for the "Not removed" line.
@@ -1399,7 +1403,7 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
         }
         if (!dir && IsPicture(name)) { ++Wiped.pictures; continue; }
         if (!dir && EarlierLastNames(path, len, name)) { ++Wiped.earlier; continue; }
-        if (!dir && WaitingNumberNames(path, len, name)) { ++Wiped.numbers; continue; }
+        if (!dir && KeptNumberNames(path, len, name)) { ++Wiped.numbers; continue; }
         unsigned n = Length(name);
         if (len + 1 + n + 1 >= cap) {                   // past even the long form: said, never passed over silently
             if (!dir) WipeFailed(ERROR_FILENAME_EXCED_RANGE);
@@ -2003,8 +2007,8 @@ static void WipeSlot(int slot) {
 // What the last WipeSlot removed and kept, as a record's lines (the Start Over record; a new family's first record
 // when an earlier family's files were there): "  Removed: <n> files (...)"; "  Kept: " with the Backups folder when
 // the slot folder has one, else "a Backups folder" when only a deeper one was kept, "<k> pictures" (every kept
-// picture) when any, "the earlier family's Last Names file" when it was there, and "the waiting Number Names file"
-// ("files") when any (WaitingNumberNames), joined with ", " and a last
+// picture) when any, "the earlier family's Last Names file" when it was there, and "the set-aside Number Names
+// file" ("files") when any (KeptNumberNames), joined with ", " and a last
 // " and ", left out when nothing was kept; and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
@@ -2032,7 +2036,8 @@ static void WipedLines(Text &t) {
         if (Wiped.earlier) t.S(Wiped.earlier == 1 ? "the earlier family's Last Names file"
                                                   : "the earlier families' Last Names files");
         if ((Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier) && Wiped.numbers) t.S(" and ");
-        if (Wiped.numbers) t.S(Wiped.numbers == 1 ? "the waiting Number Names file" : "the waiting Number Names files");
+        if (Wiped.numbers)
+            t.S(Wiped.numbers == 1 ? "the set-aside Number Names file" : "the set-aside Number Names files");
         t.NL();
     }
     if (!Wiped.failed) return;
