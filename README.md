@@ -640,18 +640,20 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B212 (PREVIEW) bundle offers 81 settings: B211's 71 plus **0.1-10x Collectible
+the release you downloaded. The B213 bundle offers 84 settings: B212's 81 plus **Number Duplicate Names
+Automatically**, **Family Event Packs** and **Random Events Scale With Money**, from B213's in-place update (B213's
+first upload offered 81). The B212 (PREVIEW) bundle offered 81 settings: B211's 71 plus **0.1-10x Collectible
 Frequency** (split from Event Frequency), **Full Names on the Details Screen**, **Scrollable Item Slots (like the
 Decorate tab)**, **Add the Red Ball**, **Change Sex and Gender Presentation**, **Original Looks** and **All
 Children Collect Together**, and from its in-place update **Details Screen Upgrades**, **Furniture Layering** and
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-84 now (83 before **Random Events Scale With Money**; 82 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+85 now (84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 84 defined, less 2
-without packaged assets, plus 1 generated, is the 83 the GUI shows now (82 before Random Events Scale With Money; 81 before Family Event Packs, as B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 85 defined, less 2
+without packaged assets, plus 1 generated, is the 84 the GUI shows now (83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -1521,18 +1523,21 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B212's 81
-settings, 53 arrive enabled when you pick **Default Patches**; the 28 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B213's 84
+settings, 54 arrive enabled when you pick **Default Patches**; the 30 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
 Sliders** (off for players: at 1x and 10% they are the normal game), **Learning Skills Never Fails**, **Skin
 Tones**, **Sharp Full Screen Picture (AI 4K Filter)**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Change Sex and Gender Presentation**, **All Children Collect Together**
-(on in Owner's Defaults) and, from B212's in-place update, **Revive**, as the Virtual Villagers patcher's Revive
-(the owner, 2026-12-08; B212's first build had 51 of 78 on and 27 off). The new rows **Full Names on the
+(on in Owner's Defaults), from B212's in-place update, **Revive**, as the Virtual Villagers patcher's Revive
+(the owner, 2026-12-08; B212's first build had 51 of 78 on and 27 off), and, from B213's in-place update,
+**Family Event Packs** (on in Owner's Defaults, as the Virtual Villagers patcher's event collection) and **Random
+Events Scale With Money** (off in Owner's Defaults too). The new rows **Full Names on the
 Details Screen**, **Scrollable Item Slots (like the Decorate tab)**, **Add the Red Ball**, **Original Looks**,
-**Furniture Layering** and **Free Placement** are on (B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
+**Furniture Layering**, **Free Placement** and **Number Duplicate Names Automatically** are on (B213's first
+upload and B212: 53 of 81 on; B211: 47 of 71 on; B210: 42 of 49 on; B208 and B209: 41 of 48; B207: 40 of 47; B206: 37 of 43
 on; B205: 39 of 41 on). The `(on)` marks below are therefore not an exhaustive index --
 they were added to entries where the default has surprised people, and an
 entry without one is not thereby off. The shipped `manifest.json` is the
