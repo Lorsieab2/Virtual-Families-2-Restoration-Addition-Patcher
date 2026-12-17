@@ -69,11 +69,23 @@ family's StartFamilyTree call, so it does not rely on the Family History DLL), a
 defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
 parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
-Delete, and the Family History DLL's new-family / Start Over wipe of that folder removes it with the old family's
-log (as the Virtual Villagers patcher's record goes with Start Over).
-That wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
-record's `Kept:` line says so. On Start Over the wipe comes first, so the family that was started over leaves no new
-`(earlier family)` file: an earlier one stays.
+Delete. The Family History DLL's wipe of that folder for a new game in a used slot removes it with the old family's
+log; Start Over moves it aside before its wipe (or, when it cannot, the wipe keeps it), and the next family's wipe
+after a Start Over keeps the slot's record (below). (Written before 2026-12-15, and wrong since: "the Family History
+DLL's new-family / Start Over wipe of that folder removes it with the old family's log (as the Virtual Villagers
+patcher's record goes with Start Over)".)
+Every wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
+record's `Kept:` line says so. Start Over sets the record aside first, by the same rule (b200history.cpp
+StartOverHook, SetAsideLastNames: the record replaces an older `(earlier family)` file; with no record an older one
+stays as it is), so after Start Over the `(earlier family)` file is the family that was started over, as after a new
+family in a used slot; the new family's StartFamilyTree call then finds no record to move. (Written before
+2026-12-15, and wrong since: "On Start Over the wipe comes first, so the family that was started over leaves no new
+`(earlier family)` file: an earlier one stays." Start Over now sets the record aside before it wipes.)
+A record Start Over cannot move (the `(earlier family)` file read-only or open elsewhere) stays where it is, and
+the wipe keeps it too (LiveLastNamesKept; the `Kept:` line counts it with the `(earlier family)` file); so does the
+next family's wipe when its founder is adopted (b200history.cpp WipeForNewFamily: after a Start Over, read from the
+slot's log, so also when the game was closed in between, the slot's own record is kept as it is). As
+the wipe, the set-aside never goes through a link or junction: with `Data` or `Data\Last Names` one, nothing is moved.
 
 ## The Last Names window (Tools tab)
 

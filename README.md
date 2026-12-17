@@ -120,8 +120,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   Family History log on, Start Over wipes everything the patcher kept for that save slot, in
   `Virtual Families 2 Patcher\Save <N>`: its logs, statistics, data (the Last Names rules and the looks too) and its
   Family Tree files (the tree file, page and report). It keeps the slot's Backups folder, the before-repair backups
-  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and an earlier
-  family's Last Names record (`Data\Last Names\... - Save <N> (earlier family).dat`).
+  (in the save folder's Backups), every picture (the tree pictures, exported and pasted ones too) and the Last Names
+  record of the family it started over, set aside first as `Data\Last Names\... - Save <N> (earlier family).dat`.
 - **Restore Saves...** lists the backups, newest first, and restores the whole save folder or one family slot
   (its save, the previous save at slot + 20, their Children and Outfits files, and its
   `Virtual Families 2 Patcher\Save <N>` folder with the Family History log and Family Tree files, so they all
@@ -640,11 +640,11 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-82 now (79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+83 now (82 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 82 defined, less 2
-without packaged assets, plus 1 generated, is the 81 the GUI shows now (B212: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 83 defined, less 2
+without packaged assets, plus 1 generated, is the 82 the GUI shows now (81 before Family Event Packs, as B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held

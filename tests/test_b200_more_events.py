@@ -2,7 +2,7 @@
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (67 written events, all valid, 28 Email and 39 Popup, and the 3 mixers; the draft's names turned into placeholders), the generated
+* always: the list (73 written events, all valid, 29 Email and 44 Popup, 6 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -56,10 +56,10 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 67
+    assert len(me.all_events()) == len(events) == 73
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 29)] + [f"P{i:02d}" for i in range(1, 40)]
-    assert [ev.more.kind for ev in events].count("email") == 28
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 30)] + [f"P{i:02d}" for i in range(1, 45)]
+    assert [ev.more.kind for ev in events].count("email") == 29
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
@@ -71,6 +71,37 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     needs = {ev.title: me.needs_for(ev) for ev in events}
     assert needs["Snow Day"] == ("snow",) and needs["Rainy Day Puddles"] == ("rain or storm",)
     assert needs["Weather Gadget"] == ("normal or sunny",) and needs["Movie Night"] == ("tv",)
+
+
+PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
+    "families": ["P40", "E29"],
+    "names": ["P41", "P42", "P43", "P44"],
+}
+
+
+def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
+    # each pack event says its pack; PACKS names each pack and the row that turns it on: Family Event Packs (the
+    # owner, Q62 of 2026-12-14: "the packs get their own row like VV's")
+    import export_offline_patch_bundle as exporter
+    assert {k: v[1] for k, v in me.PACKS.items()} == {"families": "family_event_packs", "names": "family_event_packs"}
+    assert me.PACKS_SETTING == "family_event_packs" and me.PACKS_KEY == "FamilyEventPacks"
+    assert {s["id"] for s in exporter.SETTINGS} >= {row for _, row in me.PACKS.values()}
+    assert {pack: [ev.more.id for ev in me.pack_events(pack, "VF2")] for pack in me.PACKS} == PACK_EVENTS
+    packed = [ev.more.id for ev in me.events_for("VF2") if ev.more.pack]
+    assert sorted(packed) == sorted(sum(PACK_EVENTS.values(), []))
+    # the natural draw's slots: a pack's events of one kind are one slot, everything else one each
+    slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
+    assert ("P41", "P42", "P43", "P44") in slots["popup"] and ("P40",) in slots["popup"]
+    assert ("E29",) in slots["email"] and ("M03",) in slots["email"] and ("M01",) in slots["popup"]
+    every = [i for kind in slots for slot in slots[kind] for i in slot]
+    assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 3   # the 4 names events: 1 slot
+    # a pack the list does not know is refused, and a player's own file never reads Pack:
+    bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
+                   more=me.MoreSyntax)
+    assert any("Pack: write families, names" in p for p in bad[0].problems)
+    own = ce.parse("Event: A\nText: x\nPack: names\n", "t.txt")
+    assert own[0].more is None and any("unknown line Pack:" in p for p in own[0].problems)
 
 
 def test_the_extra_lines_are_refused_in_a_players_own_file():
@@ -154,9 +185,31 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 67, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 73, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
+
+
+def test_the_table_marks_each_pack_event_and_the_dll_keeps_them_out_without_the_row():
+    """Family Event Packs (the owner, Q62 of 2026-12-14): the pack events are built into the DLL with the rest, each
+    marked in the table; the DLL reads FamilyEventPacks=1 from More Events.ini and, without it, keeps every marked event
+    out the way a ticked Content Filter keeps one out (MeKeptOut): never drawn, never listed by Pick an Event, never
+    played from a pick kept from before."""
+    marks = {i: int(m) for m, i in re.findall(r"gMeP\d+, ([01]) \},\s+// ([EP]\d\d)$",
+                                              INC.read_text(encoding="utf-8"), re.M)}
+    assert len(marks) == len(me.events_for("VF2"))
+    assert {i for i, m in marks.items() if m} == {ev.more.id for ev in me.events_for("VF2") if ev.more.pack}
+    assert "int pack;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
+    read = func(DLL, "static void ReadMoreEvents() {")
+    assert read.index("gMePacksOn = false;") < read.index("gHost->version < 2")
+    assert 'gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;' in read
+    kept = func(DLL, "static bool MeKeptOut(const MeInfo &m) {")
+    assert kept.splitlines()[1].split("//")[0].strip() == "if (m.pack && !gMePacksOn) return true;"
+    # every way in asks MeKeptOut: the draw (MeCanHappen), Pick an Event's list and a kept pick (MoreCan)
+    assert "MeKeptOut(m)" in func(DLL, "static int MeCanHappen(const MeInfo &m) {")
+    assert "!MeKeptOut(gMoreEvents[i])" in func(DLL, "static void MeListBuild() {")
+    assert "MeKeptOut(gMoreEvents[index])" in func(DLL, 'extern "C" __declspec(dllexport) int __cdecl '
+                                                        'B200CustomEvents_MoreCan(int index) {')
 
 
 def test_the_replacement_chance_is_kept_on_its_steps():
@@ -291,15 +344,27 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     log: list = []
     ini = folder / patcher.MORE_EVENTS_FILE
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events", "more_events"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "content_notes"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=1\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     # Every Random Event Can Happen: the row writes the key the DLL reads (MeEveryEventCanHappen)
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "more_events", "every_event_can_happen"}, log)
-    assert ini.read_bytes() == b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\nReplacePercent=30\r\n"
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=1\r\nFamilyEventPacks=0\r\n"
+                                b"ReplacePercent=30\r\n")
     assert log[-1]["every_event_can_happen"] is True and log[-1]["more_events_replace_percent"] == 30
+    assert log[-1]["family_event_packs"] is False
+    # Family Event Packs: the row writes the key the DLL reads (FamilyEventPacks=1); without it the packs stay out
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "more_events", "family_event_packs"}, log)
+    assert ini.read_bytes() == (b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=1\r\n"
+                                b"ReplacePercent=30\r\n")
+    assert log[-1]["family_event_packs"] is True
+    assert patcher.more_events_ini(False, packs=True) == patcher.more_events_ini(False, False, None, True)
+    assert b"\r\n" + me.PACKS_KEY.encode() + b"=1\r\n" in patcher.more_events_ini(False, packs=True)
     # the replacement chance: the one given, else the folder's own (read before the refresh), else 30
     patcher.write_custom_events(ns(custom_events_dir=str(events), more_events_replace_percent=50), tmp_path,
                                 {"custom_events", "more_events"}, log)
@@ -318,6 +383,9 @@ def test_the_patcher_writes_more_events_ini_only_with_custom_events(tmp_path):
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
                                 {"custom_events", "every_event_can_happen"}, log)
     assert not ini.exists()
+    patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path,
+                                {"custom_events", "family_event_packs"}, log)
+    assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"custom_events"}, log)
     assert not ini.exists()
     patcher.write_custom_events(ns(custom_events_dir=str(events)), tmp_path, {"more_events"}, log)
@@ -329,6 +397,46 @@ def test_the_owners_defaults_and_select_all_tick_it():
     import offline_vf2_patcher_gui as gui
     assert "more_events" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
     assert "every_event_can_happen" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
+
+
+def test_the_family_event_packs_row_is_off_by_default_and_owners_defaults_and_select_all_tick_it():
+    """The owner (Q62, 2026-12-14): "the packs get their own row like VV's: off by default, and Owner's Defaults and
+    Select All tick it" -- the Virtual Villagers patcher's Isola Grand Event Collection row, which needs the rows that
+    run its events. Here the packs' events need More Events (and so Custom Events): ticking the row ticks them."""
+    import export_offline_patch_bundle as exporter
+    import offline_vf2_patcher as patcher
+    import offline_vf2_patcher_gui as gui
+    row = next(s for s in exporter.SETTINGS if s["id"] == "family_event_packs")
+    assert (row["label"], row["default"], row["category"]) == ("Family Event Packs", False, "optional")
+    for words in ("Families of Every Kind", "Names, Coming Out and Presentation", "Nobody is ever renamed",
+                  "With this row off, none of them can come, and Pick an Event does not list them",
+                  "**Needs More Events (and Custom Events); ticking this ticks it.**",
+                  "Off by default; Owner's Defaults and Select All Patches tick it.",
+                  "Not yet tested in a running game."):
+        assert words in row["description"], words
+    ids = [s["id"] for s in exporter.SETTINGS]
+    assert ids.index("family_event_packs") == ids.index("every_event_can_happen") + 1
+    assert exporter.PATCHER_FILE_SETTINGS["family_event_packs"] == ("custom_events", "more_events")
+    assert "family_event_packs" in exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
+    assert "family_event_packs" not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS | gui.SELECT_ALL_OFF_SETTING_IDS
+    assert patcher.FAMILY_EVENT_PACKS_SETTING == me.PACKS_SETTING
+    # the patcher's own dependencies: ticking the row ticks More Events (and what that needs); without More Events
+    # the row is never enabled, so the packs never come alone
+    rows = ("core_executable", "render_unicode_in_game_fonts", "custom_events", "more_events", "family_event_packs")
+    manifest = {
+        "settings": [{"id": i, "label": i, "description": "", "default": False, "category": "optional"} for i in rows],
+        "asset_patches": [{"file_path": "a", "requires": ["core_executable", "custom_events"]},
+                          {"file_path": "b", "requires": ["core_executable", "render_unicode_in_game_fonts"]}],
+        "export_summary": {"patcher_file_settings": {k: list(v) for k, v in exporter.PATCHER_FILE_SETTINGS.items()
+                                                     if k in rows}},
+    }
+    settings = patcher.manifest_settings(manifest)
+    assert patcher.setting_dependencies(manifest, settings)["family_event_packs"] >= {"custom_events", "more_events"}
+    assert "family_event_packs" in gui.owners_default_selection(settings)
+    on = patcher.effective_settings_report(manifest, settings, set(rows))
+    assert "family_event_packs" in on["enabled"]
+    off = patcher.effective_settings_report(manifest, settings, set(rows) - {"more_events"})
+    assert "family_event_packs" not in off["enabled"]
 
 
 def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
@@ -424,7 +532,9 @@ static int __cdecl TestGamePopup(const VF2CustomEventsPopup *p) {   // the execu
     if (p) gGameEmail += p->email;
     return gGameAnswer;
 }
+static const wchar_t *gLastTitle;   // the title of the last event shown in this DLL's own window
 static int __cdecl TestPopup(const wchar_t *title, const wchar_t *text, const CePage *page) {
+    gLastTitle = title;
     if (gWatch) for (int k = 0; k < 3; ++k) if (wcsstr(text, kTalk[k])) ++gSaw;
     ++gWindows;
     if (gPrintEscaped) {
@@ -500,6 +610,7 @@ int wmain(int argc, wchar_t **argv) {
     static VF2CustomEventsHost host = { 2, 0, 0, TestPeople, TestName, TestEffect, TestQuery, TestFamily };
     gHost = &host;
     gMoreOn = true;
+    gMePacksOn = true;                            // Family Event Packs ticked: the "packs" mode turns it off
     gTestPopup = TestPopup;
     gMeFact = TestQuery;                          // the stand-in's career, marriage and children ("facts": the DLL's own)
     gCeSeed = 12345;
@@ -943,6 +1054,37 @@ int wmain(int argc, wchar_t **argv) {
         printf("tvplay %d done %d\n", B200CustomEvents_MorePlayIndexOverride(tv), gDone - done);
         return 0;
     }
+    if (!wcscmp(what, L"packs")) {                // Family Event Packs: the ini's key, then each way in, off and on
+        static void *list[0x61];
+        for (int i = 1; i < 0x61; ++i) list[i] = (void *)(size_t)(0x1000 + i);
+        host.eventList = list; host.eventListEnd = 0x61;
+        B200CustomEvents_Startup(&host);
+        printf("ini %d %d\n", gMoreOn ? 1 : 0, gMePacksOn ? 1 : 0);
+        gMoreOn = true;
+        gMeReplacePercent = 100;
+        int pack = Find(L"The Name That Fits"), plain = Find(L"Power Nap"), packs = 0;
+        for (int i = 0; i < ME_COUNT; ++i) packs += gMoreEvents[i].pack ? 1 : 0;
+        for (int on = 0; on < 2; ++on) {
+            gMePacksOn = on != 0;
+            int drawn = 0, natural = 0;
+            for (int k = 0; k < 400; ++k) {       // natural popups: a pack event is never among those drawn
+                int before = gDone;
+                gLastTitle = 0;
+                B200CustomEvents_Natural(2);
+                natural += gDone - before;
+                int shown = gLastTitle ? Find(gLastTitle) : -1;
+                if (shown >= 0 && gMoreEvents[shown].pack) ++drawn;
+            }
+            int listed = 0;
+            for (int n = 0; B200CustomEvents_MoreIndex(n) >= 0; ++n)
+                if (B200CustomEvents_MoreIndex(n) < ME_COUNT && gMoreEvents[B200CustomEvents_MoreIndex(n)].pack) ++listed;
+            printf("on %d count %d packs %d listed %d can %d plain %d person %d drawn %d natural %d play %d\n", on,
+                   B200CustomEvents_MoreCount(), packs, listed, B200CustomEvents_MoreCan(pack),
+                   B200CustomEvents_MoreCan(plain), MeCanHappen(gMoreEvents[pack]), drawn, natural > 0 ? 1 : 0,
+                   B200CustomEvents_MorePlayIndexOverride(pack));
+        }
+        return 0;
+    }
     if (!wcscmp(what, L"pick")) {                 // Pick an Event's lines, the filters, playing one
         char line[256];
         int n = B200CustomEvents_MoreCount();
@@ -1316,6 +1458,7 @@ def test_src_and_work_hold_the_same_more_events():
 PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for granted about its person
     "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
     "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
+    "P44": ("their child 5+",),                  # The Parent Who Wanted to Understand: "Hug Your Child First"
 }
 
 
@@ -1633,11 +1776,32 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 70 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 76 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 69"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 75"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
+
+
+def test_without_the_family_event_packs_row_no_pack_event_is_drawn_listed_or_played(harness):
+    ini = harness.parent / "More Events.ini"
+    ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\nFamilyEventPacks=1\r\n")
+    try:
+        assert run(harness, "packs").splitlines()[0] == "ini 1 1"
+        ini.write_bytes(b"[MoreEvents]\r\nOn=1\r\nNotes=0\r\nEveryEventCanHappen=0\r\n")   # no key: off
+        lines = run(harness, "packs").splitlines()
+    finally:
+        ini.unlink()
+    assert lines[0] == "ini 1 0"
+    off, on = (dict(zip(line.split()[::2], map(int, line.split()[1::2]))) for line in lines[1:3])
+    packs = sum(1 for ev in me.events_for("VF2") if ev.more.pack)
+    assert off["packs"] == on["packs"] == packs
+    # off: the list is the rest, no pack event can happen, none is drawn, a kept pick is not played
+    assert (off["count"], off["listed"], off["can"], off["person"], off["drawn"], off["play"]) == (
+        on["count"] - packs, 0, 0, -1, 0, 0)
+    assert off["plain"] == on["plain"] == 1 and off["natural"] == on["natural"] == 1
+    # on (with More Events): all of them listed, and they can happen and be drawn
+    assert (on["listed"], on["can"], on["play"]) == (packs, 1, 1) and on["person"] >= 0 and on["drawn"] > 0
 
 
 def test_pick_an_events_override_skips_only_the_time_of_day_and_the_weather(harness):
@@ -1778,14 +1942,14 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
         assert layout not in draw, layout                  # drawn: only the lines now shown, wrapped when it opened
     assert "i < s.visibleLines && s.firstLine + i < text.lineCount" in draw
     # the DLL: its files only at startup (the filters, More Events.ini) or once (Custom Events.dat)
-    # 5 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes and ReplacePercent (the
-    # replacement slider, #614) (3); MeEveryEventCanHappen's EveryEventCanHappen (1), which only ReadMoreEvents calls.
-    # Both readers run only from B200CustomEvents_Startup (theGame::Init, once): a sixth read, or one anywhere else
-    # (a per-frame path), fails here.
-    assert DLL.count("GetPrivateProfileIntW(") == 5
+    # 6 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes, ReplacePercent (the
+    # replacement slider, #614) and FamilyEventPacks (the packs' row) (4); MeEveryEventCanHappen's EveryEventCanHappen
+    # (1), which only ReadMoreEvents calls. Both readers run only from B200CustomEvents_Startup (theGame::Init, once):
+    # a seventh read, or one anywhere else (a per-frame path), fails here.
+    assert DLL.count("GetPrivateProfileIntW(") == 6
     reads = {"static unsigned ReadContentFilters() {": ['L"ContentFilters", key'],
              "static void ReadMoreEvents() {": ['L"MoreEvents", L"On"', 'L"MoreEvents", L"Notes"',
-                                                'L"MoreEvents", L"ReplacePercent"'],
+                                                'L"MoreEvents", L"ReplacePercent"', 'L"MoreEvents", L"FamilyEventPacks"'],
              "static bool MeEveryEventCanHappen(const wchar_t *ini) {": ['L"MoreEvents", L"EveryEventCanHappen"']}
     for name, keys in reads.items():
         body = func(DLL, name)

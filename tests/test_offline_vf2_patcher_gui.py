@@ -1752,7 +1752,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
-                                             "more_events", "every_event_can_happen",
+                                             "more_events", "every_event_can_happen", "family_event_packs",
                                              "learning_skills_never_fails",
                                              # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
                                              "revive"} - self.SLIDERS
