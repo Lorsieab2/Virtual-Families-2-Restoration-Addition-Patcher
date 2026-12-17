@@ -1125,6 +1125,31 @@ def test_installed_scenarios(built, name, delta):
     getattr(scen, name)(scen.HistoryWorld(CORE_EXE, built["test"], delta))
 
 
+DEEP = ["scenario_conception_and_birth_single", "scenario_backfill_once",
+        "scenario_daily_changes_a_load_starts_from_the_last_save", "scenario_start_over_keeps_backups_and_pictures_as_vv"]
+
+
+@pytest.mark.parametrize("name", DEEP)
+def test_a_deep_save_folder_keeps_the_log(built, name, monkeypatch):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the slot's Family History log, its
+    Daily Changes file (and its temporary file) and every file of the slot are past it (260): each is read, written,
+    appended to and wiped by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before
+    it the slot folder did not fit the DLL's MAX_PATH + 64 buffers and the ANSI calls failed past MAX_PATH
+    (ERROR_FILENAME_EXCED_RANGE): no record was ever written, and nothing said why."""
+    scen = _scen()
+    from b200_time_emu import deep_folder
+    deep = deep_folder(scen.SAVE_DIR)
+    monkeypatch.setattr(scen, "SAVE_DIR", deep)
+    monkeypatch.setattr(scen, "ROOT", deep + "\\Virtual Families 2 Patcher\\Save ")
+    monkeypatch.setattr(scen, "NAMES_FILE",
+                        deep + "\\Virtual Families 2 Patcher Data\\Names\\Virtual Families 2{slot}.ldw.txt")
+    w = scen.HistoryWorld(CORE_EXE, built["test"], 0)
+    assert len(deep + "\\Virtual Families 221.ldw") < 260 < len(w.history_path()), len(w.history_path())
+    getattr(scen, name)(w)
+    assert not w.e.too_long, w.e.too_long                     # no ANSI call was ever given a path past its limit
+    assert [c for c in w.e.long_calls if c[0] == "CreateFileW" and "\\Logs\\Family History\\Family History " in c[1]]
+
+
 @pytest.mark.parametrize("delta", DELTAS, ids=["at_link_address", "relocated"])
 @pytest.mark.parametrize("name", OFF)
 def test_startup(built, name, delta):
