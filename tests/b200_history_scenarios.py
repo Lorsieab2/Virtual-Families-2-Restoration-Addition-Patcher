@@ -2852,10 +2852,11 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
         emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
         return len(DLL_PATH), 12
     # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded; so is Check
-    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check)
+    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check) and Random
+    # Events Scale With Money's (vf2moneyevents.ini)
+    off = ("FamilyStatistics", "Automatic", "EventsScaleWithMoney")
     e.imports.update({"GetModuleFileNameW": module_name,
-                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics",
-                                                                                          "Automatic") else 1, 16)})
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in off else 1, 16)})
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
@@ -2920,7 +2921,7 @@ def _close_check(w: HistoryWorld, automatic: int, files: tuple[str, ...], histor
         asked.append((emu.wstr(emu.arg(0)), key, emu.wstr(emu.arg(3))))
         if key == "Automatic":
             return automatic, 16
-        return (0 if key == "FamilyStatistics" else history), 16
+        return (0 if key in ("FamilyStatistics", "EventsScaleWithMoney") else history), 16
 
     def text(emu):
         value = {"Python": CLOSE_PYTHON, "Patcher": CLOSE_PATCHER}.get(emu.wstr(emu.arg(1)), "")
@@ -3040,7 +3041,7 @@ def run_loader(exe, dll, delta, history_flag, ini, time_flag=0, kids_flag=0, dll
                    + emu.wstr(emu.arg(3)))
         # vf2stats.ini and vf2checklogs.ini (Check logs automatically, #590) are not placed here: their switches
         # answer 0, so the DLL never goes on to read the Python and patcher paths
-        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "Automatic") else ini), 16
+        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "EventsScaleWithMoney", "Automatic") else ini), 16
     e.imports.update({"GetModuleFileNameW": dll_get_module_file_name, "GetPrivateProfileIntW": dll_get_ini})
     w.code_before = w._code()
     e.call(e.dll_export("B200History_TestSetModule"), (DLL_BASE,))
