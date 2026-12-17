@@ -192,8 +192,8 @@ class FileSystem:
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4
 
-        def attributes(e):
-            k = fs.key(e.cstr(e.arg(0)))
+        def attributes(e, path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
             if k in fs.files:
                 return 0x80, 4
             if k in fs.dirs:
@@ -224,9 +224,11 @@ class FileSystem:
                 return 0, 4
             return 1, 4
 
-        def move(e):
-            src, dst, flags = e.cstr(e.arg(0)), e.cstr(e.arg(1)), e.arg(2)
-            fs.log.append(("MoveFileExA", src, dst, flags))
+        def move(e, name="MoveFileExA", src=None, dst=None):
+            if src is None:
+                src, dst = e.cstr(e.arg(0)), e.cstr(e.arg(1))
+            flags = e.arg(2)
+            fs.log.append((name, src, dst, flags))
             # MOVEFILE_REPLACE_EXISTING (1) always; MOVEFILE_WRITE_THROUGH (8) allowed (Start Over's set-aside of the
             # Last Names record passes 1 | 8 = 9); never MOVEFILE_COPY_ALLOWED (2) or any other flag
             assert flags in (1, 9), (
@@ -351,6 +353,9 @@ class FileSystem:
             "DeleteFileW": lambda e: delete(e, "DeleteFileW", long_form(e.wstr(e.arg(0)))),
             "RemoveDirectoryW": lambda e: rmdir(e, "RemoveDirectoryW", long_form(e.wstr(e.arg(0)))),
             "SetFileAttributesW": lambda e: (1, 8), "MultiByteToWideChar": multi_byte_to_wide,
+            # Start Over's set-aside of the Last Names record reaches it by the same long-path form (SetAsideLastNames)
+            "GetFileAttributesW": lambda e: attributes(e, long_form(e.wstr(e.arg(0)))),
+            "MoveFileExW": lambda e: move(e, "MoveFileExW", long_form(e.wstr(e.arg(0))), long_form(e.wstr(e.arg(1)))),
             "GetLocalTime": local_time, "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0), "GetFileSize": file_size,
             "GetProcessHeap": lambda e: (0x7A000000, 0), "HeapAlloc": heap_alloc, "HeapFree": lambda e: (1, 12),

@@ -1283,6 +1283,10 @@ static const DWORD kSettableAttributes = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUT
 // keeps it where it is, as it keeps the "(earlier family)" file, so the family that was started over is never lost;
 // 0: none. Forgotten after that wipe; the next family's wipe sets it again (WipeForNewFamily).
 static int LiveLastNamesKept;
+// Why Start Over's set-aside kept the record where it is (SetAsideLastNames, LiveLastNamesKept): the Windows error
+// (GetLastError) it could not be looked at or moved with; 0, set aside or nothing to set aside. Said in the Start Over
+// record (SetAsideLines).
+static unsigned LastNamesNotSetAside;
 
 static bool EndsWithNameIgnoringCase(const wchar_t *name, const char *tail) {
     unsigned n = Length(name), t = Length(tail);
@@ -1371,12 +1375,11 @@ static void DeleteTree(wchar_t *path, unsigned len, unsigned cap) {
     FindClose(h);
 }
 
-// Start Over's and a new family's wipe of the slot folder `path` (`len` characters; `cap`, its buffer): walked by
-// its wide long-path form, "\\?\C:\..." (or "\\?\UNC\server\share\..."), in WipePath. A path that is not a whole
-// one (no drive or server) is walked as it is.
-static void DeleteTree(char *path, unsigned len, unsigned cap) {
-    if (len == 0 || len + 4 >= cap) return;
-    const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
+// The wide long-path form of the folder `path` (`len` characters) in `out` (`room` characters): "\\?\C:\..." (or
+// "\\?\UNC\server\share\..."), never ending in a backslash; a path that is not a whole one (no drive or server) as
+// it is. Its length; 0 when it cannot be made (does not fit or does not convert).
+static unsigned LongPath(const char *path, unsigned len, wchar_t *out, unsigned room) {
+    if (len == 0 || room < 16) return 0;
     unsigned at = 0, skip = 0;
     bool slash0 = path[0] == '\\' || path[0] == '/', slash1 = len > 1 && (path[1] == '\\' || path[1] == '/');
     bool drive = len > 2 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
@@ -1385,20 +1388,29 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
         // already "\\?\..." or "\\.\...": as it is
     } else if (slash0 && slash1) {                      // \\server\share -> \\?\UNC\server\share
         static const wchar_t unc[] = L"\\\\?\\UNC";
-        for (; unc[at]; ++at) WipePath[at] = unc[at];
+        for (; unc[at]; ++at) out[at] = unc[at];
         skip = 1;
     } else if (drive) {
         static const wchar_t whole[] = L"\\\\?\\";
-        for (; whole[at]; ++at) WipePath[at] = whole[at];
+        for (; whole[at]; ++at) out[at] = whole[at];
     }
-    int got = MultiByteToWideChar(CP_ACP, 0, path + skip, (int)(len - skip), WipePath + at, (int)(room - at - 1));
-    if (got <= 0) return;
+    int got = MultiByteToWideChar(CP_ACP, 0, path + skip, (int)(len - skip), out + at, (int)(room - at - 1));
+    if (got <= 0) return 0;
     for (unsigned i = at; i < at + (unsigned)got; ++i)
-        if (WipePath[i] == L'/') WipePath[i] = L'\\';  // the long form takes only backslashes
+        if (out[i] == L'/') out[i] = L'\\';             // the long form takes only backslashes
     at += (unsigned)got;
-    while (at > 7 && WipePath[at - 1] == L'\\') --at;   // "...\Save 1\" is "...\Save 1"
-    WipePath[at] = 0;
-    DeleteTree(WipePath, at, room);
+    while (at > 7 && out[at - 1] == L'\\') --at;        // "...\Save 1\" is "...\Save 1"
+    out[at] = 0;
+    return at;
+}
+
+// Start Over's and a new family's wipe of the slot folder `path` (`len` characters; `cap`, its buffer): walked by
+// its wide long-path form (LongPath), in WipePath.
+static void DeleteTree(char *path, unsigned len, unsigned cap) {
+    if (len == 0 || len + 4 >= cap) return;
+    const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
+    unsigned at = LongPath(path, len, WipePath, room);
+    if (at) DeleteTree(WipePath, at, room);
 }
 
 // Deaths already logged this session (each villager once).
@@ -1964,6 +1976,17 @@ static void WipedLines(Text &t) {
     }
     if (named < Wiped.failed) t.S(named ? "; " : "").U(Wiped.failed - named).S(" for other reasons");
     t.S(")").NL();
+}
+
+// The Start Over record's line when the family's Last Names record could not be set aside (SetAsideLastNames, kept
+// where it is): "  Last Names: the family's record could not be set aside (<why>, Windows error <code>); it was kept
+// where it is" (<why> as the "Not removed" line's, left out for an error it does not name).
+static void SetAsideLines(Text &t) {
+    if (!LastNamesNotSetAside) return;
+    t.S("  Last Names: the family's record could not be set aside (");
+    const char *why = WipeReason(LastNamesNotSetAside);
+    if (why) t.S(why).S(", ");
+    t.S("Windows error ").U(LastNamesNotSetAside).S("); it was kept where it is").NL();
 }
 
 // ================================================================ the events
@@ -2688,32 +2711,79 @@ static void __fastcall EvictHook(void *tree, void *) {
 // StartFamilyTree then finds no record to move. A record that cannot be moved (the "(earlier family)" file read-only,
 // open elsewhere or a link) stays where it is and the wipe keeps it too (LiveLastNamesKept). As the wipe, never through
 // a link or junction: with Data or Data\Last Names one (or the record one), nothing is moved, and the wipe does not
-// enter it either. A path that does not fit is left alone.
-static bool LinkAt(char *path, unsigned n) {
-    char c = path[n];
-    path[n] = 0;
-    DWORD at = GetFileAttributesA(path);
-    path[n] = c;
-    return at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+// enter it either. A path that does not fit is kept where it is, as one that cannot be moved.
+// Everything is reached by the wide long-path form, as the wipe walks (LongPath, DeleteTree): a record past MAX_PATH
+// (260) in a deep save folder is set aside like any other, never left for the wipe to delete. Whenever the record
+// cannot be looked at or moved for any reason but "not there", it is kept where it is (LiveLastNamesKept) and the Start
+// Over record says why (LastNamesNotSetAside, SetAsideLines).
+static bool WideAscii(wchar_t *out, unsigned room, unsigned &n, const char *s) {
+    for (unsigned i = 0; s[i]; ++i) {
+        if (n + 1 >= room) return false;
+        out[n++] = (wchar_t)(unsigned char)s[i];
+    }
+    out[n] = 0;
+    return true;
+}
+// GetFileAttributesW; `error`: 0 when it answered or the path is not there (file or path not found), else the Windows
+// error it could not be looked at with.
+static DWORD AttributesW(const wchar_t *path, unsigned &error) {
+    error = 0;
+    DWORD at = GetFileAttributesW(path);
+    if (at == INVALID_FILE_ATTRIBUTES) {
+        DWORD e = GetLastError();
+        if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) error = e ? e : (unsigned)ERROR_GEN_FAILURE;
+    }
+    return at;
+}
+static void KeepLastNames(int slot, unsigned error) {
+    LiveLastNamesKept = slot;                                           // not set aside: kept where it is
+    LastNamesNotSetAside = error ? error : (unsigned)ERROR_GEN_FAILURE;
 }
 static void SetAsideLastNames(const char *root, int slot) {
-    char path[MAX_PATH + 160], aside[MAX_PATH + 192];
-    Text p, a;
-    p.Init(path, sizeof(path));
+    wchar_t path[MAX_PATH + 256], aside[MAX_PATH + 256];
+    const unsigned room = sizeof(path) / sizeof(path[0]);
     LiveLastNamesKept = 0;
-    unsigned r = Length(root);
-    p.S(root).S("\\Data\\Last Names\\Virtual Families 2 Last Names - Save ").U((unsigned)slot);
-    a.Init(aside, sizeof(aside));
-    a.S(path).S(" (earlier family).dat");
-    p.S(".dat");
-    if (slot < 1 || slot > 5 || p.n + 1 >= p.cap || a.n + 1 >= a.cap) return;
-    if (LinkAt(path, r + 5) || LinkAt(path, r + 16)) return;           // "\Data", "\Data\Last Names"
-    DWORD at = GetFileAttributesA(path);
-    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;
-    DWORD old = GetFileAttributesA(aside);
-    if ((old != INVALID_FILE_ATTRIBUTES && (old & FILE_ATTRIBUTE_REPARSE_POINT))
-        || !MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        LiveLastNamesKept = slot;                                       // not set aside: kept where it is
+    LastNamesNotSetAside = 0;
+    if (slot < 1 || slot > 5) return;
+    unsigned n = LongPath(root, Length(root), path, room), error = 0;
+    if (!n) { KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE); return; }
+    const unsigned r = n;
+    if (!WideAscii(path, room, n, "\\Data\\Last Names")) { KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE); return; }
+    const unsigned folders[] = { r + 5, r + 16 };                       // "\Data", "\Data\Last Names"
+    for (unsigned i = 0; i < 2; ++i) {
+        wchar_t c = path[folders[i]];
+        path[folders[i]] = 0;
+        DWORD at = AttributesW(path, error);
+        path[folders[i]] = c;
+        if (error) { KeepLastNames(slot, error); return; }
+        if (at == INVALID_FILE_ATTRIBUTES) return;                      // not there: no record to set aside
+        if (at & FILE_ATTRIBUTE_REPARSE_POINT) return;                  // a link: never followed (nor by the wipe)
+    }
+    char number[2] = { (char)('0' + slot), 0 };
+    if (!WideAscii(path, room, n, "\\Virtual Families 2 Last Names - Save ") || !WideAscii(path, room, n, number)) {
+        KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
+        return;
+    }
+    volatile wchar_t *to = aside;                                       // volatile: no CRT memcpy (as Copy)
+    for (unsigned i = 0; i <= n; ++i) to[i] = path[i];
+    unsigned a = n;
+    if (!WideAscii(path, room, n, ".dat") || !WideAscii(aside, room, a, " (earlier family).dat")) {
+        KeepLastNames(slot, ERROR_FILENAME_EXCED_RANGE);
+        return;
+    }
+    DWORD at = AttributesW(path, error);
+    if (error) { KeepLastNames(slot, error); return; }
+    if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;   // none; a link is never moved
+    DWORD old = AttributesW(aside, error);
+    if (error) { KeepLastNames(slot, error); return; }
+    if (old != INVALID_FILE_ATTRIBUTES && (old & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        KeepLastNames(slot, ERROR_CANT_ACCESS_FILE);                    // never moved over a link
+        return;
+    }
+    if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);          // gone meanwhile: nothing left to keep
+    }
 }
 
 static void SetAsideLastNamesOf(int slot) {
@@ -2738,6 +2808,7 @@ static void __fastcall StartOverHook(void *state, void *) {
         if (Begin(t)) {
             t.S("  The earlier family's history was cleared.").NL();
             WipedLines(t);
+            SetAsideLines(t);
             Write(slot, "Start Over", Body);
         }
         gTreeSlot = slot;

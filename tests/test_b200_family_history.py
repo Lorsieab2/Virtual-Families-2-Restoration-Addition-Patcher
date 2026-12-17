@@ -331,8 +331,8 @@ def test_the_wipe_deletes_files_past_max_path(tmp_path):
     goes (the wipe walks by the "\\\\?\\" long-path form), none is left behind and called "in use"; the Backups folder,
     the pictures and the earlier family's Last Names file stay there too; a junction there is never followed; a file
     held open is said with the Windows error it was refused with."""
-    import _winapi
-    harness = _wipe_harness(tmp_path / "build")
+    harness = _wipe_harness(tmp_path / "build")         # skips first where Windows or the toolchain is missing
+    import _winapi                                      # Windows only: after the skip
     short = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
     pad = 203 - len(str(short)) - 1
     assert pad > 0, "the base folder is too deep for the test (use a short --basetemp)"
@@ -490,7 +490,8 @@ LIVE_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat"
 def _start_over_harness(build: Path) -> Path:
     """Start Over's file work, compiled from b200history.cpp into a small harness (VF2_VCVARS32), in StartOverHook's
     order: `start_over_harness.exe <slot folder> <slot>` sets the slot's Last Names record aside (SetAsideLastNames)
-    and then wipes the folder (the real DeleteTree), and prints the record's lines (WipedLines)."""
+    and then wipes the folder (the real DeleteTree), and prints the record's lines (WipedLines, then SetAsideLines:
+    what the set-aside could not do)."""
     vcvars = os.environ.get("VF2_VCVARS32")
     if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
         pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
@@ -508,6 +509,7 @@ def _start_over_harness(build: Path) -> Path:
         "    Text t;\n"
         "    t.Init(lines, sizeof(lines));\n"
         "    WipedLines(t);\n"
+        "    SetAsideLines(t);\n"
         '    printf("%s", lines);\n'
         "    return 0;\n"
         "}\n", encoding="ascii")
@@ -535,13 +537,23 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in rule
     hook = text[text.index("static void __fastcall StartOverHook("):text.index("static bool __fastcall LoadHook(")]
     assert hook.index("SetAsideLastNamesOf(slot);") < hook.index("WipeSlot(slot);")
-    mine = text[text.index("static void SetAsideLastNames("):text.index("static void __fastcall StartOverHook(")]
+    mine = text[text.index("static bool WideAscii("):text.index("static void __fastcall StartOverHook(")]
+    # reached by the wipe's own long-path form (LongPath), so a record past MAX_PATH is never left for it to delete
+    assert "unsigned n = LongPath(root, Length(root), path, room), error = 0;" in mine
+    assert "GetFileAttributesA" not in mine and "MoveFileExA" not in mine
     assert "if (at == INVALID_FILE_ATTRIBUTES || (at & FILE_ATTRIBUTE_REPARSE_POINT)) return;" in mine
-    # a record not set aside is kept by the wipe (LiveLastNamesKept); never through a link (as DeleteTree)
-    assert "|| !MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))" in mine
-    assert "LiveLastNamesKept = slot;" in mine and "if (LinkAt(path, r + 5) || LinkAt(path, r + 16)) return;" in mine
-    assert '"\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save "' in mine
+    # a record not set aside is kept by the wipe (LiveLastNamesKept), whatever stopped it but "not there", and said;
+    # never through a link (as DeleteTree): Data and Data\Last Names are each looked at
+    assert "if (!MoveFileExW(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {" in mine
+    assert "if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);" in mine
+    assert "if (error) { KeepLastNames(slot, error); return; }" in mine
+    assert "LiveLastNamesKept = slot;" in mine and "LastNamesNotSetAside = error" in mine
+    assert 'if (!WideAscii(path, room, n, "\\\\Data\\\\Last Names"))' in mine
+    assert 'const unsigned folders[] = { r + 5, r + 16 };' in mine
+    assert "if (at & FILE_ATTRIBUTE_REPARSE_POINT) return;" in mine
+    assert '"\\\\Virtual Families 2 Last Names - Save "' in mine
     assert '" (earlier family).dat"' in mine
+    assert hook.index("WipedLines(t);") < hook.index("SetAsideLines(t);") < hook.index('Write(slot, "Start Over"')
 
 
 def test_start_over_keeps_the_family_it_started_over_as_the_earlier_family(tmp_path):
@@ -618,7 +630,61 @@ def test_start_over_keeps_the_record_it_could_not_set_aside(tmp_path):
     assert (slot / LIVE_LAST_NAMES).read_bytes() == started_over
     assert (slot / EARLIER_LAST_NAMES).read_bytes() == older
     assert not log.exists()
-    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files"], r.stdout
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
+                                NOT_SET_ASIDE.format("access denied, Windows error 5")], r.stdout
+
+
+NOT_SET_ASIDE = "  Last Names: the family's record could not be set aside ({}); it was kept where it is"
+
+
+@pytest.mark.parametrize("how", ["moved", "earlier file read-only", "record held open"])
+def test_start_over_never_deletes_a_last_names_record_past_max_path(tmp_path, how):
+    """A deep save folder: the slot folder's path is 203 characters (the longest SlotRoot takes), so the Last Names
+    record's path is past MAX_PATH (260). Start Over's set-aside reaches it by the same "\\\\?\\" long-path form as the
+    wipe: the record becomes the "(earlier family)" file byte for byte; or, when it cannot be moved (the older file
+    read-only, the record held open), it is kept where it is, byte for byte, and the record says why. Never deleted."""
+    harness = _start_over_harness(tmp_path / "build")   # skips first where Windows or the toolchain is missing
+    short = tmp_path / "Virtual Families 2 Patcher" / "Save 3"
+    pad = 203 - len(str(short)) - 1
+    assert pad > 0, "the base folder is too deep for the test (use a short --basetemp)"
+    slot = tmp_path / ("d" * pad) / "Virtual Families 2 Patcher" / "Save 3"
+    assert len(str(slot)) == 203
+    live, earlier = _long(slot / LIVE_LAST_NAMES), _long(slot / EARLIER_LAST_NAMES)
+    assert len(str(slot / LIVE_LAST_NAMES)) > 260 and len(str(slot / EARLIER_LAST_NAMES)) > 260
+    older, started_over = b"rule\tfather\r\nused\tAbbott\r\n", bytes(range(256)) + b"\r\nused\tBaker\r\n"
+    log = slot / "Logs/Family History/Family History 1.txt"
+    os.makedirs(_long(log.parent))
+    with open(_long(log), "wb") as f:
+        f.write(b"x")
+    os.makedirs(_long((slot / LIVE_LAST_NAMES).parent))
+    for path, data in ((earlier, older), (live, started_over)):
+        with open(path, "wb") as f:
+            f.write(data)
+    if how == "earlier file read-only":
+        os.chmod(earlier, stat.S_IREAD)
+    held = open(live, "rb") if how == "record held open" else None   # no FILE_SHARE_DELETE: it cannot be moved
+    try:
+        r = subprocess.run([str(harness), str(slot), "3"], capture_output=True, text=True)
+    finally:
+        if held:
+            held.close()
+        os.chmod(earlier, stat.S_IREAD | stat.S_IWRITE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not os.path.exists(_long(log))
+    with open(earlier, "rb") as f:
+        kept_earlier = f.read()
+    if how == "moved":
+        assert kept_earlier == started_over, "set aside byte for byte"
+        assert not os.path.exists(live)
+        assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier family's Last Names file"], r.stdout
+        return
+    with open(live, "rb") as f:
+        assert f.read() == started_over, "kept where it is, never deleted"
+    assert kept_earlier == older
+    why = "access denied, Windows error 5" if how == "earlier file read-only" else \
+        "in use by another program, Windows error 32"
+    assert _lines(r.stdout) == [REMOVED.format("1 file"), "  Kept: the earlier families' Last Names files",
+                                NOT_SET_ASIDE.format(why)], r.stdout
 
 
 @pytest.mark.parametrize("linked", ["Data", "Data/Last Names"])
