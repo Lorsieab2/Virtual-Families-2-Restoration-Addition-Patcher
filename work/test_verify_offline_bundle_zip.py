@@ -991,5 +991,59 @@ class EveryRecordIsVerifiedTests(unittest.TestCase):
         verifier.verify_archive(archive, identities)
 
 
+class HdArtZipsBesideAReleaseWithNoAiIconsTests(unittest.TestCase):
+    """The B213 in-place update's gate: a release with No AI Icons records AND HD art in zips of its own.
+
+    verify_archive's No AI Icons loop once reused the name `path` for each record's file_path, and the HD art check
+    after it was handed that string ("Images/cheat_....png") instead of the archive: the gate crashed with
+    AttributeError: 'str' object has no attribute 'parent' on the first release whose manifest lists hd_art_downloads.
+    The synthetic release here has both, with a small 4x art zip beside it (never the real art)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.files, self.manifest, _exe = _synthetic_bundle()
+        assets = self.manifest["asset_patches"]
+        for index in range(15):
+            row = _record(f"Images/cheat_noai{index:02d}.png", b"PNG no AI %d" % index,
+                          ["core_executable", "cheat_upgrades", "no_ai_icons"], self.files)
+            restore = f"payload/Original/cheat_noai{index:02d}.png"
+            self.files[restore] = b"PNG stock icon %d" % index
+            row.update(restore_source_path=restore, restore_source_sha256=_sha(self.files[restore]),
+                       restore_source_size=len(self.files[restore]),
+                       restore_requires=["core_executable", "cheat_upgrades"])
+            assets.append(row)
+        self.manifest["settings"].append({"id": "no_ai_icons"})
+        # The 4x art, moved out into a zip of its own beside the patcher zip (work/hd_art_zips.py's shape).
+        png = b"\x89PNG 4x art"
+        listing = json.dumps({"format": "vvfp-hd-art-listing", "version": 1, "game": "vf", "scale": 4,
+                              "pictures": [{"source": "Images/a.png", "file": "a.png", "kind": "grid",
+                                            "logical_w": 8, "logical_h": 8, "texture_w": 32, "texture_h": 32,
+                                            "png_sha256": _sha(png)}]}).encode()
+        members = {"hd_art/4x/listing.json": listing, "hd_art/4x/a.png": png}
+        name = f"{SYNTH_ROOT}-HD-Art-vf2-4x.zip"
+        art_zip = self.dir / name
+        with zipfile.ZipFile(art_zip, "w") as zipped:
+            for rel, data in members.items():
+                zipped.writestr(rel, data)
+        self.manifest["hd_art_downloads"] = [{
+            "name": name, "scale": 4, "size": art_zip.stat().st_size, "sha256": _sha(art_zip.read_bytes()),
+            "files": {rel: {"size": len(data), "sha256": _sha(data)} for rel, data in members.items()},
+        }]
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_the_hd_art_check_reads_the_archive_and_the_zip_beside_it(self):
+        self.assertEqual(sum("no_ai_icons" in r["requires"] for r in self.manifest["asset_patches"]), 15)
+        summary = verifier.verify_archive(_write_bundle(self.dir, self.files, self.manifest))
+        self.assertEqual(summary["executable_variants"], len(verifier.EXECUTABLE_VARIANT_REQUIREMENTS))
+
+    def test_a_missing_hd_art_zip_is_still_refused(self):
+        (self.dir / self.manifest["hd_art_downloads"][0]["name"]).unlink()
+        with self.assertRaisesRegex(ValueError, "missing beside"):
+            verifier.verify_archive(_write_bundle(self.dir, self.files, self.manifest))
+
+
 if __name__ == "__main__":
     unittest.main()
