@@ -2027,7 +2027,7 @@ class ToolsTabMixin:
                                             "automatically (Soda I, Soda II...), in the game and the logs")
                 auto_tick.pack(anchor="w", pady=(6, 0))
                 shown_rows.append(("number_names_auto", auto_tick))
-            var = tk.BooleanVar(master=window, value=fix is not None and fix.default)
+            var = tk.BooleanVar(master=window, value=(fix.default if fix is not None else row.questions > 0))
             line = ttk.Frame(frame)
             line.pack(anchor="w", pady=(6, 0))
             tick = ttk.Checkbutton(line, text=row.text, variable=var)
@@ -2041,6 +2041,13 @@ class ToolsTabMixin:
                 choose_names = lambda: self._repair_last_names(window, folder, info)  # noqa: E731
                 ttk.Button(line, text="Choose…", command=choose_names).pack(side="left", padx=(8, 0))
                 window._vf2_choose_names = choose_names  # type: ignore[attr-defined]
+            if fix is None and row.questions:
+                # Nothing decided yet, a question for you (the Virtual Villagers patcher's row of a kind with only
+                # questions): ticked, as its row is; the answers are given with Answer the questions... below.
+                ticks.append((row.id, var))
+                ttk.Label(frame, text=f"{row.label}: {row.note}", wraplength=620, justify="left",
+                          foreground=GRAY_NOTE).pack(anchor="w", padx=(22, 0))
+                continue
             if fix is None:
                 tick.state(["disabled"])
                 ttk.Label(frame, text=f"{row.label}: {row.note}", wraplength=620, justify="left",
@@ -2099,9 +2106,14 @@ class ToolsTabMixin:
         # Villagers patcher's is: "give the name back" (the save folder backed up first; vf2_answered_questions.answer).
         # (Until 2026-12-14: "An answer never changes the save or a log.")
         reconciled = rec if isinstance(rec, vf2_reconcile.Reconciliation) else None
-        asked = answered_questions.questions(reconciled) if reconciled is not None else []
+        # ...and the checklist rows' own questions (Babies lost with their mother: the Virtual Villagers patcher's
+        # plan_lost question; the owner's answer to Q47, "Ask like VV"), asked with them, each with its row's label.
+        lost_asked = answered_questions.log_questions(result)
+        lost_ids = {q.qid for q in lost_asked}
+        lost_row = next((r for r in result.rows if r.id == vf2_log_tools.LOST_ID), None)
+        asked = (answered_questions.questions(reconciled) if reconciled is not None else []) + lost_asked
         held = answered_questions.held_back(reconciled) if reconciled is not None else {}
-        answers: dict[str, str] = {q.qid: vf2_reconcile.DONT_KNOW for q in asked}
+        answers: dict[str, str] = {q.qid: q.default for q in asked}
         answered_state: dict = {"changed": {}, "cleared": set(), "asked_again": set()}
         ttk.Label(frame, text="Contradictions the read-only reconciliation found (asked; your answers are kept and "
                               "written in the Family History log; only \"give the name back\" renames anyone, after a "
@@ -2109,12 +2121,17 @@ class ToolsTabMixin:
                   font=("Segoe UI", 9, "bold"), wraplength=640, justify="left").pack(anchor="w", pady=(12, 0))
         if isinstance(rec, Exception):
             questions_note = f"The reconciliation could not run: {lp.shown_path(rec)}"
-        elif asked:
-            questions_note = (f"{len(asked)} contradiction(s) between the save, its previous save and the Family "
-                              "History log. Answer them with the button below; \"Don't know (leave it)\" changes "
-                              "nothing and asks again next time.")
+        elif any(q.qid not in lost_ids for q in asked):
+            questions_note = (f"{len([q for q in asked if q.qid not in lost_ids])} contradiction(s) between the save, "
+                              "its previous save and the Family History log. Answer them with the button below; "
+                              "\"Don't know (leave it)\" changes nothing and asks again next time.")
+        elif lost_asked:
+            questions_note = "No contradiction waits for your answer."
         else:
             questions_note = "No question waits for your answer."
+        if lost_asked:
+            questions_note += (f" The rows above ask {len(lost_asked)} question(s) too, with the same button: only "
+                               "\"Yes\" adds anything, when you press Repair (the save folder is backed up first).")
         ttk.Label(frame, text=questions_note, wraplength=620, justify="left", foreground=GRAY_NOTE).pack(
             anchor="w", padx=(22, 0))
         questions_row = ttk.Frame(frame)
@@ -2177,20 +2194,43 @@ class ToolsTabMixin:
                     + ("on." if auto_var.get() else "off."))
 
         def answering() -> bool:
-            return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked)
+            """The reconciliation's questions answered, changed or cleared (the rows' questions: lost_given)."""
+            return (any(not answered_questions.dont_know(answers.get(q.qid)) for q in asked if q.qid not in lost_ids)
                     or bool(answered_state["changed"]) or bool(answered_state["cleared"]))
+
+        def lost_given(ids: list[str]) -> dict[str, str]:
+            """The answers to the Babies lost with their mother row's questions, other than "Don't know": carried out
+            by its Repair, and only when it is ticked (the Virtual Villagers patcher applies and keeps the answers of
+            the ticked kinds only)."""
+            if vf2_log_tools.LOST_ID not in ids:
+                return {}
+            return {q.qid: answers[q.qid] for q in lost_asked if not answered_questions.dont_know(answers.get(q.qid))}
 
         def start() -> None:
             # A Repair as the Virtual Villagers patcher's: it always runs, whatever is ticked or answered, and backs
             # the save folder up first (vv_log_tools.approve_repair); the setting and the answers are kept after it.
             ids = [fix_id for fix_id, var in ticks if var.get()]
+            row_answers = lost_given(ids)
+            if not row_answers and lost_row is not None and lost_row.fix is None and vf2_log_tools.LOST_ID in ids:
+                ids.remove(vf2_log_tools.LOST_ID)   # only its questions, none answered: nothing to do
+            # An answer kept before and changed or cleared in Answered questions is carried out as it is now, never as
+            # it was kept (a cleared one as "Don't know"): the repair reads the kept answers, then these (Codex on
+            # #773).
+            pending = {**answered_state["changed"],
+                       **{qid: vf2_reconcile.DONT_KNOW for qid in answered_state["cleared"]}}
+            if pending and vf2_log_tools.LOST_ID in ids and not any(
+                    r.id == vf2_log_tools.LOST_ID
+                    for r in vf2_log_tools.check(folder, info.slot, answers={**pending, **row_answers}).repairs):
+                ids.remove(vf2_log_tools.LOST_ID)   # its repair was only the answers now changed or cleared
+            row_answers = {**pending, **row_answers}
             numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
             try:
                 done = None
                 if ids:
                     try:
                         done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                                   lambda: vf2_log_tools.repair(folder, info.slot, ids))
+                                                   lambda: vf2_log_tools.repair(folder, info.slot, ids,
+                                                                                answers=row_answers))
                     except vf2_log_tools.NothingToRepair:
                         pass                    # what was ticked has nothing left to do: a Repair all the same
                 if done is not None:
@@ -2217,6 +2257,32 @@ class ToolsTabMixin:
             if done is not None:
                 self._log_history_links("Repair Saves & Logs", folder, [info.slot])
             message = [report]
+            if done is not None and row_answers:
+                # The answers carried out are kept once the repair is done (a repair that fails keeps none): in the
+                # slot's Log Decisions file, not asked again, and in the Run Log.
+                kept = [q for q in lost_asked if q.qid in row_answers]
+                family = reconciled.family if reconciled else (result.family or None)
+                # They are kept under the questions as asked, before the repairs just run renamed anyone (Give last
+                # names to everyone in the family tree...): each of those renames is kept beside them as an alias
+                # entry, as a name given back is, so an answer follows its mother to her new name (Codex on #773).
+                moved = {(old, head, body, sex): new for old, new, _age, sex, head, body in done.people_renamed()
+                         if new and new != old}
+                try:
+                    lines = answered_questions.keep(folder, info.slot, family, kept, answers, renamed=moved)
+                except OSError as exc:
+                    error = lp.shown_path(exc)
+                    self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers about babies lost with their "
+                                     f"mother were not kept ({error}); what they added is in the repair above.\n")
+                    message.append(f"Your answers about babies lost with their mother could not be kept ({error}); "
+                                   "what they added stays added.")
+                else:
+                    if lines:
+                        where = answered_questions.path(folder, info.slot).relative_to(folder)
+                        self._append_log(f"Repair Saves & Logs: {_who(info)}: your answers about babies lost with "
+                                         f"their mother, kept in {where} (what they added is in the repair above):\n"
+                                         + "".join(f"  {line}\n" for line in lines))
+                        message.append(f"Your answers about babies lost with their mother: {len(lines)} (kept, and "
+                                       "not asked again; see Answered questions; listed in the Run Log).")
             failed = None
             if answering():
                 # The answers, carried out as the Virtual Villagers patcher's are (its vv_log_tools.approve_repair):
@@ -2229,7 +2295,11 @@ class ToolsTabMixin:
                 family = reconciled.family if reconciled else None
                 # The repairs just run may have renamed a family member a question names (Give last names to everyone
                 # in the family tree...): the name is given back to them under their new name.
-                targets = answered_questions.retarget(asked, done.people_renamed()) if done is not None else asked
+                # The rows' own questions are not among them: only their ticked row's repair, once done, keeps those
+                # (above; Codex on #773).
+                reconciled_asked = [q for q in asked if q.qid not in lost_ids]
+                targets = (answered_questions.retarget(reconciled_asked, done.people_renamed()) if done is not None
+                           else reconciled_asked)
 
                 def work():
                     return answered_questions.answer(folder, info.slot, family, targets, answers,
@@ -2318,7 +2388,7 @@ class ToolsTabMixin:
                 return
             close()
             refresh = getattr(parent, "_vf2_refresh", None)
-            if failed is None and answering() and callable(refresh):
+            if failed is None and (answering() or row_answers) and callable(refresh):
                 refresh()                   # the picker's line, with the answers now kept
             messagebox.showinfo("Repair Saves & Logs", "\n\n".join(message), parent=parent)
 
@@ -2357,12 +2427,18 @@ class ToolsTabMixin:
                               "changes nothing in the save. Every answer kept is written in the Family History log's "
                               "Repaired record, with the game closed.",
                   wraplength=640, justify="left").pack(anchor="w")
+        if any(question.label is not None for question in asked):
+            ttk.Label(frame, text="A \"Yes\" to a row's question (Babies lost with their mother) is different: Repair "
+                                  "adds what it says to the Family History log, the save folder backed up first, and "
+                                  "then keeps your answer.", wraplength=640, justify="left").pack(anchor="w",
+                                                                                                 pady=(4, 0))
         chosen: dict[str, tuple] = {}
         for question in asked:
-            ttk.Label(frame, text=f"Reconciliation: {question.text}", wraplength=640, justify="left").pack(
+            # The Virtual Villagers patcher's "<kind label>: <question>" for a row's question.
+            label = "Reconciliation" if question.label is None else question.label
+            ttk.Label(frame, text=f"{label}: {question.text}", wraplength=640, justify="left").pack(
                 anchor="w", pady=(8, 0))
-            var = tk.StringVar(master=window, value=question.shown_of(answers.get(question.qid,
-                                                                                  vf2_reconcile.DONT_KNOW)))
+            var = tk.StringVar(master=window, value=question.shown_of(answers.get(question.qid, question.default)))
             ttk.Combobox(frame, textvariable=var, values=question.options, state="readonly", width=60).pack(anchor="w")
             chosen[question.qid] = (question, var)
 
@@ -2434,7 +2510,9 @@ class ToolsTabMixin:
                 widget.destroy()
             start = page["n"] * answered_questions.PAGE
             for row in rows[start:start + answered_questions.PAGE]:
-                ttk.Label(body, text=f"Reconciliation: {row.text}", wraplength=700, justify="left").pack(
+                label = (vf2_log_tools.LOST_LABEL if row.ident.startswith(vf2_log_tools.LOST_QID + "|")
+                         else "Reconciliation")
+                ttk.Label(body, text=f"{label}: {row.text}", wraplength=700, justify="left").pack(
                     anchor="w", pady=(10, 0))
                 status = ("Asked again in this Repair (Answer the questions)." if row.ident in asked_again
                           else row.status())

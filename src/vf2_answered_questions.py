@@ -7,9 +7,11 @@ The Virtual Villagers patcher's owner (v1.35.80): "once I answer a question it s
 answered questions section where I can change the answer)".
 
 ASKED. Repair Saves & Logs asks every question the reconciliation (vf2_reconcile) finds, with its choices and "Don't
-know (leave it)", which stays chosen until the player picks another. "Don't know" -- any answer that begins "Don't
-know" -- is never kept: it is the only answer that is asked again. Any other answer is kept when Repair is pressed,
-and the question is not asked again: the reconciliation shows it as a note, "You answered: ...".
+know (leave it)", which stays chosen until the player picks another; and, beside them, the question its checklist's
+"Babies lost with their mother" row asks (vf2_log_tools LostQuestion, `log_questions`; the Virtual Villagers patcher's
+plan_lost question, with its "Don't know (add nothing)"), kept here the same way. "Don't know" -- any answer that
+begins "Don't know" -- is never kept: it is the only answer that is asked again. Any other answer is kept when Repair
+is pressed, and the question is not asked again: the reconciliation shows it as a note, "You answered: ...".
 
 THE FILE. One per save slot, the patcher's own (the game never reads it):
 
@@ -62,10 +64,11 @@ Villagers patcher (src/vv_log_tools.py approve_repair, src/vv_reconcile.py remem
      answer, so every question is asked again (VV: "a failed rename keeps no answer");
   4. every answer kept, changed or cleared is written in the Family History log's "Repaired" record (repaired_record:
      the Virtual Villagers patcher's Repairs log record of its answers).
-Every other answer changes nothing in the save. (Until 2026-12-14 this said: "Answering never changes the
-save, its copies or a log: this file is the only one written. An answer such as "give the name back" is kept, not
-carried out (the Virtual Villagers patcher renames; this reconciliation only reads)." The owner's answer to Q59 changed
-that.)
+Every other answer changes nothing in the save. The Babies lost with their mother row's answers change only the
+Family History log: the babies are added by the Repair the answer was given in (vf2_log_tools.repair with the
+answers), before the answer is kept. (Until 2026-12-14 this said: "Answering never changes the save, its copies or a
+log: this file is the only one written. An answer such as "give the name back" is kept, not carried out (the Virtual
+Villagers patcher renames; this reconciliation only reads)." The owner's answer to Q59 changed that.)
 """
 from __future__ import annotations
 
@@ -198,6 +201,12 @@ class Question:
     english: str
     options_en: list[str]
     rename: tuple | None = None     # a "rename" question's vf2_reconcile.Finding.rename: whom give_names_back renames
+    label: str | None = None        # the checklist row that asks it (None: the reconciliation)
+
+    @property
+    def default(self) -> str:
+        """The answer chosen until the player picks another: its "Don't know"."""
+        return next((o for o in self.options_en if dont_know(o)), "Don't know (leave it)")
 
     def english_of(self, shown: str) -> str:
         """The English of the choice shown (a choice that is not one: as it is)."""
@@ -208,12 +217,23 @@ class Question:
 
 
 def _question(f, text, tr=T) -> Question:
-    return Question(f.qid, text, f.choices(tr), f.question(E), f.choices(E), getattr(f, "rename", None))
+    return Question(f.qid, text, f.choices(tr), f.question(E), f.choices(E),
+                    rename=getattr(f, "rename", None))
 
 
 def questions(rec, tr=T) -> list[Question]:
     """The reconciliation's questions not answered yet, numbered as its report numbers them."""
     return [_question(f, f"{n}. {f.text(tr)}", tr) for n, f in enumerate(rec.questions, 1)]
+
+
+def log_questions(result, tr=T) -> list[Question]:
+    """The questions Repair Saves & Logs' checklist rows ask (vf2_log_tools.CheckResult.questions, not answered yet),
+    each with its row's label, as the Virtual Villagers patcher asks its kinds' questions ("<kind label>:
+    <question>")."""
+    import vf2_log_tools
+    return [Question(q.qid, q.question(tr), q.choices(tr), q.question(E), q.choices(E),
+                     label=vf2_log_tools.LOST_LABEL)
+            for q in getattr(result, "questions", None) or []]
 
 
 def held_back(rec, tr=T) -> dict[str, tuple[Question, str]]:
@@ -387,11 +407,19 @@ def _keep(folder: Path, slot: int, family: str | None, asked: list[Question], an
         else:
             lines.append(E("answers.log_answered", "Answered: {question} -- {answer}", question=_short(q.english),
                            answer=verdict))
+    # The renames, as alias entries: one per (name, head, body), so the file never grows by a rename kept again. A new
+    # one for a name replaces the older one; and a family member renamed to a name an alias of the file carries away
+    # (Ann -> Beth kept, then Beth -> Ann) has that name now, so that alias goes (Codex on #773). A chain across
+    # Repairs (Ann -> Beth, then Beth -> Clara) stays as its links, which forward follows to the name now.
     known = _aliases_of(out)
-    added = [{"kind": ALIAS_KIND, "family": family, "name": key[0], "head": key[1], "body": key[2], "field": new,
-              "verdict": "renamed", "edited": False, "date": when}
+    fresh = {tuple(key[:3]): {"kind": ALIAS_KIND, "family": family, "name": key[0], "head": key[1], "body": key[2],
+                              "field": new, "verdict": "renamed", "edited": False, "date": when}
              for key, new in sorted((renamed or {}).items(), key=lambda kv: (str(kv[0]), kv[1]))
-             if new and new != key[0] and known.get(tuple(key[:3])) != (new, key[1], key[2])]
+             if new and new != key[0] and known.get(tuple(key[:3])) != (new, key[1], key[2])}
+    added = list(fresh.values())
+    gone = set(fresh) | {(d["field"], d["head"], d["body"]) for d in added}
+    out = [d for d in out
+           if not (d.get("kind") == ALIAS_KIND and (d.get("name"), d.get("head"), d.get("body")) in gone)]
     out += added
     if lines or added:
         _write(target, out)

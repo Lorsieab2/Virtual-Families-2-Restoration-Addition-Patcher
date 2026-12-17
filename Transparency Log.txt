@@ -374,8 +374,14 @@ Changelog
   living mother at home is expecting by, where these name them (with the
   Up to 28 Children and other data files re-matched to the save; an "In the
   save" line per field in their Renamed record); only then are the answers
-  kept, and a failure puts every file back and keeps no answer. Every other
-  answer leaves the save and its previous save unchanged.
+  kept, and a failure puts every file back and keeps no answer. The "Babies
+  lost with their mother" row's question (asked when only the Family History
+  log hints that a mother died expecting, or namesakes share her name and
+  looks): "Yes" adds her Death record's Nursing line and a Lost before birth
+  record after it to the Family History log, as Repair Saves & Logs does
+  (backup first, game closed), and only then is the answer kept in the file
+  above; "Don't know" writes nothing. Every other answer leaves the save and
+  its previous save unchanged.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
   when ticked; game closed; backup first) writes the new names into the save,
   the Names and Last Names files, the Family History log, the Up to 28
