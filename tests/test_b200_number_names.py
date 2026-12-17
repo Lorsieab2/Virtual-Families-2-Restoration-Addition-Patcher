@@ -44,7 +44,7 @@ from test_b200_last_names import (NAME, SAVE_FOLDER, Family, _handler, _installe
                                   core_exe_bytes)
 
 VCVARS = os.environ.get("VF2_VCVARS32")
-HARNESS_CHECKS = 41
+HARNESS_CHECKS = 45
 LASTNAMES = (NATIVE / "b200lastnames" / "b200lastnames.cpp")
 
 
