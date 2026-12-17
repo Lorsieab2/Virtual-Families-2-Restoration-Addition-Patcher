@@ -511,9 +511,11 @@ static void LogEnd() {
 
 // ---------------------------------------------------------------- a file that could not be set aside
 // A new family's set-aside (SetAside, below) of the earlier family's Last Names record, and of its Number Names file
-// (the numbers it gave, docs/NUMBER_NAMES.md), can fail: the "(earlier family)" file read-only, open elsewhere, or a
-// link. The earlier family's file then stays where it is, byte for byte: nothing of the new family is ever added to
-// it, and no file is ever started over it. The new family's own lines go to a file of their own beside it instead,
+// (the numbers it gave, docs/NUMBER_NAMES.md), can fail: the file open in another program, or its folder read-only.
+// (An older "(earlier family)" file never stops it, and is never replaced: the file then goes to the first free
+// numbered "(earlier family) <k>.dat", AsideTarget; before 2026-12-17 it replaced that older file, and a read-only,
+// open or linked one stopped the move.) The earlier family's file then stays where it is, byte for byte: nothing of
+// the new family is ever added to it, and no file is ever started over it. The new family's own lines go to a file of their own beside it instead,
 // the waiting file
 //   "... - Save <N> (waiting to be set aside).dat"
 // (the same format; LoadRecord reads the Last Names one and every line is added to it while it is there, and
@@ -578,6 +580,16 @@ static bool NumberedAside(const char *path, char *out, unsigned cap) {
     return false;
 }
 
+// Where the earlier family's file `path` is set aside: "... (earlier family).dat" (`aside`) when no file is there,
+// else the first free numbered "... (earlier family) <k>.dat" (NumberedAside). An earlier family's file is never
+// replaced by a newer one: the move never replaces anything (no MOVEFILE_REPLACE_EXISTING). False: no name is free.
+static bool AsideTarget(const char *path, const char *aside, char *out, unsigned cap) {
+    out[0] = 0;
+    if (Exists(aside) ? NumberedAside(path, out, cap) : Append(out, 0, cap, aside) + 1 < cap) return true;
+    SetLastError(ERROR_ALREADY_EXISTS);                 // for the log: no name left beside it
+    return false;
+}
+
 static void MakeFolders(char *path) {
     for (unsigned i = 0; path[i]; ++i) {
         if (path[i] != '\\' || i < 3) continue;
@@ -613,8 +625,8 @@ static void LogNotSetAside(unsigned k, const char *what, const char *path, const
     LogS(kKindLines[k]);
     LogS(" of the family playing now are written to \"");
     LogS(waiting);
-    LogS("\" instead until it can be moved; that is tried again at each new family member, load and save. Make that "
-         "\"(earlier family)\" file writable (not read-only, not open elsewhere) to let it.");
+    LogS("\" instead until it can be moved; that is tried again at each new family member, load and save. Close any "
+         "program that has the file open (or make its folder writable) to let it.");
     LogEnd();
 }
 
@@ -678,11 +690,12 @@ static bool Waiting(int slot, const char *what) {
     bool queued = Exists(waiting);
     if (!queued && !Blocked[k][slot]) return false;
     if (Exists(path)) {
-        if (!vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        char to[MAX_PATH + 176];
+        if (!AsideTarget(path, aside, to, sizeof(to)) || !vf2_long_MoveFileEx(path, to, MOVEFILE_WRITE_THROUGH)) {
             DWORD err = GetLastError();
             if (!WaitLogged[k][slot]) {
                 WaitLogged[k][slot] = true;
-                LogNotSetAside(k, what, path, aside, waiting, err, true);
+                LogNotSetAside(k, what, path, to, waiting, err, true);
             }
             Blocked[k][slot] = true;
             if (!queued) WriteWaiting(k, waiting);    // removed (a wipe) or never written: again, so it outlives the game
@@ -692,7 +705,7 @@ static bool Waiting(int slot, const char *what) {
         LogS("Set aside now: ");
         LogEarlier(k, what, path);
         LogS(" was moved to \"");
-        LogS(aside);
+        LogS(to);
         LogS("\".");
         LogEnd();
     }
@@ -789,8 +802,9 @@ static void LoadRecord(int slot) {
 
 // A NEW FAMILY in the slot (a new game, Start Over, after Evict Family: CAdoptionScene's StartFamilyTree call): the
 // earlier family's record -- its rules and the names it used -- is not this family's. It is moved aside, never
-// deleted, to "...Save <N> (earlier family).dat" beside it (replacing an older one there), so the new family starts
-// with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
+// deleted, to "...Save <N> (earlier family).dat" beside it, or, when an older one is there, to the first free numbered
+// "...Save <N> (earlier family) <k>.dat" (AsideTarget: an earlier family's file is never replaced), so the new family
+// starts with the defaults, whether or not the Family History DLL (which empties the slot's folder for a new family) is on.
 // The Number Names file (the numbers the earlier family gave) is set aside the same way while numbering is on.
 // A file that cannot be moved stays where it is, unchanged, and waits (Waiting, above): the new family's lines go to
 // the waiting file. A new family while an earlier one still waits: the file stays as it is, the waiting lines of the
@@ -836,10 +850,11 @@ static void SetAside(int slot, const char *what) {
         return;
     }
     if (vf2_long_GetFileAttributes(path) == INVALID_FILE_ATTRIBUTES) return;
-    if (vf2_long_MoveFileEx(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
+    char to[MAX_PATH + 176];
+    if (AsideTarget(path, aside, to, sizeof(to)) && vf2_long_MoveFileEx(path, to, MOVEFILE_WRITE_THROUGH)) return;
     DWORD err = GetLastError();
     WaitLogged[k][slot] = true;
-    LogNotSetAside(k, what, path, aside, waiting, err, false);
+    LogNotSetAside(k, what, path, to, waiting, err, false);
     StartWaiting(slot, k, waiting);
 }
 

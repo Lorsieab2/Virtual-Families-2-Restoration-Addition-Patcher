@@ -66,7 +66,10 @@ The Maid's and Gardener's names go with the family: a new family's record starts
 new ones. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
 the earlier family's record aside to `... - Save <N> (earlier family).dat` (never deleted; the DLL does it at the new
 family's StartFamilyTree call, so it does not rely on the Family History DLL), and the new family starts with the
-defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
+defaults. An earlier family's file is never replaced by a newer one (the owner, 2026-12-17): when an
+`(earlier family)` file is already there, the record goes to the first free numbered `... - Save <N> (earlier
+family) <k>.dat` (k = 2, 3, ...) instead, and the move never replaces anything (b200lastnames.cpp AsideTarget).
+(Before 2026-12-17 the record replaced the older `(earlier family)` file, and that older family's record was lost.) A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
 parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
 Delete. The Family History DLL's wipe of that folder for a new game in a used slot removes it with the old family's
@@ -76,12 +79,12 @@ DLL's new-family / Start Over wipe of that folder removes it with the old family
 patcher's record goes with Start Over)".)
 Every wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
 record's `Kept:` line says so. Start Over sets the record aside first, by the same rule (b200history.cpp
-StartOverHook, SetAsideLastNames: the record replaces an older `(earlier family)` file; with no record an older one
-stays as it is), so after Start Over the `(earlier family)` file is the family that was started over, as after a new
-family in a used slot; the new family's StartFamilyTree call then finds no record to move. (Written before
+StartOverHook, SetAsideLastNames: the record goes to `(earlier family)`, or to the first free numbered
+`(earlier family) <k>.dat` when one is there, never over it; with no record nothing is moved), so the family that
+was started over is kept as an earlier family, as after a new family in a used slot; the new family's StartFamilyTree call then finds no record to move. (Written before
 2026-12-15, and wrong since: "On Start Over the wipe comes first, so the family that was started over leaves no new
 `(earlier family)` file: an earlier one stays." Start Over now sets the record aside before it wipes.)
-A record Start Over cannot move (the `(earlier family)` file read-only or open elsewhere) stays where it is, and
+A record Start Over cannot move (open in another program, its folder read-only) stays where it is, and
 the wipe keeps it too (LiveLastNamesKept; the `Kept:` line counts it with the `(earlier family)` file); so does the
 next family's wipe when its founder is adopted (b200history.cpp WipeForNewFamily: after a Start Over, read from the
 slot's log, so also when the game was closed in between, the slot's own record is kept as it is). As
@@ -89,11 +92,11 @@ the wipe, the set-aside never goes through a link or junction: with `Data` or `D
 The set-aside reaches the record by the wipe's own long-path form (`\\?\`, b200history.cpp LongPath), so a record
 past MAX_PATH (260 characters) in a deep save folder is set aside like any other. Whenever the record cannot be looked
 at or moved for any reason but "not there", it is kept where it is, and the Start Over record says so: "Last Names:
-the family's record could not be set aside (access denied, Windows error 5); it was kept where it is". (Before
+the family's record could not be set aside (in use by another program, Windows error 32); it was kept where it is". (Before
 2026-12-17 the set-aside used the plain path: past MAX_PATH it found no record, and the long-path wipe deleted it.)
 
-When the DLL's own set-aside at a new family's StartFamilyTree call fails (the `(earlier family)` file read-only, open
-elsewhere, or a link), the earlier family's record stays where it is, byte for byte: nothing of the new family is
+When the DLL's own set-aside at a new family's StartFamilyTree call fails (the record open in another program, or its
+folder read-only; an older `(earlier family)` file no longer stops it), the earlier family's record stays where it is, byte for byte: nothing of the new family is
 ever added to it and no record is started over it (b200lastnames.cpp SetAside, Waiting). The new family's
 record is the waiting file beside it instead, `... - Save <N> (waiting to be set aside).dat` (the record's format,
 started with just its header): its rules are the defaults, and every line of its own (the last names it uses, the
