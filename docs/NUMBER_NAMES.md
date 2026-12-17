@@ -35,7 +35,9 @@ not installed (`vf2lastnames_b200.dll` reads a missing ini or key as off), so no
 UTF-8: `VF2 NUMBER NAMES v1`, then `auto<TAB>on` or `auto<TAB>off`, then `used<TAB><name without its number><TAB><n>`
 lines. It lives in the slot's patcher folder, beside the Last Names record. A file whose first line is not the header
 is never replaced. A new family in the slot (StartFamilyTree) moves the earlier family's file aside to
-"...Save <N> (earlier family).dat", as the Last Names DLL does with its record. When that move fails, the earlier
+"...Save <N> (earlier family).dat", or to the first free numbered "...Save <N> (earlier family) <k>.dat" when one is
+there (an earlier family's file is never replaced: the owner, 2026-12-17), as the Last Names DLL does with its
+record. When that move fails, the earlier
 family's file is kept unchanged and never given a number of the new family's: the new family's numbers wait in
 "...Save <N> (waiting to be set aside).dat" until it can be moved, as the Last Names record's (docs/LAST_NAMES.md).
 Repair Saves & Logs shows a "Waiting to be set aside" box above its numbering rows while it waits (the files and the

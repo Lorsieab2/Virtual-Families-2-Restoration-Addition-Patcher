@@ -278,8 +278,9 @@ stands.
   `Data\Number Names\Virtual Families 2 Number Names - Save <N> (earlier family).dat`, the waiting file `... (waiting
   to be set aside).dat` and the numbered `... (earlier family) <k>.dat` files, are kept by every wipe too
   (b200history.cpp KeptNumberNames; Codex on #777); after each load and
-  save this DLL asks the Last Names DLL to try the move again (`B200LastNames_Retry`). Start Over first moves the family's Last Names record over that `(earlier family)` file (as a new
-  family does; docs/LAST_NAMES.md), so it is the family that was started over. The Start Over record says what it
+  save this DLL asks the Last Names DLL to try the move again (`B200LastNames_Retry`). Start Over first moves the family's Last Names record to that `(earlier family)` file, or to the first
+  free numbered `(earlier family) <k>.dat` when one is there, never over it (as a new family does; docs/LAST_NAMES.md),
+  so the family that was started over is kept as an earlier family. The Start Over record says what it
   removed and kept; the new family's log opens with
   `Start Over 1` (after a Start Over) and `Generation 1`. Its `Kept:` line (and a new family's) names everything
   kept: `the Backups folder` when `Save <N>\` has one, else `a Backups folder` when only a deeper one (such as

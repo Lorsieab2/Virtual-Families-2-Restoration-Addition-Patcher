@@ -2029,12 +2029,10 @@ class ToolsTabMixin:
                     "kept unchanged and is not this family's. This family's numbers and its numbering setting are in "
                     f"the waiting file, {numbers_waits.path.name}, line by line below, and Repair writes there too. "
                     "The patch sets the file aside and makes the waiting file this family's Number Names file at the "
-                    "next load or save once it can (vf2lastnames.log beside the patch says why it could not; make the "
-                    "\"(earlier family)\" file writable to let it).")
+                    "next load or save once it can (vf2lastnames.log beside the patch says why it could not; close any "
+                    "program that has the file open to let it).")
             if numbers_waits.numbered:
-                count = len(numbers_waits.numbered)
-                who = "the family" if count == 1 else f"the {count} families"
-                numbers_text += (f" The numbers of {who} that began while it waited are kept in "
+                numbers_text += (" The numbers of earlier families are kept, unchanged, in "
                          + ", ".join(p.name for p in numbers_waits.numbered) + ".")
             numbers_waiting_var.set(numbers_text)
             for waiting_line in numbers_waits.lines or ["(no lines yet)"]:
@@ -2919,12 +2917,10 @@ class ToolsTabMixin:
                     "unchanged and is not this family's. This family's rules and last names are in the waiting file, "
                     f"{waits.path.name}, line by line below, and Apply writes there too. The patch sets the record "
                     "aside and makes the waiting file this family's record at the next load or save once it can "
-                    "(vf2lastnames.log beside the patch says why it could not; make the \"(earlier family)\" file "
-                    "writable to let it).")
+                    "(vf2lastnames.log beside the patch says why it could not; close any program that has the record "
+                    "open to let it).")
             if waits.numbered:
-                count = len(waits.numbered)
-                who = "the family" if count == 1 else f"the {count} families"
-                text += (f" The lines of {who} that began while it waited are kept in "
+                text += (" The lines of earlier families are kept, unchanged, in "
                          + ", ".join(p.name for p in waits.numbered) + ".")
             waiting_var.set(text)
             for line in waits.lines or ["(no lines yet)"]:

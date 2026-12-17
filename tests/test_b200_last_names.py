@@ -973,21 +973,37 @@ class _Session:
         assert self.p.wait(timeout=60) == 0
 
 
-def _set_aside_folder(tmp_path: Path, blocked: bool):
+# Another program holding a file open (Python's open: no FILE_SHARE_DELETE), so it cannot be moved (Windows error 32)
+# but can still be read. Since 2026-12-17 an older "(earlier family)" file never blocks a set-aside (the file goes to
+# the first free numbered "(earlier family) <k>.dat", never over it), so a held record is what keeps one waiting.
+_HELD: dict = {}
+
+
+def _hold(path: Path):
+    _HELD[path] = open(path, "rb")
+
+
+def _release(path: Path):
+    held = _HELD.pop(path, None)
+    if held:
+        held.close()
+
+
+def _set_aside_folder(tmp_path: Path, blocked: bool, older: bool = True):
     save, dll = tmp_path / "save", tmp_path / "dll"
     folder = save / WAIT_FOLDER
     folder.mkdir(parents=True)
     dll.mkdir()
     (folder / LIVE).write_bytes(EARLIER)
-    (folder / ASIDE).write_bytes(OLDER)
+    if older:
+        (folder / ASIDE).write_bytes(OLDER)
     if blocked:
-        os.chmod(folder / ASIDE, stat.S_IREAD)
+        _hold(folder / LIVE)
     return save, dll, folder
 
 
 def _unblock(folder: Path):
-    if (folder / ASIDE).exists():
-        os.chmod(folder / ASIDE, stat.S_IREAD | stat.S_IWRITE)
+    _release(folder / LIVE)
 
 
 def _log(dll: Path) -> str:
@@ -997,12 +1013,13 @@ def _log(dll: Path) -> str:
 
 
 def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_it(set_aside_harness, tmp_path):
-    """The "(earlier family)" file is read-only, so the founder's StartFamilyTree call cannot move the earlier family's
-    record: it stays byte for byte, nothing is added to it, and the log says which file, the Windows error, and that it
-    was kept unchanged. The new family's lines are written to "... (waiting to be set aside).dat" beside it (a record
-    of its own: its rules the defaults, never the earlier family's), each one logged. Once the file is writable again,
-    the next family member's set-aside retry moves the record over the "(earlier family)" file and the waiting file
-    becomes the new family's record."""
+    """Another program holds the earlier family's record open, so the founder's StartFamilyTree call cannot move it:
+    it stays byte for byte, nothing is added to it, and the log says which file, where it was to go (the first free
+    numbered "(earlier family) 2.dat": an older "(earlier family)" file is there), the Windows error, and that it was
+    kept unchanged. The new family's lines are written to "... (waiting to be set aside).dat" beside it (a record of
+    its own: its rules the defaults, never the earlier family's), each one logged. Once it is let go, the next family
+    member's set-aside retry moves the record to "(earlier family) 2.dat" (the older file stays as it is) and the
+    waiting file becomes the new family's record."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     s = _Session(set_aside_harness["steps"], save, dll)
     try:
@@ -1017,8 +1034,9 @@ def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_i
         assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE, WAITING])
         assert (folder / WAITING).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
         log = _log(dll)
+        second = folder / SIDE.format(k=2)
         assert f'Not set aside: the earlier family\'s Last Names record "{folder / LIVE}" could not be moved to ' \
-               f'"{folder / ASIDE}" (Windows error 5' in log
+               f'"{second}" (Windows error 32' in log
         assert "The earlier family's record was kept unchanged." in log
         assert f'"{folder / WAITING}"' in log
         for name in (zoe, bob):
@@ -1029,12 +1047,12 @@ def test_a_new_family_whose_earlier_record_cannot_be_set_aside_never_writes_to_i
         _unblock(folder)
         s.close()
     cy = third.partition(" ")[2]
-    assert (folder / ASIDE).read_bytes() == EARLIER              # set aside now, byte for byte
+    assert second.read_bytes() == EARLIER                        # set aside now, byte for byte
+    assert (folder / ASIDE).read_bytes() == OLDER                # the older one never replaced
     assert not (folder / WAITING).exists()
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
     log = _log(dll)
-    assert f'Set aside now: the earlier family\'s Last Names record "{folder / LIVE}" was moved to "{folder / ASIDE}"' \
-           in log
+    assert f'Set aside now: the earlier family\'s Last Names record "{folder / LIVE}" was moved to "{second}"' in log
     assert f'The lines that waited in "{folder / WAITING}" are now the record "{folder / LIVE}"' in log
 
 
@@ -1066,15 +1084,17 @@ def test_a_deep_save_folder_keeps_the_record(set_aside_harness, tmp_path):
         assert zoe in L.POOL and bob in L.POOL and bob != zoe
     finally:
         s.close()
-    assert _long(folder / ASIDE).read_bytes() == EARLIER                      # set aside, byte for byte
+    second = SIDE.format(k=2)                                                 # the older one is never replaced
+    assert _long(folder / second).read_bytes() == EARLIER                     # set aside, byte for byte
+    assert _long(folder / ASIDE).read_bytes() == OLDER
     assert _long(folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
-    assert sorted(p.name for p in _long(folder).iterdir()) == sorted([LIVE, ASIDE])   # no temporary file left
+    assert sorted(p.name for p in _long(folder).iterdir()) == sorted([LIVE, ASIDE, second])   # no temporary file
     assert "Not set aside" not in _log(dll) and "could not" not in _log(dll)
 
 
 def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_path):
-    """The Family History DLL's call after each load and save (B200LastNames_Retry): once the "(earlier family)" file
-    is writable, the record is moved and the waiting file becomes the record, with no new family member needed."""
+    """The Family History DLL's call after each load and save (B200LastNames_Retry): once the record is let go, it is
+    moved and the waiting file becomes the record, with no new family member needed."""
     save, dll, folder = _set_aside_folder(tmp_path, blocked=True)
     s = _Session(retry_harness["retry"], save, dll)
     try:
@@ -1086,7 +1106,8 @@ def test_the_set_aside_is_tried_again_after_a_load_or_save(retry_harness, tmp_pa
     finally:
         _unblock(folder)
         s.close()
-    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / WAITING).exists()
+    assert (folder / SIDE.format(k=2)).read_bytes() == EARLIER and not (folder / WAITING).exists()
+    assert (folder / ASIDE).read_bytes() == OLDER
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\n".encode("utf-8")
     log = _log(dll)
     assert log.count("Not set aside:") == 1 and "Still not set aside:" not in log    # logged once while it waits
@@ -1111,7 +1132,8 @@ def test_a_record_waiting_to_be_set_aside_outlives_the_game_being_closed(set_asi
         s.close()
     finally:
         _unblock(folder)
-    assert (folder / ASIDE).read_bytes() == EARLIER and not (folder / WAITING).exists()
+    assert (folder / SIDE.format(k=2)).read_bytes() == EARLIER and not (folder / WAITING).exists()
+    assert (folder / ASIDE).read_bytes() == OLDER
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\nused\t{cy}\n".encode("utf-8")
     assert "lost" not in _log(dll) and "memory" not in _log(dll)
 
@@ -1141,16 +1163,17 @@ def test_a_second_new_family_while_the_record_still_waits(set_aside_harness, tmp
     finally:
         _unblock(folder)
         s.close()
-    assert (folder / ASIDE).read_bytes() == EARLIER
+    assert (folder / SIDE.format(k=4)).read_bytes() == EARLIER          # the first numbered name free then
+    assert (folder / ASIDE).read_bytes() == OLDER
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{kim}\nused\t{cy}\n".encode("utf-8")
     assert second.exists() and third.exists() and not (folder / WAITING).exists()
     assert "dropped" not in _log(dll)
 
 
 def test_a_new_family_whose_earlier_record_can_be_set_aside_is_as_before(set_aside_harness, tmp_path):
-    """The usual path, unchanged: the earlier family's record is moved over the "(earlier family)" file byte for byte,
-    the founder's last name starts the new record, no note is written and nothing is logged."""
-    save, dll, folder = _set_aside_folder(tmp_path, blocked=False)
+    """The usual path: the earlier family's record is moved to "(earlier family).dat" byte for byte, the founder's
+    last name starts the new record, no note is written and nothing is logged."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=False, older=False)
     s = _Session(set_aside_harness["steps"], save, dll)
     try:
         zoe = s.step("founder Zoe").partition(" ")[2]
@@ -1161,6 +1184,49 @@ def test_a_new_family_whose_earlier_record_can_be_set_aside_is_as_before(set_asi
     assert (folder / LIVE).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\nused\t{bob}\n".encode("utf-8")
     assert sorted(p.name for p in folder.iterdir()) == sorted([LIVE, ASIDE])
     assert not (dll / "vf2lastnames.log").exists()
+
+
+@pytest.mark.parametrize("plain", ["a file", "a read-only file", "a junction"])
+def test_an_older_earlier_family_file_is_never_replaced(set_aside_harness, tmp_path, plain):
+    """The owner (2026-12-17): the plain "(earlier family).dat" is never overwritten by a newer one. With something
+    already there (an older earlier family's record, read-only or not, or a junction), the new family's set-aside moves
+    the record to the first free numbered "(earlier family) <k>.dat" (3 here: 2 is taken) and leaves the plain one,
+    and what is behind a junction, exactly as it was. Nothing waits and nothing is logged; a third family goes on to
+    the next number."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=False, older=plain != "a junction")
+    outside = tmp_path / "outside"
+    if plain == "a junction":
+        outside.mkdir()
+        (outside / "sentinel.txt").write_bytes(b"not mine")
+        link = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(folder / ASIDE), str(outside)],
+                              capture_output=True, text=True)
+        assert link.returncode == 0, link.stdout + link.stderr
+    elif plain == "a read-only file":
+        os.chmod(folder / ASIDE, stat.S_IREAD)
+    taken = b"VF2 LAST NAMES v1\nused\tTaken\n"
+    (folder / SIDE.format(k=2)).write_bytes(taken)
+    try:
+        s = _Session(set_aside_harness["steps"], save, dll)
+        try:
+            zoe = s.step("founder Zoe").partition(" ")[2]
+            s.step("founder Amy")
+        finally:
+            s.close()
+        if plain == "a junction":
+            assert sorted(p.name for p in outside.iterdir()) == ["sentinel.txt"]
+            assert (outside / "sentinel.txt").read_bytes() == b"not mine"
+        else:
+            assert (folder / ASIDE).read_bytes() == OLDER
+        assert (folder / SIDE.format(k=2)).read_bytes() == taken
+        assert (folder / SIDE.format(k=3)).read_bytes() == EARLIER
+        assert (folder / SIDE.format(k=4)).read_bytes() == f"VF2 LAST NAMES v1\nused\t{zoe}\n".encode("utf-8")
+        assert not (folder / WAITING).exists()
+        assert not (dll / "vf2lastnames.log").exists()
+    finally:
+        if plain == "a junction":
+            os.rmdir(folder / ASIDE)
+        elif (folder / ASIDE).exists():
+            os.chmod(folder / ASIDE, stat.S_IREAD | stat.S_IWRITE)
 
 
 # ----------------------------------------------------------------- the Number Names file (Number Duplicate Names
@@ -1181,24 +1247,24 @@ def _numbers_folder(save: Path, blocked: bool) -> Path:
     (folder / NN_LIVE).write_bytes(NN_EARLIER)
     (folder / NN_ASIDE).write_bytes(NN_OLDER)
     if blocked:
-        os.chmod(folder / NN_ASIDE, stat.S_IREAD)
+        _hold(folder / NN_LIVE)
     return folder
 
 
 def _unblock_numbers(folder: Path):
-    if (folder / NN_ASIDE).exists():
-        os.chmod(folder / NN_ASIDE, stat.S_IREAD | stat.S_IWRITE)
+    _release(folder / NN_LIVE)
 
 
 def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file(retry_harness, tmp_path):
-    """Numbering on, the Number Names "(earlier family)" file read-only: the founder's StartFamilyTree call cannot move
-    the earlier family's Number Names file, so it stays byte for byte and no number of the new family is ever added to
+    """Numbering on, the earlier family's Number Names file held open by another program: the founder's
+    StartFamilyTree call cannot move it, so it stays byte for byte and no number of the new family is ever added to
     it (it would keep the new family from numbers the earlier one gave). The new family's numbers go to "... (waiting
     to be set aside).dat" beside it, started with its header, and the log says so. When the waiting file is removed
     (by hand; the Family History DLL's wipes keep it) it is written again, never the earlier family's file.
-    A second new family keeps the waiting numbers in "(earlier family) 2.dat". Once the file is writable, the next load
-    or save moves it aside and the waiting file becomes the family's Number Names file."""
-    save, dll, folder = _set_aside_folder(tmp_path, blocked=False)
+    A second new family keeps the waiting numbers in "(earlier family) 2.dat". Once the file is let go, the next load
+    or save moves it aside (to "(earlier family) 3.dat": the older "(earlier family)" file is never replaced) and the
+    waiting file becomes the family's Number Names file."""
+    save, dll, folder = _set_aside_folder(tmp_path, blocked=False, older=False)
     numbers = _numbers_folder(save, blocked=True)
     s = _Session(retry_harness["retry"], save, dll, numbers=True)
     try:
@@ -1208,7 +1274,7 @@ def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file
         assert (numbers / NN_WAITING).read_bytes() == NN_HEADER
         log = _log(dll)
         assert f'Not set aside: the earlier family\'s Number Names file "{numbers / NN_LIVE}" could not be moved to ' \
-               f'"{numbers / NN_ASIDE}" (Windows error 5' in log
+               f'"{numbers / NN_SIDE.format(k=2)}" (Windows error 32' in log
         assert "The earlier family's file was kept unchanged. The numbers of the family playing now are written to " \
                f'"{numbers / NN_WAITING}"' in log
         assert s.step("number 2") == str(numbers / NN_WAITING)
@@ -1228,7 +1294,8 @@ def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file
         assert s.step("number 2") == str(numbers / NN_WAITING)
         _unblock_numbers(numbers)
         s.step("retry")
-        assert (numbers / NN_ASIDE).read_bytes() == NN_EARLIER and not (numbers / NN_WAITING).exists()
+        assert (numbers / NN_SIDE.format(k=3)).read_bytes() == NN_EARLIER and not (numbers / NN_WAITING).exists()
+        assert (numbers / NN_ASIDE).read_bytes() == NN_OLDER
         assert (numbers / NN_LIVE).read_bytes() == NN_HEADER + b"used\tCid\t2\n"
         assert s.step("number 3") == str(numbers / NN_LIVE)
     finally:
@@ -1238,15 +1305,16 @@ def test_a_new_familys_numbers_never_go_to_the_earlier_familys_number_names_file
     assert second.exists()
     log = _log(dll)
     assert f'Set aside now: the earlier family\'s Number Names file "{numbers / NN_LIVE}" was moved to ' \
-           f'"{numbers / NN_ASIDE}"' in log
+           f'"{numbers / NN_SIDE.format(k=3)}"' in log
     assert f'The lines that waited in "{numbers / NN_WAITING}" are now the file "{numbers / NN_LIVE}"' in log
     assert "Last Names record" not in log                                  # the record was set aside at once
 
 
 def test_a_new_family_whose_number_names_file_can_be_set_aside_is_as_before(retry_harness, tmp_path):
-    """Numbering on, the usual path: the earlier family's Number Names file is moved over the "(earlier family)" file
-    byte for byte, the new family's numbers start the file afresh, nothing waits and nothing is logged."""
-    save, dll, _folder = _set_aside_folder(tmp_path, blocked=False)
+    """Numbering on, the usual path: the earlier family's Number Names file is set aside byte for byte, to the first
+    free numbered "(earlier family) 2.dat" since an older "(earlier family)" file is there (never replaced), the new
+    family's numbers start the file afresh, nothing waits and nothing is logged."""
+    save, dll, _folder = _set_aside_folder(tmp_path, blocked=False, older=False)
     numbers = _numbers_folder(save, blocked=False)
     s = _Session(retry_harness["retry"], save, dll, numbers=True)
     try:
@@ -1254,7 +1322,8 @@ def test_a_new_family_whose_number_names_file_can_be_set_aside_is_as_before(retr
         assert s.step("number 2") == str(numbers / NN_LIVE)
     finally:
         s.close()
-    assert (numbers / NN_ASIDE).read_bytes() == NN_EARLIER
+    assert (numbers / NN_SIDE.format(k=2)).read_bytes() == NN_EARLIER
+    assert (numbers / NN_ASIDE).read_bytes() == NN_OLDER
     assert (numbers / NN_LIVE).read_bytes() == NN_HEADER + b"used\tCid\t2\n"
-    assert sorted(p.name for p in numbers.iterdir()) == sorted([NN_LIVE, NN_ASIDE])
+    assert sorted(p.name for p in numbers.iterdir()) == sorted([NN_LIVE, NN_ASIDE, NN_SIDE.format(k=2)])
     assert not (dll / "vf2lastnames.log").exists()
