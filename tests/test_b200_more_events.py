@@ -629,6 +629,44 @@ def test_the_family_event_packs_row_is_off_by_default_and_owners_defaults_and_se
     assert "family_event_packs" not in off["enabled"]
 
 
+def test_a_patcher_file_setting_whose_requirement_is_selected_is_never_called_inactive():
+    """The patch log said "selected but inactive: requires more_events" for Every Random Event Can Happen and Family
+    Event Packs with More Events ticked (More Events.ini was right). The built manifest lists patcher_file_settings
+    alphabetically, so More Events came after the rows that need it; a requirement is resolved from the whole
+    selection, never from the order the rows are listed in. A requirement that really is missing still says so."""
+    import export_offline_patch_bundle as exporter
+    import offline_vf2_patcher as patcher
+    rows = ("core_executable", "render_unicode_in_game_fonts", "custom_events", "more_events",
+            "every_event_can_happen", "family_event_packs", "content_filters", "content_notes")
+    file_settings = {k: list(v) for k, v in exporter.PATCHER_FILE_SETTINGS.items() if k in rows}
+    for order in (sorted(file_settings), sorted(file_settings, reverse=True), list(file_settings)):
+        manifest = {
+            "settings": [{"id": i, "label": i, "description": "", "default": False, "category": "optional"}
+                         for i in rows],
+            "asset_patches": [{"file_path": "a", "requires": ["core_executable", "custom_events"]},
+                              {"file_path": "b", "requires": ["core_executable", "render_unicode_in_game_fonts"]}],
+            "export_summary": {"patcher_file_settings": {k: file_settings[k] for k in order}},
+        }
+        settings = patcher.manifest_settings(manifest)
+        on = patcher.effective_settings_report(manifest, settings, set(rows))
+        for setting_id in ("more_events", "every_event_can_happen", "family_event_packs", "content_filters",
+                           "content_notes"):
+            assert setting_id in on["enabled"], (order, setting_id)
+            assert setting_id not in on["inactive"], (order, setting_id, on["inactive"].get(setting_id))
+        # More Events really missing: the rows that need it say so
+        off = patcher.effective_settings_report(manifest, settings, set(rows) - {"more_events"})
+        for setting_id in ("every_event_can_happen", "family_event_packs"):
+            assert setting_id not in off["enabled"], (order, setting_id)
+            assert off["inactive"][setting_id] == "selected but inactive: requires more_events", (order, setting_id)
+        # More Events selected but itself inactive (no in-game fonts): the rows that need it are inactive too
+        dark = patcher.effective_settings_report(manifest, settings, set(rows) - {"render_unicode_in_game_fonts"})
+        assert dark["inactive"]["more_events"] == "selected but inactive: requires render_unicode_in_game_fonts"
+        for setting_id in ("every_event_can_happen", "family_event_packs"):
+            assert setting_id not in dark["enabled"], (order, setting_id)
+            assert dark["inactive"][setting_id] == "selected but inactive: requires more_events", (order, setting_id)
+        assert {"content_filters", "content_notes"} <= dark["enabled"]
+
+
 def test_every_random_event_can_happen_is_a_real_row_wired_to_the_dll():
     """Virtual Families 1's #125 row (EveryEventCanHappen): the same label, off by default, ticked by Owner's Defaults and
     Select All. In Virtual Families 2 it lifts More Events' age limits and needs (all but the impossible: a TV, a free
