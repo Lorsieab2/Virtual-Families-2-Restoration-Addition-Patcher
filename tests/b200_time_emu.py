@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import faulthandler
 import struct
+import weakref
 from pathlib import Path
 
 import pefile
@@ -57,8 +58,26 @@ def u32(data: bytes, off: int = 0) -> int:
     return struct.unpack_from("<I", data, off)[0]
 
 
+# Every Emu not yet closed (weakly held). The unicorn engine is freed only when its Uc is garbage collected, and
+# the Uc and this object hold each other through the hook callbacks (Uc._callbacks -> the ctypes thunk -> a closure
+# over the Uc, and the bound methods/closures over this Emu): a reference cycle that only the cyclic collector
+# breaks. The collector counts Python objects, not the engine's native memory (the mapped executable, the 16 MB
+# heap, the translated code), so a loop that makes thousands of worlds (the mutation test: every scenario, twice,
+# for every mutant) kept tens of gigabytes alive. close() / close_since() free them at once.
+LIVE: "weakref.WeakSet[Emu]" = weakref.WeakSet()
+
+
+def close_since(before) -> int:
+    """Close every Emu made since `before` (a set of the Emus that were live then); return how many."""
+    made = [e for e in list(LIVE) if e not in before]
+    for e in made:
+        e.close()
+    return len(made)
+
+
 class Emu:
     def __init__(self, exe_path, dll_path, delta: int = 0):
+        LIVE.add(self)
         self.delta = delta
         self.base = LINK_BASE + delta
         self.uc = Uc(UC_ARCH_X86, UC_MODE_32)
@@ -135,6 +154,27 @@ class Emu:
         # exports a stood-in companion may lack (an older Family History DLL): GetProcAddress answers NULL unless a
         # test puts them in dyn_procs
         self.absent_procs = {"B200History_TimeWarpBy", "B200History_TimeSkip"}
+
+    def close(self):
+        """Free the unicorn engine and the parsed images now (see LIVE). The Emu is unusable afterwards: self.uc is
+        None, so a late use raises AttributeError instead of touching a closed engine."""
+        LIVE.discard(self)
+        uc, self.uc = self.__dict__.get("uc"), None
+        if uc is not None:
+            finalizer = getattr(uc, "_Uc__finalizer", None)    # unicorn 2: weakref.finalize(uc, uc_close, handle)
+            if finalizer is not None:
+                finalizer()                                    # uc_close, once; the later collection does nothing
+            for name in ("_callbacks", "_mmio_callbacks"):
+                getattr(uc, name, {}).clear()                   # the thunks and the closures over the Uc
+        for name in ("exe", "dll"):
+            pe = self.__dict__.pop(name, None)
+            if pe is not None:
+                pe.close()
+        for name in ("seams", "imports", "dyn_procs", "thunks", "files", "handles", "timers"):
+            v = self.__dict__.get(name)
+            if isinstance(v, dict):
+                v.clear()
+        self.calls = []
 
     # ------------------------------------------------------------------ mapping
     def _map_image(self, pe, base, delta):
