@@ -2181,54 +2181,42 @@ class ToolsTabMixin:
                     or bool(answered_state["changed"]) or bool(answered_state["cleared"]))
 
         def start() -> None:
+            # A Repair as the Virtual Villagers patcher's: it always runs, whatever is ticked or answered, and backs
+            # the save folder up first (vv_log_tools.approve_repair); the setting and the answers are kept after it.
             ids = [fix_id for fix_id, var in ticks if var.get()]
             numbering_now["on"] = vf2_number_names.read_auto(folder, info.slot)
-            if not ids and not answering() and auto_var.get() == numbering_now["on"]:
-                messagebox.showinfo("Repair Saves & Logs", "Tick at least one thing to repair, or answer a question.",
-                                    parent=window)
-                return
-            done = None
-            ran = False                         # a backup made: by the repairs, or for the setting alone
-            message = []
-            if ids:
-                try:
-                    done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                               lambda: vf2_log_tools.repair(folder, info.slot, ids))
-                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
-                    self._regrab(window)
-                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
-                    return
-                report = vf2_log_tools.describe(done)
-                kept = keep_auto()              # after the repairs, as the Virtual Villagers patcher keeps it
-                if kept:
-                    report += "\n" + kept
-                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done)} repair(s) done.")
-                # Every change in the Run Log too (the Family History log has its records): each repair and what it
-                # changed, and the backup made first.
-                self._append_log(f"Repair Saves & Logs: {report}\n")
-                self._log_links("Repair Saves & Logs", done.backup.links)
-                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
-                message.append(report)
-                ran = True
-            elif auto_var.get() != numbering_now["on"]:
-                # Only the setting changed (and perhaps answers): a Repair as the Virtual Villagers patcher's (its
-                # Repair runs whatever is ticked): the save folder backed up first, then the setting kept, and both
-                # reported.
-                try:
+            try:
+                done = None
+                if ids:
+                    try:
+                        done = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
+                                                   lambda: vf2_log_tools.repair(folder, info.slot, ids))
+                    except vf2_log_tools.NothingToRepair:
+                        pass                    # what was ticked has nothing left to do: a Repair all the same
+                if done is not None:
+                    backup = done.backup
+                else:
+                    # The backup, the game checked again and every number in use kept (vv's record_used).
                     backup = self._run_with_wait("Repairing…\n\nThe save folder is backed up first.",
-                                                 lambda: vf2_log_tools.back_up(folder))
-                except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
-                    self._regrab(window)
-                    self.status_var.set("Repair Saves & Logs: nothing was repaired.")
-                    messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
-                    return
-                kept = keep_auto()
-                report = "\n".join(([kept] if kept else []) + [f"Backup: {backup.backup_folder}"])
-                self.status_var.set(f"Repair Saves & Logs: {_who(info)}: 0 repair(s) done.")
-                self._append_log(f"Repair Saves & Logs: {report}\n")
-                message.append(report)
-                ran = True
+                                                 lambda: vf2_log_tools.back_up(folder, slot=info.slot))
+            except (vf2_log_tools.LogToolError, vf2_save_backup.BackupError, OSError) as exc:
+                self._regrab(window)
+                self.status_var.set("Repair Saves & Logs: nothing was repaired.")
+                messagebox.showerror("Repair Saves & Logs", lp.shown_path(exc), parent=window)
+                return
+            # Nothing ticked: the backup alone, and the setting if it changed.
+            report = vf2_log_tools.describe(done) if done is not None else f"Backup: {backup.backup_folder}"
+            kept = keep_auto()                  # after the repairs, as the Virtual Villagers patcher keeps it
+            if kept:
+                report = report + "\n" + kept if done is not None else kept + "\n" + report
+            self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(done.done) if done else 0} repair(s) done.")
+            # Every change in the Run Log too (the Family History log has its records): each repair and what it
+            # changed, and the backup made first.
+            self._append_log(f"Repair Saves & Logs: {report}\n")
+            self._log_links("Repair Saves & Logs", backup.links)
+            if done is not None:
+                self._log_history_links("Repair Saves & Logs", folder, [info.slot])
+            message = [report]
             failed = None
             if answering():
                 # The answers, carried out as the Virtual Villagers patcher's are (its vv_log_tools.approve_repair):
@@ -2236,9 +2224,9 @@ class ToolsTabMixin:
                 # the save and the logs, or (someone who is not a living family member at home) the logs and the
                 # parent's name in each living child's record at home (vf2_answered_questions.answer) -- then every
                 # answer kept in the slot's answers file, then the Family History log's "Repaired" record of them.
-                # Everything goes in the Run Log.
+                # Everything goes in the Run Log. All of it after the backup Repair always makes first.
                 family = reconciled.family if reconciled else None
-                made = done.backup.backup_folder.name if done is not None else None
+                made = backup.backup_folder.name     # the backup this Repair made first, whatever was ticked
                 # The repairs just run may have renamed a family member a question names (Give last names to everyone
                 # in the family tree...): the name is given back to them under their new name.
                 targets = answered_questions.retarget(asked, done.people_renamed()) if done is not None else asked
@@ -2317,13 +2305,13 @@ class ToolsTabMixin:
                                    "Repaired record). "
                                    + ("Your answers changed nothing in the save." if given is None else
                                       "Only the names given back changed anything else."))
-                    if not ran and given is None:
+                    if done is None and given is None:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(lines)} answer(s) kept, changed "
                                             "or cleared; the save was not changed.")
-                    elif not ran:
+                    elif done is None:
                         self.status_var.set(f"Repair Saves & Logs: {_who(info)}: {len(given.renames)} name(s) given "
                                             f"back; {len(lines)} answer(s) kept, changed or cleared.")
-            if failed is not None and not ran:
+            if failed is not None and done is None:
                 self._regrab(window)
                 messagebox.showerror("Repair Saves & Logs", "\n\n".join(message), parent=window)
                 return

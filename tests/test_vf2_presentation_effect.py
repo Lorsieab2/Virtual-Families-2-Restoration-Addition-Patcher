@@ -130,7 +130,7 @@ def test_the_numbers_agree_with_the_dll():
     assert "enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, ME_WEATHER, ME_EVENT_DONE };" in DLL
     assert 'static_assert(CE_PRESENTATION == ME_EVENT_DONE + 1, "");' in DLL
     assert ce.CONDITIONS == {"presentation available": 5} and me.CONDITIONS["presentation available"] == 5
-    assert list(me.CONDITIONS.values()) == [1, 2, 3, 4, 5]
+    assert list(me.CONDITIONS.values()) == [1, 2, 3, 4, 5, 6]   # 6: hair available (More Events only)
     assert "enum { CE_IF_PRESENTATION = 5 };" in DLL
     holds = DLL.split("static bool MeConditionHolds(int condition, int person) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (condition == CE_IF_PRESENTATION) return CePresentationReady(person);" in holds
@@ -385,6 +385,16 @@ def test_a_newer_version_is_refused_with_the_plain_message(more):
     assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1 or 2"]
     assert one("Event: X\n    Version: 2\nText: y\n", more).problems == \
         ["line 2: Version: write it at the start of its line"]
+
+
+@pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
+@pytest.mark.parametrize("version", ["²", "①", "٢", "２"], ids=["superscript", "circled", "arabic-indic", "fullwidth"])
+def test_a_version_in_other_digits_is_a_problem_and_the_next_event_is_still_read(more, version):
+    # "²".isdigit() is True but int("²") raises (as VF1's #313): only 0-9 are a version, and the next event is read
+    events = ce.parse(f"Event: X\nVersion: {version}\nText: y\nEvent: Z\nVersion: 2\nText: w\n", "t.txt", more=more)
+    assert [e.title for e in events] == ["X", "Z"]
+    assert events[0].problems == ["line 2: Version: write 1 or 2"]
+    assert events[1].ok and events[1].version == 2
 
 
 def test_a_player_event_with_the_new_lines_says_version_2():

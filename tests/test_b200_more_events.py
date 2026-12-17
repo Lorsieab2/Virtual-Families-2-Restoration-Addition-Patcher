@@ -2,7 +2,7 @@
 Events DLL (runtime/native/b200customevents) and offered at natural Random Events and by Pick an Event. Nothing here
 starts the game; there is no live test.
 
-* always: the list (73 written events, all valid, 29 Email and 44 Popup, 6 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
+* always: the list (84 written events, all valid, 30 Email and 54 Popup, 17 of them in the two packs, and the 3 mixers; the draft's names turned into placeholders), the generated
   table is up to date and every text in it is in the patch-strings scan; the executable's host struct matches the
   DLL's field for field; both natural calls are retargeted to helpers that fall back to the game's own call; Pick an
   Event offers the added events after the game's own; the effects call the game's own routines; the history DLL's
@@ -56,10 +56,10 @@ def func(text: str, head: str) -> str:
 # ===================================================================== the list
 def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
     events = me.events_for("VF2")
-    assert len(me.all_events()) == len(events) == 73
+    assert len(me.all_events()) == len(events) == 95
     assert all(ev.ok for ev in events), [(ev.title, ev.problems) for ev in events if not ev.ok]
-    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 30)] + [f"P{i:02d}" for i in range(1, 45)]
-    assert [ev.more.kind for ev in events].count("email") == 29
+    assert sorted(ev.more.id for ev in events) == [f"E{i:02d}" for i in range(1, 31)] + [f"P{i:02d}" for i in range(1, 66)]
+    assert [ev.more.kind for ev in events].count("email") == 30
     assert [(m.title, m.kind) for m in me.mixers_for("VF2")] == [
         ("The Family Trip", "popup"), ("Milestone", "popup"), ("Good News From School / Work", "email")]
     assert me.GAME == "VF2" and me.ce is ce
@@ -74,8 +74,9 @@ def test_the_list_is_the_drafts_and_all_build_in_virtual_families_2():
 
 
 PACK_EVENTS = {   # the owner's items #10 and #27 (2026-12-14): the family-friendly packs, in the list's order
-    "families": ["P40", "E29"],
-    "names": ["P41", "P42", "P43", "P44"],
+    "families": ["P40", "E29", "P51", "P52", "P53", "E30", "P54", "P55", "P56", "P57", "P58"],
+    "names": ["P41", "P42", "P43", "P44", "P45", "P46", "P47", "P48", "P49", "P50", "P59", "P60", "P61", "P62",
+              "P63", "P64", "P65"],
 }
 
 
@@ -91,17 +92,149 @@ def test_the_packs_are_named_in_one_place_and_count_as_one_slot_each():
     assert sorted(packed) == sorted(sum(PACK_EVENTS.values(), []))
     # the natural draw's slots: a pack's events of one kind are one slot, everything else one each
     slots = {kind: me.draw_slots(kind, "VF2") for kind in ("email", "popup")}
-    assert ("P41", "P42", "P43", "P44") in slots["popup"] and ("P40",) in slots["popup"]
-    assert ("E29",) in slots["email"] and ("M03",) in slots["email"] and ("M01",) in slots["popup"]
+    assert ("P40", "P51", "P52", "P53", "P54", "P55", "P56", "P57", "P58") in slots["popup"]
+    assert ("E29", "E30") in slots["email"]
+    assert tuple(f"P{i}" for i in [*range(41, 51), *range(59, 66)]) in slots["popup"]
+    assert ("M03",) in slots["email"] and ("M01",) in slots["popup"]
     every = [i for kind in slots for slot in slots[kind] for i in slot]
     assert sorted(every) == sorted([ev.more.id for ev in me.events_for("VF2")] + ["M01", "M02", "M03"])
-    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 3   # the 4 names events: 1 slot
+    assert sum(len(s) for s in slots.values()) == len(me.events_for("VF2")) + 3 - 25   # each pack: 1 slot a kind
     # a pack the list does not know is refused, and a player's own file never reads Pack:
     bad = ce.parse("Event: A\nId: P90\nGames: VF2\nKind: Popup\nWho: adult\nPack: robots\nText: x\n", "More",
                    more=me.MoreSyntax)
     assert any("Pack: write families, names" in p for p in bad[0].problems)
     own = ce.parse("Event: A\nText: x\nPack: names\n", "t.txt")
     assert own[0].more is None and any("unknown line Pack:" in p for p in own[0].problems)
+
+
+COUPLE_EVENTS = {   # plan step 5 (the owner's items #10 and #27): who each couple event is about (title, Who, Needs)
+    "P55": ("A Close Friend", "adult", ("single",)),                                   # VV anrel04_same_sex_crush
+    "P56": ("Still Sweethearts", "elder", ("a same-sex spouse at home",)),             # VV anrel26_two_elders
+    "P57": ("Renewing Their Vows", "adult", ("a same-sex spouse at home",)),           # VV blf36_blessing_two
+    "P58": ("Family Day at School", "adult", ("their child 5+", "a same-sex spouse at home")),   # VF only (Q7)
+}
+
+
+def _effects(ev) -> list[list[tuple[str, int, int]]]:
+    return [[(f.kind, f.a, f.target) for f in o.effects] for c in ev.pages[0].choices for o in c.outcomes]
+
+
+def test_the_couple_events_need_who_they_are_about_and_name_the_spouse():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: (by_id[eid].title, by_id[eid].more.who, by_id[eid].more.needs) for eid in COUPLE_EVENTS} == \
+        COUPLE_EVENTS
+    assert {by_id[eid].more.pack for eid in COUPLE_EVENTS} == {"families"}
+    assert {by_id[eid].more.games for eid in COUPLE_EVENTS} == {("VF1", "VF2")}
+    # Happy Without Romance is any single adult's: a relative asks when they will settle down
+    assert (by_id["P51"].more.who, by_id["P51"].more.needs) == ("adult", ("single",))
+    # the spouse is named ({spouse}), never "(Name)'s spouse"; only an event whose person has one at home names them
+    spouse_named = ["P50", "P56", "P57", "P58", "P63", "P64"]
+    assert sorted(eid for eid, ev in by_id.items() if me.uses_spouse(ev)) == spouse_named
+    for eid in spouse_named:
+        assert not any(re.search(r"(?i)(?<![({])\bspouse\b", w) for w in me._event_words(by_id[eid])), eid
+    # a crush is never on someone at home (the friend lives elsewhere), and never someone married's (single)
+    crush = by_id["P55"]
+    assert "a close friend" in crush.pages[0].text and "at home" not in " ".join(me._event_words(crush))
+    assert [c.label for c in crush.pages[0].choices] == [
+        "Tell the Friend", "Spend More Time Together", "Speak with a Trusted Relative", "Reflect Before Acting"]
+    assert len([o for c in crush.pages[0].choices for o in c.outcomes]) == 8          # VV's 4 x 2, VF1's limit
+    assert _effects(crush) == [[], [], [], [("happiness", 10, ce.TARGET_PERSON)], [], [], [], []]   # VV's B2
+    # the two elders: VV's mood on both (A1, B1, C1) is the person's and everyone else's at home (the spouse's)
+    both = [("happiness", 10, ce.TARGET_PERSON), ("happiness", 10, me.TARGET_OTHERS)]
+    assert _effects(by_id["P56"]) == [both, [], both, [], both, [], [], []]
+    # VV's two choices for the vow renewal, its fish a cake: everyone celebrates, and everyone eats far too much
+    vows = by_id["P57"]
+    assert [c.label for c in vows.pages[0].choices] == ["The Friend Says Yes at Once", "The Friend Asks What They'd Like"]
+    party = [("happiness", 15, ce.TARGET_EVERYONE), ("food", -10, ce.TARGET_PERSON)]
+    assert _effects(vows) == [party, party]
+    assert "fish" not in " ".join(me._event_words(vows)) and "cake" in vows.pages[0].choices[1].outcomes[0].result
+    # Family Day: the whole family is happy, whichever way the poster is made
+    day = _effects(by_id["P58"])
+    assert len(day) == 3 and day == [[("happiness", 10, ce.TARGET_EVERYONE)]] * 3
+
+
+PRESENTATION_EVENTS = {   # plan step 7 (the owner's item #27; Q60, Q63): title, Who, Needs, and VV's event
+    "P59": ("The Clothes That Felt Right", "teen or adult", ()),                # VV anrel36 (anrel13 merged in, Q6)
+    "P60": ("A New Beginning at Seventeen", "teen 17+", ()),                    # VV anrel16
+    "P61": ("A Different Look After All These Years", "elder", ()),             # VV anrel18
+    "P62": ("The Person They Have Always Been", "adult", ("two people",)),      # VV anrel15
+    "P63": ("Changing Together", "adult", ("a spouse at home",)),               # VV anrel20
+    "P64": ("New to the Family, New Name", "adult", ("a spouse at home",)),     # VV anrel31 (no presentation)
+}
+# The outcomes that change the person's presentation: (choice, outcome), in the list's order
+PRESENTATION_OUTCOMES = {"P59": [(0, 0)], "P60": [(1, 0)], "P61": [(0, 0), (0, 1)], "P62": [(1, 0)], "P63": [(0, 0)]}
+PRONOUN = re.compile(r"(?i)\((?:he/she|his/her|him/her|himself/herself)\)")
+
+
+def _has_presentation(o) -> bool:
+    return any(x.kind == "presentation" for x in o.effects)
+
+
+def test_the_presentation_events_change_only_the_look_and_name_the_person():
+    by_id = {ev.more.id: ev for ev in me.all_events()}
+    assert {eid: (by_id[eid].title, by_id[eid].more.who, by_id[eid].more.needs) for eid in PRESENTATION_EVENTS} == \
+        PRESENTATION_EVENTS
+    assert {by_id[eid].more.pack for eid in PRESENTATION_EVENTS} == {"names"}
+    assert {by_id[eid].more.games for eid in PRESENTATION_EVENTS} == {("VF1", "VF2")}
+    assert {by_id[eid].more.kind for eid in PRESENTATION_EVENTS} == {"popup"}
+    found = {ev.more.id: [(ci, oi) for ci, c in enumerate(ev.pages[0].choices) for oi, o in enumerate(c.outcomes)
+                          if _has_presentation(o)] for ev in me.all_events()}
+    assert {eid: where for eid, where in found.items() if where} == PRESENTATION_OUTCOMES
+    # the other style only (the recorded sex never changes, Q60): Presentation: other, the event's person
+    other = ("presentation", 1, ce.TARGET_PERSON)
+    happy = ("happiness", 10, ce.TARGET_PERSON)
+    both = [happy, ("happiness", 10, me.TARGET_OTHERS)]
+    assert _effects(by_id["P59"]) == [[other, happy], [], [], [], [], [], [], []]
+    assert _effects(by_id["P60"]) == [[happy], [], [other], [], [], [], [], []]
+    assert _effects(by_id["P61"]) == [[other, happy], [other, happy], [], [], [], [], [], []]
+    assert _effects(by_id["P62"]) == [[], [], [other, happy], [], both, [], [], []]
+    assert _effects(by_id["P63"]) == [[other], [], [], [], both, [], [], []]
+    assert _effects(by_id["P64"]) == [[happy], [], [], [], [happy], [], [happy], []]
+    assert [c.label for c in by_id["P59"].pages[0].choices][0] == "Try the New Look"
+    assert [c.label for c in by_id["P60"].pages[0].choices][1] == "Try a Look That Can Be Changed Back"
+    # an event that can change (Name)'s look names (Name), never a pronoun: the game's pronouns follow the recorded
+    # sex, and the look may be the other one (plan rule 7)
+    for eid in PRESENTATION_OUTCOMES:
+        words = " ".join(me._event_words(by_id[eid]))
+        assert not PRONOUN.search(words), eid
+    # nobody is renamed, and no romance in the seventeen-year-old's event
+    assert not {x.kind for ev in me.all_events() for c in ev.pages[0].choices for o in c.outcomes
+                for x in o.effects} & {"name", "rename", "sex", "sex_change"}
+    assert not re.search(r"(?i)\b(date|dating|crush|romance|romantic|sweetheart|kiss)", " ".join(
+        me._event_words(by_id["P60"])))
+    # Changing Together is the couple's playful afternoon (VV's A1), with (Spouse) naming the other
+    assert "playful afternoon" in by_id["P63"].pages[0].choices[0].outcomes[0].result
+    assert me.uses_spouse(by_id["P63"]) and me.uses_spouse(by_id["P64"])
+
+
+def test_every_presentation_outcome_has_an_if_fallback_in_its_choice():
+    native = {eid: conds for conds, eid in re.findall(
+        r'^    \{ TRN\(L"[^"]*"\), \d, -?\d+, -?\d+, 0x[0-9A-F]+u, 0x[0-9A-F]+u, \{ [^}]* \}, \{ ([^}]*) \}, '
+        r'.*// (\w\d\d)$', INC.read_text(encoding="utf-8"), re.M)}
+    vf2 = {ev.more.id for ev in me.events_for("VF2")}
+    seen = 0
+    for ev in me.all_events():
+        outcomes = [o for c in ev.pages[0].choices for o in c.outcomes]
+        assert len(outcomes) <= 8, ev.more.id              # the shared text: Virtual Families 1 holds 8 an event
+        for c in ev.pages[0].choices:
+            shown = [o for o in c.outcomes if _has_presentation(o)]
+            for o in shown:
+                seen += 1
+                # drawn only while Change Sex and Gender Presentation is installed and started (the If:), and
+                # Content Filter F27 drops it
+                assert o.conditions == ["presentation available"], (ev.more.id, c.label)
+                assert "F27" in ce.outcome_tags(o), (ev.more.id, c.label)
+            if shown:
+                # another outcome of the same choice comes without it: no If:, no presentation, no F27
+                fallback = [o for o in c.outcomes if not o.conditions and not _has_presentation(o)]
+                assert fallback and all("F27" not in ce.outcome_tags(o) for o in fallback), (ev.more.id, c.label)
+            assert all(_has_presentation(o) for o in c.outcomes if o.conditions == ["presentation available"]), \
+                (ev.more.id, c.label)
+        if ev.more.id in vf2:   # the table's If: codes, 5 (presentation available) on each presentation outcome
+            want = [str(me.CONDITIONS[o.conditions[0]]) if o.conditions else "0" for o in outcomes]
+            assert native[ev.more.id].split(", ") == want, ev.more.id
+            assert all(code == "5" for code, o in zip(want, outcomes) if _has_presentation(o)), ev.more.id
+    assert seen == 6
 
 
 def test_the_extra_lines_are_refused_in_a_players_own_file():
@@ -242,7 +375,7 @@ def test_the_host_is_version_3_in_both_and_a_version_1_executable_gets_no_more_e
 
 def test_the_table_holds_the_default_chance_and_no_share():
     inc = INC.read_text(encoding="utf-8")
-    assert "enum { ME_COUNT = 73, ME_REPLACE_DEFAULT = 30 };" in inc
+    assert "enum { ME_COUNT = 95, ME_REPLACE_DEFAULT = 30 };" in inc
     assert "ME_REPLACE_LOW" not in inc + DLL and "ME_REPLACE_HIGH" not in inc + DLL
     assert "static int gMeReplacePercent = ME_REPLACE_DEFAULT;" in DLL
 
@@ -759,6 +892,17 @@ int wmain(int argc, wchar_t **argv) {
         CountFn count = tr ? (CountFn)GetProcAddress(tr, "StubCount") : 0;
         AskedFn asked = tr ? (AskedFn)GetProcAddress(tr, "StubAsked") : 0;
         if (!count || !asked) return 2;
+        // a stand-in vf2gender_b200.dll (argv[3]): If: presentation available holds, so those outcomes come too
+        if (argc > 3 && !LoadLibraryW(argv[3])) return 3;
+        // the three as villagers the DLL can read (MeVillager), so If: hair available holds and the new-hairstyle
+        // outcomes come too
+        static unsigned char v[3][0x1BB50];
+        for (int i = 0; i < 3; ++i) {
+            *(int *)(v[i] + 0x6A54) = gAges[i]; *(int *)(v[i] + 0x1BB48) = gSlots[i]; *(int *)(v[i] + 0x6A80) = 7;
+            strcpy_s((char *)v[i] + 0x6A64, 0x19, TestName(gSlots[i]));
+        }
+        gFactVillagers = &v[0][0];
+        host.name = FactName;
         gPrintEscaped = true;
         gMoreNotes = true;                        // a content note too, where an event has one
         for (int m = 0; m < MX_COUNT; ++m)                    // the mixers: many times each, both trip choices
@@ -1538,6 +1682,17 @@ AGE_FIXES = {   # fix/more-events-age-and-water: the owner's age rule (a child u
 }
 
 
+def test_the_elder_is_45_the_age_of_the_old_head():
+    # the owner's elder (2026-12-14): 45 or more, where the game itself draws the old head (900 age units)
+    assert me.WHO["elder"] == (45, None) and me.age_bounds("elder") == (45, None)
+    sites = (ROOT / "runtime" / "native" / "b200headlook" / "b200headlook_sites.h").read_text(encoding="utf-8")
+    assert re.search(r"#define HL_OLD_HEAD_UNITS 0x384\b", sites) and 45 * 20 == 0x384
+    assert sorted(ev.more.id for ev in me.all_events() if ev.more.who == "elder") == ["P46", "P48", "P56", "P61"]
+    rows = re.findall(r"^    \{ TRN\(L\"[^\"]*\"\), \d, (-?\d+), (-?\d+), .*// (\w\d\d)$", INC.read_text(encoding="utf-8"), re.M)
+    assert {eid: (int(lo), int(hi)) for lo, hi, eid in rows if eid in ("P46", "P48", "P56", "P61")} == {
+        "P46": (900, -1), "P48": (900, -1), "P56": (900, -1), "P61": (900, -1)}
+
+
 def test_the_age_limited_events_and_lines_are_the_fixes():
     by_id = {ev.more.id: ev for ev in me.all_events()}
     assert {eid: by_id[eid].more.who for eid in AGE_FIXES} == AGE_FIXES
@@ -1589,6 +1744,15 @@ PERSON_NEEDS = {   # fix/more-events-needs-child: what an event's words take for
     "E21": ("their child 5+",), "E26": ("a job",), "E27": ("a job",), "E28": ("a job",),
     "P38": ("a job", "their child 5+"), "P33": ("two people", "a spouse at home"),
     "P44": ("their child 5+",),                  # The Parent Who Wanted to Understand: "Hug Your Child First"
+    "P47": ("a job",),                           # A New Name at Work: "at work"
+    "P50": ("a spouse at home",),                # The Couple and the New Name: "(Spouse) has been thinking"
+    "P51": ("single",),                          # Happy Without Romance: "when (Name) will settle down"
+    "P55": ("single",),                          # A Close Friend: feelings for a friend, never someone married
+    "P56": ("a same-sex spouse at home",),       # Still Sweethearts: "(Name) and (Spouse)", two elders
+    "P57": ("a same-sex spouse at home",),       # Renewing Their Vows: "vows"
+    "P58": ("their child 5+", "a same-sex spouse at home"),   # Family Day at School: "the kids", "(Spouse)"
+    "P63": ("a spouse at home",),                # Changing Together: "(Name) and (Spouse)"
+    "P64": ("a spouse at home",),                # New to the Family, New Name: "Since marrying (Spouse)"
 }
 
 
@@ -1770,12 +1934,15 @@ SAME_SEX_WORDS = re.compile(r"(?i)\btwo moms\b|\btwo dads\b|\bvows\b")
 
 def test_an_event_about_a_same_sex_couple_at_home_needs_one():
     """The words taken for granted (VF1 test_more_events.TAKEN_FOR_GRANTED, the shared text): "two moms", "two dads"
-    and "vows" in an event's title, text or choices are about the family's own same-sex couple."""
+    and "vows" in an event's title, text or choices are about the family's own same-sex couple. The couple's own events
+    say who it is with (Spouse) rather than those words (Still Sweethearts, Family Day at School)."""
     assert "a same-sex spouse at home" in me.NEEDS
     for ev in me.all_events():
         page = ev.pages[0]
         words = " ".join([ev.title, page.text] + [c.label for c in page.choices])
-        assert bool(SAME_SEX_WORDS.search(words)) == ("a same-sex spouse at home" in ev.more.needs), ev.more.id
+        has = "a same-sex spouse at home" in ev.more.needs
+        assert not SAME_SEX_WORDS.search(words) or has, ev.more.id
+        assert not has or me.uses_spouse(ev), ev.more.id
 
 
 def test_couples_and_the_spouse_name_in_the_dll(harness):
@@ -1906,9 +2073,9 @@ def test_work_news_needs_a_job():
 def test_pick_an_event_lines_filters_and_refunds(harness):
     lines = run(harness, "pick").splitlines()
     n, first, last, past = lines[0].split("|")
-    assert int(n) == 76 and first == "Email Event: The Garden Club Newsletter"
+    assert int(n) == 98 and first == "Email Event: The Garden Club Newsletter"
     assert last == "Email Event: Good News From School / Work" and past == "0"   # the mixers come last
-    assert lines[1] == "filtered 75"                         # Pollen Day's only outcome is a sickness (F08)
+    assert lines[1] == "filtered 97"                         # Pollen Day's only outcome is a sickness (F08)
     assert lines[2] == "play 1 done 1"
     assert lines[3] == "cannot 0 done 1"                     # can't happen now: nothing, and the price comes back
 
@@ -2014,12 +2181,39 @@ def stub_tr(harness):
     return dll
 
 
-def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harness, stub_tr):
+GENDER_STAND_IN = r"""
+#include <windows.h>
+// vf2gender_b200.dll, installed and started: every family member's presentation is known and can be set
+extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int, int) { return 1; }
+extern "C" __declspec(dllexport) int __cdecl B200Gender_Presentation(int) { return 0; }
+"""
+
+
+@pytest.fixture(scope="module")
+def gender_stand_in(harness):
+    folder = harness.parent / "gender"
+    folder.mkdir(exist_ok=True)
+    src = folder / "gender_stand_in.cpp"
+    src.write_text(GENDER_STAND_IN, encoding="utf-8")
+    dll = folder / "vf2gender_b200.dll"
+    bat = folder / "build_gender.bat"
+    bat.write_text("@echo off\r\n"
+                   f'call "{VCVARS}" >nul || exit /b 1\r\n'
+                   f'cl /nologo /O2 /MT /W4 /WX /LD "{src}" /Fo"{folder}\\\\" /Fe"{dll}" '
+                   "/link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    build = subprocess.run(["cmd", "/c", str(bat)], capture_output=True, text=True)
+    assert build.returncode == 0, build.stdout + build.stderr
+    return dll
+
+
+def test_every_text_is_translated_where_it_is_shown_each_by_its_own_english(harness, stub_tr, gender_stand_in):
     """With a Translations DLL that answers every text as "@@" and its English: every More Events popup (its title,
     text, content note, choice labels and every result), for a woman and a boy, holds only answers, with the person's
     words put in; and every marked text of the table (each title, text, label and result, each pronoun) was asked for
     by its own English. The same rule as the Virtual Families 1 patcher's sentinel test."""
-    out = subprocess.run([str(harness), "tr", str(stub_tr)], capture_output=True, timeout=300)
+    # with Change Sex and Gender Presentation's DLL standing in, so the presentation outcomes (If: presentation
+    # available) are drawn and shown too
+    out = subprocess.run([str(harness), "tr", str(stub_tr), str(gender_stand_in)], capture_output=True, timeout=300)
     assert out.returncode == 0, out.stderr
     lines = out.stdout.decode("utf-8").splitlines()
     shown = [line.split("|")[1:] for line in lines if line.startswith("T|")]

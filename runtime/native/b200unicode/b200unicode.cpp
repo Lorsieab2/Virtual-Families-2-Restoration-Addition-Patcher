@@ -38,6 +38,7 @@
 #include "b200words.h"         // without icu.dll: the ICU word lists for Thai, Lao, Khmer and Burmese
 #include "b200name_limit.h"    // kNameBoxBytes: the one name limit (src/vf2_game_text.py)
 #include "b200names_file.h"     // the Names file: header, CRC-32, one record (also read by the Family History DLL)
+#include "../common/save_layout.h"   // where the Names file is read and written (the one native router)
 
 // ================================================================ SDL (SDL2.dll / SDL2_image.dll, as the game links)
 struct SDL_PixelFormat {
