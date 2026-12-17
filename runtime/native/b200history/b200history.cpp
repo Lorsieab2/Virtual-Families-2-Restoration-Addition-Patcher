@@ -1443,10 +1443,13 @@ static bool AsideStatistics(const wchar_t *path, unsigned len, const wchar_t *na
 // own place, save_layout.h vf2_layout_unit) for Children, Outfits, Skin Tones, Item Slots, Furniture Layers and
 // Revive, any case.
 static bool AsideUnreadable(const wchar_t *path, unsigned len, const wchar_t *name) {
-    static const char *const folders[] = { "\\Data\\Children", "\\Data\\Outfits", "\\Data\\Skin Tones",
-                                           "\\Data\\Item Slots", "\\Data\\Furniture Layers", "\\Data\\Revive" };
+    // the kinds' folders as the one router builds them (save_layout.h vf2_layout_kind_folder)
+    static const int kinds[] = { VF2_KIND_CHILDREN, VF2_KIND_OUTFITS, VF2_KIND_SKIN_TONES, VF2_KIND_ITEM_SLOTS,
+                                 VF2_KIND_FURNITURE_LAYERS, VF2_KIND_REVIVE };
     bool in = false;
-    for (unsigned k = 0; k < sizeof(folders) / sizeof(folders[0]) && !in; ++k) in = InSlotFolder(path, len, folders[k]);
+    char folder[64];
+    for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]) && !in; ++k)
+        in = vf2_layout_kind_folder(kinds[k], folder, sizeof(folder)) && InSlotFolder(path, len, folder);
     if (!in || !HeadIgnoringCase(name, "Virtual Families 2")) return false;
     const wchar_t *s = name + 18;
     unsigned m = NumberAt(s, 3);
