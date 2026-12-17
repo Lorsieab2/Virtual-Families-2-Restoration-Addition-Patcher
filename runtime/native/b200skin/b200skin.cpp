@@ -3016,6 +3016,7 @@ static bool RotateSidecars(const char *path, const char *save, const char *backu
     bool clear = old == FILE_MISSING;
     if (old == FILE_OK) clear = DeleteFileA(backup) != 0;
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
+    vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
         if (clear) MoveFileExA(path, backup, 0);
     } else if (backups) {
@@ -3023,6 +3024,7 @@ static bool RotateSidecars(const char *path, const char *save, const char *backu
     } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
         if (!MoveAside(path)) return false;
     }
+    vf2_layout_moved(path);         // rotated or set aside, maybe none written now: no earlier copy takes its place
     return true;
 }
 

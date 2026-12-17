@@ -412,6 +412,10 @@ static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     } else if (r < 0) {
         SetAside(side);
     }
+    // moved or set aside, and maybe none written now: the other place's earlier copy goes too (save_layout.h), so it
+    // is never read back as this save's (or the backup's) file
+    vf2_layout_moved(side);
+    vf2_layout_moved(prevSide);
     CaptureTheDead(SRC_THIS_SAVE);
     if (!EntryCount) { B200Revive_Status.lastSave = 2; return ok; }
     if (!ReadFileAll(save, SaveBuffer, sizeof(SaveBuffer), &got) || !got) { B200Revive_Status.lastSave = 3; return ok; }

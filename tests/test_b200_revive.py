@@ -251,6 +251,24 @@ def test_a_moved_file_is_read_and_written_in_the_saves_own_folder(built, tmp_pat
     assert g.describes(1) and g.describes(21)
 
 
+def test_a_rotated_file_never_brings_back_the_other_places_copy(built, tmp_path):
+    """Codex, #775: the file is in both places (an earlier copy left in the older one). The last of the dead is revived
+    and the game saved: the router's copy goes to the backup with its save and no new file is written (nobody left to
+    offer), so the other place's copy must go too, or the next load offers the revived villager again."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, _new21 = _move_in(g, 1), _move_in(g, 21)
+    earlier = g.saves / OLDER / "Revive" / new1.name
+    shutil.copy2(new1, earlier)
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"
+    out = g.run("load", "1", "done", "0", "5", "Parent (married in)", "cands", "save", "1")
+    assert "cands 0" in out
+    assert not new1.exists() and not earlier.exists()                  # neither place has this save's file now
+    out = g.run("load", "1", "cands")
+    assert "cands 0" in out, out
+
+
 def test_a_new_file_starts_in_the_saves_own_folder_once_it_is_there(built, tmp_path):
     g = Game(built, tmp_path)
     own = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"

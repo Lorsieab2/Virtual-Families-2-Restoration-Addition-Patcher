@@ -345,6 +345,38 @@ static __inline void vf2_layout_remove(const char *older) {
     if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) DeleteFileA(own);
 }
 
+/* The older layout's path of the file at `path`, a place vf2_layout_route gave (either one), into out (cap, the nul
+   included): `path` itself, or, for "<save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<file>",
+   "<save>\Virtual Families 2 Patcher Data\<Kind>\<file>". Names only. 0 when it does not fit. */
+static __inline int vf2_layout_older_of(const char *path, char *out, unsigned cap) {
+    unsigned n = vf2_layout_len(path), cut[5] = { 0, 0, 0, 0, 0 }, k = 0, i, at = 0;
+    for (i = n; i > 0 && k < 5; --i)
+        if (vf2_layout_sep(path[i - 1])) cut[k++] = i - 1;
+    if (k == 5 && vf2_layout_is(path + cut[2] + 1, cut[1] - cut[2] - 1, VF2_LAYOUT_SAVE_DATA) &&
+        cut[2] - cut[3] == 7 && vf2_layout_starts(path + cut[3] + 1, 6, "Save ") &&
+        vf2_layout_is(path + cut[4] + 1, cut[3] - cut[4] - 1, VF2_LAYOUT_SAVES))
+        return vf2_layout_put(out, &at, cap, path, cut[4] + 1) &&
+               vf2_layout_put(out, &at, cap, VF2_LAYOUT_DATA, sizeof(VF2_LAYOUT_DATA) - 1) &&
+               vf2_layout_put(out, &at, cap, path + cut[1], n - cut[1]);
+    return vf2_layout_put(out, &at, cap, path, n);
+}
+
+/* A writer moved or removed the file at `routed` (where vf2_layout_route put it: the save's rotation, a file set
+   aside): when nothing is there now, the copy the router passed over in the other place (rule 3: one never written
+   later) is removed too, as vf2_layout_remove does, so it never becomes the file in its place and is read back as
+   this save's (Codex, #775: a Furniture Layers file rotated to the backup, no new one written, and the other place's
+   earlier copy adopted at the next load). That copy is what the router answers now; it is removed only when it is an
+   ordinary file (never a folder, never through a link: the router never answers a place a link is on the way to).
+   Nothing when the file is still there, or when the router answers the place it was. */
+static __inline void vf2_layout_moved(const char *routed) {
+    char older[VF2_LAYOUT_CAP], again[VF2_LAYOUT_CAP];
+    int isLink = 0;
+    if (!routed || vf2_layout_stat(routed, 0, 0) != VF2_LAYOUT_ABSENT) return;   /* still there (or not examinable) */
+    if (!vf2_layout_older_of(routed, older, sizeof(older))) return;
+    if (vf2_layout_route(older, again, sizeof(again), 0, 0) == VF2_LAYOUT_FAILED) return;
+    if (vf2_layout_stat(again, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) DeleteFileA(again);
+}
+
 /* The writer's log line, right after it wrote `written` (the older place, as vf2_layout_route gave it) because of
    `link` (as vf2_layout_route gave it): src/vf2_save_layout.py LINK_WRITTEN in the same words, its paths relative to
    the save folder (the folder that holds Virtual Families 2 Patcher Data):

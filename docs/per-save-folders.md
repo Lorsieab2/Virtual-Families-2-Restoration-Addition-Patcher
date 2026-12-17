@@ -39,7 +39,11 @@ writer logs the line `log_written` gives for that helper (`vf2_layout_link_note`
 link. A save's own place that is too long to use still has its links looked at (the file's way and a helper's own
 place), so a writer logs a link there as `log_written` does (it looks at links only, whatever the length).
 A Time Skip that is over is removed
-from both places (`vf2_layout_remove`). The router answers each question with FindFirstFileA on the exact path (what
+from both places (`vf2_layout_remove`). When both places have a file (rule 4), the writer rotates or sets aside only
+the one the router chose; once it is gone, the other place's earlier copy is removed too (`vf2_layout_moved`, after
+b200kids, b200outfits, b200skin, b200slots and b200layers `RotateSidecars` and b200revive's save), as nothing may be
+written in its place (no layers, nobody left to revive): it would otherwise become the file and bring back what the
+player had just cleared (Codex, #775). It is removed only when it is an ordinary file the router answers. The router answers each question with FindFirstFileA on the exact path (what
 is there, when it was written, whether it is a link); with no save's own folder of a kind its answer is the older path,
 exactly as each DLL built it before. `tests/test_save_layout_native.py` compiles the header and asks it the questions of
 `tests/test_save_layout.py` on real folders (the answers are the Python router's), and scans every native source for

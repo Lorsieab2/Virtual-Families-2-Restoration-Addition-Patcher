@@ -237,6 +237,8 @@ HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/
 //   route <older>             OLDER|OWN|FAILED <tab> the path <tab> the link ("" none)
 //   older <save> <kind>       the older path ("" when it fails)
 //   remove <older>            removed
+//   moved <routed>            moved (vf2_layout_moved: the copy the router passed over, once <routed> is gone)
+//   olderof <path>            the older path of a place the router gave ("" when it does not fit)
 //   note <link> <written>     the writer's log line
 //   kinds                     <id> <tab> <folder> <tab> <extension>, one line each
 #include "save_layout.h"
@@ -264,6 +266,12 @@ int main() {
         } else if (!lstrcmpA(field[0], "remove") && count == 2) {
             vf2_layout_remove(field[1]);
             printf("removed\n");
+        } else if (!lstrcmpA(field[0], "moved") && count == 2) {
+            vf2_layout_moved(field[1]);
+            printf("moved\n");
+        } else if (!lstrcmpA(field[0], "olderof") && count == 2) {
+            int ok = vf2_layout_older_of(field[1], out, sizeof(out));
+            printf("%s\n", ok ? out : "");
         } else if (!lstrcmpA(field[0], "note") && count == 3) {
             char note[2 * VF2_LAYOUT_CAP + 64];
             printf("%s\n", vf2_layout_link_note(field[1], field[2], note, sizeof(note)));
@@ -580,6 +588,79 @@ def test_a_removal_takes_the_file_from_both_places(router, tmp_path, junction):
     junction(new.parent, behind.parent)
     assert router(f"remove\t{old}") == ["removed"]                  # never through a link
     assert lp.long_path(behind).read_bytes() == b"x"
+
+
+def test_the_older_path_of_a_routed_place(router, tmp_path):
+    old, new = old_children(tmp_path, 23), new_children(tmp_path, 3, 23)
+    assert router(f"olderof\t{new}", f"olderof\t{old}") == [str(old), str(old)]
+    other = tmp_path / OWN / "Save 3" / "Notes" / "Children" / old.name        # not a save's own Data folder
+    assert router(f"olderof\t{other}") == [str(other)]
+
+
+def test_a_rotated_file_leaves_no_earlier_copy_behind(router, tmp_path, junction):
+    """Codex, #775: both places have the file and the writer rotates the one the router chose (to the backup, or sets
+    it aside) and writes none in its place: the other place's earlier copy is removed (vf2_layout_moved), so the next
+    load never reads it back as this save's. Nothing while the file is still there, and never through a link."""
+    elsewhere = tmp_path / "rotated"
+    elsewhere.mkdir()
+    old = put(old_children(tmp_path), b"older", written_ns=T1)
+    new = put(new_children(tmp_path), b"own", written_ns=T2)
+    assert agree(router, old)[0] == "OWN"
+    assert router(f"moved\t{new}") == ["moved"]                      # still there: nothing is removed
+    assert lp.long_path(old).read_bytes() == b"older" and lp.long_path(new).read_bytes() == b"own"
+    os.replace(lp.long_path(new), elsewhere / "a")
+    assert agree(router, old)[0] == "OLDER"                          # what the next load would read: the earlier copy
+    assert router(f"moved\t{new}") == ["moved"]
+    assert not lp.long_path(old).exists() and (elsewhere / "a").read_bytes() == b"own"
+    # the other way round: the older place was written last
+    put(old, b"older", written_ns=T3)
+    put(new, b"own", written_ns=T1)
+    assert agree(router, old)[0] == "OLDER"
+    os.replace(lp.long_path(old), elsewhere / "b")
+    assert router(f"moved\t{old}") == ["moved"]
+    assert not lp.long_path(new).exists()
+    # a tie: the save's own wins, and the older copy goes once it is rotated
+    put(old, b"older", written_ns=T2)
+    put(new, b"own", written_ns=T2)
+    os.replace(lp.long_path(new), elsewhere / "c")
+    assert router(f"moved\t{new}") == ["moved"] and not lp.long_path(old).exists()
+    # nothing else there: nothing happens
+    assert router(f"moved\t{new}", f"moved\t{old}") == ["moved", "moved"]
+    # a link on the way to the save's own place: the file behind it is never touched
+    behind = put(tmp_path / "Outside" / new.name, b"behind")
+    lp.long_path(new.parent).rmdir()
+    junction(new.parent, behind.parent)
+    assert router(f"moved\t{old}") == ["moved"]
+    assert lp.long_path(behind).read_bytes() == b"behind"
+
+
+def test_a_folder_in_the_other_place_is_never_removed(router, tmp_path):
+    old = put(old_children(tmp_path), b"older", written_ns=T3)
+    new = new_children(tmp_path)
+    lp.long_path(new).mkdir(parents=True)                             # a folder with the file's name
+    assert router(f"moved\t{old}") == ["moved"]                     # the older place is still there: nothing
+    os.remove(lp.long_path(old))
+    assert router(f"moved\t{old}") == ["moved"]
+    assert lp.long_path(new).is_dir()
+
+
+# The writers that rotate their file with the game's save (or set it aside) and may then write none: each tells the
+# router it moved them (vf2_layout_moved), the file and its backup's.
+ROTATORS = {
+    "b200kids/b200kids.cpp": ("path", "backup"),
+    "b200outfits/b200outfits.cpp": ("path", "backup"),
+    "b200skin/b200skin.cpp": ("path", "backup"),
+    "b200slots/b200slots.cpp": ("path", "backup"),
+    "b200layers/b200layers.cpp": ("path", "backup"),
+    "b200revive/b200revive.cpp": ("side", "prevSide"),
+}
+
+
+def test_every_rotating_writer_leaves_no_earlier_copy_behind():
+    for relative, names in ROTATORS.items():
+        code = "\n".join(line for _n, line in code_lines((NATIVE / relative).read_text(encoding="utf-8")))
+        for name in names:
+            assert f"vf2_layout_moved({name});" in code, (relative, name)
 
 
 @pytest.mark.parametrize("linked", [("Data", "Children"), ("Data",), (), None])
