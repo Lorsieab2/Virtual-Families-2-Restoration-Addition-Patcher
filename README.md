@@ -237,8 +237,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   kept, newest first, with its date and whether it matches a question now; an answer may be changed or cleared
   (asked again). One answer is carried out as the Virtual Villagers patcher carries it out (the owner's answer to
   Q59, 2026-12-14; its `vv_log_tools.approve_repair` and `vv_reconcile.remember` / `give_names_back`): "<the
-  record's name> is right (give the name back)" to a rename question. Then the save folder is backed up first
-  ("(before last names)"), and a living family member at home gets the name back in the save, the data files
+  record's name> is right (give the name back)" to a rename question. It uses the one backup the Repair made first
+  ("(before repair)") and makes no other: one backup per Repair, as in Virtual Villagers. Then a living family member at home gets the name back in the save, the data files
   matched to it, every Family History line naming them with their looks (and one `Renamed` record, How "Repair
   Saves & Logs (your answer: the name given back)"), the Family Tree Maker's files, the Names file and the Last
   Names file (the Last Names machinery, `vf2_tree_last_names.give_names`). Someone who is not a living family

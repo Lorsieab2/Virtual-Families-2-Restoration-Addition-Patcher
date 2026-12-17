@@ -2220,13 +2220,13 @@ class ToolsTabMixin:
             failed = None
             if answering():
                 # The answers, carried out as the Virtual Villagers patcher's are (its vv_log_tools.approve_repair):
-                # "<the record's name> is right (give the name back)" first -- the save folder backed up first, then
-                # the save and the logs, or (someone who is not a living family member at home) the logs and the
-                # parent's name in each living child's record at home (vf2_answered_questions.answer) -- then every
-                # answer kept in the slot's answers file, then the Family History log's "Repaired" record of them.
-                # Everything goes in the Run Log. All of it after the backup Repair always makes first.
+                # "<the record's name> is right (give the name back)" first -- after the one backup this Repair made
+                # first (no other is made: one backup per Repair, as the Virtual Villagers patcher's), the save and
+                # the logs, or (someone who is not a living family member at home) the logs and the parent's name in
+                # each living child's record at home (vf2_answered_questions.answer) -- then every answer kept in the
+                # slot's answers file, then the Family History log's "Repaired" record of them, naming that backup.
+                # Everything goes in the Run Log.
                 family = reconciled.family if reconciled else None
-                made = backup.backup_folder.name     # the backup this Repair made first, whatever was ticked
                 # The repairs just run may have renamed a family member a question names (Give last names to everyone
                 # in the family tree...): the name is given back to them under their new name.
                 targets = answered_questions.retarget(asked, done.people_renamed()) if done is not None else asked
@@ -2234,7 +2234,7 @@ class ToolsTabMixin:
                 def work():
                     return answered_questions.answer(folder, info.slot, family, targets, answers,
                                                      answered_state["changed"], answered_state["cleared"],
-                                                     backup=made)
+                                                     backup=backup)    # this Repair's own, whatever was ticked
                 given = None
                 outcome = None
                 try:
@@ -2274,7 +2274,8 @@ class ToolsTabMixin:
                                      + "".join(f"  {pair}\n" for pair in pairs)
                                      + "".join(f"  Changed: {p}\n" for p in changed_files))
                     for made_backup in given.backups:
-                        self._log_links("Repair Saves & Logs", made_backup.links)
+                        if made_backup != backup:       # the Repair's own backup's links are in the Run Log already
+                            self._log_links("Repair Saves & Logs", made_backup.links)
                     message.insert(len(message) - (failed is not None),
                                    f"Names given back, as you answered: {'; '.join(pairs)}. The save and the logs were "
                                    f"changed; the save folder was backed up first, into {backups}.")
