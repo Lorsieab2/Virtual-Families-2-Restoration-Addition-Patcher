@@ -75,6 +75,7 @@ class FileSystem:
         self.shut = {}           # key -> opens still refused (None: every one), as another program holding it
         self.shut_error = ERROR_SHARING_VIOLATION
         self.sleeps = []
+        self.short_write = None  # a temporary file's write is cut short to this many bytes (Windows says so, no error)
         self.max_path = None     # MoveFileExA refuses a destination longer than this
 
     def hold(self, path, opens=None, error=ERROR_SHARING_VIOLATION):
@@ -161,6 +162,8 @@ class FileSystem:
         def write_file(e):
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
@@ -1137,6 +1140,25 @@ def scenario_long_path_set_aside(w: KidsWorld):
     assert good != b"damaged again"
 
 
+def scenario_a_short_write_says_so(w: KidsWorld):
+    """A sidecar write Windows cuts short (it says it wrote fewer bytes, and sets no error) is logged as one, never
+    with a stale error left by an earlier call; the sidecar before it is kept and its temporary file goes. Before it
+    the line named whatever GetLastError held after CloseHandle (here an earlier call's ERROR_ACCESS_DENIED)."""
+    from b200_time_emu import last_log
+    w.start_family()
+    w.have_children(10)
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.sidecar_path(1))
+    w.fs.short_write = 40
+    w.fs.last_error = 5                                       # stale: an earlier call's
+    assert w.save(1) == 1 and w.status()["lastSave"] == 3
+    assert not w.fs.exists(w.sidecar_path(1) + ".tmp")
+    assert last_log(w.e, "B200Kids_TestLastLog") == \
+        f"slot 1: the sidecar could not be written (a short write, 40 of {len(before)} bytes)"
+    w.fs.short_write = None
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+
+
 def scenario_deep_save_folder(make):
     """A save folder so deep that the game's save path stays under MAX_PATH but the sidecar, its temporary file, its
     backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
@@ -1165,6 +1187,7 @@ ALL = [
     scenario_six_or_fewer_is_stock,
     scenario_full_house,
     scenario_sidecar_round_trip,
+    scenario_a_short_write_says_so,
     scenario_sidecar_follows_backup,
     scenario_sidecar_other_save_same_family,
     scenario_sidecar_other_family_is_ignored,

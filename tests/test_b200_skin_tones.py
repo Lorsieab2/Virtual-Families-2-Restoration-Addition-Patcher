@@ -1513,6 +1513,22 @@ def test_the_backup_is_rotated_with_the_save(built):
     assert w.fs.read(w.tones_path(1)) != first
 
 
+def test_a_short_write_says_so(built):
+    """A tones file write Windows cuts short (it says it wrote fewer bytes, and sets no error) is logged as one, never
+    with a stale error left by an earlier call; the file before it is kept (as the backup's) and its temporary file goes. Before it the
+    line named whatever GetLastError held after CloseHandle (here an earlier call's ERROR_ACCESS_DENIED)."""
+    w = family(world(built), tones={0: 4})
+    assert w.save() == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.tones_path(1))
+    w.fs.log_lines = []
+    w.fs.short_write, w.fs.last_error = 40, 5                  # the error: an earlier call's, stale
+    assert w.save() == 1 and w.status()["lastSave"] == 3
+    assert w.fs.read(w.tones_path(21)) == before                # rotated with its save, kept
+    assert w.fs.read(w.tones_path(1) + ".tmp") is None
+    assert f"slot 1: the skin tones' file could not be written (a short write, 40 of {len(before)} bytes)" in \
+        w.fs.log_lines, w.fs.log_lines
+
+
 @pytest.mark.parametrize("case", [test_a_damaged_file_is_set_aside_and_a_shut_file_left_alone,
                                   test_the_backup_is_rotated_with_the_save], ids=["damaged_and_shut", "backup"])
 def test_a_deep_save_folder_keeps_its_file(built, case, monkeypatch):

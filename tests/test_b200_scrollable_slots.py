@@ -390,6 +390,15 @@ def test_the_file_is_read_rotated_written_and_set_aside(built, delta, deep):
         assert ("MoveFileExW", file_path(1), file_path(1)[:-4] + ".unreadable-1.dat") in moved, moved
     else:
         assert not e.long_calls, e.long_calls             # a short path: the ANSI calls as before
+    # a write Windows cuts short (fewer bytes, no error) is logged as one, never with a stale error
+    from b200_time_emu import last_log
+    fs.write(file_path(1), first)
+    assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1
+    fs.short_write, fs.last_error = 40, 5
+    assert e.call(save_hook, (1,), ecx=state) & 0xFF == 1
+    assert not fs.exists(file_path(1) + ".tmp")
+    line = last_log(e, "B200Slots_TestLastLog")
+    assert line.startswith("slot 1: the item slots file could not be written (a short write, 40 of "), line
 
 
 def test_an_executable_it_cannot_prove_is_left_alone(built, tmp_path):
