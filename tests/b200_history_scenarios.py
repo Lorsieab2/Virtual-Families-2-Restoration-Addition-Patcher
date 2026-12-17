@@ -227,7 +227,10 @@ class FileSystem:
         def move(e):
             src, dst, flags = e.cstr(e.arg(0)), e.cstr(e.arg(1)), e.arg(2)
             fs.log.append(("MoveFileExA", src, dst, flags))
-            assert flags == 1, "MOVEFILE_REPLACE_EXISTING alone (no write-through)"
+            # MOVEFILE_REPLACE_EXISTING (1) always; MOVEFILE_WRITE_THROUGH (8) allowed (Start Over's set-aside of the
+            # Last Names record passes 1 | 8 = 9); never MOVEFILE_COPY_ALLOWED (2) or any other flag
+            assert flags in (1, 9), (
+                "MOVEFILE_REPLACE_EXISTING, optionally with MOVEFILE_WRITE_THROUGH, and nothing else: got %#x" % flags)
             data = fs.files.pop(fs.key(src), None)
             if data is None or fs.parent(dst) not in fs.dirs:
                 fs.last_error = ERROR_FILE_NOT_FOUND
