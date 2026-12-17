@@ -456,11 +456,12 @@ def _start_over_harness(build: Path) -> Path:
 
 def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_source():
     """Start Over moves the family's Last Names record aside before the wipe, by b200lastnames' new-family rule
-    (SetAsideRecord: the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no record, nothing
-    moved), so the family that was started over is the "(earlier family)" one, as after a new family in a used slot."""
+    (SetAside(slot, "Last Names"): the record moved over "... (earlier family).dat" with MOVEFILE_REPLACE_EXISTING; no
+    record, nothing moved), so the family that was started over is the "(earlier family)" one, as after a new family in
+    a used slot."""
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     names = (RUNTIME / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
-    rule = names[names.index("static void SetAsideRecord("):]
+    rule = names[names.index("static void SetAside(int slot, const char *what) {"):]
     rule = rule[:rule.index("\n}\n") if "\n}\n" in rule else rule.index("\r\n}\r\n")]
     assert "if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;" in rule
     assert "MoveFileExA(path, aside, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);" in rule
