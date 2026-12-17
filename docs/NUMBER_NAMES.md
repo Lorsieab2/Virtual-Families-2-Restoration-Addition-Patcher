@@ -8,6 +8,10 @@ owner, 2026-10-20, for the Virtual Villagers patcher: numbering villagers who sh
 log", and "a new namesake gets the next free number after the highest ever used for that name (including dead/gone
 holders in the logs)".
 
+For the Virtual Families patchers the owner decided, 2026-12-17, "Off by default": the patch row is off in Default
+Patches, and Owner's Defaults and Select All tick it. With the row off, vf2numbers_b200.dll and vf2numbers.ini are
+not installed (`vf2lastnames_b200.dll` reads a missing ini or key as off), so no baby is numbered.
+
 ## What it does
 
 | Rule | Where |

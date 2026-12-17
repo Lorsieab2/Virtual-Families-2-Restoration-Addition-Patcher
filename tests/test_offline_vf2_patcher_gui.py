@@ -1759,7 +1759,10 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                              "events_scale_with_money",
                                              "learning_skills_never_fails",
                                              # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
-                                             "revive"} - self.SLIDERS
+                                             "revive",
+                                             # off by default, on in Owner's Defaults and Select All (the owner,
+                                             # 2026-12-17: "Off by default")
+                                             "number_names_automatically"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1789,6 +1792,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                          "render_unicode_in_game_fonts"}:
             self.assertIn(setting_id, self.ticked())
         self.assertEqual(gui.owners_default_selection(self.app.settings), owners)
+        self.assertIn("number_names_automatically", self.ticked())   # off by default, on here (owner, 2026-12-17)
 
     def test_random_events_scale_with_money_needs_the_family_history_log(self):
         # the same both-ways closure as every row whose records require another (No AI Icons and Cheat Upgrades)
@@ -1816,6 +1820,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                          - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
         self.assertIn("learning_skills_never_fails", self.ticked())
         self.assertIn("events_scale_with_money", self.ticked())   # off in both defaults, ticked by Select All (Q55)
+        self.assertIn("number_names_automatically", self.ticked())   # off by default, ticked by Select All (2026-12-17)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())

@@ -1161,8 +1161,10 @@ def verify_archive(
                 requires = frozenset(_requires(record, "No AI Icons record"))
                 if requires != frozenset({"core_executable", "cheat_upgrades", "no_ai_icons"}):
                     _fail("No AI Icons record has the wrong dependency set")
-                path = str(record.get("file_path", ""))
-                if not path.startswith("Images/cheat_") or not path.endswith(".png"):
+                # Its own name: `path` is the archive, which the HD art check below reads (B213's gate once got the
+                # last record's file_path there and crashed on its first release with hd_art_downloads).
+                icon_path = str(record.get("file_path", ""))
+                if not icon_path.startswith("Images/cheat_") or not icon_path.endswith(".png"):
                     _fail("No AI Icons record has the wrong destination")
                 if not record.get("restore_source_path") or record.get("restore_requires") != [
                     "core_executable", "cheat_upgrades"
@@ -1247,7 +1249,7 @@ def verify_archive(
         export_summary = manifest.get("export_summary")
         if not isinstance(export_summary, dict):
             _fail("manifest export_summary must be an object")
-        hd_art, hd_art_elsewhere = _verify_hd_art(path, root, base, manifest)
+        hd_art, hd_art_elsewhere = _verify_hd_art(archive_path, root, base, manifest)
         runner_files = _verify_runner_members(names, root, export_summary, files_prefix, hd_art_elsewhere)
         apply_runners = sorted(name for name in runner_files if APPLY_RUNNER_PATTERN.match(name))
         if len(apply_runners) != 1:

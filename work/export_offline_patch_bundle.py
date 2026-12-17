@@ -195,7 +195,6 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "family_history",
     "family_statistics",
     "last_names",
-    "number_names_automatically",
     "r_refreshes_store",
     "render_unicode_in_game_fonts",
     "copy_paste_text_boxes",
@@ -206,6 +205,8 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "keep_game_log",
     "original_looks",
 })
+# number_names_automatically left this set on 17 December 2026, when its table default became OFF (the owner:
+# "Off by default"; Owner's Defaults and Select All still tick it).
 # revive left this set on 8 December 2026, when its table default became OFF (the Virtual Villagers patcher's
 # Revive is off by default; the owner: "use the same defaults as vv").
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
@@ -748,11 +749,12 @@ SETTINGS = [
     {
         "id": "number_names_automatically",
         "label": "Number Duplicate Names Automatically",
-        "description": "A baby named like a living family member is numbered as it is named, as the Virtual Villagers patcher's villagers are: when someone at home already has the baby's whole name (\"Chip Kenobi\", or a numbered \"Chip Kenobi II\"), the baby takes the next number after the highest one of them holds, an unnumbered one counting as I (\"Chip Kenobi\" is born \"Chip Kenobi II\"; with a Chip Kenobi I and a Chip Kenobi III at home, \"Chip Kenobi IV\"). A number is never given twice: every number given, and every number Repair Saves & Logs' Number duplicate names gives, is kept in a small file beside each save (Virtual Families 2 Patcher\\Save N\\Data\\Number Names), so a baby named like a namesake who died or left takes the number after theirs too. The number is given the moment the baby is conceived, right after its last name, so the Family Tree, Up to 28 Children's record and the Family History log see the numbered name, and it is part of the name the game saves. The family member who already had the name keeps it until Repair Saves & Logs' Number duplicate names makes them \"I\" (in the save and every log, after a backup). A baby whose name already ends in a numeral is left as it is, and so is a numbered name longer than the 18 bytes a name keeps. Each save can turn it off: Repair Saves & Logs' Number family members who share a name automatically. On by default, as in the Virtual Villagers patcher. Not yet tested in a running game. **Needs Last Names: its DLL names each baby and asks this one for the number.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Last Names DLL; unticking the setting removes it.",
-        # The Virtual Villagers patcher's "Number villagers who share a name automatically" (on by default there; the
-        # VF1 patcher's NumberNamesAutomatically). DLL only: vf2lastnames_b200.dll loads vf2numbers_b200.dll, so no
-        # executable byte changes. Its records require last_names too (setting_dependencies).
-        "default": True,
+        "description": "A baby named like a living family member is numbered as it is named, as the Virtual Villagers patcher's villagers are: when someone at home already has the baby's whole name (\"Chip Kenobi\", or a numbered \"Chip Kenobi II\"), the baby takes the next number after the highest one of them holds, an unnumbered one counting as I (\"Chip Kenobi\" is born \"Chip Kenobi II\"; with a Chip Kenobi I and a Chip Kenobi III at home, \"Chip Kenobi IV\"). A number is never given twice: every number given, and every number Repair Saves & Logs' Number duplicate names gives, is kept in a small file beside each save (Virtual Families 2 Patcher\\Save N\\Data\\Number Names), so a baby named like a namesake who died or left takes the number after theirs too. The number is given the moment the baby is conceived, right after its last name, so the Family Tree, Up to 28 Children's record and the Family History log see the numbered name, and it is part of the name the game saves. The family member who already had the name keeps it until Repair Saves & Logs' Number duplicate names makes them \"I\" (in the save and every log, after a backup). A baby whose name already ends in a numeral is left as it is, and so is a numbered name longer than the 18 bytes a name keeps. Each save can turn it off: Repair Saves & Logs' Number family members who share a name automatically. Off by default; Owner's Defaults and Select All tick it. Not yet tested in a running game. **Needs Last Names: its DLL names each baby and asks this one for the number.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Last Names DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's "Number villagers who share a name automatically" (the VF1 patcher's
+        # NumberNamesAutomatically). Off by default, ticked by Owner's Defaults and Select All (the owner, 2026-12-17:
+        # "Off by default", for both Virtual Families patchers). DLL only: vf2lastnames_b200.dll loads
+        # vf2numbers_b200.dll, so no executable byte changes. Its records require last_names too (setting_dependencies).
+        "default": False,
         "category": "optional",
     },
     {

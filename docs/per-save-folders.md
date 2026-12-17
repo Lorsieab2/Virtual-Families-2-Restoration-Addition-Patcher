@@ -57,9 +57,13 @@ Names, the looks files, Revive, the Time Skip file and the Names file) goes thro
 shorter than `VF2_LONG_FROM` (248, CreateDirectoryA's own limit) is the very ANSI call it always was, with the
 same answers; a longer one is the wide call on its `\\?\` (or `\\?\UNC\`) form, converted from the ANSI code
 page (CP_ACP, as the game's MakeGameStatePath made it), with the same flags (REPLACE_EXISTING, WRITE_THROUGH) and
-the same link checks. A path that has no long form fails with ERROR_FILENAME_EXCED_RANGE (206), as any failed
-write does: the old file is kept, nothing is deleted, and a DLL with a log says so with the Windows error. The
-Start Over wipe's own long form (#781, #777) is this helper's (`LongPath`, `WideAscii`). Path buffers hold any
+the same link checks. The long form is made from `GetFullPathNameW`, so `.` and `..` folders and a name's trailing
+dots or spaces resolve exactly as the ANSI call resolves them (a `\\?\` path is taken literally). A path that has
+no long form fails with ERROR_FILENAME_EXCED_RANGE (206), as any failed write does: the old file is kept, nothing is
+deleted, and a DLL with a log says why: the Windows error read right after the call that failed
+(`vf2_long_write_all`), or "a short write, n of m bytes" when Windows wrote fewer bytes and set no error
+(`vf2_long_write_why`). The Custom Events window's Written Events.dat goes by the same helper (`vf2_long_path_w`,
+`CeLongName`). The Start Over wipe's own long form (#781, #777) is this helper's (`LongPath`, `WideAscii`). Path buffers hold any
 path the router makes (`VF2_LAYOUT_CAP`, MAX_PATH + 128) or more (b200history `kHistPathCap`, family_stats.h
 `kFsPathCap`, MAX_PATH + 192; b200lastnames up to MAX_PATH + 176; the looks DLLs `kLooksPathCap`, MAX_PATH + 176). `tests/test_save_layout_native.py`
 fails when any native source but the helper and the test harnesses calls an ANSI file function, and every DLL

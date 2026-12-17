@@ -29,8 +29,8 @@ listed, never guessed (the Virtual Villagers patcher's notes):
   * someone the records name without their looks or sex: never numbered and never counted among the namesakes;
   * an older record of a name a living family member has, of someone neither living, dead nor gone: it may be that
     member before Change Appearance, so it keeps the name.
-Numbered automatically (the Virtual Villagers patcher's "Number villagers who share a name automatically", on by
-default there and here): the number_names_automatically setting installs vf2numbers_b200.dll, which numbers a baby
+Numbered automatically (the Virtual Villagers patcher's "Number villagers who share a name automatically"; off by
+default here, ticked by Owner's Defaults and Select All, the owner, 2026-12-17): the number_names_automatically setting installs vf2numbers_b200.dll, which numbers a baby
 named like a living family member at the conception, right after its last name (vf2lastnames_b200.dll asks it;
 docs/NUMBER_NAMES.md). It keeps every number given in the save's Number Names file (``setting_path``), with the save's
 own setting ("auto<TAB>on" / "auto<TAB>off", no file on) and the numbers this module gives: NUMBERS ARE NEVER GIVEN
