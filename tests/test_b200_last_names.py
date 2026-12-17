@@ -84,7 +84,11 @@ def test_the_names_agree_everywhere():
     src = (SRC / "b200lastnames.cpp").read_text()
     assert S.STARTUP_EXPORT in src and S.STATUS_EXPORT in src and "vf2lastnames.ini" in src
     assert 'L"Patches", L"LastNames"' in src
-    assert "Virtual Families 2 Patcher\\\\Save " in src and "\\\\Data\\\\Last Names\\\\Virtual Families 2 Last Names - Save " in src
+    # <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat
+    # (DataPath, shared with the Number Names file: docs/NUMBER_NAMES.md)
+    assert "Virtual Families 2 Patcher\\\\Save " in src and '"\\\\Data\\\\"' in src
+    assert '"\\\\Virtual Families 2 "' in src and '" - Save "' in src
+    assert 'return DataPath(slot, "Last Names", out, cap);' in src
     assert "VF2 LAST NAMES v1" in src and L.RECORD_HEADER == "VF2 LAST NAMES v1"
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     assert 'LAST_NAMES_DLL_NAME = "vf2lastnames_b200.dll"' in gen and 'LAST_NAMES_INI_NAME = "vf2lastnames.ini"' in gen
@@ -188,12 +192,16 @@ def test_the_shipped_build_has_no_test_entry_points(built):
 class World:
     """The REAL core executable and the REAL test DLL in one emulated process."""
 
-    def __init__(self, dll, delta=0):
+    def __init__(self, dll, delta=0, numbers=None):
         from b200_time_emu import Emu
         self.e = Emu(CORE_EXE, str(dll), delta)
         self.delta = delta
         self.files: dict[str, bytes] = {}
         self.ini = 1
+        # Number Duplicate Names Automatically (tests/test_b200_number_names.py): a stand-in for vf2numbers_b200.dll
+        # turns vf2numbers.ini on; without one it is off and the DLL loads nothing.
+        self.numbers = numbers
+        self.loaded: list[str] = []
         e = self.e
         handles = {}
 
@@ -239,9 +247,21 @@ class World:
             emu.w32(emu.arg(3), 0x20)
             return 1, 16
 
+        def profile_int(emu):
+            if emu.wstr(emu.arg(1)) == "NumberNamesAutomatically":
+                return (1 if self.numbers is not None else 0), 16
+            return self.ini, 16
+
+        def load_library(emu):
+            path = emu.wstr(emu.arg(0))
+            self.loaded.append(path)
+            ok = self.numbers is not None and self.numbers.loads and path.lower().endswith("\\vf2numbers_b200.dll")
+            return (0x6E000000 if ok else 0), 4
+
         e.imports.update({
             "GetModuleFileNameW": module_name,
-            "GetPrivateProfileIntW": lambda emu: (self.ini, 16),
+            "GetPrivateProfileIntW": profile_int,
+            "LoadLibraryW": load_library,
             "QueryPerformanceCounter": lambda emu: (emu.write(emu.arg(0), struct.pack("<Q", 12345)), (1, 4))[1],
             "GetTickCount": lambda emu: (777, 0),
             "VirtualProtect": protect,
@@ -252,6 +272,9 @@ class World:
             "GetFileAttributesA": lambda emu: (0x80 if emu.cstr(emu.arg(0)).lower() in self.files else 0xFFFFFFFF, 4),
             "MoveFileExA": move, "DeleteFileA": lambda emu: (self.files.pop(emu.cstr(emu.arg(0)).lower(), None), (1, 4))[1],
         })
+        if numbers is not None:
+            e.dyn_procs.update({"B200Numbers_Next": numbers.next, "B200Numbers_Numeral": numbers.numeral,
+                                "B200Numbers_Given": numbers.given})
 
     def x(self, name):
         return self.e.dll_export(name)
@@ -508,8 +531,8 @@ class Family:
         return T.decode(self.w.text(self.rec + S.RECORD_CHILDREN + k * S.PEEP_RECORD_SIZE, 25))
 
 
-def _installed(built):
-    w = World(built["test"])
+def _installed(built, numbers=None):
+    w = World(built["test"], numbers=numbers)
     e = w.e
     out, sites_buf = e.alloc(4 * 40), e.alloc(4 * 32)
     e.call(w.x("B200LastNames_TestPlan"), [1, out, sites_buf])

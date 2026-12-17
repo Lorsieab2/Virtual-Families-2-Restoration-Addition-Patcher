@@ -60,6 +60,9 @@ class Copy:
     order: int                      # live folder first, then the backups by name (ties of `when`)
     save: object
     data: bytes
+    root: Path | None = None        # the save folder or backup it is in (a backup's long save is in its Long Paths
+                                    # folder); None: the folder `path` is in
+    stored: dict[Path, Path] | None = None    # a backup's long files kept under a short name (long_places)
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,7 @@ def copies(folder: Path, slot: int, backups: bool = True) -> tuple[Copy | None, 
             order += 1
             if c is None or c.data in seen:
                 continue
+            c.root, c.stored = where, (stored if label else None)
             seen.add(c.data)
             if c.when < now.when:
                 found.append(c)
@@ -256,8 +260,8 @@ def find(folder: Path, slot: int, entries: list, backups: bool = True) -> tuple[
     books: dict[Path, names.Book] = {}
     seen_by_copy = []
     for k, c in enumerate(all_copies):
-        where = c.path.parent
-        book = books.get(where) or books.setdefault(where, names.Book(where))
+        where = c.root or c.path.parent         # a backup's Names file may be in its Long Paths folder too
+        book = books.get(where) or books.setdefault(where, names.Book(where, c.stored))
         seen_by_copy.append(people(c, k, book, slot))
     current = seen_by_copy[index_now]
     timelines: dict[int, list[Seen]] = {i: [t] for i, t in enumerate(current)}

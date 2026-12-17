@@ -70,6 +70,13 @@ VILLAGER_HEAD = H.VILLAGER_HEAD
 VILLAGER_BODY = H.VILLAGER_BODY
 VILLAGER_FATHER_HEAD = H.VILLAGER_FATHER_HEAD
 VILLAGER_FATHER_BODY = H.VILLAGER_FATHER_BODY
+# Number Duplicate Names Automatically (docs/NUMBER_NAMES.md): everyone else living at home, read from the household
+# array the baby is in (layout only: no address; each proved by the Family History DLL's sites).
+VILLAGER_STRIDE = H.VILLAGER_STRIDE
+HOUSEHOLD_SLOTS = H.HOUSEHOLD_SLOTS
+VILLAGER_ACTIVE = H.VILLAGER_ACTIVE
+VILLAGER_LEFT_HOME = H.VILLAGER_LEFT_HOME
+VILLAGER_HEALTH = H.VILLAGER_HEALTH
 GAME_STATE_SLOT = H.GAME_STATE_SLOT
 LDW_PATH_VSLOT = H.LDW_PATH_VSLOT
 NAME_ROOM = 18                          # the bytes a name keeps (src/vf2_last_names.ROOM)

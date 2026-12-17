@@ -136,6 +136,7 @@ import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 VERDICTS = ("OK", "WRONG", "NOTE", "UNCHECKED")
@@ -697,40 +698,52 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
     repair = Repair("set_aside", "Set damaged data files aside")
     for kind, what in SIDECARS:
         for number in (slot, slot + PREVIOUS):
-            path = copy_slot.sidecar_path(Path(folder), kind, number)
-            label = _rel(folder, path)
-            try:
-                data = _read(path)
-            except OSError as exc:
-                report.add(label, "UNCHECKED", f"could not be read ({exc})")
-                continue
-            if data is None:
-                continue
-            sidecar = copy_slot.read_sidecar(kind, data)
-            if sidecar is None:
-                report.add(label, "WRONG", f"the {what} is damaged, so the game cannot read it: Repair Saves & Logs sets "
-                                           "it aside, never deleted (repairable; the game does the same at its next "
-                                           "load).")
-                aside = _aside(path)
-                repair.lines.append(f"{label} -> {aside.name}")
-                repair.changes.append(Change(path, data, None, aside))
-                continue
-            save = saves.get(number)
-            if save is None:
-                report.add(label, "NOTE", f"the {what} belongs to {save_path(folder, number).name}, which is not there; "
-                                          "the game never reads it.")
-            elif (sidecar.save_hash, sidecar.save_size) == (copy_slot.fnv1a64(save), len(save)):
-                report.add(label, "OK", f"the {what} describes the save beside it.")
-            else:
-                report.add(label, "NOTE", f"the {what} describes another version of "
-                                          f"{save_path(folder, number).name} (one written before it, or a backup), so "
-                                          "the game does not use it for this save; it is left as it is.")
-        root = Path(folder) / copy_slot.DATA_FOLDER / kind
-        aside = sorted(p.name for number in (slot, slot + PREVIOUS)
-                       for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
-        if aside:
-            report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, never "
-                                                   f"deleted: {_names(aside, 4)}.")
+            # the file the router reads (vf2_save_layout), and a second copy in the other place when there is one
+            read_at = copy_slot.sidecar_path(Path(folder), kind, number)
+            found = layout.places(Path(folder), kind, copy_slot.sidecar_name(number))
+            for path in found or [read_at]:
+                label = _rel(folder, path)
+                if path != read_at and read_at in found:
+                    report.add(label, "NOTE", f"a second {what}, in the other place: the game reads "
+                                              f"{_rel(folder, read_at)}, the one written last; it is left as it is.")
+                    continue
+                if path != read_at:
+                    report.add(label, "NOTE", f"the {what} is in a place the game does not use (its path would be too "
+                                              f"long for the game): the game reads {_rel(folder, read_at)}, which is "
+                                              "not there, so the game never reads it; it is left as it is.")
+                    continue
+                try:
+                    data = _read(path)
+                except OSError as exc:
+                    report.add(label, "UNCHECKED", f"could not be read ({exc})")
+                    continue
+                if data is None:
+                    continue
+                sidecar = copy_slot.read_sidecar(kind, data)
+                if sidecar is None:
+                    report.add(label, "WRONG", f"the {what} is damaged, so the game cannot read it: Repair Saves & Logs "
+                                               "sets it aside, never deleted (repairable; the game does the same at its "
+                                               "next load).")
+                    aside = _aside(path)
+                    repair.lines.append(f"{label} -> {aside.name}")
+                    repair.changes.append(Change(path, data, None, aside))
+                    continue
+                save = saves.get(number)
+                if save is None:
+                    report.add(label, "NOTE", f"the {what} belongs to {save_path(folder, number).name}, which is not "
+                                              "there; the game never reads it.")
+                elif (sidecar.save_hash, sidecar.save_size) == (copy_slot.fnv1a64(save), len(save)):
+                    report.add(label, "OK", f"the {what} describes the save beside it.")
+                else:
+                    report.add(label, "NOTE", f"the {what} describes another version of "
+                                              f"{save_path(folder, number).name} (one written before it, or a backup), "
+                                              "so the game does not use it for this save; it is left as it is.")
+        for root in layout.kind_folders(Path(folder), kind, slot):         # in either place
+            aside = sorted(p.name for number in (slot, slot + PREVIOUS)
+                           for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
+            if aside:
+                report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, "
+                                                       f"never deleted: {_names(aside, 4)}.")
     return repair if repair.changes else None
 
 
@@ -1019,7 +1032,13 @@ def _kind_number_names(ctx: Context) -> Repair | None:
     lines = list(wanted.lines) + [f"Left as it is: {note}." for note in wanted.notes]
     lines.append("The numbered names go into the save, every data file, the Family History log, the Family Tree "
                  "Maker's files, the Names file and the Last Names file.")
-    return Repair(number_names.KIND_ID, number_names.LABEL, lines, _rename_changes(ctx, work),
+    changes = _rename_changes(ctx, work)
+    # The save's Number Names file keeps every number now in use, so none is ever given again (vf2numbers_b200.dll
+    # reads it at each baby; the Virtual Villagers patcher's record_used).
+    path, before, after = number_names.file_after(ctx.folder, ctx.slot, wanted)
+    if after is not None:
+        changes.append(Change(path, before, after))
+    return Repair(number_names.KIND_ID, number_names.LABEL, lines, changes,
                   renamed=_renamed(ctx, wanted.renamed), count=len(wanted.renamed))
 
 
@@ -1687,6 +1706,44 @@ def _write(path: Path, data: bytes) -> None:
             lp.long_path(temporary).unlink()
     if lp.long_path(path).read_bytes() != data:
         raise LogToolError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
+
+
+def save_number_auto(folder: Path, slot: int, on: bool,
+                     processes: save_backup.ProcessController | None = None) -> bool:
+    """Repair Saves & Logs' "Number family members who share a name automatically": the save's own setting, the
+    "auto" line of its Number Names file (vf2_number_names; the Virtual Villagers patcher's save_auto). Refused while
+    the game runs (vf2numbers_b200.dll reads it at each baby); the numbers the file keeps are kept with it, and a file
+    that is not this patcher's is never replaced. True when it changed."""
+    import vf2_number_names as number_names
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    _refuse_if_running(Path(folder), controller)
+    if on == number_names.read_auto(folder, slot):
+        return False
+    path = number_names.setting_path(folder, slot)
+    link = number_names.link_to(folder, slot)
+    if link is not None:
+        raise LogToolError(f"{link} is a link (a junction or a symbolic link) to another place, and nothing is ever "
+                           "written through a link, so the setting was not kept.")
+    if lp.long_path(path).exists() and number_names.read_lines(folder, slot) is None:
+        raise LogToolError(f"{path.name} is not this patcher's file, so it was not changed.")
+    _write(path, number_names.render(on, number_names.read_used(folder, slot)))
+    return True
+
+
+def back_up(folder: Path, processes: save_backup.ProcessController | None = None,
+            now: datetime | None = None) -> save_backup.BackupResult:
+    """The backup every Repair Saves & Logs makes first, for a Repair with nothing ticked to repair: only "Number
+    family members who share a name automatically" changed. The Virtual Villagers patcher's Repair backs the save
+    folder up first whatever is ticked (vv_log_tools.approve_repair), then keeps the setting (save_number_auto).
+    Refused while the game runs."""
+    folder = Path(folder)
+    controller = processes if processes is not None else save_backup.WindowsProcesses()
+    _refuse_if_running(folder, controller)
+    try:
+        return save_backup.copy_save_folder(folder, now or datetime.now(), suffix=BACKUP_LABEL)
+    except save_backup.BackupError as exc:
+        raise LogToolError(f"The backup before repairing failed, so nothing was changed. {exc}") from exc
 
 
 def _undo(done: list[Change]) -> list[str]:

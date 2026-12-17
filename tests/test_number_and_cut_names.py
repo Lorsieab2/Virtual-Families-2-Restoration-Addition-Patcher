@@ -292,6 +292,78 @@ def test_repair_numbers_them_in_the_save_the_logs_and_every_file(folder):
     assert not [f for f in again.repairs if f.id in (nn.KIND_ID, "logged_renames")], "nothing offered again"
 
 
+# ---------------------------------------------------------------- the save's Number Names file (vf2numbers_b200.dll's)
+def test_the_file_reads_as_the_dll_writes_it(tmp_path):
+    path = nn.setting_path(tmp_path, 1)
+    assert path == tmp_path / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Number Names" / \
+        "Virtual Families 2 Number Names - Save 1.dat"
+    assert nn.read_auto(tmp_path, 1) is True and nn.read_used(tmp_path, 1) == {}, "no file: on, nothing used"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\ton\nused\tCid\t2\nused\tZo\xc3\xab\t3\nused\tCid\tx\n")
+    assert nn.read_auto(tmp_path, 1) is True and nn.read_used(tmp_path, 1) == {"Cid": {2}, "Zo\u00eb": {3}}
+    path.write_bytes(b"\xef\xbb\xbfVF2 NUMBER NAMES v1\r\nauto\toff\r\n")
+    assert nn.read_auto(tmp_path, 1) is False, "a BOM and CRLF are read, as the DLL reads them"
+    path.write_bytes(b"VF1 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\n")
+    assert nn.read_auto(tmp_path, 1) is True and nn.read_used(tmp_path, 1) == {}, "not this patcher's file"
+    assert nn.render(False, {"Cid": {3, 2}}) == b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\nused\tCid\t3\n"
+
+
+def test_a_number_the_file_keeps_is_never_given_again(folder):
+    path = nn.setting_path(folder, 1)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\ton\nused\tBrunory\t2\n")   # a Brunory II given at a birth
+    wanted = nn.pending(folder, 1)
+    assert sorted(v for v in wanted.renamed.values() if v.startswith("Brunory")) == ["Brunory I", "Brunory III"]
+    assert wanted.used["Brunory"] == {1, 2, 3}
+
+
+ALL_NUMBERED = (b"used\tBrunory\t1\nused\tBrunory\t2\nused\tLogino\t1\nused\tLogino\t2\n"
+                b"used\tLucky\t1\nused\tLucky\t2\n")
+
+
+def test_the_repair_keeps_every_number_in_the_file(folder):
+    path = nn.setting_path(folder, 1)
+    assert not path.exists()
+    lt.repair(folder, 1, {nn.KIND_ID}, processes=Processes(), now=NOW)
+    assert path.read_bytes() == b"VF2 NUMBER NAMES v1\nauto\ton\n" + ALL_NUMBERED
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\toff\nused\tSoda\t4\n")
+    assert nn.read_used(folder, 1) == {"Soda": {4}}
+    assert nn.file_after(folder, 1, nn.pending(folder, 1))[2] == \
+        b"VF2 NUMBER NAMES v1\nauto\toff\n" + ALL_NUMBERED + b"used\tSoda\t4\n", "the setting kept"
+
+
+def test_a_file_that_is_not_ours_is_never_replaced(folder):
+    path = nn.setting_path(folder, 1)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"something else\n")
+    fix = next(f for f in lt.check(folder, 1).repairs if f.id == nn.KIND_ID)
+    assert path not in [c.path for c in fix.changes]
+    lt.repair(folder, 1, {nn.KIND_ID}, processes=Processes(), now=NOW)
+    assert path.read_bytes() == b"something else\n"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the \\\\?\\ form is Windows'")
+def test_the_file_is_read_past_max_path_as_the_other_save_tools_read_theirs(tmp_path, monkeypatch):
+    """A save folder whose Number Names file lies past MAX_PATH (260 characters), on a machine without long paths
+    (tests/test_save_long_paths.py no_long_paths): the file is read in the long-path form (vf2_long_paths), as the
+    repair writer and the other save tools read theirs, so its "off" stays off, its numbers count, the numbering's
+    repair knows the bytes it replaces and the setting can be changed (Codex on #732)."""
+    from test_save_long_paths import no_long_paths
+    import vf2_long_paths as lp
+    folder = tmp_path / ("d" * max(1, 200 - len(str(tmp_path)) - 1))
+    path = nn.setting_path(folder, 1)
+    assert not lp.too_long(folder) and lp.too_long(path)
+    lp.long_path(path.parent).mkdir(parents=True)
+    data = b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\n"
+    lp.long_path(path).write_bytes(data)
+    no_long_paths(monkeypatch)
+    assert nn.read_auto(folder, 1) is False and nn.read_used(folder, 1) == {"Cid": {2}}
+    assert nn.file_after(folder, 1, nn.Numbering(used={"Cid": {2, 3}})) == (
+        path, data, b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\nused\tCid\t3\n")
+    assert lt.save_number_auto(folder, 1, True, processes=Processes()) is True
+    assert lp.long_path(path).read_bytes() == b"VF2 NUMBER NAMES v1\nauto\ton\nused\tCid\t2\n"
+
+
 def test_the_order_is_the_one_asked_for(folder):
     """Jessie (18) and her son Doc (0), both renamed Wren: oldest first by appearance, youngest first when asked."""
     data = with_name(with_name((folder / SAVE1).read_bytes(), ("Jessie", 48, 49, "Female"), "Wren"),
@@ -464,4 +536,148 @@ def test_the_checklist_shows_both_rows_and_the_run_log_gets_every_change(tk_root
     assert shown[-1][0] == "showinfo" and "Lucky -> Lucky II" in shown[-1][1][1]
     run_log = app.log_text.get("1.0", "end")
     assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "(before repair)" in run_log
+    dialog.destroy()
+
+
+# ---------------------------------------------------------------- the save's automatic numbering setting (Repair)
+def test_the_auto_tick_follows_the_virtual_villagers_rule():
+    import vf2_tools_gui as tools
+    assert tools.auto_number_tick(True, True, False, False) == (True, True), "on with names: ticked by the setting"
+    assert tools.auto_number_tick(True, True, True, False) == (True, False), "a tick the player made stays theirs"
+    assert tools.auto_number_tick(False, True, True, True) == (False, False), "off: the setting's tick taken back"
+    assert tools.auto_number_tick(False, True, True, False) == (True, False), "off: the player's tick stays"
+    assert tools.auto_number_tick(True, False, False, False) == (False, False), "nothing to number"
+
+
+def test_the_setting_is_kept_with_the_numbers_and_refused_while_the_game_runs(folder):
+    path = nn.setting_path(folder, 1)
+    assert lt.save_number_auto(folder, 1, True, processes=Processes()) is False, "no file is on: nothing to write"
+    assert not path.exists()
+    assert lt.save_number_auto(folder, 1, False, processes=Processes()) is True
+    assert path.read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\n" and nn.read_auto(folder, 1) is False
+    path.write_bytes(b"VF2 NUMBER NAMES v1\nauto\toff\nused\tCid\t2\n")
+    with pytest.raises(lt.GameRunning):
+        lt.save_number_auto(folder, 1, True, processes=Processes(running=True))
+    assert lt.save_number_auto(folder, 1, True, processes=Processes()) is True
+    assert path.read_bytes() == b"VF2 NUMBER NAMES v1\nauto\ton\nused\tCid\t2\n", "the numbers kept"
+    path.write_bytes(b"something else\n")
+    with pytest.raises(lt.LogToolError, match="not this patcher's file"):
+        lt.save_number_auto(folder, 1, False, processes=Processes())
+    assert path.read_bytes() == b"something else\n"
+
+
+def test_a_repair_of_the_setting_alone_backs_the_save_folder_up_first(folder):
+    # The Virtual Villagers patcher's Repair backs the save folder up whatever is ticked (approve_repair).
+    with pytest.raises(lt.GameRunning):
+        lt.back_up(folder, processes=Processes(running=True))
+    done = lt.back_up(folder, processes=Processes())
+    assert done.backup_folder.is_dir() and any(done.backup_folder.rglob("*.*"))
+
+
+def test_the_checklist_holds_the_numbering_while_automatic_and_keeps_the_setting(tk_root, folder, tmp_path,
+                                                                                  monkeypatch):
+    import offline_vf2_patcher_gui as gui
+    import vf2_rename_family as rename
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    monkeypatch.setattr(sb, "documents_folder", lambda: folder.parents[1])
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    shown = []
+    for name in ("showinfo", "showerror"):
+        monkeypatch.setattr(tools.messagebox, name, lambda *a, _n=name, **k: shown.append((_n, a)))
+    app = gui.VF2PatcherGUI(tk_root)
+    app._run_with_wait = lambda message, work, keep_open=False: work()
+    dialog = app.repair_saves_and_logs()
+    info = next(i for i in rename.read_slots(folder) if i.slot == 1)
+    checklist = app._repair_logs(dialog, folder, info)
+    rows = dict(checklist._vf2_rows)
+    ticks = dict(checklist._vf2_ticks)
+    assert str(rows["number_names_auto"].cget("text")).startswith("Number family members who share a name "
+                                                                    "automatically")
+    assert checklist._vf2_number_auto.get() is True, "no file: on"
+    assert ticks[nn.KIND_ID].get() is True and rows[nn.KIND_ID].instate(["disabled"]), "held ticked while on"
+    checklist._vf2_number_auto.set(False)
+    assert not rows[nn.KIND_ID].instate(["disabled"]) and ticks[nn.KIND_ID].get() is True, "the default tick stays"
+    for fix_id, var in checklist._vf2_ticks:
+        var.set(False)
+    before = {p for p in folder.rglob("*") if p.is_file()}
+    checklist._vf2_start()                      # only the setting changed: a Repair as VV's, backed up first
+    kind, (title, report) = shown[-1]
+    assert kind == "showinfo" and title == "Repair Saves & Logs"
+    assert report.startswith("Number family members who share a name automatically: off.\nBackup: "), report
+    backups = [p for p in folder.rglob("*") if p.is_file() and p not in before and "Backups" in p.parts]
+    assert backups, "the save folder was backed up first"
+    assert nn.setting_path(folder, 1).read_bytes() == b"VF2 NUMBER NAMES v1\nauto\toff\n"
+    assert "Number family members who share a name automatically: off." in app.log_text.get("1.0", "end")
+    dialog.destroy()
+
+
+
+# ---------------------------------------------------------------- a link in the way, a setting not kept, read again
+def junction(link, target) -> None:
+    """A directory junction (mklink /J) at ``link`` naming ``target``; skips the test where none can be made."""
+    import subprocess
+    made = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip("mklink /J is not available here: " + made.stdout + made.stderr)
+
+
+def test_the_setting_is_never_written_through_a_link(folder, tmp_path):
+    # As every other writer of the save folder: a junction on the way would put the file outside the save.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    data = nn.setting_path(folder, 1).parent
+    data.parent.mkdir(parents=True)
+    junction(data, elsewhere)
+    with pytest.raises(lt.LogToolError, match="is a link"):
+        lt.save_number_auto(folder, 1, False, processes=Processes())
+    assert list(elsewhere.iterdir()) == [], "nothing written where the link points"
+    fix = next(f for f in lt.check(folder, 1).repairs if f.id == nn.KIND_ID)
+    assert nn.setting_path(folder, 1) not in [c.path for c in fix.changes], "nor by the numbering"
+
+
+def checklist_for(tk_root, folder, tmp_path, monkeypatch):
+    import offline_vf2_patcher_gui as gui
+    import vf2_rename_family as rename
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(gui, "local_settings_path", lambda base_dir=None: tmp_path / "s.json")
+    monkeypatch.setattr(sb, "documents_folder", lambda: folder.parents[1])
+    monkeypatch.setattr(sb, "WindowsProcesses", Processes)
+    shown = []
+    for name in ("showinfo", "showerror"):
+        monkeypatch.setattr(tools.messagebox, name, lambda *a, _n=name, **k: shown.append((_n, a)))
+    app = gui.VF2PatcherGUI(tk_root)
+    app._run_with_wait = lambda message, work, keep_open=False: work()
+    dialog = app.repair_saves_and_logs()
+    info = next(i for i in rename.read_slots(folder) if i.slot == 1)
+    checklist = app._repair_logs(dialog, folder, info)
+    for _fix_id, var in checklist._vf2_ticks:
+        var.set(False)
+    return app, dialog, checklist, shown
+
+
+def test_a_setting_not_kept_is_said_in_the_summary_and_the_run_log(tk_root, folder, tmp_path, monkeypatch):
+    app, dialog, checklist, shown = checklist_for(tk_root, folder, tmp_path, monkeypatch)
+    checklist._vf2_number_auto.set(False)
+
+    def refused(*args, **kwargs):
+        raise lt.LogToolError("the disk is full")
+
+    monkeypatch.setattr(lt, "save_number_auto", refused)
+    checklist._vf2_start()
+    not_kept = "The numbering setting was not kept. the disk is full"
+    assert shown[-1][0] == "showinfo" and not_kept in shown[-1][1][1], shown
+    assert not_kept in app.log_text.get("1.0", "end")
+    assert nn.read_auto(folder, 1) is True
+    dialog.destroy()
+
+
+def test_the_setting_is_read_again_at_each_repair(tk_root, folder, tmp_path, monkeypatch):
+    # The setting kept meanwhile (another Repair, or the Family Tree Maker's): this Repair has no change to report.
+    app, dialog, checklist, shown = checklist_for(tk_root, folder, tmp_path, monkeypatch)
+    checklist._vf2_number_auto.set(False)
+    lt.save_number_auto(folder, 1, False, processes=Processes())
+    checklist._vf2_start()
+    assert not any("automatically: off." in str(args) for _kind, args in shown), shown
+    assert "automatically: off." not in app.log_text.get("1.0", "end")
     dialog.destroy()

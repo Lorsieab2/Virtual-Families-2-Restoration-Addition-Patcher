@@ -68,6 +68,7 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_the_names_agree_everywhere():
     import vf2_copy_slot as cs
     import vf2_save_backup as sb
+    import vf2_save_layout as layout
     assert S.DLL_NAME == "vf2layers_b200.dll" and S.STARTUP_EXPORT == "B200Layers_Startup"
     cpp = (SRC / "b200layers.cpp").read_text(encoding="utf-8")
     assert f'"C" __declspec(dllexport) int __cdecl {S.STARTUP_EXPORT}()' in cpp
@@ -87,7 +88,7 @@ def test_the_names_agree_everywhere():
     assert cs.LAYERS_MAGIC == S.SIDECAR_MAGIC and cs.LAYERS_HEADER == S.SIDECAR_HEADER
     assert cs.LAYERS_RECORD == S.SIDECAR_RECORD and cs.LAYERS_LIST_PLACES == S.FM_MAX_RECORDS
     assert cs.LAYERS_STEP_LIMIT == S.STEP_LIMIT and cs.SIDECAR_TAG == S.SIDECAR_GAME_TAG
-    assert S.DATA_FOLDER == cs.DATA_FOLDER
+    assert S.DATA_FOLDER == layout.DATA
     for name in ("vf2_copy_slot.py", "vf2_save_backup.py", "vf2_how_to_use.json"):
         assert (ROOT / "work" / name).read_bytes() == (ROOT / "src" / name).read_bytes(), name
 
