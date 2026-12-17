@@ -326,6 +326,7 @@ PIECES = [(0x1B0, 100, 200),                     # 0  A
 class World:
     """The REAL core executable and the REAL DLL in one emulated process: a CFurnitureManager with four pieces, the
     game's own Draw(bool), the hint line and a save folder."""
+    folder = FOLDER              # the game's save folder (a deep one: test_a_deep_save_folder_keeps_its_file)
 
     def __init__(self, dll, delta=0, hooked=True, startup=False, fail_protect=(), damage=None, plan=True):
         from b200_time_emu import Emu
@@ -428,8 +429,8 @@ class World:
 
     def _path(self, em):
         slot = em.arg(0)
-        p = self.e.alloc(80)
-        self.e.write(p, f"{FOLDER}Virtual Families 2{slot}.ldw".encode() + b"\0")
+        p = self.e.alloc(len(self.save_path(slot)) + 1)
+        self.e.write(p, self.save_path(slot).encode() + b"\0")
         return p, 4
 
     def _load(self, em):
@@ -451,13 +452,11 @@ class World:
         return 1, 4
 
     # ---------------------------------------------------------------- the game
-    @staticmethod
-    def save_path(slot: int) -> str:
-        return f"{FOLDER}Virtual Families 2{slot}.ldw"
+    def save_path(self, slot: int) -> str:
+        return f"{self.folder}Virtual Families 2{slot}.ldw"
 
-    @staticmethod
-    def sidecar_path(slot: int) -> str:
-        return f"{FOLDER}Virtual Families 2 Patcher Data\\Furniture Layers\\Virtual Families 2{slot}.ldw.dat"
+    def sidecar_path(self, slot: int) -> str:
+        return f"{self.folder}Virtual Families 2 Patcher Data\\Furniture Layers\\Virtual Families 2{slot}.ldw.dat"
 
     def place(self, pieces):
         e, m = self.e, self.manager
@@ -754,6 +753,25 @@ def test_the_games_backup_gets_the_previous_file(world):
     assert w.load() == 1 and w.status()["lastLoad"] == 2
     w.draw()
     assert w.step(0) == 11
+
+
+@pytest.mark.parametrize("delta", DELTAS, ids=["at_link_address", "relocated"])
+@pytest.mark.parametrize("case", [test_a_damaged_file_is_moved_aside_and_the_order_is_the_games,
+                                  test_the_games_backup_gets_the_previous_file],
+                         ids=["damaged_set_aside", "backup"])
+def test_a_deep_save_folder_keeps_its_file(built, delta, case):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the file, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (ERROR_FILENAME_EXCED_RANGE): no file was written and every piece went back to the game's order."""
+    from b200_time_emu import deep_folder
+    w = World.__new__(World)
+    w.folder = deep_folder(FOLDER) + "\\"
+    World.__init__(w, built["test"], delta)
+    assert len(w.save_path(21)) < 260 < len(w.sidecar_path(1)), (len(w.save_path(21)), len(w.sidecar_path(1)))
+    case(w)
+    assert not w.e.too_long, w.e.too_long                     # no ANSI call was ever given a path past its limit
+    assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in w.e.long_calls
 
 
 def test_a_reset_save_never_brings_back_the_other_places_copy(world):
