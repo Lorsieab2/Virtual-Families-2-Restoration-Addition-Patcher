@@ -429,8 +429,8 @@ MUTATIONS = [
     ("a spent place not forgotten", "        if (Places[k].picture >= 0 && Places[k].item != TrayItem(k)) {",
      "        if (Places[k].picture >= 0 && Places[k].item != TrayItem(k) && k > 100) {",
      "scenario_a_new_family_forgets"),
-    ("no sidecar written", "    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size)) {",
-     "    if (HashFile(save, &hash, &size) == FILE_SHUT && WriteSidecar(path, folder, hash, size)) {",
+    ("no sidecar written", "    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, link, hash, size)) {",
+     "    if (HashFile(save, &hash, &size) == FILE_SHUT && WriteSidecar(path, folder, link, hash, size)) {",
      "scenario_save_and_load_keep_the_pictures"),
     ("the hash not checked", "    if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size && Binds(Loaded)) {",
      "    if (r == FILE_OK && hashed && Binds(Loaded)) {", "scenario_a_tool_edited_save_keeps_the_pictures"),
@@ -468,7 +468,10 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     (out_dir / "build.bat").write_text(
         "@echo off\r\n"
         f'call "{VCVARS}" >nul || exit /b 1\r\n'
-        "cl /nologo /O2 /MT /EHsc /W4 /WX /DB200OUTFITS_TEST /LD /GS b200outfits.cpp /Fevf2outfits_b200_test.dll "
+        # /I the real source folder: b200outfits.cpp includes "../common/save_layout.h" (the one native router),
+        # which is found from there, not from this copy's folder
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200OUTFITS_TEST /LD /GS /I "{SRC}" b200outfits.cpp '
+        "/Fevf2outfits_b200_test.dll "
         "/link kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1\r\n", encoding="ascii")
     r = subprocess.run(["cmd.exe", "/c", str(out_dir / "build.bat")], cwd=out_dir, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
