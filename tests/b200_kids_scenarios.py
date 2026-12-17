@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_kids_sites as S  # noqa: E402
 import gen_b200_kids_sites as G  # noqa: E402
 
-from b200_time_emu import Emu, EmuError, find_first_file_seams  # noqa: E402
+from b200_time_emu import Emu, EmuError, deep_folder, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESP  # noqa: E402
 
 STRIDE = S.VILLAGER_STRIDE
@@ -1137,6 +1137,24 @@ def scenario_long_path_set_aside(w: KidsWorld):
     assert good != b"damaged again"
 
 
+def scenario_deep_save_folder(make):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the sidecar, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (Windows' own answer, ERROR_FILENAME_EXCED_RANGE): no sidecar was ever written and the children past the
+    stock six were lost at the next load, with nothing in the log saying why."""
+    for scenario in (scenario_sidecar_round_trip, scenario_sidecar_follows_backup,
+                     scenario_unreadable_sidecar_is_kept_aside):
+        w = make()
+        w.save_dir = deep_folder(SAVE_DIR)
+        w.fs.mkdirs(w.save_dir)
+        assert len(w.save_path(21)) < 260 < len(w.sidecar_path(1)), (len(w.save_path(21)), len(w.sidecar_path(1)))
+        scenario(w)
+        assert not w.e.too_long, w.e.too_long                 # no ANSI call was ever given a path past its limit
+        moved = [c for c in w.e.long_calls if c[0] == "MoveFileExW"]
+        assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in moved, moved
+
+
 ALL = [
     scenario_six_stock_then_extras,
     scenario_free_slots_cap,
@@ -1164,6 +1182,7 @@ FACTORY = [
     scenario_stock_odds_unchanged,
     scenario_dead_babies_still_count,
     scenario_limit_counts_lifetime_births,
+    scenario_deep_save_folder,
 ]
 
 
