@@ -518,7 +518,7 @@ def family(w, *, tones=None):
     w.set_villager(1, "Eve", 1, head=7, body=8)
     w.set_peep(1, 0, "Adam", 0, 5, 6, slot=0)
     w.set_peep(1, 1, "Eve", 1, 7, 8, slot=1)
-    w.fs.write(W.SAVE_DIR + "\\Virtual Families 21.ldw", w.save_bytes)
+    w.fs.write(w.save_dir + "\\Virtual Families 21.ldw", w.save_bytes)
     assert w.load(1) == 1
     for slot, tone in (tones or {}).items():
         assert w.tone_give(slot, tone, tone if tone <= 10 else 0) == 1
@@ -1511,6 +1511,29 @@ def test_the_backup_is_rotated_with_the_save(built):
     w.save()
     assert w.fs.read(w.tones_path(21)) == first
     assert w.fs.read(w.tones_path(1)) != first
+
+
+@pytest.mark.parametrize("case", [test_a_damaged_file_is_set_aside_and_a_shut_file_left_alone,
+                                  test_the_backup_is_rotated_with_the_save], ids=["damaged_and_shut", "backup"])
+def test_a_deep_save_folder_keeps_its_file(built, case, monkeypatch):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the tones file, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (ERROR_FILENAME_EXCED_RANGE): no tones file was written and every tone was rolled again at the next load."""
+    import b200_skin_world as W
+    from b200_time_emu import deep_folder
+    deep = deep_folder(W.SAVE_DIR)
+    made, real = [], world
+
+    def deep_world(built, delta=0, **kw):
+        made.append(real(built, delta, save_dir=deep, **kw))
+        return made[-1]
+    monkeypatch.setitem(globals(), "world", deep_world)
+    case(built)
+    w = made[0]
+    assert len(w.save_dir + "\\Virtual Families 221.ldw") < 260 < len(w.tones_path(1))
+    assert not w.e.too_long, w.e.too_long                     # no ANSI call was ever given a path past its limit
+    assert ("MoveFileExW", w.tones_path(1) + ".tmp", w.tones_path(1)) in w.e.long_calls
 
 
 # ---------------------------------------------------------------------- Revive
