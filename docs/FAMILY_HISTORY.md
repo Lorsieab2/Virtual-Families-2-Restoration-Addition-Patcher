@@ -294,6 +294,12 @@ stands.
   `Data\<Kind>\Virtual Families 2<number>.ldw.unreadable-<k>.dat` (Children, Outfits, Skin Tones, Item Slots,
   Furniture Layers, Revive). The live files still go. (From the offline laptop's `laptop2/wipeslot-keeps-aside-files`,
   374f6376, which kept the looks and statistics ones; the save's unreadable files were added here.)
+- **Never through a link:** when `Save <N>` or its `Virtual Families 2 Patcher` folder is a junction or symbolic link
+  (the patchers' rule: a reparse point with the name-surrogate bit; a OneDrive placeholder is not a link), the wipe is
+  refused before anything is changed: nothing is deleted, Start Over sets nothing aside, `vf2history.log` names the
+  folder, and the record says `The earlier family's history was not cleared.` and `Not removed: everything (...)`.
+  The save folder itself may be kept elsewhere through a link; its slots still wipe. (From the offline laptop's
+  `laptop2/wipeslot-refuses-junctions`, 2f7fec0f.)
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
