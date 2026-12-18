@@ -121,6 +121,17 @@ static __inline int vf2_layout_put(char *out, unsigned *at, unsigned cap, const 
     return 1;
 }
 
+/* The kind's folder in a save's own folder, from that folder: "\Data\<Kind>" (as vf2_layout_own builds it under
+   SAVES\Save <S>). 0 when `kind` is no kind or it does not fit `cap`. Read-only: b200history's wipe compares with it. */
+static __inline int vf2_layout_kind_folder(int kind, char *out, unsigned cap) {
+    const char *name = vf2_layout_kind_name(kind);
+    unsigned at = 0;
+    if (cap) out[0] = 0;
+    return name && vf2_layout_put(out, &at, cap, "\\", 1) &&
+           vf2_layout_put(out, &at, cap, VF2_LAYOUT_SAVE_DATA, vf2_layout_len(VF2_LAYOUT_SAVE_DATA)) &&
+           vf2_layout_put(out, &at, cap, "\\", 1) && vf2_layout_put(out, &at, cap, name, vf2_layout_len(name));
+}
+
 /* The slot of save file number `number` (S or S + 20), 0 none (vf2_save_layout._slot). */
 static __inline int vf2_layout_slot(unsigned number) {
     if (number >= 1 && number <= 5) return (int)number;

@@ -229,7 +229,8 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     lines = lines[:lines.index("\n}\n")]
     # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
     # "tree pictures") only when any were, and is left out when nothing was kept
-    assert "if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) {" in lines
+    assert ("if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers || Wiped.aside) {"
+            in lines)
     assert "tree picture" not in lines
     assert lines.index('if (Wiped.backups) t.S("the Backups folder");') < lines.index(
         'else if (Wiped.deeper) t.S("a Backups folder");')
@@ -488,7 +489,115 @@ def test_the_earlier_last_names_file_is_kept_whatever_its_case(tmp_path):
     assert kept.read_bytes() == b"earlier"
 
 
-LIVE_LAST_NAMES = "Data/Last Names/Virtual Families 2 Last Names - Save 3.dat"
+# The files the other DLLs set aside in the slot folder and never delete (looks_common.h RenameAside, family_stats.h
+# FsMoveAside, the per-save DLLs' MoveAside / SetAside): a wipe keeps them too, by their exact names in their exact
+# folders only. (The looks and statistics lists are the offline laptop's, laptop2/wipeslot-keeps-aside-files 374f6376.)
+ASIDE_KEPT = [
+    "Data/Original Looks/Original Looks - Save 2.other-1.dat",
+    "Data/Original Looks/Original Looks - Save 2.other-999.dat",
+    "Data/Gender Presentation/Gender Presentation - Save 2.other-3.dat",
+    "Data/Head Look/Head Look - Save 2.other-12.dat",
+    "data/original looks/ORIGINAL LOOKS - SAVE 2.OTHER-7.DAT",                     # any letter case
+    "Statistics/Family Statistics.previous-family-123456789-0.dat",
+    "Statistics/Family Statistics.previous-family-18446744073709551615-999.txt",
+    "Statistics/Family Statistics.unreadable-42-1.dat",
+    "STATISTICS/family statistics.PREVIOUS-FAMILY-5-2.TXT",
+    "Data/Children/Virtual Families 22.ldw.unreadable-1.dat",                      # the per-save DLLs'
+    "Data/Outfits/Virtual Families 22.ldw.unreadable-2.dat",
+    "Data/Skin Tones/Virtual Families 222.ldw.unreadable-999.dat",
+    "Data/Item Slots/Virtual Families 22.ldw.unreadable-10.dat",
+    "Data/Furniture Layers/Virtual Families 22.ldw.unreadable-1.dat",
+    "Data/Revive/Virtual Families 22.ldw.unreadable-1.dat",
+    "DATA/REVIVE/virtual families 22.LDW.UNREADABLE-3.DAT",
+]
+ASIDE_GONE = [
+    "Data/Original Looks/Original Looks - Save 2.dat",                             # the live files
+    "Data/Gender Presentation/Gender Presentation - Save 2.dat",
+    "Data/Head Look/Head Look - Save 2.dat",
+    "Statistics/Family Statistics.dat",
+    "Statistics/Family Statistics.txt",
+    "Data/Children/Virtual Families 22.ldw.dat",
+    "Data/Revive/Virtual Families 22.ldw.dat",
+    "Data/Original Looks/Original Looks - Save 2.other-0.dat",                     # not a name RenameAside makes
+    "Data/Original Looks/Original Looks - Save 2.other-1000.dat",
+    "Data/Original Looks/Original Looks - Save 2.other-01.dat",
+    "Data/Original Looks/Original Looks - Save 2.other-.dat",
+    "Data/Original Looks/Original Looks - Save 6.other-1.dat",
+    "Data/Original Looks/Original Looks - Save 2.other-1.txt",
+    "Data/Original Looks/Gender Presentation - Save 2.other-1.dat",                # another kind's name
+    "Data/Original Looks/x Original Looks - Save 2.other-1.dat",
+    "Original Looks/Original Looks - Save 2.other-1.dat",                          # not its folder
+    "Data/Original Looks/Deeper/Original Looks - Save 2.other-1.dat",
+    "Data/Statistics/Family Statistics.previous-family-1-0.dat",
+    "Statistics/Old/Family Statistics.previous-family-1-0.dat",
+    "Statistics/Family Statistics.unreadable-1-0.txt",                             # only the .dat is unreadable
+    "Statistics/Family Statistics.previous-family--0.dat",
+    "Statistics/Family Statistics.previous-family-1-.dat",
+    "Statistics/Family Statistics.previous-family-1-1000.dat",
+    "Statistics/Family Statistics.previous-family-1-0.dat.bak",
+    "Statistics/Family Statistics.previous-family-1x-0.dat",
+    "Statistics/Other.previous-family-1-0.dat",
+    "Statistics/Family Statistics.other-1.dat",
+    "Data/Children/Virtual Families 22.ldw.unreadable-0.dat",                      # not a name MoveAside makes
+    "Data/Children/Virtual Families 22.ldw.unreadable-01.dat",
+    "Data/Children/Virtual Families 22.ldw.unreadable-1000.dat",
+    "Data/Children/Virtual Families 22.ldw.unreadable-.dat",
+    "Data/Children/Virtual Families 22.ldw.unreadable-1.dat.tmp",
+    "Data/Children/Virtual Families 22.ldw.unreadable-1.txt",
+    "Data/Children/Virtual Families 2.ldw.unreadable-1.dat",
+    "Data/Children/Virtual Families 2x.ldw.unreadable-1.dat",
+    "Data/Children/Other 22.ldw.unreadable-1.dat",
+    "Data/Time Skip/Virtual Families 22.ldw.unreadable-1.dat",                     # no DLL sets one aside there
+    "Data/Children/Deeper/Virtual Families 22.ldw.unreadable-1.dat",               # not its folder
+    "Children/Virtual Families 22.ldw.unreadable-1.dat",
+]
+
+
+def test_the_wipe_keeps_the_files_other_patches_set_aside(tmp_path):
+    """The looks files RenameAside set aside ("<Kind> - Save <N>.other-<k>.dat", k 1-999, in Data\\<Kind> for
+    Original Looks, Gender Presentation and Head Look), the statistics FsMoveAside set aside ("Family Statistics.
+    previous-family-<stamp>-<k>.dat/.txt", "Family Statistics.unreadable-<stamp>-<k>.dat", k 0-999, in Statistics)
+    and a save's file a per-save DLL set aside ("Virtual Families 2<number>.ldw.unreadable-<k>.dat", k 1-999, in
+    Data\\<Kind> for Children, Outfits, Skin Tones, Item Slots, Furniture Layers and Revive) stay, in any letter
+    case; the live files and anything else go; the Kept line counts what stayed."""
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 2"
+    for name in ASIDE_KEPT + ASIDE_GONE:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(name.encode())
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == [f"{len(ASIDE_GONE)} 0 0 0", REMOVED.format(f"{len(ASIDE_GONE)} files"),
+                                f"  Kept: {len(ASIDE_KEPT)} set-aside files of other patches"], r.stdout
+    assert all((slot / name).read_bytes() == name.encode() for name in ASIDE_KEPT)
+    assert not [name for name in ASIDE_GONE if (slot / name).exists()]
+
+
+@pytest.mark.parametrize("there,kept", [
+    (["Data/Head Look/Head Look - Save 1.other-1.dat"], "1 set-aside file of another patch"),
+    (["Data/Children/Virtual Families 21.ldw.unreadable-1.dat"], "1 set-aside file of another patch"),
+    (["Backups/b.txt", "Family Tree/t.png", "Data/Last Names/Virtual Families 2 Last Names - Save 1 (earlier family).dat",
+      "Data/Number Names/Virtual Families 2 Number Names - Save 1 (earlier family).dat",
+      "Data/Gender Presentation/Gender Presentation - Save 1.other-2.dat",
+      "Statistics/Family Statistics.previous-family-9-0.txt"],
+     "the Backups folder, 1 picture, the earlier family's Last Names file, the set-aside Number Names file and "
+     "2 set-aside files of other patches"),
+    (["Backups/b.txt", "Data/Revive/Virtual Families 21.ldw.unreadable-1.dat"],
+     "the Backups folder and 1 set-aside file of another patch"),
+], ids=["looks only", "unreadable only", "everything", "backups and one"])
+def test_the_kept_line_counts_the_set_aside_files(tmp_path, there, kept):
+    harness = _wipe_harness(tmp_path / "build")
+    slot = tmp_path / "Virtual Families 2 Patcher" / "Save 1"
+    for name in there + ["Logs/Family History/Family History 1.txt"]:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    r = subprocess.run([str(harness), str(slot)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout)[1:] == [REMOVED.format("1 file"), "  Kept: " + kept], r.stdout
+    assert all((slot / name).is_file() for name in there)
+
+
+LIVE_LAST_NAMES ="Data/Last Names/Virtual Families 2 Last Names - Save 3.dat"
 
 
 def _start_over_harness(build: Path) -> Path:
@@ -1383,8 +1492,9 @@ MUTATIONS = [
      '        if (dir && SameNameIgnoringCase(name, "Backups") && !dir) {',
      "scenario_start_over_wipes_the_slot"),
     ("a Kept line though nothing was kept",
-     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers) {",
-     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers || Wiped.removed) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers || Wiped.aside) {",
+     "    if (Wiped.backups || Wiped.deeper || Wiped.pictures || Wiped.earlier || Wiped.numbers || Wiped.aside || "
+     "Wiped.removed) {",
      "scenario_start_over_with_nothing_to_keep_says_no_kept_line"),
     ("the Backups folder named though not there", '        if (Wiped.backups) t.S("the Backups folder");',
      '        if (Wiped.backups || Wiped.removed) t.S("the Backups folder");',
