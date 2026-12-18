@@ -361,6 +361,27 @@ class SlotToolTests(Base):
         self.assertTrue(lp.is_link(self.folder / SAVE1 / "Logs" / "Linked"))
         self.assertOutsideUntouched(before)
 
+    def _delete_with_a_linked(self, linked: str) -> None:
+        """The Family History wipe's rule (b200history.cpp WipeFolder; the offline laptop's 2f7fec0f), in the patcher:
+        when ``linked`` (the slot's own folder, or the patcher folder above it) is a junction, Delete sends nothing
+        from the place it names to the Recycle Bin, and the link is left as it is."""
+        place = self.outside / ("moved " + Path(linked).name)
+        os.rename(self.folder / linked, place)                         # the slot's files, now behind the link
+        link = self.junction(self.folder / linked, place)
+        before = contents(self.outside)
+        plan = ds.plan_delete(self.folder, 1)
+        self.assertFalse([p for p in plan.files + plan.pictures if PATCHER in Path(p).parts], plan.files)
+        result = ds.delete_slot(self.folder, 1, processes=tc.NoGame(), now=WHEN, recycle=td.FakeBin(self.folder))
+        self.assertFalse([p for p in result.recycled + result.not_recycled if PATCHER in Path(p).parts])
+        self.assertTrue(lp.is_link(link))
+        self.assertOutsideUntouched(before)
+
+    def test_delete_slot_never_deletes_through_a_linked_slot_folder(self):
+        self._delete_with_a_linked(SAVE1)
+
+    def test_delete_slot_never_deletes_through_a_linked_patcher_folder(self):
+        self._delete_with_a_linked(PATCHER)
+
 
 class ReaderTests(Base):
     def test_save_folder_copy_never_copies_through_a_link(self):

@@ -1284,13 +1284,14 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 // counted, for the record that says so (`backups`: the slot folder's own Backups folder was there and kept;
 // `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
 // kept; `aside`: how many set-aside files of the other DLLs were; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
-// file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line).
+// file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line; `refused`:
+// nothing was wiped, the slot folder or a folder above it being a link, WipeFolder).
 // The folder is walked by its wide "\\?\" form (the long-path form; DeleteTree's entry makes it from the slot
 // folder's path): a file whose path is past MAX_PATH (260) in a deep save folder is deleted like any other, never left
 // behind and called "in use".
 static const unsigned kWipeReasons = 4;
 static struct {
-    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, aside, root;
+    unsigned removed, pictures, failed, backups, deeper, earlier, numbers, aside, root, refused;
     unsigned why[kWipeReasons], whyCount[kWipeReasons];
 } Wiped;
 static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
@@ -1556,6 +1557,74 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
     const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
     unsigned at = LongPath(path, len, WipePath, room);
     if (at) DeleteTree(WipePath, at, room);
+}
+
+// ---- never through a link
+// DeleteTree skips every link inside the folder it is given, but not that folder: when the slot folder, or a folder
+// above it up to the save folder ("Virtual Families 2 Patcher"), is a link, everything in the place the link names
+// would go. The wipe is then refused before anything is changed: nothing is deleted (nor set aside: SetAsideLastNamesOf
+// asks the same), vf2history.log names the folder, and the record says the history was not cleared. A link is FP's
+// rule (the patchers' vf2_long_paths.is_link): a reparse point whose tag has the name-surrogate bit (a directory
+// junction, a symbolic link); a OneDrive placeholder is a reparse point but not a link. The save folder itself is not
+// asked about: it may be kept elsewhere through a link, and the patchers' own walks (vf2_long_paths) begin at it too.
+// Asked by the wipe's own long-path form (LongPath), so a folder past MAX_PATH is asked as it is.
+static const DWORD kNameSurrogate = 0x20000000u;      // IsReparseTagNameSurrogate
+
+// Whether the folder that is the first `n` characters of `path` is a link; one that cannot be asked about (its path
+// does not convert, or a reparse point whose tag cannot be read) counts as one: it is never wiped.
+static bool IsLinkFolder(const char *path, unsigned n) {
+    const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
+    if (!LongPath(path, n, WipePath, room)) return true;
+    DWORD a = GetFileAttributesW(WipePath);
+    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(WipePath, &found);       // the folder's own entry: its reparse tag in dwReserved0
+    if (h == INVALID_HANDLE_VALUE) return true;
+    FindClose(h);
+    return (found.dwReserved0 & kNameSurrogate) != 0;
+}
+
+// The first link among the folders of `path` (`len` characters), from the folder itself up to, not including, the
+// save folder (its first `keep` characters): that link's length, 0 when there is none.
+static unsigned LinkOnTheWay(const char *path, unsigned len, unsigned keep) {
+    unsigned end = len;
+    while (end > keep) {
+        if (IsLinkFolder(path, end)) return end;
+        while (end > keep && path[end - 1] != '\\' && path[end - 1] != '/') --end;
+        if (end > keep) --end;                         // the separator
+    }
+    return 0;
+}
+
+// The slot folder's path (SlotRoot) in `path` (`cap`), its length in `len` and the save folder's in `keep`.
+static bool SlotFolder(int slot, char *path, unsigned cap, unsigned &len, unsigned &keep) {
+    Text t;
+    t.Init(path, cap);
+    if (!SlotRoot(slot, t)) return false;
+    len = t.n;
+    keep = t.n - (unsigned)(sizeof(kSaves) - 1) - 1;  // "<save folder>Virtual Families 2 Patcher\Save <1-5>"
+    return true;
+}
+
+// The folder a wipe was last refused at (WipeFolder), for the log.
+static char WipeRefusedAt[kHistPathCap];
+
+// The wipe of the folder `path` (`len` characters, the save folder its first `keep`; `cap`, its buffer): DeleteTree,
+// or, when the folder or one above it is a link, nothing at all, with a line in vf2history.log naming that folder
+// (and Wiped.refused for the record). False when refused.
+static bool WipeFolder(char *path, unsigned len, unsigned keep, unsigned cap) {
+    unsigned link = LinkOnTheWay(path, len, keep);
+    if (link) {
+        unsigned n = link < sizeof(WipeRefusedAt) ? link : (unsigned)sizeof(WipeRefusedAt) - 1;
+        Copy(WipeRefusedAt, path, n);
+        WipeRefusedAt[n] = 0;
+        Wiped.refused = 1;
+        Log("Family History wipe refused: this folder is a link (a junction or a symbolic link) to another place, "
+            "and nothing is ever deleted through a link, so nothing was changed", WipeRefusedAt);
+        return false;
+    }
+    DeleteTree(path, len, cap);
+    return true;
 }
 
 // Deaths already logged this session (each villager once).
@@ -2062,11 +2131,10 @@ static void DailySkipSet(int slot, bool on) {
 
 static void WipeSlot(int slot) {
     char path[kHistPathCap];
-    Text t;
-    t.Init(path, sizeof(path));
+    unsigned len = 0, keep = 0;
     Zero(&Wiped, sizeof(Wiped));
-    if (!SlotRoot(slot, t)) return;
-    DeleteTree(path, t.n, sizeof(path));
+    if (!SlotFolder(slot, path, sizeof(path), len, keep)) return;
+    WipeFolder(path, len, keep, sizeof(path));      // never through a link: refused, nothing deleted
     LiveLastNamesKept = 0;
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
@@ -2080,7 +2148,8 @@ static void WipeSlot(int slot) {
 // picture) when any, "the earlier family's Last Names file" when it was there, "the set-aside Number Names
 // file" ("files") when any (KeptNumberNames), and "<k> set-aside file(s) of other patches" when any (AsideLooks,
 // AsideStatistics, AsideUnreadable), joined with ", " and a last
-// " and ", left out when nothing was kept; and
+// " and ", left out when nothing was kept; "  Not removed: everything (...)" when the wipe was refused (WipeFolder: the
+// slot folder or a folder above it is a link); and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
 // Windows error 32; 1 access denied, Windows error 5".
@@ -2118,6 +2187,8 @@ static void WipedLines(Text &t) {
                                                              : " set-aside files of other patches");
         t.NL();
     }
+    if (Wiped.refused) t.S("  Not removed: everything (the slot's folder, or a folder above it, is a link to another "
+                           "place, a junction or a symbolic link, and nothing is ever deleted through a link)").NL();
     if (!Wiped.failed) return;
     t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files").S(" (");
     unsigned named = 0, kinds = 0;
@@ -2585,7 +2656,7 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
         // After Start Over its own record (written then, with its date) opens the new log.
         bool over = WipeForNewFamily(slot);
         // an earlier family's files (not after Start Over, whose own record already says what went): said
-        cleared = !over && (Wiped.removed || Wiped.failed);
+        cleared = !over && (Wiped.removed || Wiped.failed || Wiped.refused);
         CreateLog(slot);
         char path[kHistPathCap];
         if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))
@@ -2959,11 +3030,18 @@ static void SetAsideLastNames(const char *root, int slot) {
     }
 }
 
+// Never through a link (WipeFolder's rule): when the slot folder or a folder above it is one, nothing is moved, and
+// the wipe that follows refuses too, so everything there is kept as it is.
 static void SetAsideLastNamesOf(int slot) {
     char root[kHistPathCap];
-    Text t;
-    t.Init(root, sizeof(root));
-    if (SlotRoot(slot, t)) SetAsideLastNames(root, slot);
+    unsigned len = 0, keep = 0;
+    if (!SlotFolder(slot, root, sizeof(root), len, keep)) return;
+    if (LinkOnTheWay(root, len, keep)) {
+        LiveLastNamesKept = 0;
+        LastNamesNotSetAside = 0;
+        return;
+    }
+    SetAsideLastNames(root, slot);
 }
 
 // Start Over: the family's Last Names record is set aside as the "(earlier family)" one first (SetAsideLastNamesOf,
@@ -2979,7 +3057,8 @@ static void __fastcall StartOverHook(void *state, void *) {
         WipeSlot(slot);
         Text t;
         if (Begin(t)) {
-            t.S("  The earlier family's history was cleared.").NL();
+            t.S(Wiped.refused ? "  The earlier family's history was not cleared." :
+                                "  The earlier family's history was cleared.").NL();
             WipedLines(t);
             SetAsideLines(t);
             Write(slot, "Start Over", Body);

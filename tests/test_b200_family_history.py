@@ -224,7 +224,8 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
     start_over = start_over[:start_over.index("\n}\n")]
     assert start_over.index("WipeSlot(slot);") < start_over.index("WipedLines(t);") < start_over.index(
         'Write(slot, "Start Over", Body);')
-    assert "cleared = !over && (Wiped.removed || Wiped.failed);" in text and "if (cleared) WipedLines(t);" in text
+    assert "cleared = !over && (Wiped.removed || Wiped.failed || Wiped.refused);" in text
+    assert "if (cleared) WipedLines(t);" in text
     lines = text[text.index("static void WipedLines("):]
     lines = lines[:lines.index("\n}\n")]
     # the Kept line names the Backups folder only when one was there, the pictures (every kind: "picture(s)", not
@@ -239,7 +240,9 @@ def test_the_wipe_keeps_what_vvs_start_over_keeps_by_its_source():
 
 def _wipe_harness(build: Path) -> Path:
     """The real DeleteTree and WipedLines, compiled from b200history.cpp into a small harness (VF2_VCVARS32):
-    `wipe_harness.exe <folder>` prints "<removed> <pictures> <failed> <backups>" and then the record's lines."""
+    `wipe_harness.exe <folder>` prints "<removed> <pictures> <failed> <backups>" and then the record's lines;
+    `wipe_harness.exe <slot folder> <save folder>` runs WipeSlot's WipeFolder instead (the link check first) and
+    prints "wiped" or "refused <the link>" before them."""
     vcvars = os.environ.get("VF2_VCVARS32")
     if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
         pytest.skip("VF2_VCVARS32 is not set to vcvars32.bat")
@@ -248,11 +251,16 @@ def _wipe_harness(build: Path) -> Path:
         '#include "b200history.cpp"\n'
         "#include <stdio.h>\n"
         "int main(int argc, char **argv) {\n"
-        "    if (argc != 2) return 2;\n"
+        "    if (argc != 2 && argc != 3) return 2;\n"
         "    char path[MAX_PATH + 64], lines[1024];\n"
         "    lstrcpynA(path, argv[1], MAX_PATH);\n"
         "    Zero(&Wiped, sizeof(Wiped));\n"
-        "    DeleteTree(path, Length(path), sizeof(path));\n"
+        "    if (argc == 3) {\n"
+        "        bool wiped = WipeFolder(path, Length(path), Length(argv[2]), sizeof(path));\n"
+        '        printf("%s%s%s\\n", wiped ? "wiped" : "refused", wiped ? "" : " ", wiped ? "" : WipeRefusedAt);\n'
+        "    } else {\n"
+        "        DeleteTree(path, Length(path), sizeof(path));\n"
+        "    }\n"
         "    Text t;\n"
         "    t.Init(lines, sizeof(lines));\n"
         "    WipedLines(t);\n"
@@ -857,6 +865,160 @@ def test_start_over_never_sets_a_record_aside_through_a_junction(tmp_path, linke
         assert (slot / linked).exists()
     finally:
         os.rmdir(slot / linked)
+
+
+# ---- never wipe a slot through a link (the offline laptop's laptop2/wipeslot-refuses-junctions, 2f7fec0f)
+
+def _junction(link: Path, target: Path) -> None:
+    """A directory junction (mklink /J) at `link` naming `target`; skips the test where none can be made."""
+    r = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip("mklink /J is not available here: " + r.stdout + r.stderr)
+
+
+def _tree(folder: Path) -> dict:
+    """Every file under `folder` (never through a link) and its bytes, and every folder."""
+    out = {}
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not (os.path.isjunction(os.path.join(here, d))
+                                           or os.path.islink(os.path.join(here, d)))]
+        out.update({os.path.relpath(os.path.join(here, d), folder): None for d in dirs})
+        out.update({os.path.relpath(os.path.join(here, f), folder): Path(here, f).read_bytes() for f in files})
+    return out
+
+
+NOT_WIPED = ("  Not removed: everything (the slot's folder, or a folder above it, is a link to another place, a "
+             "junction or a symbolic link, and nothing is ever deleted through a link)")
+LINKED_AT = ["Virtual Families 2 Patcher/Save 3", "Virtual Families 2 Patcher"]
+LINKED_IDS = ["the slot folder", "the folder above it"]
+
+
+def _linked_slot(tmp_path: Path, link_at: str) -> tuple:
+    """A save folder whose slot 3 folder (or the patcher folder above it) is a junction to `outside`, where another
+    place's files are (a log, statistics, a Last Names record, a sentinel): (save folder, link, the slot's files)."""
+    save, outside = tmp_path / "save", tmp_path / "outside"
+    target = outside / "Save 3" if link_at == "Virtual Families 2 Patcher" else outside
+    for name in ["Logs/Family History/Family History 1.txt", "Statistics/Family Statistics.txt", LIVE_LAST_NAMES,
+                 "sentinel.txt"]:
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_bytes(b"not mine " + name.encode())
+    (save / link_at).parent.mkdir(parents=True, exist_ok=True)
+    _junction(save / link_at, outside)
+    return save, save / link_at, target
+
+
+@pytest.mark.parametrize("link_at", LINKED_AT, ids=LINKED_IDS)
+def test_the_wipe_never_goes_through_a_link_to_the_slot_folder(tmp_path, link_at):
+    """DeleteTree skips every link inside, but WipeSlot gave it the slot folder as it was, so a slot folder that is a
+    junction (or one above it) had the place it names wiped. Now WipeFolder refuses before anything is changed:
+    nothing there is deleted, and the record says so."""
+    harness = _wipe_harness(tmp_path / "build")
+    save, link, target = _linked_slot(tmp_path, link_at)
+    try:
+        before = _tree(tmp_path / "outside")
+        r = subprocess.run([str(harness), str(save / "Virtual Families 2 Patcher" / "Save 3"), str(save) + "\\"],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        lines = _lines(r.stdout)
+        assert lines[0] == f"refused {link}", r.stdout
+        assert lines[1:] == ["0 0 0 0", REMOVED.format("0 files"), NOT_WIPED], r.stdout
+        assert _tree(tmp_path / "outside") == before
+    finally:
+        os.rmdir(link)                    # the junction only, never what it names
+    assert (target / "sentinel.txt").read_bytes() == b"not mine sentinel.txt"
+
+
+@pytest.mark.parametrize("link_at", LINKED_AT, ids=LINKED_IDS)
+@pytest.mark.parametrize("step", ["start-over", "new-family"])
+def test_start_over_and_a_new_family_never_wipe_a_linked_slot(tmp_path, link_at, step):
+    """The real StartOverHook and WipeForNewFamily over a slot folder that is a link (or under one): nothing is
+    deleted or set aside there (the family's Last Names record stays where it is, no "(earlier family)" file is made),
+    and Start Over's record, added to the log already there, says the history was not cleared and why."""
+    harness = _new_family_harness(tmp_path / "build")
+    save, link, target = _linked_slot(tmp_path, link_at)
+    log = "Logs/Family History/Family History 1.txt"
+    try:
+        before = _tree(tmp_path / "outside")
+        r = subprocess.run([str(harness), str(save), "3", step], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        after = _tree(tmp_path / "outside")
+        logged = os.path.relpath(target / log, tmp_path / "outside")
+        assert {k: v for k, v in after.items() if k != logged} == {k: v for k, v in before.items() if k != logged}
+        assert not (target / EARLIER_LAST_NAMES).exists()
+        text = (target / log).read_bytes()
+        assert text.startswith(before[logged])
+        if step == "new-family":
+            assert _lines(r.stdout) == ["new"], r.stdout
+            assert text == before[logged]
+        else:
+            said = text[len(before[logged]):].decode("utf-8")
+            assert "] Start Over 1" in said
+            assert "  The earlier family's history was not cleared." in said and NOT_WIPED in said, said
+            assert "history was cleared." not in said
+    finally:
+        os.rmdir(link)
+    assert (target / "sentinel.txt").read_bytes() == b"not mine sentinel.txt"
+
+
+def test_a_save_folder_kept_elsewhere_through_a_link_is_still_wiped(tmp_path):
+    """The save folder itself may be kept elsewhere through a link (the patchers' walks begin at it too): only the
+    folders below it are asked about."""
+    harness = _wipe_harness(tmp_path / "build")
+    real = tmp_path / "real save"
+    slot = real / "Virtual Families 2 Patcher" / "Save 3"
+    for name in ["Logs/Family History/Family History 1.txt", EARLIER_LAST_NAMES]:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    save = tmp_path / "save"
+    _junction(save, real)
+    try:
+        r = subprocess.run([str(harness), str(save / "Virtual Families 2 Patcher" / "Save 3"), str(save) + "\\"],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert _lines(r.stdout)[:2] == ["wiped", "1 0 0 0"], r.stdout
+        assert not (slot / "Logs").exists()
+        assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"x"
+    finally:
+        os.rmdir(save)
+
+
+def test_a_normal_slot_folder_is_still_wiped(tmp_path):
+    harness = _wipe_harness(tmp_path / "build")
+    save = tmp_path / "save"
+    slot = save / "Virtual Families 2 Patcher" / "Save 3"
+    for name in ["Logs/Family History/Family History 1.txt", "Backups/b.txt", "Family Tree/t.png"]:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(b"x")
+    (slot / EARLIER_LAST_NAMES).parent.mkdir(parents=True)
+    (slot / EARLIER_LAST_NAMES).write_bytes(b"earlier")
+    r = subprocess.run([str(harness), str(slot), str(save) + "\\"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == ["wiped", "1 1 0 1", REMOVED.format("1 file"),
+                                "  Kept: the Backups folder, 1 picture and the earlier family's Last Names file"]
+    assert (slot / EARLIER_LAST_NAMES).read_bytes() == b"earlier"
+    assert not (slot / "Logs").exists()
+
+
+def test_the_wipe_asks_about_links_by_fps_rule_by_its_source():
+    """WipeSlot wipes only through WipeFolder, and Start Over's set-aside asks first too; a link is a reparse point
+    with the name-surrogate bit (FP's rule: a OneDrive placeholder is not one), asked by the wipe's own long-path form;
+    DeleteTree's own skip stays."""
+    text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
+    wipe = text[text.index("static void WipeSlot("):]
+    wipe = wipe[:wipe.index("\n}\n")]
+    assert "WipeFolder(path, len, keep, sizeof(path));" in wipe and "DeleteTree(" not in wipe
+    assert "keep = t.n - (unsigned)(sizeof(kSaves) - 1) - 1;" in text
+    check = text[text.index("static bool IsLinkFolder("):text.index("static unsigned LinkOnTheWay(")]
+    assert "if (!LongPath(path, n, WipePath, room)) return true;" in check
+    assert "GetFileAttributesW(WipePath)" in check and "FindFirstFileW(WipePath, &found)" in check
+    assert "(found.dwReserved0 & kNameSurrogate) != 0" in check and "kNameSurrogate = 0x20000000u" in text
+    folder = text[text.index("static bool WipeFolder("):text.index("static void WipeSlot(")]
+    assert folder.index("LinkOnTheWay(path, len, keep)") < folder.index("Log(") < folder.index("DeleteTree(")
+    aside = text[text.index("static void SetAsideLastNamesOf("):]
+    aside = aside[:aside.index("\n}\n")]
+    assert aside.index("LinkOnTheWay(root, len, keep)") < aside.index("SetAsideLastNames(root, slot);")
+    body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
+    assert "if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;" in body
 
 
 def _new_family_harness(build: Path) -> Path:
