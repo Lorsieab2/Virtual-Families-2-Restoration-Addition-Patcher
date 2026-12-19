@@ -914,7 +914,7 @@ def test_a_deep_save_folder_keeps_the_written_events(writer_harness, tmp_path):
     saved, and a damaged file was never copied aside."""
     deep = tmp_path
     while len(str(deep)) < 245:
-        deep = deep / ("d" * min(40, 245 - len(str(deep)) - 1))
+        deep = deep / ("d" * max(1, min(40, 245 - len(str(deep)) - 1)))
     deep = deep / "written"
     file = deep / "Written Events.dat"
     assert len(str(deep)) < 260 < len(str(file)) + len(".before delete.bak"), len(str(deep))
