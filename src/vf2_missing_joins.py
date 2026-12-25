@@ -84,18 +84,19 @@ class _Record:
     body: str
 
 
-def _records(part: list, changed: set[str]) -> list[_Record]:
-    """Everyone a record says how they joined. ``changed``: the names of those whose sex changed."""
+def _records(part: list, changed: set[str], whole_of) -> list[_Record]:
+    """Everyone a record says how they joined, by their whole name (an older log can give the short form the save
+    keeps). ``changed``: the names of those whose sex changed."""
     out: list[_Record] = []
 
     def add(name, sub) -> None:
         if name:
-            out.append(_Record(name, *((sub.get(k) or "").strip() for k in ("Sex", "Head", "Body"))))
+            out.append(_Record(whole_of(name), *((sub.get(k) or "").strip() for k in ("Sex", "Head", "Body"))))
 
     def add_heir(name, sub) -> None:
         """A generation's first parent: a record of them as a child, when there is one, is the same person's."""
         head = (sub.get("Head") or "").strip()
-        if not any(r.name == name and r.head == head for r in out):
+        if not any(r.name == whole_of(name or "") and r.head == head for r in out):
             add(name, sub)
 
     for e in part:
@@ -114,13 +115,13 @@ def _records(part: list, changed: set[str]) -> list[_Record]:
                     add_heir(value, sub)
                 elif label in ("Parent (married in)", "Child"):
                     look = [(sub.get(k) or "").strip() for k in ("Head", "Body")]
-                    if not any(r.name == value and [r.head, r.body] == look for r in before):
+                    if not any(r.name == whole_of(value) and [r.head, r.body] == look for r in before):
                         add(value, sub)
         elif e.kind == "Renamed" and e.get("Old name") and e.get("New name"):
-            old, sex, head = e.get("Old name"), (e.get("Sex") or "").strip(), (e.get("Head") or "").strip()
+            old, sex, head = whole_of(e.get("Old name")), (e.get("Sex") or "").strip(), (e.get("Head") or "").strip()
             theirs = [r for r in out if r.name == old and _same_sex(r.sex, sex, old in changed)]
             for r in [r for r in theirs if r.head == head] or theirs:   # a namesake with another head keeps the name
-                r.name = e.get("New name")
+                r.name = whole_of(e.get("New name"))
     return out
 
 
@@ -153,11 +154,12 @@ def _mother_now(village: gen.Village, child: gen.Person, name: str, renames, who
     return name if name == parent_name or not others else None
 
 
-def joined(save, village: gen.Village, p: gen.Person, whole_of, renames=()) -> Joined | None | bool:
-    """How the save says ``p`` joined: the record, False when it does not say, None when it is not one added here."""
+def joined(save, village: gen.Village, p: gen.Person, whole_of, renames=(), first: int = 1) -> Joined | None | bool:
+    """How the save says ``p`` joined: the record, False when it does not say, None when it is not one added here.
+    ``first``: the generation of the save's oldest record (plan)."""
     g, seat = _seat(p)
     if p.how == "Married in":
-        rec = next((r for r in save.family_tree.generations if r.index + 1 == g), None)
+        rec = next((r for r in save.family_tree.generations if r.index + first == g), None)
         if seat != "p2" or rec is None or not rec.parent1.present:
             return False                                # moved into the place of the one they married: who, is not kept
         head = rec.parent1
@@ -178,17 +180,20 @@ def joined(save, village: gen.Village, p: gen.Person, whole_of, renames=()) -> J
     return Joined("Birth", _who(p, whole_of), g, mother=Who(mother, "", v.mother_head, v.mother_body))
 
 
-def plan(save, village: gen.Village, part: list, whole_of, changed=()) -> tuple[list[Joined], list[str], list[str]]:
+def plan(save, village: gen.Village, part: list, whole_of, changed=(),
+         first: int = 1) -> tuple[list[Joined], list[str], list[str]]:
     """(the records to add, the names of those the save does not say how they joined, the names left because which of
     them has a record cannot be told). ``part``: the family's part of the log (family_part); ``changed``: the names of
-    those whose sex changed.
+    those whose sex changed; ``first``: the generation of the save's oldest record, as ``village`` was built with (the
+    game keeps the latest 30: vf2_tree_memory.first_generation).
 
     A record is someone's when it gives their name, their sex and their head. A record of their name and sex with a head
     nobody of that name has may be theirs, from before their look changed, or that of someone the save no longer holds
     (an earlier spouse of the same name): nothing is added then, and they are listed."""
     changed = {whole_of(n) for n in changed}
-    records = _records(part, changed)
-    renames = [(e.get("Old name"), e.get("New name"), (e.get("Sex") or "").strip()) for e in part if e.kind == "Renamed"]
+    records = _records(part, changed, whole_of)
+    renames = [(whole_of(e.get("Old name") or ""), whole_of(e.get("New name") or ""), (e.get("Sex") or "").strip())
+               for e in part if e.kind == "Renamed"]
     people = [p for p in village.people.values() if not p.upcoming and _seat(p)[0] and p.name]
     now = {whole_of(p.name) for p in people}
     names = {p.id: {whole_of(p.name)} | ({whole_of(n) for n in p.former} - now) for p in people}   # a name held now is
@@ -209,7 +214,7 @@ def plan(save, village: gen.Village, part: list, whole_of, changed=()) -> tuple[
             if len(alike) > len(set().union(*(theirs[q.id] for q in alike))):
                 untold.append(name)                     # namesakes with one head and fewer records than people
             continue
-        how = joined(save, village, p, whole_of, renames)
+        how = joined(save, village, p, whole_of, renames, first)
         if how is None:
             continue
         maybe = any(named(r, p) for i, r in enumerate(records) if i not in matched)
