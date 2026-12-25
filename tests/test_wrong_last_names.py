@@ -115,6 +115,14 @@ def test_check_saves_and_logs_and_the_given_lines_follow_a_rename(folder):
     assert f"{kid.name} Wan" not in dict(T.check_wrong(folder, 1)), "the player gave it"
     give(folder, {key: "Zork"}, L.read_record(folder, 1))
     assert (f"{kid.name} Zork", *kid.key[1:]) in L.read_record(folder, 1).given
+    # the line kept with an older outfit (Codex): the rename finds it, and it takes the look they have now
+    key = (f"{kid.name} Zork", *kid.key[1:])
+    old = (key[0], key[1], key[2] + 1, key[3])
+    give(folder, {}, L.Record(rule="father", given={old}, used={"Qin", "Zork"}))
+    assert key[0] not in dict(T.check_wrong(folder, 1))
+    give(folder, {key: "Wan"}, L.read_record(folder, 1))
+    assert L.read_record(folder, 1).given == {(f"{kid.name} Wan", *key[1:])}
+    assert f"{kid.name} Wan" not in dict(T.check_wrong(folder, 1))
 
 
 # ---------------------------------------------------------------------------
@@ -221,3 +229,13 @@ def test_the_tick_reads_a_namesake_with_a_numeral_the_same_way(app, folder):  # 
     import tkinter as tk
     dialog._vf2_one_name(rows[one.id], tk.BooleanVar(dialog, value=False))
     assert rows[one.id].last == rows[two.id].last == ""
+
+
+def test_a_given_line_kept_with_an_older_look_follows_a_rename():
+    """Codex, on this change: a rename looked the line up by its old look, so the name given was "wrong" after it."""
+    keys = {("Cid Wan", 3, 3, "Male"), ("Cid Wan", 9, 9, "Male"), ("Dee", 1, 1, "Female")}
+    given = {("Cid Wan", 3, 40, "Male"), ("Dee", 1, 1, "Female"), ("Gone", 5, 5, "Male")}
+    got = L.carry_given(given, {("Cid Wan", 3, 3, "Male"): "Cid Wan II"}, lambda: keys)
+    assert got == {("Cid Wan II", 3, 3, "Male"), ("Dee", 1, 1, "Female"), ("Gone", 5, 5, "Male")}
+    assert L.carry_given(given, {("Cid Wan", 9, 9, "Male"): "Cid Wan II"}, lambda: keys) == given, "his namesake's rename"
+    assert L.carry_given(given, {}, lambda: 1 / 0) == given, "nobody renamed: the tree is not read"

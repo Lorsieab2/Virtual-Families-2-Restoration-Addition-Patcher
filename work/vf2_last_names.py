@@ -246,19 +246,38 @@ def own_rule(record: "Record", key: Key | None) -> str | None:
     return None
 
 
-def given_of(record: "Record", keys) -> set[Key]:
-    """Those of ``keys`` (whole name, head, body, sex) whose last name the player gave: a "given" line of their exact
-    look; else, as own_rule finds a person whose looks changed (the game's own outfits tell nobody), a line nobody's
-    look matches is that of the only one with its name and sex, or the only one of them with its head, or its body."""
+def given_who(given, keys) -> dict[tuple, tuple]:
+    """Whose each "given" line is among ``keys`` (whole name, head, body, sex): the person of its exact look; else, as
+    own_rule finds a person whose looks changed (the game's own outfits tell nobody), a line nobody's look matches is
+    that of the only one with its name and sex, or the only one of them with its head, or its body. A line that could be
+    more than one person's is left out."""
     keys = set(keys)
-    found = keys & record.given
-    for line in sorted(record.given - keys):
-        same = [k for k in keys - found if k[0] == line[0] and k[3] == line[3]]
+    out = {line: line for line in given if line in keys}
+    for line in sorted(set(given) - keys):
+        same = [k for k in keys - set(out.values()) if k[0] == line[0] and k[3] == line[3]]
         for some in (same, [k for k in same if k[1] == line[1]], [k for k in same if k[2] == line[2]]):
             if len(some) == 1:
-                found.add(some[0])
+                out[line] = some[0]
                 break
-    return found
+    return out
+
+
+def carry_given(given, renamed: dict[tuple, str], everyone) -> set[tuple]:
+    """The "given" lines after ``renamed`` (key -> new whole name): each follows its person, with the look they have now
+    when it was kept with an older one. ``everyone()``: the keys of everyone the family tree knows, as they are named
+    before the renames; asked for only when a line's look is not a renamed person's."""
+    older = any(line not in renamed and any(k[0] == line[0] and k[3] == line[3] for k in renamed) for line in given)
+    who = given_who(given, everyone()) if older else {}
+    out = set()
+    for line in given:
+        key = who.get(line, line)
+        out.add((renamed[key], *key[1:]) if key in renamed else line)
+    return out
+
+
+def given_of(record: "Record", keys) -> set[Key]:
+    """Those of ``keys`` whose last name the player gave (given_who)."""
+    return set(given_who(record.given, keys).values())
 
 
 def birth_last_name(rule: str, father_last: str, mother_last: str, father_known: bool, first_name: str,

@@ -396,6 +396,14 @@ class Plan:
     renamed: dict[tuple, str] = field(default_factory=dict)
 
 
+def _tree_keys(folder: Path, slot: int) -> set[tuple]:
+    """The key of everyone the slot's family tree knows (none when it cannot be read)."""
+    try:
+        return {row.key for row in read_tree(folder, slot).rows if row.key is not None}
+    except (ln.LastNamesError, OSError, ValueError):
+        return set()
+
+
 def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
     """Every file's new bytes for giving everyone of ``renamed`` (key -> new whole name) their last name. Nothing is
     written."""
@@ -505,7 +513,7 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
     # the Last Names record: own rules follow the person; the new last names join the used ones
     record = ln.read_record(folder, slot)
     new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other),
-                           {(renamed.get(key, key[0]), *key[1:]) for key in record.given})
+                           ln.carry_given(record.given, renamed, lambda: _tree_keys(folder, slot)))
     for key, new in renamed.items():
         if key in new_record.own:
             new_record.own[(new, *key[1:])] = new_record.own.pop(key)
@@ -1073,7 +1081,7 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
         changes.append(_names_change(folder, slot, work.entries))
     # the record: the window's rules; own rules follow the renamed; every last name used joins the used ones
     new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other),
-                           {(renamed.get(key, key[0]), *key[1:]) for key in record.given})
+                           ln.carry_given(record.given, renamed, lambda: set(rows)))
     for key, new in renamed.items():
         if key in new_record.own:
             new_record.own[(new, *key[1:])] = new_record.own.pop(key)
