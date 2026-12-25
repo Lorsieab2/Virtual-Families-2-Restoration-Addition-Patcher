@@ -205,6 +205,31 @@ def test_a_random_event_before_the_records_did_not_bring_them(tmp_path):
     assert "Stranger" not in f"{eli.event} {eli.event_title}"
 
 
+def test_a_spouse_and_a_child_of_one_name_are_told_apart(tmp_path):
+    """Codex, on this change: the Marriage record added afterwards made a third person in the family tree."""
+    folder = make(tmp_path, [("Bob", 0, 30, 2, "Joey", "Ann")])
+    write_log(folder, START)
+    before = {p.seat for p in gen.load_village(folder, slot=1).people.values()}
+    assert [x.split(")")[0] for x in fix(folder).lines] == ["Bob (head 12, body 19", "Bob (head 30, body 2"]
+    repair(folder)
+    people = gen.load_village(folder, slot=1).people.values()
+    assert {p.seat for p in people} == before
+    assert next(p for p in people if p.head == 12).partner is not None and fix(folder) is None
+
+
+def test_an_heir_in_two_generations_of_the_family_tree_record_is_one_person(tmp_path):
+    """Codex, on this change: counted twice, he hid a later child of his name with no birth record."""
+    gus = ("Gus", 0, 9, 9, 2, 1, 0)
+    records = [((ANN, BOB), [gus]), ((gus, ("Hope", 1, 4, 4, 3, 1, -1)), [("Gus", 0, 20, 21, 4, 1, 0)])]
+    folder = make(tmp_path, [("Gus", 0, 9, 9, "Joey", "Ann"), ("Hope", 1, 4, 4, "", ""), ("Gus", 0, 20, 21, "Joey", "Hope")],
+                  records=records)
+    write_log(folder, "[backfilled, no date] Family Tree 1\r\n  Parent: Ann\r\n    Head: 43\r\n  Parent (married in): "
+                      "Bob\r\n    Head: 12\r\n  Child: Gus\r\n    Head: 9\r\n  Generation: 1\r\n\r\n"
+                      "[backfilled, no date] Family Tree 2\r\n  Parent: Gus\r\n    Head: 9\r\n  Parent (married in): "
+                      "Hope\r\n    Head: 4\r\n  Generation: 2\r\n\r\n")
+    assert [x.split(":")[0] for x in fix(folder).lines] == ["Gus (head 20, body 21)"]
+
+
 def test_a_birth_recorded_afterwards_never_closes_a_pregnancy():
     conception = ("[2021-03-01 10:00:00] Conception 1\r\n  Mother: Ann\r\n    Age at conception: 26\r\n    Sex: Female\r\n"
                   "    Head: 43\r\n    Body: 3\r\n  Father: (unknown)\r\n  Babies Nursing: 2\r\n  Generation: 1\r\n\r\n")
