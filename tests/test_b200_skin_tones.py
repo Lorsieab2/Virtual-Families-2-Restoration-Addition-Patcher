@@ -84,7 +84,7 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     cpp = (SRC / "b200skin.cpp").read_text()
     for needle in ('L"vf2skin.ini"', 'L"SkinTones"', "B200Skin_Startup", 'L"vf2skin.log"', 'L"Skin Masks\\\\"',
-                   '"Virtual Families 2 Patcher Data\\\\Skin Tones\\\\"', '"VF2SKIN\\0"', '"VF2B200\\0"',
+                   "vf2_layout_place(save, VF2_KIND_SKIN_TONES,", '"VF2SKIN\\0"', '"VF2B200\\0"',
                    "B200Skin_ToneOf", "B200Skin_ToneGive", 'L"vf2revive_b200.dll"', '"B200Revive_Members"'):
         assert needle in cpp, needle
     history = (RUNTIME / "native" / "b200history" / "b200history.cpp").read_text()
@@ -92,8 +92,11 @@ def test_names_agree_everywhere():
     # a member's tone when it is already loaded (the Birth record's "Skin tone:" line, 2026-12-04)
     assert 'LoadLibraryW(L"vf2skin' not in history and 'LoadLibraryA("vf2skin' not in history
     # (the third: the Twins and triplets outcome, B200Skin_ConceptionTwins / B200Skin_TwinsOutcome, 2026-12-08)
-    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 3 and "B200History_ToneChanged" in history
+    # (the fourth: why an event's babies get no tones from their parents, B200Skin_EventTonesRefused, for the
+    # Conception record's "Babies' skin tones" line; the owner: everything is logged)
+    assert history.count('GetModuleHandleW(L"vf2skin_b200.dll")') == 4 and "B200History_ToneChanged" in history
     assert '"B200Skin_ConceptionTwins"' in history and '"B200Skin_TwinsOutcome"' in history
+    assert '"B200Skin_EventTonesRefused"' in history and "B200Skin_EventTonesRefused(int motherSlot) {" in cpp
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('SKIN_TONES_FLAG_SECTION = ".vf2skin"', 'SKIN_TONES_DLL_NAME = "vf2skin_b200.dll"',
                    'SKIN_TONES_INI_NAME = "vf2skin.ini"', 'GetProcAddress(module, "B200Skin_Startup")',
@@ -515,7 +518,7 @@ def family(w, *, tones=None):
     w.set_villager(1, "Eve", 1, head=7, body=8)
     w.set_peep(1, 0, "Adam", 0, 5, 6, slot=0)
     w.set_peep(1, 1, "Eve", 1, 7, 8, slot=1)
-    w.fs.write(W.SAVE_DIR + "\\Virtual Families 21.ldw", w.save_bytes)
+    w.fs.write(w.save_dir + "\\Virtual Families 21.ldw", w.save_bytes)
     assert w.load(1) == 1
     for slot, tone in (tones or {}).items():
         assert w.tone_give(slot, tone, tone if tone <= 10 else 0) == 1
@@ -1197,6 +1200,262 @@ def test_random_inheritance_at_100_gives_any_of_the_eleven(built):
     assert seen.count(10) < 30                              # by the head rule nearly all would be 9 or 10
 
 
+# ---- an event's conception (owner items #8 and #9): B200Skin_EventConception
+def test_the_event_conception_export_only_tones_babies():
+    """Without the game. The two exports make nobody pregnant and write nothing in the game: they call no Impregnate
+    (the DLL's only call of one is the retargeted conception call's, passing on the game caller's own arguments), write
+    no game memory, and give tones only through BabiesMade (Bind and MarkTwins: the DLL's own entries). The Begin only
+    rolls and notes the outcome, which the after-call uses instead of a second roll."""
+    src = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+
+    def function(start):
+        body = src[src.index(start):]
+        return body[:body.index("\n}\n")]
+    begin = function("B200Skin_EventConceptionBegin(int motherSlot, int partnerSlot) {")
+    body = function("B200Skin_EventConception(int motherSlot, int partnerSlot) {")
+    for b in (begin, body):
+        assert "Impregnate" not in b and "CallNext" not in b and "W32" not in b and "memcpy" not in b
+        assert "VirtualProtect" not in b and "Bind(" not in b
+    assert "BabiesMade" not in begin and "PendingOutcome = TwinsOutcome();" in begin
+    assert "return BabiesMade(mother, partner, announced ? outcome : TwinsOutcome());" in body
+    assert body.index("ForgetPending();") < body.index("return 0;")      # forgotten on every way out
+    assert src.count("(ImpregnateFn)CallNext[k])(mother, one, father, head, body, flag)") == 1
+    assert len(re.findall(r"\(ImpregnateFn\)", src)) == 1
+
+
+def event_conception(w, mother, partner, babies, during=None):
+    """The Custom Events pregnancy effect's conception: the game's Impregnate made the babies' records, hidden in the
+    reserved slots, and the carrier expecting (as the world's conception seam does), WITHOUT the two conception calls
+    this DLL retargets; then the effect's call of B200Skin_EventConception. `during`: called as the game's Impregnate
+    finishes (where the Family History DLL writes the Conception record). Each conception's babies are new people
+    (their own names), as the game's are."""
+    w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
+    for k, slot in enumerate(babies):
+        w.set_villager(slot, f"Baby{w.stamp}x{k}", k % 2, active=0, age=0, head=1, body=2)
+    w.reserve_babies(*babies)
+    m = w.villager(mother)
+    w.e.w32(m + S.VILLAGER_PREGNANT, w.stamp)
+    w.e.w32(m + S.VILLAGER_CARRIED, len(babies))
+    if during:
+        during()
+    return event_note(w, mother, partner)
+
+
+def event_note(w, mother, partner, export="B200Skin_EventConception"):
+    v = w.e.call(w.e.dll_export(export), (mother & 0xFFFFFFFF, partner & 0xFFFFFFFF))
+    return struct.unpack("<i", struct.pack("<I", v))[0]
+
+
+def event_begin(w, mother, partner):
+    return event_note(w, mother, partner, "B200Skin_EventConceptionBegin")
+
+
+def two_women(built, tones, **kw):
+    """Eve (slot 1) and Ivy (slot 2), two women in the house; Adam (slot 0) too, in another tone, so a baby that
+    inherited from him (or from nobody) shows."""
+    w = family(world(built, **kw), tones={0: tones[0], 1: tones[1]})
+    w.set_villager(2, "Ivy", 1, head=9, body=9)
+    assert w.tone_give(2, tones[2], tones[2] if tones[2] <= 10 else 0) == 1
+    return w
+
+
+def test_two_womens_event_baby_inherits_from_both(built):
+    """Eve (Porcelain 2, rank 3) carries Ivy's (Chestnut 6, rank 7) baby: (3 + 7) / 2 = rank 5, give or take one --
+    tones 3, 4 and 5, as any baby of two parents with those tones; never from Adam (Ebony 10) or a random tone."""
+    w = two_women(built, (10, 2, 6))
+    seen = []
+    for _ in range(40):
+        assert event_conception(w, 1, 2, [10]) == 1
+        t = w.tone_of(10) & 0xFF
+        assert w.tone_of(10) >> 8 == t                     # the birth tone is the tone it was given
+        seen.append(t)
+    assert w.status()["babies"] == 40
+    assert sum(1 for t in seen if t in (3, 4, 5)) >= 32 and all(is_tone(t) for t in seen), seen
+
+
+def test_event_twins_roll_the_outcome_and_are_marked(built):
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10, 11]) == 2
+    t = w.tone_of(10) & 0xFF
+    assert w.tone_of(11) & 0xFF == t                       # Same tone (the default weights 100 0 0)
+    assert [w.twins_outcome(s) for s in (10, 11)] == [1, 1]
+    assert w.status()["twinBirths"] == 1
+
+
+def test_an_unknown_partner_counts_as_the_carrier(built):
+    """-1: no partner known; the carrier's tone counts for both (the rule's "a parent with no tone")."""
+    w = two_women(built, (10, 6, 1))
+    seen = []
+    for _ in range(30):
+        assert event_conception(w, 1, -1, [10]) == 1
+        seen.append(w.tone_of(10) & 0xFF)
+    assert sum(1 for t in seen if t in (5, 6, 7)) >= 24, seen          # rank 7, give or take one
+
+
+def test_babies_already_toned_are_never_toned_again(built):
+    """A conception through a retargeted call already gave the babies their tones: the export changes nothing. Nor
+    does a second call for the same babies."""
+    w = family(world(built), tones={0: 2, 1: 6})
+    w.conceive(1, 0, [10, 11])
+    before = (w.tone_of(10), w.tone_of(11), w.status()["babies"], w.status()["twinBirths"])
+    assert event_note(w, 1, 0) == 0
+    assert (w.tone_of(10), w.tone_of(11), w.status()["babies"], w.status()["twinBirths"]) == before
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10]) == 1
+    before = w.tone_of(10)
+    assert event_note(w, 1, 2) == 0 and w.tone_of(10) == before and w.status()["babies"] == 1
+
+
+def test_the_export_refuses_what_is_not_a_conception(built):
+    """Nothing written: no babies waiting, the carrier not expecting or not in the house, the partner the carrier
+    herself, out of range or not in the house."""
+    w = two_women(built, (10, 2, 6))
+    assert event_note(w, 1, 2) == 0                         # no conception: no babies reserved, not expecting
+    w.set_villager(10, "Baby0", 0, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10)
+    assert event_note(w, 1, 2) == 0                         # babies waiting, but Eve is not expecting
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 1)
+    for mother, partner in ((1, 1), (1, 30), (1, 25), (40, 2), (-1, 2)):
+        assert event_note(w, mother, partner) == 0, (mother, partner)
+    assert w.status()["babies"] == 0
+    assert event_note(w, 1, 2) == 1                         # the same conception, asked rightly
+
+
+def test_event_twins_name_the_begins_outcome_in_the_conception_and_the_birth(built):
+    """The Begin, just before the effect's Impregnate, rolls the outcome: B200Skin_ConceptionTwins answers it for the
+    carrier while the game's Impregnate runs (the Family History DLL's Conception record writes its "Twins and triplets
+    skin tone" line from that answer), and the after-call uses that same outcome for the babies (the Birth records'
+    B200Skin_TwinsOutcome) -- never a second roll. Each outcome as likely: a second roll would differ 2 times in 3."""
+    w = two_women(built, (10, 2, 6), twins=b"34 33 33\n")
+    seen = set()
+    for k in range(24):
+        slots = [10 + 2 * (k % 3), 11 + 2 * (k % 3)]
+        outcome = event_begin(w, 1, 2)
+        assert outcome in (1, 2, 3)
+        asked = []
+        assert event_conception(w, 1, 2, slots, during=lambda: asked.append(w.twins_now(1))) == 2
+        assert asked == [outcome]                                   # the Conception record's line
+        assert [w.twins_outcome(s) for s in slots] == [outcome, outcome]   # the Birth records' lines
+        assert w.twins_now(1) == 0                                  # forgotten after the conception
+        if outcome == 1:
+            assert w.tone_of(slots[0]) & 0xFF == w.tone_of(slots[1]) & 0xFF
+        seen.add(outcome)
+        w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)             # born: she may conceive again
+    assert seen == {1, 2, 3} and w.status()["twinBirths"] == 24
+
+
+def test_a_begin_without_a_conception_leaves_nothing_behind(built):
+    """A Begin and then a conception that failed (the game's Impregnate made no babies): the after-call writes nothing
+    and forgets the announcement; so does the next conception through a retargeted call, a load, and the next Begin.
+    A Begin for a carrier already expecting, or with a partner not valid, announces nothing."""
+    w = two_women(built, (10, 2, 6), twins=b"0 0 100\n")
+    assert event_begin(w, 1, 2) == 3 and w.twins_now(1) == 3
+    assert event_note(w, 1, 2) == 0                                 # Impregnate failed: Eve is not expecting
+    assert w.twins_now(1) == 0 and w.status()["babies"] == 0 and w.status()["twinBirths"] == 0
+    assert event_begin(w, 1, 2) == 3
+    w.conceive(1, 0, [10])                                          # the game's own conception, a retargeted call
+    assert w.twins_now(1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    w.reserve_babies()
+    assert event_begin(w, 1, 2) == 3
+    assert w.load(1) == 1 and w.twins_now(1) == 0                   # a load
+    assert event_begin(w, 1, 2) == 3 and event_begin(w, 2, 1) == 3  # the next Begin replaces it
+    assert w.twins_now(1) == 0 and w.twins_now(2) == 3
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 900)
+    assert event_begin(w, 2, 1) == 0 and w.twins_now(2) == 0        # already expecting
+    for mother, partner in ((1, 1), (1, 30), (1, 25), (40, 2)):
+        assert event_begin(w, mother, partner) == 0, (mother, partner)
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)                 # Ivy's babies born: Eve the one expecting
+    babies = w.status()["babies"]
+    assert event_begin(w, 1, 2) == 3
+    assert event_conception(w, 1, 0, [12, 13]) == 2                 # another partner than announced: its own roll
+    assert w.status()["babies"] == babies + 2 and w.twins_now(1) == 0
+
+
+def test_babies_of_another_mother_are_never_toned_from_this_one(built):
+    """The reserved slots hold one pregnancy's babies and nothing in a baby's record names its mother. Ivy (slot 2)
+    carries the twins waiting there and Eve (slot 1) is expecting too: Eve's after-call cannot show they are hers, so
+    nothing is written (logged), and Ivy's babies are never toned from Eve's and Adam's tones. Ivy's own after-call,
+    once she is the one expecting, tones them."""
+    w = two_women(built, (10, 2, 6))
+    for k, slot in enumerate((10, 11)):
+        w.set_villager(slot, f"Ivys{k}", k % 2, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10, 11)
+    for mother, stamp in ((2, 900), (1, 930)):
+        w.e.w32(w.villager(mother) + S.VILLAGER_PREGNANT, stamp)
+        w.e.w32(w.villager(mother) + S.VILLAGER_CARRIED, 2)
+    assert event_note(w, 1, 0) == 0
+    assert w.status()["babies"] == 0 and w.status()["twinBirths"] == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    assert event_note(w, 2, 1) == 2 and w.status()["babies"] == 2
+
+
+def test_babies_toned_before_a_load_are_never_toned_again(built):
+    """After a save and a load (this session knows nothing of the conception), the after-call of an Impregnate the game
+    refused finds the babies already in the save's Skin Tones file: nothing is written and the saved tones stay."""
+    w = two_women(built, (10, 2, 6))
+    assert event_conception(w, 1, 2, [10, 11]) == 2
+    before = (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11))
+    assert w.save() == 1 and w.load(1) == 1
+    assert (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11)) == before
+    babies = w.status()["babies"]
+    for _ in range(5):
+        assert event_begin(w, 1, 2) == 0                    # already expecting: nothing announced
+        assert event_note(w, 1, 2) == 0
+        assert event_note(w, 1, 2) == 0                     # nor without a Begin
+    assert (w.tone_of(10), w.tone_of(11), w.twins_outcome(10), w.twins_outcome(11)) == before
+    assert w.status()["babies"] == babies
+
+
+def test_a_carrier_already_expecting_at_the_begin_keeps_her_babies_as_they_are(built):
+    """Eve was already expecting when the effect's Begin came (its Impregnate makes no babies of its own), and her
+    babies have no tone yet (Skin Tones had none for them): the after-call writes nothing (logged)."""
+    w = two_women(built, (10, 2, 6))
+    w.set_villager(10, "Eves0", 0, active=0, age=0, head=1, body=2)
+    w.reserve_babies(10)
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 900)
+    w.e.w32(w.villager(1) + S.VILLAGER_CARRIED, 1)
+    assert event_begin(w, 1, 2) == 0
+    assert event_note(w, 1, 2) == 0
+    assert w.status()["babies"] == 0
+
+
+def tones_refused(w, mother):
+    return w.e.call(w.e.dll_export("B200Skin_EventTonesRefused"), (mother,))
+
+
+def test_the_family_history_is_told_why_before_the_after_call(built):
+    """The owner: everything is logged. While the game's Impregnate runs (where the Family History DLL writes the
+    Conception record), B200Skin_EventTonesRefused tells why the after-call will give the event's babies no tones from
+    their parents (1 the carrier was already expecting at the Begin, 2 someone else is expecting too, 3 a baby waiting
+    already has an entry), so the record says so; then no Twins and triplets outcome is named for it. 0 otherwise, and
+    once the after-call has forgotten the announcement."""
+    w = two_women(built, (10, 2, 6))
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 900)                   # Ivy is expecting
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    seen = []
+    during = lambda: seen.append((tones_refused(w, 1), w.twins_now(1)))   # noqa: E731
+    assert event_conception(w, 1, 0, [10], during=during) == 0
+    assert seen == [(2, 0)] and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) == 0                                    # Eve is still expecting
+    seen.clear()
+    assert event_conception(w, 1, 0, [11], during=during) == 0
+    assert seen == [(1, 0)] and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    w.conceive(2, 0, [12])                                              # Ivy's baby, given its tone
+    w.e.w32(w.villager(2) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 960)                   # Eve expecting; the baby waiting has a tone
+    assert tones_refused(w, 1) == 3 and w.twins_now(1) == 0
+    assert event_note(w, 1, 0) == 0 and tones_refused(w, 1) == 0
+    w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    assert event_begin(w, 1, 0) in (1, 2, 3)
+    seen.clear()
+    assert event_conception(w, 1, 0, [13], during=during) == 1          # toned from both: nothing to tell
+    assert seen[0][0] == 0 and tones_refused(w, 1) == 0
+
+
 def test_reset_to_birth_tone_and_the_tone_names(built):
     """B200Skin_ToneReset (Change Appearance's Reset to Original asks for it by name): the birth tone back on every
     entry of that person; 0 with no birth tone kept or nobody there. B200Skin_ToneName: the names the logs write."""
@@ -1252,6 +1511,45 @@ def test_the_backup_is_rotated_with_the_save(built):
     w.save()
     assert w.fs.read(w.tones_path(21)) == first
     assert w.fs.read(w.tones_path(1)) != first
+
+
+def test_a_short_write_says_so(built):
+    """A tones file write Windows cuts short (it says it wrote fewer bytes, and sets no error) is logged as one, never
+    with a stale error left by an earlier call; the file before it is kept (as the backup's) and its temporary file goes. Before it the
+    line named whatever GetLastError held after CloseHandle (here an earlier call's ERROR_ACCESS_DENIED)."""
+    w = family(world(built), tones={0: 4})
+    assert w.save() == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.tones_path(1))
+    w.fs.log_lines = []
+    w.fs.short_write, w.fs.last_error = 40, 5                  # the error: an earlier call's, stale
+    assert w.save() == 1 and w.status()["lastSave"] == 3
+    assert w.fs.read(w.tones_path(21)) == before                # rotated with its save, kept
+    assert w.fs.read(w.tones_path(1) + ".tmp") is None
+    assert f"slot 1: the skin tones' file could not be written (a short write, 40 of {len(before)} bytes)" in \
+        w.fs.log_lines, w.fs.log_lines
+
+
+@pytest.mark.parametrize("case", [test_a_damaged_file_is_set_aside_and_a_shut_file_left_alone,
+                                  test_the_backup_is_rotated_with_the_save], ids=["damaged_and_shut", "backup"])
+def test_a_deep_save_folder_keeps_its_file(built, case, monkeypatch):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the tones file, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (ERROR_FILENAME_EXCED_RANGE): no tones file was written and every tone was rolled again at the next load."""
+    import b200_skin_world as W
+    from b200_time_emu import deep_folder
+    deep = deep_folder(W.SAVE_DIR)
+    made, real = [], world
+
+    def deep_world(built, delta=0, **kw):
+        made.append(real(built, delta, save_dir=deep, **kw))
+        return made[-1]
+    monkeypatch.setitem(globals(), "world", deep_world)
+    case(built)
+    w = made[0]
+    assert len(w.save_dir + "\\Virtual Families 221.ldw") < 260 < len(w.tones_path(1))
+    assert not w.e.too_long, w.e.too_long                     # no ANSI call was ever given a path past its limit
+    assert ("MoveFileExW", w.tones_path(1) + ".tmp", w.tones_path(1)) in w.e.long_calls
 
 
 # ---------------------------------------------------------------------- Revive

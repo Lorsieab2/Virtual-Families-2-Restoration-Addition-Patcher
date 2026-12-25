@@ -74,8 +74,10 @@ from pathlib import Path
 
 import vf2_family_history as family_history
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 import vf2_names as names
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 SLOTS = tuple(reader.FAMILY_SLOTS)
@@ -214,10 +216,13 @@ class SlotInfo:
         return f"Save {self.slot}: {shown(self.name)}"
 
 
-def read_slots(folder: Path) -> list[SlotInfo]:
-    """Each slot's name, from its own save."""
+def read_slots(folder: Path, places: dict[Path, Path] | None = None) -> list[SlotInfo]:
+    """Each slot's name, from its own save. ``places``: where a file is when it is not at its own place in
+    ``folder`` (a backup's long file kept under a short name in its Long Paths folder,
+    vf2_save_backup.long_places)."""
+    places = places or {}
     try:
-        settings = settings_path(folder).read_bytes()
+        settings = lp.long_path(places.get(settings_path(Path()), settings_path(folder))).read_bytes()
     except OSError:
         settings = b""
     settings_ok = bool(settings) and menu_name(settings, 1) is not None
@@ -225,7 +230,7 @@ def read_slots(folder: Path) -> list[SlotInfo]:
     for slot in SLOTS:
         path = save_path(folder, slot)
         try:
-            data = path.read_bytes()
+            data = lp.long_path(places.get(save_path(Path(), slot), path)).read_bytes()
         except FileNotFoundError:
             slots.append(SlotInfo(slot, None, "This slot has no family."))
             continue
@@ -258,19 +263,20 @@ def _write_atomically(path: Path, data: bytes) -> None:
     """Replace ``path`` with ``data`` through a temporary file, then verify."""
     temporary = path.with_name(f"{path.name}.rename-{uuid.uuid4().hex[:12]}.tmp")   # a leftover never blocks a rename
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     except BaseException:
         try:
-            temporary.unlink()
+            lp.long_path(temporary).unlink()
         except OSError:
             pass
         raise
-    if path.read_bytes() != data:
+    if lp.long_path(path).read_bytes() != data:
         raise RenameError(f"{path.name} did not read back as written.")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 @dataclass
@@ -310,7 +316,7 @@ def plan_changes(folder: Path, slot: int, new_name: str) -> tuple[bytes, list[Fi
     """The old name, and the new bytes of every file that holds it."""
     save = save_path(folder, slot)
     try:
-        data = save.read_bytes()
+        data = lp.long_path(save).read_bytes()
     except FileNotFoundError as exc:
         raise RenameError(f"Family slot {slot} has no family ({save.name} is missing).") from exc
     except OSError as exc:
@@ -325,7 +331,7 @@ def plan_changes(folder: Path, slot: int, new_name: str) -> tuple[bytes, list[Fi
         raise RenameError(f"Family slot {slot} is already called {new_name}.")
     settings = settings_path(folder)
     try:
-        menu = settings.read_bytes()
+        menu = lp.long_path(settings).read_bytes()
     except OSError as exc:
         raise RenameError(f"Could not read the settings file {settings.name}: {exc}") from exc
     menu_at = _menu_offset(menu, slot)
@@ -334,7 +340,7 @@ def plan_changes(folder: Path, slot: int, new_name: str) -> tuple[bytes, list[Fi
     changes = [FileChange(save, data, _with_name(data, offset, NAME_FIELD, stored))]
     previous = save_path(folder, slot + reader.PREVIOUS_SAVE_OFFSET)
     try:
-        older = previous.read_bytes()
+        older = lp.long_path(previous).read_bytes()
     except FileNotFoundError:
         older = None
     except OSError as exc:
@@ -346,7 +352,7 @@ def plan_changes(folder: Path, slot: int, new_name: str) -> tuple[bytes, list[Fi
     if entry is not None:                         # the whole name beside the save (vf2_names)
         path = names.names_path(folder, slot)
         try:
-            before = path.read_bytes()
+            before = lp.long_path(path).read_bytes()
         except FileNotFoundError:
             before = None
         except OSError as exc:
@@ -374,7 +380,7 @@ def sidecar_matches(path: Path, save: bytes) -> bool:
     import vf2_copy_slot as copy_slot
 
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
     except OSError:
         return False
     return copy_slot.sidecar_describes(path.parent.name, data, save)
@@ -397,23 +403,19 @@ def history_record(old: str, new: str, when: datetime, number: int) -> str:
 
 def log_rename(folder: Path, slot: int, old: str, new: str, when: datetime) -> Path | None:
     """Add a "Family Renamed" record to the slot's newest Family History file, numbered after every earlier one
-    in all of its files, if the log exists; returns the file written. Old files keep their header."""
-    logs = history_folder(folder, slot)
-    files = []
-    k = 1
-    while (logs / f"Family History {k}.txt").is_file():
-        files.append(logs / f"Family History {k}.txt")
-        k += 1
+    in all of its files, if the log exists; returns the file written. Old files keep their header. A log with a link
+    (a junction or a symbolic link) on its way gets none (vf2_family_history.appendable)."""
+    files = family_history.appendable(folder, slot)
     if not files:
         return None
     number = 1
     for path in files:
-        text = family_history.log_text(path.read_bytes())
+        text = family_history.log_text(lp.long_path(path).read_bytes())
         number = max([number] + [int(n) + 1 for n in _RENAMED.findall(text)])
     newest = files[-1]
-    data = newest.read_bytes()
+    data = lp.long_path(newest).read_bytes()
     prefix = b"" if not data or data.endswith(b"\n") else b"\r\n"
-    with open(newest, "ab") as out:
+    with open(lp.long_path(newest), "ab") as out:
         out.write(prefix + family_history.log_bytes(history_record(old, new, when, number)))
     return newest
 
@@ -424,9 +426,9 @@ def _restore(changes: list[FileChange]) -> list[str]:
     for change in reversed(changes):
         try:
             if change.created:
-                change.path.unlink(missing_ok=True)
+                lp.long_path(change.path).unlink(missing_ok=True)
                 continue
-            if change.path.read_bytes() != change.original:
+            if lp.long_path(change.path).read_bytes() != change.original:
                 _write_atomically(change.path, change.original)
         except (OSError, RenameError) as exc:
             problems.append(f"{change.path.name}: {exc}")
@@ -458,6 +460,9 @@ def rename_family(
     old_full = names.Book(folder).full(slot, shown(old))       # the old name as the player knows it
     sidecars = plan_sidecar_changes(folder, slot, changes)
     changes = changes[:-1] + sidecars + changes[-1:]        # the settings file stays last
+    link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names file among them
+    if link is not None:
+        raise RenameError(save_backup.link_refusal(link))
     try:
         backup = save_backup.copy_save_folder(folder, when, suffix=BACKUP_LABEL)
     except save_backup.BackupError as exc:
@@ -467,16 +472,16 @@ def rename_family(
     target = save_name(changes[0].updated)              # the name as the save stores it (a short form when longer)
     try:
         for change in changes:
-            now_there = change.path.read_bytes() if change.path.exists() else None
+            now_there = lp.long_path(change.path).read_bytes() if lp.long_path(change.path).exists() else None
             if (now_there is None) != change.created or (now_there is not None and now_there != change.original):
                 raise RenameError(f"{change.path.name} changed while it was being renamed.")
             done.append(change)
             if change.created:
-                change.path.parent.mkdir(parents=True, exist_ok=True)
+                lp.long_path(change.path.parent).mkdir(parents=True, exist_ok=True)
             _write_atomically(change.path, change.updated)
         settings = settings_path(folder)
         for change in changes:
-            data = change.path.read_bytes()
+            data = lp.long_path(change.path).read_bytes()
             if change.path.parent.name == names.FOLDER:
                 if data != change.updated or names.full_name(game_text.decode(target),
                                                              names.parse(data)) != new_name:

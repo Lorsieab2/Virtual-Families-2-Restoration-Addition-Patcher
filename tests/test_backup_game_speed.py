@@ -23,11 +23,12 @@ import vf2_copy_slot as cs  # noqa: E402
 import vf2_game_speed as gs  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
+import vf2_save_layout as layout  # noqa: E402
 from test_sidecar_rekey import NORMAL, PAUSED, fixture, kids_sidecar, unix_after  # noqa: E402
 
 OLD_BACKUP = "Backup 2026-01-02 03-04-05"
 OLD_TIME = 1_600_000_000_000_000_000
-KIDS = f"{sb.DATA_FOLDER}/Children/Virtual Families 22.ldw.dat"
+KIDS = f"{layout.DATA}/Children/Virtual Families 22.ldw.dat"
 
 
 class NoGame:

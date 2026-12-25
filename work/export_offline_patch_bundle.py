@@ -25,6 +25,8 @@ import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
 
 
 SOURCE_DIR = Path(__file__).resolve().parent
+# HD Graphics' pre-made art in the repository (assets/hd_art/vf2/<k>x), shipped beside the patcher as hd_art/<k>x.
+HD_ART_SOURCE = SOURCE_DIR.parent / "assets" / "hd_art" / "vf2"
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
@@ -38,9 +40,18 @@ GUI_TOOL_FILES = (
     "vf2_delete_slot.py",    # Delete Player Slot (its Delete choice)
     "vf2_game_speed.py",
     "vf2_log_tools.py",      # Check Saves & Logs / Repair Saves & Logs
+    "vf2_reconcile.py",      # the read-only reconciliation of a family's records, logs and files (its report)
+    "vf2_reconcile_view.py",  # its one line in every family window (worker thread), and the report written
+    "vf2_answered_questions.py",  # the reconciliation's answered questions (vf2_reconcile and the Tools tab import it)
     "vf2_close_check.py",    # Check logs automatically: the check when the game closes (vf2history_b200.dll starts it)
+    "vf2_save_folder.py",    # Save Folder: where each copy saves (the Virtual Villagers patcher's approach)
+    "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
+    "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
+    "vf2_save_layout.py",    # one folder per save: where each save's data file is read and written (its router)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
+    "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
+    "vf2_number_names.py",   # Repair Saves & Logs and the Family Tree Maker: number duplicate names in the save
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
     "vf2_revive.py",         # Revive Records: the snapshots of the family members who died
@@ -83,13 +94,16 @@ GUI_TOOL_FILES = (
     "vf2_genealogy.py",
     "vf2_family_history.py",
     "vf2_tree_memory.py",
+    "vf2_sex_changes.py",         # the Sex Changes file: one person across a sex change
     "vf2_family_tree.py",
     "vf2_family_tree_window.py",
     "vf2_member_info.py",
+    "vf2_family_roster.py",       # Write Family Roster (the Tools tab and the Family Tree Maker's Tools menu)
     "vf2_relationships.py",
     "vf2_line_colours.py",
     "vf2_tree_editor_tools.py",
     "vf2_scrollbars.py",          # the scroll bars on every list in the Tools tab's windows
+    "scroll_both.py",             # both scroll bars on every window (the Virtual Villagers patcher's, byte for byte)
     "vf2_gdiplus.py",
     # The Picture Maker (the Tools tab's link): the window, the people drawn as the game draws them, the link
     # points from the game's own CAnimManager tables, and the pictures (no game art: it is read from the game).
@@ -113,6 +127,9 @@ GUI_TOOL_FILES = (
     "vf2_picture_image.py",
     "vf2_upscaled_art.py",     # Picture Studio's Upscaled Art 4x: where the bundled 4x art is
     "vf2_picture_preview.py",
+    # HD Graphics' art installer (the Virtual Villagers Fun Patcher's src/package_hd_art.py, byte for byte;
+    # tests/test_b200_hd_renderer.py): installs the HD art for the chosen scale beside vf2sharp_b200.dll.
+    "package_hd_art.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -188,6 +205,8 @@ FINAL_PLAYTEST_DEFAULT_ON_SETTINGS = frozenset({
     "keep_game_log",
     "original_looks",
 })
+# number_names_automatically left this set on 17 December 2026, when its table default became OFF (the owner:
+# "Off by default"; Owner's Defaults and Select All still tick it).
 # revive left this set on 8 December 2026, when its table default became OFF (the Virtual Villagers patcher's
 # Revive is off by default; the owner: "use the same defaults as vv").
 # cheat_upgrades and expanded_flea_market left this set on 1 November 2026: every release bundle is
@@ -440,6 +459,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "family_history",
     "family_statistics",
     "last_names",
+    "number_names_automatically",
     "r_refreshes_store",
     "expanded_flea_market",
     "free_guaranteed_cheats",
@@ -457,6 +477,8 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "content_notes",
     "more_events",
     "every_event_can_happen",
+    "family_event_packs",
+    "events_scale_with_money",
     "keep_game_log",
     "change_sex_and_gender",
     "original_looks",
@@ -725,21 +747,35 @@ SETTINGS = [
         "category": "optional",
     },
     {
-        "id": "change_sex_and_gender",
-        "label": "Change Sex and Gender Presentation",
-        "description": "Adds a Looks area to the Story / Cheat Upgrades page for the family member picked there: Change sex... and Gender presentation: use the other sex's look, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Cheat Upgrades (the buttons are on its Story / Cheat Upgrades page).** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
-        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only, there and
-        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2story_b200.dll loads
-        # vf2gender_b200.dll, so no executable byte changes (runtime/native/b200gender).
+        "id": "number_names_automatically",
+        "label": "Number Duplicate Names Automatically",
+        "description": "A baby named like a living family member is numbered as it is named, as the Virtual Villagers patcher's villagers are: when someone at home already has the baby's whole name (\"Chip Kenobi\", or a numbered \"Chip Kenobi II\"), the baby takes the next number after the highest one of them holds, an unnumbered one counting as I (\"Chip Kenobi\" is born \"Chip Kenobi II\"; with a Chip Kenobi I and a Chip Kenobi III at home, \"Chip Kenobi IV\"). A number is never given twice: every number given, and every number Repair Saves & Logs' Number duplicate names gives, is kept in a small file beside each save (Virtual Families 2 Patcher\\Save N\\Data\\Number Names), so a baby named like a namesake who died or left takes the number after theirs too. The number is given the moment the baby is conceived, right after its last name, so the Family Tree, Up to 28 Children's record and the Family History log see the numbered name, and it is part of the name the game saves. The family member who already had the name keeps it until Repair Saves & Logs' Number duplicate names makes them \"I\" (in the save and every log, after a backup). A baby whose name already ends in a numeral is left as it is, and so is a numbered name longer than the 18 bytes a name keeps. Each save can turn it off: Repair Saves & Logs' Number family members who share a name automatically. Off by default; Owner's Defaults and Select All tick it. Not yet tested in a running game. **Needs Last Names: its DLL names each baby and asks this one for the number.** Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Last Names DLL; unticking the setting removes it.",
+        # The Virtual Villagers patcher's "Number villagers who share a name automatically" (the VF1 patcher's
+        # NumberNamesAutomatically). Off by default, ticked by Owner's Defaults and Select All (the owner, 2026-12-17:
+        # "Off by default", for both Virtual Families patchers). DLL only: vf2lastnames_b200.dll loads
+        # vf2numbers_b200.dll, so no executable byte changes. Its records require last_names too (setting_dependencies).
         "default": False,
         "category": "optional",
     },
     {
+        "id": "change_sex_and_gender",
+        "label": "Change Sex and Gender Presentation",
+        "description": "Adds Change sex... and Gender presentation: use the other sex's look to Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, to a Looks area on the Story / Cheat Upgrades page for the family member picked there, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL); Change Appearance needs Details Screen Upgrades too.** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
+        # The Virtual Villagers patcher's Change Sex and Gender Presentation row (on in Owner's Defaults only, there and
+        # here: Select All leaves it off; the owner, 2026-12-08: "use the same defaults as vv"). DLL only: vf2outfits_b200.dll
+        # (Fix Vanilla Game Bugs) starts vf2gender_b200.dll, and vf2story_b200.dll loads it too, so no executable byte
+        # changes (runtime/native/b200gender). Under Main Patches, as Virtual Families 1's row (the owner, 2026-12-13,
+        # #29), and without Cheat Upgrades (#28).
+        "default": False,
+        "category": "main",
+    },
+    {
         "id": "original_looks",
         "label": "Original Looks",
-        "description": "Keeps each family member's original look -- sex, head and body, the first time the patcher sees them -- for the Story / Cheat Upgrades page's Reset to original. Reset to original (a Yes / No question, No the default) puts them back to that head and body, turns their gender presentation off and, when the original sex differs from the sex now, changes the sex back too (as Change sex does); with Skin Tones' reset-to-birth-tone it puts the skin tone back to the birth tone too. A look the game itself gives them (an outfit) counts as their own and is kept in the original; only the patcher's own changes are undone. With the Family History log on, a reset is written as an Appearance changed record. The originals are kept in a small file beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data\\Original Looks folder (Copy, Move and Delete Player Slot and Back Up Saves carry it); the save file itself is not changed. **Needs Cheat Upgrades (Reset to original is on its Story / Cheat Upgrades page).** On by default. Not yet tested in a running game. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Story / Cheat Upgrades DLL; unticking the setting removes it.",
+        "description": "Keeps each family member's original look -- sex, head and body, the first time the patcher sees them -- for Reset to original in Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, on the Story / Cheat Upgrades page. Reset to original (a Yes / No question, No the default) puts them back to that head and body, turns their gender presentation off and, when the original sex differs from the sex now, changes the sex back too (as Change sex does); with Skin Tones' reset-to-birth-tone it puts the skin tone back to the birth tone too. A look the game itself gives them (an outfit) counts as their own and is kept in the original; only the patcher's own changes are undone. With the Family History log on, a reset is written as an Appearance changed record. The originals are kept in a small file beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data\\Original Looks folder (Copy, Move and Delete Player Slot and Back Up Saves carry it); the save file itself is not changed. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL).** On by default. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
         # The Virtual Villagers patcher's Original Looks ("VVFP Original Look.dll", on by default). DLL only:
-        # vf2story_b200.dll loads vf2origlook_b200.dll (runtime/native/b200origlook).
+        # vf2outfits_b200.dll starts vf2origlook_b200.dll, and vf2story_b200.dll loads it too (runtime/native/b200origlook);
+        # Change Appearance's Reset to original needs no Cheat Upgrades (the owner, 2026-12-13, #28).
         "default": True,
         "category": "optional",
     },
@@ -860,7 +896,7 @@ SETTINGS = [
     {
         "id": "details_upgrades",
         "label": "Details Screen Upgrades",
-        "description": "The Details screen's Upgrade Me! button opens an Upgrades window for the family member shown, the Virtual Villagers patcher's Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        "description": "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, the Virtual Villagers patcher's Villager Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
         # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
         # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
         # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
@@ -904,14 +940,14 @@ SETTINGS = [
     {
         "id": "pick_an_event",
         "label": "Pick an Event",
-        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats). Buying it opens a Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). The game's own rules still decide whether it can happen (an event that needs a child needs a child): when an event can't happen when it is due, or no event is picked (Cancel), the money is given back. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Pick an Event record after the event's own record. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
+        "description": "Adds Pick an Event to the store's Special Upgrades ($2,000, the price of Roll the Dice; free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply). Buying it opens a resizable Windows dialog listing every Random Event the game has by the game's own title (Popup Event: ... or Email Event: ..., as the Family History log names them; scroll, or type a letter to jump to a title): Pick This Event (or a double click) picks the selected one, Cancel picks nothing. An event the game would not run right now is marked \" - not possible right now\" and the right side says what it needs; Pick This Event stays off for it. The Override box (Override: allow events that are normally not possible) lets you pick most of those anyway: ticking it first shows a warning with OK and Cancel (Cancel is the default and leaves it off), it is off each time the dialog opens, and such a row is then marked \" (only with the override)\". The event happens with the family members your family has, so it may not make story sense, and its effects happen; events that are truly impossible (no family member the event's own code needs, or no room left in the game's records) stay closed. Before anything is charged it asks \"Do you want to buy Pick an Event (the event) for $2,000?\" (OK or Cancel), then says the event is on its way. Nothing shows while the store is open: a picked Popup Event appears in the game's own event popup once you close the store, and a picked Email Event arrives as the game's own e-mail, which plays when you drop a family member on the computer (a pick waits through saving and loading, kept in the patcher's own Pending Events.dat file, never in the save). When an event can't happen when it is due, or no event is picked (Cancel, Esc, the X, or Cancel on the price question), nothing happens and the money is given back (a free pick says nothing was charged). **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A Family History log gets a Purchase made record (the event, the price, and Override: on when it was used), then the event's own record; a pick that was given back or canceled gets its own record saying why. **Needs Patch game executable (always on).** On by default. Nothing is installed: the row is in the patched game and unticking the setting removes it from the store.",
         "default": True,
         "category": "optional",
     },
     {
         "id": "custom_events",
         "label": "Custom Events",
-        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. An event can also change a family member's gender presentation (Presentation: other or own; the recorded sex stays) while Change Sex and Gender Presentation is on: without it the change is not made and the outcome says so, and Content Filter F27 drops such an outcome. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
         "default": True,
         "category": "optional",
     },
@@ -932,7 +968,7 @@ SETTINGS = [
     {
         "id": "more_events",
         "label": "More Events",
-        "description": "Adds 70 new Random Events made for Virtual Families 2 (29 Email Events and 41 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). Three of them, The Family Trip, Milestone and Good News From School / Work, are put together from the owner's lines each time; a family trip costs $100 to $500 by the place (not changed by the Prices slider) and is offered only when the family can pay for it. They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, the replacement chance is rolled (30% by default, 50% in Owner's Defaults; 0 to 100% in steps of 5 with the slider in its Settings... window; events you pick are never replaced): on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in the game's own event popups and e-mails, in the game's own fonts (the text scrolls, so nothing is cut); every outcome lists what it changes, one line for each effect with its amount (\"The family gains 30 food.\"), or \"(no effect)\". They follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. **Needs Custom Events (its DLL plays them). Requires: Render Unicode with In-Game Fonts (the game's own fonts for every letter); ticking this ticks it, and Use Unicode Font cannot be on with this.** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
+        "description": "Adds 70 new Random Events made for Virtual Families 2 (29 Email Events and 41 Popup Events: a garden club newsletter, a lost cat found, movie night, fireflies, a snow day and more). Three of them, The Family Trip, Milestone and Good News From School / Work, are put together from the owner's lines each time; a family trip costs $100 to $500 by the place (not changed by the Prices slider) and is offered only when the family can pay for it. They come only two ways: as natural Random Events, and from Pick an Event. Each time a natural Random Event is due, the replacement chance is rolled (30% by default, 50% in Owner's Defaults; 0 to 100% in steps of 5 with the slider in its Settings... window; events you pick are never replaced): on a pass one of these events of the same kind comes instead (an Email Event when you open the e-mail, a Popup Event for a popup), picked evenly among those that can happen at the time (some need a child, a teen or an adult at home, a TV, night or a kind of weather); when none can, the game's own event comes as always. The game's own events keep their own odds among themselves, and the 0.1-10x Event Frequency slider changes how often any event comes, these included. Pick an Event lists them after the game's own, at its price. They show in the game's own event popups and e-mails, in the game's own fonts (the text scrolls, so nothing is cut); every outcome lists what it changes, one line for each effect with its amount (\"The family gains 30 food.\"), or \"(no effect)\". They follow the Content Filters and Content Notes, count toward the game's event achievements, and the Family History log writes each one as a Random Event. Family Event Packs, a row of its own, adds family-friendly events about families of every kind, chosen names and coming out. **Needs Custom Events (its DLL plays them). Requires: Render Unicode with In-Game Fonts (the game's own fonts for every letter); ticking this ticks it, and Use Unicode Font cannot be on with this.** Off by default; Select All and Owner's Defaults tick it. Not yet tested in a running game.",
         "default": False,
         "category": "optional",
     },
@@ -944,9 +980,29 @@ SETTINGS = [
         "category": "optional",
     },
     {
+        "id": "family_event_packs",
+        "label": "Family Event Packs",
+        "description": "The Virtual Villagers Fun Patcher's Isola Grand Event Collection, for Virtual Families 2's More Events: 28 family-friendly Random Events (2 Email Events and 26 Popup Events) adapted from the owner's anthology in the Virtual Villagers patcher, in two packs. Families of Every Kind: a child asks why people fall in love, the neighbors throw one big wedding party for several couples (same-sex couples among them), the library celebrates families of every kind, a chalk day, a party without labels, a single adult happy without romance, a single adult's feelings for a close friend, an old friend who becomes family by choice, and three for a same-sex couple at home: still sweethearts after many years, renewing their vows, and Family Day at their child's school. Names, Coming Out and Presentation: a new name that fits, one from the family tree, one at work, a private truth told to one trusted person, coming out after many years, a friend who needed time, a parent who wants to understand, clothes that feel right, a new beginning at seventeen, a different look after many years, telling the family who they have always been, a couple trying new looks together, a new name for someone who married into the family, and a bold new hair color. Nobody is ever renamed by them: eight show a new name drawn from the game's own first names, one no family member has, the same on every line. Five can dress their family member in the other sex's style (the gender presentation; the sex the game records never changes), only while Change Sex and Gender Presentation is installed and started; otherwise another outcome of that choice comes, and Content Filter F27 drops those outcomes. One gives their family member a new hairstyle, any other one of the game's own (as Change Appearance gives it; the game has no separate hair color). They come as More Events' own do: as natural Random Events (the replacement chance) and from Pick an Event, after the game's own; they follow the Content Filters and Content Notes, and Every Random Event Can Happen covers them, but never brings a couple's or a single adult's event to someone it is not true of. With this row off, none of them can come, and Pick an Event does not list them. **Needs More Events (and Custom Events); ticking this ticks it.** Off by default; Owner's Defaults and Select All Patches tick it. Not yet tested in a running game.",
+        "default": False,
+        "category": "optional",
+    },
+    {
+        "id": "events_scale_with_money",
+        "label": "Random Events Scale With Money",
+        "description": "Random Events' money gains and losses grow with what the family has: each amount becomes the game's own amount plus a tenth of the family's money at that moment, rounded down, and never less than the game's own amount. For example, with $5,000 a gain of $50 becomes $550, and a loss of $50 becomes a loss of $550. The money of 30 of the game's events is scaled: every Random Event whose words show its amount (the bills, fees, gifts, rebates and prizes of the Email Events, The Neighborhood Childrens Association, The Neighborhood Aesthetic Society, The Birdwatcher Society, The Photo Contest, The Community Association, The Talent Scout's advance, The Mysterious Collector's offer, the Scratch-Off Lottery Ticket's prize, The Rare Bird's bill and the delivery fee of The Delivery Truck) and The Broken Window. Their popups show the scaled amount (they print the amount the game set). A price an event's words name before you choose (the $20 lottery ticket, the $10 contest entries and the contests' named prizes, the cleaning and landscaping services, the career training, the trainer, and the sellers and the fundraiser at the door) stays the game's own, as its words say, and so does the pay a career brings after Professional Network, Professional Association Award or Professional Career Training (the 0.1-10x Salary Payouts slider's). More Events' money gains and losses grow the same way, and their lines show the scaled amount; The Family Trip's price stays what its button says, and so does an amount a More Event's words fix: a price a button names (The Ice Cream Truck's $15, Fix-It Afternoon's $20 call, The Lost Tooth's dollar) or a small amount the words name (Lost Tooth's coin under the pillow, Lost Cat Found's small thank-you, the Yard Sale's loose change, the library's forgiven late fee, The Big Game's ice cream after a loss). Custom Events keep their own amounts. Money never goes below $0, as in the game. Nothing is saved, so the patch can be ticked or unticked at any time. **Needs the Family History log (its DLL loads this patch's DLL).** Off by default and in Owner's Defaults, as the Virtual Villagers Fun Patcher's; Select All Patches ticks it. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, loaded by the Family History log's DLL; unticking the setting removes them.",
+        # The owner's decision Q55 ("Scale by money only", 2026-12-15): the Virtual Families 1 patcher's
+        # EventsScaleWithMoney, the Virtual Villagers Fun Patcher's Island Events Scale With Stored Food and Tech Points
+        # with the family's money. Off in Default Patches AND Owner's Defaults (VV's STORED row is off there; the main
+        # PC, 2026-12-15); Select All ticks it like any other non-experimental row. DLL only: vf2history_b200.dll loads
+        # vf2moneyevents_b200.dll (runtime/native/b200moneyevents), so no executable byte changes; its records require
+        # family_history too (setting_dependencies). Pins proven on B200 and B209: runtime/b200_money_events_sites.py.
+        "default": False,
+        "category": "optional",
+    },
+    {
         "id": "all_children_collect_together",
         "label": "All Children Collect Together",
-        "description": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
+        "description": "Dropping a child on a collectible in the yard (not on a mess) gives that child and every other child one of it, at that moment, added to the Collection just as a normal pickup adds one: the first copy counts toward the Collection and its goals, and a copy the Collection already has is sold for the game's own price, as a normal duplicate is. Every child you could pick up right then gets one: children at home, not in your hand and not busy (age 14 and over is an adult). The others then run over to the spot and bend down to pick it up; that part is only for show, so a child who gets interrupted on the way still keeps the copy. The item stays where it was until the child you dropped picks it up, just as in the original game, and you can drop more children on it meanwhile. A child dropped when no other child is there gets one the same way, at once. Nobody gets two of one item: dropping a child on the same item again, or that child picking it up, adds no more copies. Fossils still need the Rockhound Certificate: without it nobody gets one. Babies and children only, never adults. A Family History log gets a Collected Together record for each drop (who got one, and what duplicates were sold for). **Needs Patch game executable (always on).** **Family History log** writes its record. Off by default; Owner's Defaults ticks it. Nothing is installed: unticked, the game's own pickup is unchanged.",
         "default": False,
         "category": "optional",
     },
@@ -1990,6 +2046,59 @@ def last_names_asset_patches(
     return records
 
 
+NUMBER_NAMES_DLL_NAME = "vf2numbers_b200.dll"
+NUMBER_NAMES_INI_NAME = "vf2numbers.ini"
+NUMBER_NAMES_INI_TEXT = "[Patches]\r\nNumberNamesAutomatically=1\r\n"
+
+
+def number_names_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """The Number Duplicate Names Automatically DLL and its one-line ini, beside the game only while that setting AND
+    Last Names are on. No executable byte: the Last Names DLL (itself loaded by the executable's .vf2lnam loader)
+    loads vf2numbers_b200.dll when vf2numbers.ini says NumberNamesAutomatically=1 and asks it for each baby's number
+    (docs/NUMBER_NAMES.md). A build without the Last Names loader (no LastNames contract) gets no records."""
+    if not isinstance(build_manifest_data.get("LastNames"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Last Names loader; pass --number-names-dll with the built "
+            f"{NUMBER_NAMES_DLL_NAME} (runtime\\native\\build_b200numbers.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != NUMBER_NAMES_DLL_NAME:
+        raise ValueError(f"--number-names-dll must be an existing {NUMBER_NAMES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Number Names DLL")
+    data = dll_path.read_bytes()
+    if b"B200Numbers_Next" not in data:
+        raise ValueError("The Number Names DLL must be the shipped build (exports B200Numbers_Next).")
+    payload_dir = bundle_dir / "payload" / "NumberNames"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / NUMBER_NAMES_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / NUMBER_NAMES_INI_NAME
+    staged_ini.write_bytes(NUMBER_NAMES_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Number Duplicate Names Automatically companion DLL, loaded by the Last Names DLL."),
+        (staged_ini, "Number Duplicate Names Automatically switch (NumberNamesAutomatically=1) read by the Last "
+                     "Names DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": ["core_executable", "last_names", "number_names_automatically"],
+            "note": note + " Disabling Number Duplicate Names Automatically removes only this exact file.",
+        })
+    return records
+
+
 FAMILY_STATISTICS_DLL_NAME = "vf2stats_b200.dll"
 FAMILY_STATISTICS_INI_NAME = "vf2stats.ini"
 FAMILY_STATISTICS_INI_TEXT = "[Patches]\r\nFamilyStatistics=1\r\n"
@@ -2038,6 +2147,64 @@ def family_statistics_asset_patches(
             "remove_when_disabled": True,
             "requires": ["core_executable", "family_history", "family_statistics"],
             "note": note + " Disabling Family Statistics removes only this exact file.",
+        })
+    return records
+
+
+MONEY_EVENTS_DLL_NAME = "vf2moneyevents_b200.dll"
+MONEY_EVENTS_INI_NAME = "vf2moneyevents.ini"
+MONEY_EVENTS_INI_TEXT = "[Patches]\r\nEventsScaleWithMoney=1\r\n"
+# Each record needs the Family History log too (its DLL loads this one), so the patcher ticks the log with the row and
+# unticks the row with the log (setting_dependencies), as Family Statistics.
+MONEY_EVENTS_REQUIRES = ["core_executable", "family_history", "events_scale_with_money"]
+# runtime/b200_money_events_sites.py PROVEN: its pins are proved on the B200 and B209 core executables, so a bundle may
+# ship the DLL (tests/test_b200_money_events.py keeps both equal; a DLL is refused while they are not proven).
+MONEY_EVENTS_PINS_PROVEN = True
+
+
+def money_events_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Random Events Scale With Money: its DLL and one-line ini, beside the game only while the setting AND the Family
+    History log are on. No executable byte: the Family History DLL (itself loaded by the executable's .vf2hist loader)
+    loads vf2moneyevents_b200.dll when vf2moneyevents.ini says EventsScaleWithMoney=1, after its own pins are proved.
+    A build without the Family History loader (no FamilyHistory contract), or no --money-events-dll, gets no records
+    (the row is then not offered); a DLL whose pins are not proven (MONEY_EVENTS_PINS_PROVEN) is refused."""
+    if not isinstance(build_manifest_data.get("FamilyHistory"), dict) or dll_path is None:
+        return []
+    if not MONEY_EVENTS_PINS_PROVEN:
+        raise ValueError("Random Events Scale With Money's pins are NOT PROVEN on a B200 core executable "
+                         "(runtime/b200_money_events_sites.py); prove them before shipping --money-events-dll.")
+    if not dll_path.is_file() or dll_path.name != MONEY_EVENTS_DLL_NAME:
+        raise ValueError(f"--money-events-dll must be an existing {MONEY_EVENTS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label="Random Events Scale With Money DLL")
+    data = dll_path.read_bytes()
+    if b"B200MoneyEvents_Startup" not in data or b"B200MoneyEvents_Scale" not in data:
+        raise ValueError("The Random Events Scale With Money DLL must be the shipped build (exports "
+                         "B200MoneyEvents_Startup and B200MoneyEvents_Scale).")
+    payload_dir = bundle_dir / "payload" / "MoneyEvents"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged_dll = payload_dir / MONEY_EVENTS_DLL_NAME
+    staged_dll.write_bytes(data)
+    staged_ini = payload_dir / MONEY_EVENTS_INI_NAME
+    staged_ini.write_bytes(MONEY_EVENTS_INI_TEXT.encode("ascii"))
+    records: list[dict[str, Any]] = []
+    for staged, note in (
+        (staged_dll, "Random Events Scale With Money companion DLL, loaded by the Family History DLL."),
+        (staged_ini, "Random Events Scale With Money switch (EventsScaleWithMoney=1) read by the Family History DLL."),
+    ):
+        records.append({
+            "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+            "source_path": relative_posix(staged.relative_to(bundle_dir)),
+            "source_sha256": sha256_file(staged),
+            "source_size": staged.stat().st_size,
+            "overwrite_existing": True,
+            "allow_missing_target": True,
+            "remove_when_disabled": True,
+            "requires": list(MONEY_EVENTS_REQUIRES),
+            "note": note + " Disabling Random Events Scale With Money removes only this exact file.",
         })
     return records
 
@@ -2436,10 +2603,12 @@ def looks_asset_patches(
     build_manifest_data: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Change Sex and Gender Presentation (vf2gender_b200.dll) and Original Looks (vf2origlook_b200.dll), each DLL and
-    its one-line ini beside the game only while its setting AND Cheat Upgrades are on. No executable byte: the Story /
-    Cheat Upgrades DLL (itself loaded by an executable with Cheat Upgrades built) loads each while its ini says so. A
-    build without the Story / Cheat Upgrades loader (no StoryCheatUpgrades contract) gets no records."""
-    if not isinstance(build_manifest_data.get("StoryCheatUpgrades"), dict):
+    its one-line ini beside the game only while its setting AND Fix Vanilla Game Bugs are on (the owner, 2026-12-13,
+    #28: no Cheat Upgrades needed). No executable byte: vf2outfits_b200.dll, which the executable's loader starts while
+    the .vf2bugs byte is 1, starts each DLL when the file is there, so Change Appearance (Details Screen Upgrades) has
+    them; the Story / Cheat Upgrades DLL, when Cheat Upgrades is on, loads each while its ini says so. A build without
+    the Outfit Pictures loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
         return []
     records: list[dict[str, Any]] = []
     for setting_id, label, dll_path, dll_name, ini_name, ini_text, startup, flag, bat in (
@@ -2450,7 +2619,7 @@ def looks_asset_patches(
     ):
         if dll_path is None:
             raise ValueError(
-                f"This build has the Story / Cheat Upgrades loader; pass {flag} with the built {dll_name} "
+                f"This build has the Outfit Pictures loader; pass {flag} with the built {dll_name} "
                 f"(runtime\\native\\{bat}) or the {label} setting would do nothing."
             )
         if not dll_path.is_file() or dll_path.name != dll_name:
@@ -2466,7 +2635,8 @@ def looks_asset_patches(
         staged_ini = payload_dir / ini_name
         staged_ini.write_bytes(ini_text.encode("ascii"))
         for staged, note in (
-            (staged_dll, f"{label} companion DLL, loaded by the Story / Cheat Upgrades DLL."),
+            (staged_dll, f"{label} companion DLL, started by vf2outfits_b200.dll (and loaded by the Story / Cheat "
+                         "Upgrades DLL)."),
             (staged_ini, f"{label} switch read by the Story / Cheat Upgrades DLL."),
         ):
             records.append({
@@ -2477,8 +2647,8 @@ def looks_asset_patches(
                 "overwrite_existing": True,
                 "allow_missing_target": True,
                 "remove_when_disabled": True,
-                "requires": ["core_executable", "cheat_upgrades", setting_id],
-                "note": note + f" Disabling {label} removes only this exact file.",
+                "requires": ["core_executable", "fix_vanilla_game_bugs", setting_id],
+                "note": note + f" Disabling {label} or Fix Vanilla Game Bugs removes only this exact file.",
             })
     return records
 # The owner (2026-12-05, as Virtual Families 1 #163): every event is drawn in the game's own fonts, so More Events,
@@ -2512,6 +2682,7 @@ PATCHER_FILE_SETTINGS = {
     "content_notes": ("custom_events",),
     "more_events": ("custom_events", EVENT_FONTS_SETTING_ID),
     "every_event_can_happen": ("custom_events", "more_events"),
+    "family_event_packs": ("custom_events", "more_events"),
     # Learning Skills Never Fails writes the Skill/Career Practice Success slider's word into the patched executable
     # (src/vf2_difficulty_sliders.py) whether or not that slider's row is ticked: it needs the executable, not the row.
     difficulty_sliders.NEVER_FAILS_SETTING_ID: ("core_executable",),
@@ -2888,6 +3059,56 @@ def game_log_asset_patches(
             "note": note,
         })
     return records
+
+
+SAVE_FOLDER_DLL_NAME = "VF2 Save Folder.dll"
+
+
+def save_folder_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Custom Save Folder: "VF2 Save Folder.dll", the Virtual Villagers patcher's companion (runtime/native/
+    vvfp_save_folder byte for byte, built by runtime\\native\\build_save_folder.bat). It ships with every patch, as
+    the Virtual Families 1 patcher's (no setting needs it); the executable's loader starts it first, and only when the
+    copy's choice file ("VF2 Save Folder.txt", written by the Save Folder window) is beside it, so a choice never needs
+    a new patch. A build without the loader has no SaveFolder contract and gets no record."""
+    contract = build_manifest_data.get("SaveFolder")
+    if not isinstance(contract, dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Custom Save Folder loader; pass --save-folder-companion with the built "
+            f"{SAVE_FOLDER_DLL_NAME} (runtime\\native\\build_save_folder.bat) or a picked save folder would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != SAVE_FOLDER_DLL_NAME:
+        raise ValueError(f"--save-folder-companion must be an existing {SAVE_FOLDER_DLL_NAME}: {dll_path}")
+    if contract.get("companion_dll") != SAVE_FOLDER_DLL_NAME:
+        raise ValueError("Build manifest's SaveFolder contract names another companion file.")
+    require_vf2_pe32_x86(dll_path, label="Custom Save Folder companion")
+    data = dll_path.read_bytes()
+    if b"VvfpStartup" not in data:
+        raise ValueError("The Custom Save Folder companion must be the Virtual Villagers patcher's build (it exports "
+                         "VvfpStartup).")
+    path = bundle_dir / "payload" / "SaveFolder" / SAVE_FOLDER_DLL_NAME
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{SAVE_FOLDER_DLL_NAME}",
+        "source_path": relative_posix(path.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(path),
+        "source_size": path.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        # No setting needs it: an empty list, which the patcher reads as "every patch" the same as no key, and which
+        # the release gate (verify_offline_bundle_zip._requires) requires every record to carry. With no key at all
+        # the B213 gate refused the bundle ("manifest patch record 7612.requires must be a duplicate-free list").
+        "requires": [],
+        "note": ("Custom Save Folder companion (the Virtual Villagers patcher's, byte for byte), shipped with every "
+                 "patch. The executable starts it only when the copy's VF2 Save Folder.txt is beside it; with none, "
+                 "nothing is loaded."),
+    }]
 
 
 def title_box_asset_patches(
@@ -5780,7 +6001,8 @@ def modded_output_folder_name(build_label: str) -> str:
 
 
 def modded_save_folder_name(build_label: str) -> str:
-    return Path(modded_exe_output_name(build_label)).stem
+    # the game's own rule (ldwGameState::MakePath): its file name cut at the FIRST dot
+    return Path(modded_exe_output_name(build_label)).name.split(".", 1)[0]
 
 
 def export_exe_replacement_payload(
@@ -6245,32 +6467,117 @@ def copy_patcher_icon_assets(bundle_dir: Path) -> list[str]:
 
 TRANSLATIONS_SOURCE_DIR = SOURCE_DIR.parent / "translations"      # the repository's public translations/ folder
 SHIPPED_TRANSLATIONS_DIR = ("translations", "vf2")                 # inside the Patcher Files folder
+TRANSLATION_RECORD = "manifest.json"                             # in it: the files scanned clean
+TRANSLATION_RECORD_GAME = "vf2"
+TRANSLATION_RECORD_CLEAN = "clean"
+
+
+class TranslationRecordError(ValueError):
+    """The release is refused: translations/manifest.json is missing or unreadable, or a translation that would ship
+    is not listed clean in it with exactly its bytes' SHA-256 (every such file is named)."""
+
+
+TRANSLATION_REFUSAL = (
+    "only translations that translations/manifest.json lists as clean, with a matching SHA-256, can ship; commit "
+    "the manifest from translation-record.yml's translation-manifest download (or VT_API_KEY=<key> python -I "
+    "scripts/translation_record.py; a file it leaves out must be removed) and export again"
+)
+
+
+def manifest_files(data) -> dict:
+    """translations/manifest.json's {"<name>.tsv": entry} (read as JSON), as the Virtual Villagers Fun Patcher's
+    manifest_files. Stricter: a manifest of any other shape refuses the export (TranslationRecordError) instead of
+    listing nothing."""
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} is not a manifest (no \"files\" object), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        )
+    return files
+
+
+def listed_clean(entry) -> bool:
+    """A manifest entry scanned with the verdict "clean", and its SHA-256 recorded (the Virtual Villagers Fun
+    Patcher's listed_clean). The export ships a translation only when this holds and sha256_matches its bytes."""
+    return isinstance(entry, dict) and entry.get("verdict") == TRANSLATION_RECORD_CLEAN and bool(entry.get("sha256"))
+
+
+def sha256_matches(data: bytes, listed: str) -> bool:
+    """`data` is the file that was scanned: its SHA-256 is exactly the one the manifest lists. Stricter than the
+    Virtual Villagers Fun Patcher's: the record writes lower case, so any other spelling is a mismatch."""
+    return hashlib.sha256(data).hexdigest() == listed
+
+
+def translation_record(folder: Path | None = None) -> dict:
+    """translations/manifest.json's "files", written by scripts/translation_record.py
+    (.github/workflows/translation-record.yml, on main after a merge) for every translations/*.tsv that
+    passed the VirusTotal scan and the validator; a file VirusTotal flagged, or never scanned, is left out of it. The
+    export is refused when it is missing or unreadable (TranslationRecordError), even with no translation to ship."""
+    path = (TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)) / TRANSLATION_RECORD
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise TranslationRecordError(
+            f"translations/{TRANSLATION_RECORD} could not be read ({error}), so no translation can ship: "
+            + TRANSLATION_REFUSAL
+        ) from None
+    return manifest_files(data)
+
+
+def translation_problem(name: str, data: bytes, entry) -> str:
+    """Why a translation that is not a "(TEST)" one cannot ship, in the Virtual Villagers Fun Patcher's words (and the
+    record's other fields: this game, not a test entry, a scan date), or "" when it can."""
+    if entry is None:
+        return f"translations/{name} (not listed)"
+    if not listed_clean(entry):
+        verdict = entry.get("verdict") if isinstance(entry, dict) else None
+        return (f"translations/{name} (listed as {verdict!r}, not clean)" if verdict != TRANSLATION_RECORD_CLEAN
+                else f"translations/{name} (listed clean with no SHA-256)")
+    if entry.get("game") != TRANSLATION_RECORD_GAME:
+        return f"translations/{name} (listed for the game {entry.get('game')!r}, not {TRANSLATION_RECORD_GAME!r})"
+    if entry.get("test") is not False:
+        return f"translations/{name} (listed as a TEST file)"
+    if not isinstance(entry.get("scanned"), str) or not entry["scanned"].strip():
+        return f"translations/{name} (listed clean with no scan date)"
+    if not sha256_matches(data, entry["sha256"]):
+        return f"translations/{name} (its SHA-256 is not the one listed)"
+    return ""
 
 
 def shipped_translation_files(folder: Path | None = None) -> list[Path]:
     """The accepted translations that go into a release: every .tsv directly in the repository's translations/ folder
-    that the validator can use, except a test file (its language or its credit starts with "(TEST)", or its name
-    says so). A release ships accepted translations, never a "(TEST)" one; a file the format refuses (an email address
-    anywhere, a wrong game) is never shipped."""
+    but a test file (its language or its credit starts with "(TEST)", or its name says so: never shipped, never an
+    error). Each must read as a usable translation of this game and be listed clean in translations/manifest.json with
+    exactly its SHA-256 (translation_problem); otherwise the whole export is refused (TranslationRecordError), naming
+    every such file, as the Virtual Villagers Fun Patcher's release does. A missing or unreadable manifest refuses it
+    too."""
     import vf2_translation_format as tfmt
     folder = TRANSLATIONS_SOURCE_DIR if folder is None else Path(folder)
+    listed = translation_record(folder)
     shipped: list[Path] = []
-    if not folder.is_dir():
-        return shipped
-    for path in sorted(folder.glob("*.tsv")):
+    problems: list[str] = []
+    for path in sorted((p for p in folder.glob("*.tsv") if p.is_file()), key=lambda p: p.name):
         if "(test)" in path.name.casefold() or path.name.casefold().startswith("test-"):
             continue
-        try:
-            parsed = tfmt.parse_bytes(path.read_bytes(), tfmt.GAME)
-        except OSError:
+        data = path.read_bytes()
+        parsed = tfmt.parse_bytes(data, tfmt.GAME)
+        if not parsed.fatal and tfmt.is_test_file(parsed):
             continue
-        if parsed.fatal or not tfmt.validate(parsed, None).usable or tfmt.is_test_file(parsed):
+        if parsed.fatal or not tfmt.validate(parsed, None).usable:
+            problems.append(f"translations/{path.name} (the translation format refuses it)")
             continue
-        shipped.append(path)
+        problem = translation_problem(path.name, data, listed.get(path.name))
+        if problem:
+            problems.append(problem)
+        else:
+            shipped.append(path)
+    if problems:
+        raise TranslationRecordError(TRANSLATION_REFUSAL + ": " + "; ".join(problems))
     return shipped
 
 
-def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
+def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_dir: Path | None = None) -> list[str]:
     """Write the runners into BUNDLE_DIR, the unzipped folder's top level.
 
     Only what the player opens or reads sits at the top (the .bat launchers, the README and How to Use; the
@@ -6279,6 +6586,9 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
     the .bat files run it from there by a path relative to their own folder (%~dp0). Returns the written
     paths relative to BUNDLE_DIR.
     """
+    # The translations first: a missing or unreadable record, or any translation not listed clean in it, refuses the
+    # export before anything is written.
+    translations = shipped_translation_files(translations_dir)
     files_dir = bundle_dir / PATCHER_FILES_FOLDER
     files_dir.mkdir(parents=True, exist_ok=True)
     icon_files = copy_patcher_icon_assets(files_dir)
@@ -6288,7 +6598,7 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / tool_name).parent.mkdir(parents=True, exist_ok=True)   # family_tree_backgrounds/...
         shutil.copy2(SOURCE_DIR / tool_name, files_dir / tool_name)
     translation_files: list[str] = []
-    for source in shipped_translation_files():
+    for source in translations:
         target = files_dir.joinpath(*SHIPPED_TRANSLATIONS_DIR, source.name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
@@ -6297,6 +6607,16 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str) -> list[str]:
         (files_dir / "word-lists").mkdir(exist_ok=True)
         shutil.copy2(WORD_LISTS_SOURCE / name, files_dir / "word-lists" / name)
         translation_files.append(f"word-lists/{name}")
+    # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
+    # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
+    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x") if (p / "listing.json").is_file()):
+        for source in sorted(p for p in scale_dir.rglob("*") if p.is_file()):
+            rel = source.relative_to(HD_ART_SOURCE.parent).as_posix()   # vf2/<k>x/... -> hd_art/<k>x/...
+            rel = "hd_art/" + rel.split("/", 1)[1]
+            target = files_dir.joinpath(*rel.split("/"))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            translation_files.append(rel)
     shutil.copy2(SOURCE_DIR / "vf2_crash_capture.py", files_dir / "vf2_crash_capture.py")
     (files_dir / "crash-capture-manifest.template.json").write_text(
         json.dumps(
@@ -6676,10 +6996,12 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "- Rebuilds or refreshes recognized modded output folders from the vanilla install before applying checked records, so unchecked patches are removed on the next Enable/Disable Patches run.",
         "- Creates backups before writing changed files in the modded output folder.",
         "- Writes machine-readable success/failure logs.",
+        f"- Only when a release's HD art comes in zips of its own: hd_art\\ready_cache.json in \"{PATCHER_FILES_FOLDER}\", each extracted file's size, modified time and SHA-256, so each file is hashed only once. Written by the ready check when you patch with HD Graphics 2x or 4x chosen; read only by the patcher. Deleting it is safe: it is made again.",
         "- Dry Run / Validate Only validates that the patcher's working: it checks the install, EXE, patch records, and payload hashes, then stops before creating backups, creating the modded output folder, or changing/writing files. Default dry-run and pre-write failure logs are written next to manifest.json, not into the vanilla game folder.",
         f"- Launch_GUI.bat starts the GUI with the manifest.json in the \"{PATCHER_FILES_FOLDER}\" folder beside it, found relative to the .bat file's own folder. Prebuilt .lnk shortcuts are not shipped because they are path-specific and can break after ZIP extraction.",
         f"- The unzipped folder's top level holds only what the player opens or reads: the .bat launchers, the README, How to Use and this Transparency Log. The patcher's scripts, manifest.json, payload/, icons and pictures are in \"{PATCHER_FILES_FOLDER}\".",
-        "- The patcher refuses, before writing anything, a modded output folder in which any game file's full path would exceed 259 characters, because the game cannot open such a file; its own reads and writes use Windows extended-length paths when a path is long.",
+        "- The patcher refuses, before writing anything, a modded output folder in which any game file's full path would exceed 259 characters, because the game cannot open such a file; its own reads and writes use Windows extended-length paths at every length.",
+        "- The Tools tab's save tools (Back Up Saves, Restore Saves, Copy, Move and Delete Player Slot, Rename Family, Check and Repair Saves & Logs, Save Folder and the others) read, write, list, copy, move and delete every file in Windows' extended-length form, whatever its length, so a save folder or backup deeper than 260 characters still works without turning on long paths in Windows. The paths shown and logged stay the ordinary ones. Delete Player Slot hands its files to the Windows Recycle Bin by their ordinary paths; a file whose path is 260 characters or more cannot go there, so it is left where it is, never deleted for good, and listed in the message and the Run Log.",
         "- Payload files are read-only/copy-only during apply. The patcher reads payload sources and copies selected files into the separate modded output folder; it never writes back into payload/ during patching.",
         "- Provides a restore command for backups created by this patcher.",
         "",
@@ -6689,6 +7011,12 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "- Does not edit process memory.",
         "- Does not use obfuscation, packers, or admin-only install locations.",
         "- Does not alter the original save folder unless the user manually copies saves.",
+        "",
+        "Sharp Full Screen Picture and HD Graphics (the Upscaling tab)",
+        "-------------------------------------------------------------",
+        f"- {TIME_CONTROLS_PATCHER_FOLDER}\\Sharp Picture.ini: only while Sharp Full Screen Picture (AI 4K Filter) is installed (its setting and Fix Vanilla Game Bugs on, {SHARP_PICTURE_DLL_NAME} beside it), the Upscaling tab's choice: section [Sharp Picture], Style=ai-4k or pixel-sharp, Stretch=1 (stretch) or 0 (black bars), Strength=0 to 100 (the AI 4K Filter's Strength, 50 by default) and, while HD Graphics is 2x or 4x, HDScale=2 or HDScale=4 (no HDScale line when HD Graphics is Disabled). Unticking the patch removes it.",
+        f"- {TIME_CONTROLS_PATCHER_FOLDER}\\HD Art\\2x or \\4x (HD Graphics): only while that file holds HDScale=2 or 4 and the patcher has art for that scale, made again by every run from the patcher's own \"{PATCHER_FILES_FOLDER}\\hd_art\\<k>x\" (only read). It holds listing.json (the art's list, copied), index.txt (one line a picture, for the HD renderer in {SHARP_PICTURE_DLL_NAME}) and the art of each picture whose file in the patched folder is the one the art was made from (its SHA-256), the patcher's own pictures included: its PNG, copied once its SHA-256 is checked; for a big picture, its .dds (a BC3 copy made when the patcher was built, not at install) when the patcher has one; a picture shipped in parts, stitched and saved whole as one PNG; and a sheet too big to load whole, cut at install into tile files, <name>.tile<row>_<column>.png. A picture the patched folder does not have, or has changed, keeps the game's own art. Whatever the folder held before is removed first.",
+        f"- HD Graphics Disabled, Sharp Full Screen Picture or Fix Vanilla Game Bugs unticked, or no art for that scale: the run removes {TIME_CONTROLS_PATCHER_FOLDER}\\HD Art\\2x and \\4x, then the HD Art folder when it is empty; changing the scale removes the other scale's folder. HD Art is not in the run's backup: every run makes it again.",
         "",
         "Payload folder",
         "--------------",
@@ -7105,6 +7433,9 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
 
     if out_dir.exists() and any(out_dir.iterdir()) and not args.force:
         raise FileExistsError(f"Output bundle directory is not empty: {out_dir}")
+    translations_dir = Path(args.translations_dir).resolve() if getattr(args, "translations_dir", None) else None
+    if args.include_patcher_scripts:
+        shipped_translation_files(translations_dir)   # refused now, before the bundle folder, if any is not listed clean
     bundle_dir.mkdir(parents=True, exist_ok=True)
     if args.force:
         # Both places: a bundle made with the old flat layout has payload/ and manifest.json at the top.
@@ -7256,9 +7587,19 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.family_statistics_dll).resolve() if getattr(args, "family_statistics_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(money_events_asset_patches(
+            bundle_dir,
+            Path(args.money_events_dll).resolve() if getattr(args, "money_events_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(last_names_asset_patches(
             bundle_dir,
             Path(args.last_names_dll).resolve() if getattr(args, "last_names_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(number_names_asset_patches(
+            bundle_dir,
+            Path(args.number_names_dll).resolve() if getattr(args, "number_names_dll", None) else None,
             build_manifest_data,
         ))
         if not skin_tones_held():    # held for the next release (owner, 2026-11-28): no DLL, ini or masks
@@ -7357,6 +7698,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         asset_patches.extend(game_log_asset_patches(
             bundle_dir,
             Path(args.game_log_dll).resolve() if getattr(args, "game_log_dll", None) else None,
+            build_manifest_data,
+        ))
+        asset_patches.extend(save_folder_asset_patches(
+            bundle_dir,
+            Path(args.save_folder_companion).resolve() if getattr(args, "save_folder_companion", None) else None,
             build_manifest_data,
         ))
         asset_patches.extend(title_box_asset_patches(
@@ -7854,7 +8200,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         manifest["final_playtest_profile"] = final_profile
     if args.include_patcher_scripts:
         manifest["export_summary"]["patcher_files_folder"] = PATCHER_FILES_FOLDER
-        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label)
+        manifest["export_summary"]["runner_files"] = write_bundle_runner_files(out_dir, build_label, translations_dir)
     manifest["export_summary"]["transparency_log"] = write_transparency_log(out_dir, manifest, bundle_dir)
     return manifest
 
@@ -7950,13 +8296,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--clip-dll", help="The built vf2clip_b200.dll (runtime\\native\\build_b200unicode.bat clip) to ship behind the copy_paste_text_boxes setting. Required when the build has its loader.")
     parser.add_argument("--translations-dll", help="The built vf2tr_b200.dll (runtime\\native\\build_b200tr.bat) to ship behind the translations setting. Required when the build has its loader.")
     parser.add_argument("--game-log-dll", help="The built vf2gamelog_b200.dll (runtime\\native\\build_b200gamelog.bat) to ship behind the keep_game_log setting. Required when the build has its loader.")
+    parser.add_argument("--save-folder-companion", help="The built 'VF2 Save Folder.dll' (runtime\\native\\build_save_folder.bat; the Virtual Villagers patcher's companion) to ship with every patch (Custom Save Folder). Required when the build has its loader.")
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
+    parser.add_argument("--number-names-dll", help="The built vf2numbers_b200.dll (runtime\\native\\build_b200numbers.bat) to ship behind the number_names_automatically setting (vf2lastnames_b200.dll loads it, so it adds no executable byte). Required when the build has the Last Names loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
-    parser.add_argument("--gender-dll", help="The built vf2gender_b200.dll (runtime\\native\\build_b200gender.bat) to ship behind the change_sex_and_gender and cheat_upgrades settings (the Story / Cheat Upgrades DLL loads it). Required when the build has the Story / Cheat Upgrades loader.")
-    parser.add_argument("--original-looks-dll", help="The built vf2origlook_b200.dll (runtime\\native\\build_b200origlook.bat) to ship behind the original_looks and cheat_upgrades settings (the Story / Cheat Upgrades DLL loads it). Required when the build has the Story / Cheat Upgrades loader.")
+    parser.add_argument("--gender-dll", help="The built vf2gender_b200.dll (runtime\\native\\build_b200gender.bat) to ship behind the change_sex_and_gender and fix_vanilla_game_bugs settings (vf2outfits_b200.dll starts it; the Story / Cheat Upgrades DLL loads it too). Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--original-looks-dll", help="The built vf2origlook_b200.dll (runtime\\native\\build_b200origlook.bat) to ship behind the original_looks and fix_vanilla_game_bugs settings (vf2outfits_b200.dll starts it; the Story / Cheat Upgrades DLL loads it too). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--custom-events-dll", help="The built vf2customevents_b200.dll (runtime\\native\\build_b200customevents.bat) to ship behind the custom_events setting. Required when the build has the Custom Events loader.")
     parser.add_argument("--store-refresh-dll", help="The built vf2refresh_b200.dll (runtime\\native\\build_b200refresh.bat) to ship behind the r_refreshes_store setting. Required when the build has the R Refreshes the Store loader.")
     parser.add_argument("--skin-tones-dll", help="The built vf2skin_b200.dll (runtime\\native\\build_b200skin.bat) to ship behind the skin_tones setting (the .vf2skin loader). Required when the build has the Skin Tones loader.")
@@ -7971,6 +8319,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--money-events-dll", help="The built vf2moneyevents_b200.dll (runtime\\native\\build_b200moneyevents.bat) to ship behind the events_scale_with_money setting (the Family History DLL loads it, so it also needs family_history). Its pins are proven on the B200 and B209 core executables.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")
     parser.add_argument("--up-to-28-children-dll", help="The built vf2kids_b200.dll (runtime\\native\\build_b200kids.bat) to ship behind the up_to_28_children setting. Required when the build has the Up to 28 Children loader.")
@@ -7979,6 +8328,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--include-byte-patches", action="store_true", help="Diff vanilla EXE against patched EXE into byte patch records.")
     parser.add_argument("--include-exe-replacement", action="store_true", help="Copy the patched EXE into payload and replace a verified vanilla target EXE during apply.")
     parser.add_argument("--include-patcher-scripts", action="store_true", help="Copy the CLI/GUI patcher scripts plus convenience batch files into the bundle.")
+    parser.add_argument("--translations-dir", help="The translations folder the bundle's translations come from, with its record (manifest.json); defaults to the repository's translations/. Every translation but a (TEST) one must be listed clean in the record with its exact SHA-256, or the export is refused, naming each such file; it is refused too when the record is missing or unreadable.")
     parser.add_argument("--strict-byte-patches", action="store_true", help="Fail if --include-byte-patches cannot produce byte records.")
     parser.add_argument("--force", action="store_true", help="Allow writing into a non-empty output directory.")
     parser.add_argument(

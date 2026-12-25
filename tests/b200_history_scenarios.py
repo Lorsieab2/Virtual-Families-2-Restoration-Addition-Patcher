@@ -50,7 +50,7 @@ import vf2_family_history as FH  # noqa: E402
 import vf2_game_text as T  # noqa: E402
 import vf2_names as N  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX,  # noqa: E402
                                UC_X86_REG_EDX, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 from unicorn import UC_HOOK_CODE  # noqa: E402
@@ -118,10 +118,13 @@ class FileSystem:
         self.files = _Files()
         self.locked = set()             # paths another program holds open (sharing violation)
         self.dirs = set()
+        self.local = (2026, 10, 0, 25, 21, 7, 5, 0)   # what GetLocalTime answers (set_clock)
+        self.stamps = {STAMP}                          # every record stamp the clock has given
         self.handles = {}
         self.finds = {}
         self.next = 0x100
         self.last_error = 0
+        self.locked = set()             # files another program holds open: DeleteFileA fails on them
         self.log = []
         self.heap = []                  # (address, bytes) of every HeapAlloc
         self.emu = None
@@ -178,6 +181,15 @@ class FileSystem:
                     fs.last_error = ERROR_FILE_NOT_FOUND if fs.parent(path) in fs.dirs else ERROR_PATH_NOT_FOUND
                     return INVALID, 28
                 data = bytearray(fs.files[k])
+            elif disposition == 2:          # CREATE_ALWAYS (the Daily Changes file's temporary file, written whole)
+                if fs.parent(path) not in fs.dirs:
+                    fs.last_error = ERROR_PATH_NOT_FOUND
+                    return INVALID, 28
+                h = fs.next
+                fs.next += 4
+                fs.files[k] = b""
+                fs.handles[h] = {"key": k, "data": bytearray(), "pos": 0, "append": False, "create": True}
+                return h, 28
             elif disposition == 4:          # OPEN_ALWAYS (the appends)
                 if fs.parent(path) not in fs.dirs:
                     fs.last_error = ERROR_PATH_NOT_FOUND
@@ -204,19 +216,19 @@ class FileSystem:
         def write_file(e):
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
-            assert st["append"], "the DLL writes only by appending"
+            assert st["append"] or st.get("create"), "the DLL writes only by appending (or a new file whole)"
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
 
         def close(e):
             st = fs.handles.pop(e.arg(0))
-            if st["append"]:
+            if st["append"] or st.get("create"):
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4
 
-        def attributes(e):
-            k = fs.key(e.cstr(e.arg(0)))
+        def attributes(e, path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
             if k in fs.files:
                 return 0x80, 4
             if k in fs.dirs:
@@ -247,17 +259,40 @@ class FileSystem:
             fs.dirs.add(k)
             return 1, 8
 
-        def delete(e):
-            path = e.cstr(e.arg(0))
-            fs.log.append(("DeleteFileA", path))
+        def delete(e, name="DeleteFileA", path=None):
+            path = e.cstr(e.arg(0)) if path is None else path
+            fs.log.append((name, path))
+            if fs.key(path) in fs.locked:
+                fs.last_error = 32                  # ERROR_SHARING_VIOLATION
+                return 0, 4
             if fs.files.pop(fs.key(path), None) is None:
                 fs.last_error = ERROR_FILE_NOT_FOUND
                 return 0, 4
             return 1, 4
 
-        def rmdir(e):
-            k = fs.key(e.cstr(e.arg(0)))
-            fs.log.append(("RemoveDirectoryA", k))
+        def move(e, name="MoveFileExA", src=None, dst=None):
+            if src is None:
+                src, dst = e.cstr(e.arg(0)), e.cstr(e.arg(1))
+            flags = e.arg(2)
+            fs.log.append((name, src, dst, flags))
+            # MOVEFILE_REPLACE_EXISTING (1) and MOVEFILE_WRITE_THROUGH (8), alone or together (Start Over's set-aside
+            # of the Last Names record passes 8 alone: it never replaces an earlier family's file); never
+            # MOVEFILE_COPY_ALLOWED (2) or any other flag
+            assert flags in (1, 8, 9), (
+                "MOVEFILE_REPLACE_EXISTING and/or MOVEFILE_WRITE_THROUGH, and nothing else: got %#x" % flags)
+            if not flags & 1 and (fs.key(dst) in fs.files or fs.key(dst) in fs.dirs):
+                fs.last_error = 183                 # ERROR_ALREADY_EXISTS: a move without REPLACE_EXISTING
+                return 0, 12
+            data = fs.files.pop(fs.key(src), None)
+            if data is None or fs.parent(dst) not in fs.dirs:
+                fs.last_error = ERROR_FILE_NOT_FOUND
+                return 0, 12
+            fs.files[fs.key(dst)] = data
+            return 1, 12
+
+        def rmdir(e, name="RemoveDirectoryA", path=None):
+            k = fs.key(e.cstr(e.arg(0)) if path is None else path)
+            fs.log.append((name, k))
             if any(f.startswith(k + "\\") for f in fs.files) or any(d.startswith(k + "\\") for d in fs.dirs):
                 return 0, 4
             fs.dirs.discard(k)
@@ -268,8 +303,28 @@ class FileSystem:
             e.w32(out, 0x10 if is_dir else 0x80)
             e.write(out + 44, name.encode("latin-1") + b"\0")
 
-        def find_first(e):
-            pattern, out = e.cstr(e.arg(0)), e.arg(1)
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at an exact path
+        exact = find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code))["FindFirstFileA"]
+
+        def entry_w(e, out, name, is_dir):
+            e.write(out, bytes(592))                       # WIN32_FIND_DATAW
+            e.w32(out, 0x10 if is_dir else 0x80)
+            e.write(out + 44, name.encode("utf-16-le") + b"\0\0")
+
+        def long_form(path):
+            """The wipe's wide "\\\\?\\" long-path form (DeleteTree) as the plain path the dict holds."""
+            if path.startswith("\\\\?\\UNC\\"):
+                return "\\" + path[7:]
+            assert path.startswith("\\\\?\\"), f"the wipe walks by the long-path form: {path}"
+            return path[4:]
+
+        def find_first(e, wide=False):
+            pattern, out = (long_form(e.wstr(e.arg(0))) if wide else e.cstr(e.arg(0))), e.arg(1)
+            if "*" not in pattern:
+                # the router's exact question: a path past MAX_PATH by its long form (runtime/native/common/long_path.h)
+                return e._wide_to_ansi("FindFirstFileW") if wide else exact(e)
             assert pattern.endswith("\\*"), pattern
             folder = fs.key(pattern[:-2])
             if folder not in fs.dirs:
@@ -284,24 +339,42 @@ class FileSystem:
                     names.append((f[len(folder) + 1:], False))
             h = fs.next
             fs.next += 4
-            fs.finds[h] = names[1:]
-            entry(e, out, *names[0])
+            fs.finds[h] = (wide, names[1:])
+            (entry_w if wide else entry)(e, out, *names[0])
             return h, 8
 
         def find_next(e):
             h, out = e.arg(0), e.arg(1)
-            if not fs.finds[h]:
+            wide, names = fs.finds[h]
+            if not names:
                 fs.last_error = ERROR_NO_MORE_FILES
                 return 0, 8
-            entry(e, out, *fs.finds[h].pop(0))
+            (entry_w if wide else entry)(e, out, *names.pop(0))
             return 1, 8
+
+        def multi_byte_to_wide(e):
+            """MultiByteToWideChar(CP_ACP, 0, text, n, out, room): the save folder's path (the stand-in's code page is
+            Latin-1)."""
+            code_page, text, n, out, room = e.arg(0), e.arg(2), s32(e.arg(3)), e.arg(4), e.arg(5)
+            assert code_page == 0, "CP_ACP: the game's own paths"
+            raw = e.read(text, n) if n >= 0 else e.cstr(text).encode("latin-1") + b"\0"
+            wide = raw.decode("latin-1").encode("utf-16-le")
+            if room == 0:
+                return len(wide) // 2, 24
+            if len(wide) // 2 > room:
+                fs.last_error = 122                        # ERROR_INSUFFICIENT_BUFFER
+                return 0, 24
+            e.write(out, wide)
+            return len(wide) // 2, 24
 
         def find_close(e):
             fs.finds.pop(e.arg(0), None)
             return 1, 4
 
         def local_time(e):
-            e.write(e.arg(0), struct.pack("<8H", 2026, 10, 0, 25, 21, 7, 5, 0))
+            e.write(e.arg(0), struct.pack("<8H", *fs.local))
+            y, mo, _wd, d, h, mi, s, _ms = fs.local
+            fs.stamps.add(f"[{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}] ")
             return 0, 4
 
         def protect(e):
@@ -322,9 +395,18 @@ class FileSystem:
 
         emu.imports.update({
             "CreateFileA": create, "ReadFile": read_file, "WriteFile": write_file, "CloseHandle": close,
-            "GetFileAttributesA": attributes, "GetFileAttributesExA": attributes_ex, "CreateDirectoryA": mkdir, "DeleteFileA": delete,
+            "GetFileAttributesA": attributes, "GetFileAttributesExA": attributes_ex, "CreateDirectoryA": mkdir,
+            "DeleteFileA": delete, "MoveFileExA": move,
             "RemoveDirectoryA": rmdir, "SetFileAttributesA": lambda e: (1, 8), "FindFirstFileA": find_first,
             "FindNextFileA": find_next, "FindClose": find_close, "GetLastError": lambda e: (fs.last_error, 0),
+            # the wipe (DeleteTree) walks by the wide long-path form, "\\?\C:\..."
+            "FindFirstFileW": lambda e: find_first(e, wide=True), "FindNextFileW": find_next,
+            "DeleteFileW": lambda e: delete(e, "DeleteFileW", long_form(e.wstr(e.arg(0)))),
+            "RemoveDirectoryW": lambda e: rmdir(e, "RemoveDirectoryW", long_form(e.wstr(e.arg(0)))),
+            "SetFileAttributesW": lambda e: (1, 8), "MultiByteToWideChar": multi_byte_to_wide,
+            # Start Over's set-aside of the Last Names record reaches it by the same long-path form (SetAsideLastNames)
+            "GetFileAttributesW": lambda e: attributes(e, long_form(e.wstr(e.arg(0)))),
+            "MoveFileExW": lambda e: move(e, "MoveFileExW", long_form(e.wstr(e.arg(0))), long_form(e.wstr(e.arg(1)))),
             "GetLocalTime": local_time, "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0), "GetFileSize": file_size,
             "GetProcessHeap": lambda e: (0x7A000000, 0), "HeapAlloc": heap_alloc, "HeapFree": lambda e: (1, 12),
@@ -370,6 +452,8 @@ class HistoryWorld:
         self.loads = []
         self.load_result = 1
         self.on_load = None
+        self.saves = []                   # the slots theGameState's Save body was asked to write
+        self.game_seconds = None          # CGameTime::Seconds (game_day: the Daily changes record's game day)
         self.code_before = self._code()
         self.strings = {}
         self._game_state()
@@ -572,7 +656,8 @@ class HistoryWorld:
             i = 1
             while i < len(lines):
                 head = lines[i]
-                assert head.startswith(STAMP) or head.startswith("[backfilled, no date] "), head
+                assert any(head.startswith(s) for s in self.fs.stamps) \
+                    or head.startswith("[backfilled, no date] "), head
                 body = []
                 i += 1
                 while i < len(lines) and lines[i] != "":
@@ -628,6 +713,7 @@ class HistoryWorld:
         # GameState::Load body, Init body
         self.seam(self.s("GS_LOAD"), self._load_body)
         self.seam(self.s("GS_INIT"), lambda emu: (self.calls.append(("Init", emu.ecx)), 0)[1:] and (0, 0))
+        self.seam(self.s("GS_SAVE"), lambda emu: (self.saves.append(emu.arg(0)), 0)[1:] and (1, 4))
 
     def _load_body(self, emu):
         slot = emu.arg(0)
@@ -987,6 +1073,43 @@ class HistoryWorld:
         finally:
             self.on_load = on_load
 
+    # ---- the Daily changes record: the game's clock, the physiology pass, a save
+    def game_day(self, seconds):
+        """CGameTime::Seconds answers `seconds` from now on: the function CVillager::SetLeftHome calls (the DLL
+        finds it there), a seam only in the scenarios that ask for it."""
+        if self.game_seconds is None:
+            at = self.p("v_set_left_home")
+            assert self.e.read(at + 3, 1) == b"\xB9" and self.e.read(at + 0xF, 1) == b"\xE8"
+            self.seam(self.call_target(at + 0xF), lambda emu: (self.game_seconds & 0xFFFFFFFF, 0))
+        self.game_seconds = seconds
+
+    def pass_(self):
+        """theRealtimeManager::UpdateAll's call of the physiology pass (through the DLL's hook); the pass itself is a
+        seam (nothing happens in it), so what the hook does after it is all that runs."""
+        if not getattr(self, "_pass_seamed", False):
+            self.seam(self.s("VM_PHYSIOLOGY"), lambda emu: (0, 0))
+            self._pass_seamed = True
+        p = self.p("rm_update_all")
+        self.run_range(p + 0x10, p + 0x1A, {UC_X86_REG_EDI: self.e.alloc(0x40)})
+
+    def save(self, slot=1):
+        """theGameState's Save, through the vtable slot the game calls (the autosave, the quit)."""
+        vt = self.s("GS_VTABLE")
+        return self.e.call(self.e.r32(vt + S.GS_SAVE_VSLOT), (slot,), ecx=self.state) & 0xFF
+
+    def set_clock(self, hour, minute=0, second=0, day=25):
+        self.fs.local = (2026, 10, 0, day, hour, minute, second, 0)
+
+    def set_health(self, slot, health):
+        self.e.w32(self.villager(slot) + S.VILLAGER_HEALTH, health)
+
+    def set_sick(self, slot, symptom=0, on=True, infection=None):
+        """A symptom (CVillagerState +5Ch + n) or an infection (+80h mild, +81h serious); the state is the villager's
+        +6AF4h (its health +0Ch)."""
+        state = self.villager(slot) + S.VILLAGER_HEALTH - 0x0C
+        at = state + (0x80 + infection if infection is not None else 0x5C + symptom)
+        self.e.write(at, bytes([1 if on else 0]))
+
     def status(self):
         st = self.e.dll_export("B200History_Status")
         names = ("magic", "version", "requested", "resolved", "installed", "writeMask", "records", "lastLoad",
@@ -1132,6 +1255,32 @@ def scenario_child_dies(w: HistoryWorld):
     w.set_active(baby, 1)
     w.report_death_timeflow()
     assert [h for h in w.headings() if h.startswith("Death")] == ["Death 1"]
+
+
+def scenario_a_mother_who_dies_expecting_loses_the_babies(w: HistoryWorld):
+    """Babies lost with their mother (the Virtual Villagers patcher's cod_lost.inc): a mother who dies expecting
+    twins keeps her pregnancy field (the physiology pass, the only delivery, runs for the living only), so her Death
+    record says the two babies were never born, right after its cause of death. Nobody else's death says it."""
+    founded(w)
+    assert w.impregnate(0, 1, (0, 99)) == 1
+    assert w.e.r32(w.villager(0) + S.VILLAGER_CARRIED) == 2 and w.e.r32(w.villager(0) + S.VILLAGER_PREGNANT) != 0
+    w.kill(0, 2)
+    w.report_death_timeflow()
+    assert w.active(0) == 0, "the upkeep deactivated the dead mother"
+    lines = death_lines("Ana", 25, FEMALE, "Old age", "Parent", widowed="Ben")
+    lines.insert(4, "  Nursing: yes, 2 babies (never born: lost with their mother)")
+    rec = w.records()
+    assert rec[-2] == ("Death 1", lines)
+    # ... and a "Lost before birth" record right after it (cod_lost.inc lost_record), the father the Birth would name
+    assert rec[-1] == ("Lost before birth 1", [
+        "  Mother: Ana", "    Head: 3", "    Body: 4", "  Father: Ben", "    Head: 3", "    Body: 4",
+        "  Babies Nursing: 2", "  What happened: the mother died while nursing; never born", "  Generation: 1"])
+    assert w.e.r32(w.villager(0) + S.VILLAGER_PREGNANT) != 0, "the game's own ReportDeath left the pregnancy as it was"
+    w.kill(1, 2)
+    w.report_death_timeflow()
+    assert [h for h in w.headings() if h.startswith("Death")] == ["Death 1", "Death 2"]
+    assert not any(line.startswith("  Nursing:") for line in w.last()[1]), "a death with no pregnancy has no line"
+    assert [h for h in w.headings() if h.startswith("Lost")] == ["Lost before birth 1"], "nor a Lost before birth"
 
 
 def scenario_a_revived_person_who_dies_again_is_logged_again(w: HistoryWorld):
@@ -1356,16 +1505,21 @@ def scenario_pick_an_event_names_the_event_it_fired(w: HistoryWorld):
     rec = w.records()
     assert rec[-4:] == [
         ("Random Event 1", ["  Popup Event: The Little Visitor", "  Choice: A", "  Generation: 1"]),
-        ("Pick an Event 1", ["  Cost: $2000", "  Popup Event: The Little Visitor", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $2000", "  Popup Event: The Little Visitor", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
         ("Random Event 2", ["  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
-        ("Pick an Event 2", ["  Cost: $0", "  Email Event: Subject: A Secret Admirer", "  Generation: 1"]),
+        ("Pick an Event 2", ["  Cost: $0", "  Email Event: Subject: A Secret Admirer", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
     ]
 
 
 def scenario_purchases_that_did_not_happen_are_logged(w: HistoryWorld):
     """The owner's rule (everything is logged) and the VV-to-VF porting audit (2026-12-10): a paid purchase that did
     not happen gets a record of its own (B200History_Purchase, as Virtual Families 1's), the cancelled, the refused and
-    the refunded kinds, so the Pick an Event count of the family statistics is unchanged."""
+    the refunded kinds, so the Pick an Event count of the family statistics is unchanged. The why is a plain sentence
+    after "Reason:" (VV's pl_reason_line; the area 1 spec, 2026-12-11), and a pick that was bought gets a "Purchase
+    made" record ("Override: on" when the override was used). Every Pick an Event record ends "Changed by: Pick an
+    Event", as VV's Pick Island Event records (the reviewer on #680); the other rows' records do not."""
     founded(w)
     e = w.e
     item, event, detail, how = e.alloc(64), e.alloc(64), e.alloc(64), e.alloc(128)
@@ -1384,20 +1538,28 @@ def scenario_purchases_that_did_not_happen_are_logged(w: HistoryWorld):
     purchase(1, b"Choose Time Skip Amount", None, -1, b"Years: 6", 2000, 0, b"not enough money ($150)")
     purchase(0, b"Custom Events", None, -1, None, 0, 0, b"Cancel, Esc or the window's X")
     purchase(2, b"Pick an Event", b"Subject: A Secret Admirer", 1, None, 2000, 2000,
-             b"its e-mail could not be put on the computer")
+             b"It could not happen when its e-mail was read.")
+    purchase(3, b"Pick an Event", b"The Little Visitor", 0, b"Override: on", 2000, 2000, b"")
+    purchase(3, b"Pick an Event", b"Subject: A Secret Admirer", 1, None, 0, 0, b"")
     rec = w.records()
-    assert rec[-5:] == [
+    assert rec[-7:] == [
         ("Purchase cancelled 1", ["  Item: Pick an Event", "  Price: $2000", "  Charged: $2000, given back",
-                                  "  How: Cancel (or Esc)", "  Generation: 1"]),
+                                  "  Reason: Cancel (or Esc).", "  Changed by: Pick an Event", "  Generation: 1"]),
         ("Purchase refunded 1", ["  Item: Pick an Event", "  Event: The Little Visitor (Popup Event)", "  Price: $2000",
-                                 "  Charged: $2000, given back", "  How: it could not happen now", "  Generation: 1"]),
+                                 "  Charged: $2000, given back", "  Reason: It could not happen now.",
+                                 "  Changed by: Pick an Event", "  Generation: 1"]),
         ("Purchase refused 1", ["  Item: Choose Time Skip Amount", "  Years: 6", "  Price: $2000",
-                                "  Charged: nothing", "  How: not enough money ($150)", "  Generation: 1"]),
+                                "  Charged: nothing", "  Reason: Not enough money ($150).", "  Generation: 1"]),
         ("Purchase cancelled 2", ["  Item: Custom Events", "  Price: $0", "  Charged: nothing",
-                                  "  How: Cancel, Esc or the window's X", "  Generation: 1"]),
+                                  "  Reason: Cancel, Esc or the window's X.", "  Generation: 1"]),
         ("Purchase refunded 2", ["  Item: Pick an Event", "  Event: Subject: A Secret Admirer (Email Event)",
                                  "  Price: $2000", "  Charged: $2000, given back",
-                                 "  How: its e-mail could not be put on the computer", "  Generation: 1"]),
+                                 "  Reason: It could not happen when its e-mail was read.", "  Changed by: Pick an Event",
+                                 "  Generation: 1"]),
+        ("Purchase made 1", ["  Item: Pick an Event", "  Event: The Little Visitor (Popup Event)", "  Price: $2000",
+                             "  Charged: $2000", "  Override: on", "  Changed by: Pick an Event", "  Generation: 1"]),
+        ("Purchase made 2", ["  Item: Pick an Event", "  Event: Subject: A Secret Admirer (Email Event)",
+                             "  Price: $0", "  Charged: $0", "  Changed by: Pick an Event", "  Generation: 1"]),
     ]
 
 
@@ -1537,6 +1699,104 @@ def scenario_evict_then_new_family_keeps_the_log(w: HistoryWorld):
                                                        + ["  How: Founder (after the eviction)", "  Generation: 1"])
 
 
+def wiped(removed: str, kept: str | None) -> list:
+    """What a wipe's record says it removed and kept (b200history.cpp WipedLines): the Kept line names the Backups
+    folder only when one was there and the pictures only when any were, and is left out when nothing was kept."""
+    return ([f"  Removed: {removed} (the logs, the statistics, the data, and the Family Tree page and report)"]
+            + ([f"  Kept: {kept}"] if kept else []))
+
+
+def scenario_start_over_with_nothing_to_keep_says_no_kept_line(w: HistoryWorld):
+    founded(w)
+    w.start_over()
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."] + wiped("1 file", None))]
+
+
+def scenario_start_over_names_a_deeper_backups_folder(w: HistoryWorld):
+    """Only a deeper Backups folder (kept at any depth, as VV's): the Kept line names it as "a Backups folder"."""
+    founded(w)
+    deeper = f"{ROOT}1\\Data\\Backups\\keep.txt"
+    w.fs.write(deeper, b"kept")
+    w.start_over()
+    assert w.fs.read(deeper) == b"kept"
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."]
+                            + wiped("1 file", "a Backups folder"))]
+
+
+def scenario_start_over_keeps_one_picture_and_no_backups(w: HistoryWorld):
+    """No Backups folder in the slot's folder: the Kept line names only the picture ("1 picture", any kind)."""
+    founded(w)
+    picture = f"{ROOT}1\\Family Tree\\Virtual Families 2 Family Tree - Save 1.png"
+    w.fs.write(picture, b"x")
+    w.start_over()
+    assert w.fs.read(picture) == b"x"
+    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."]
+                            + wiped("1 file", "1 picture"))]
+    # a new family over an earlier family's files, with a picture and no Backups: the same rule (as
+    # scenario_a_start_over_stays_in_its_own_slot reaches Save 2's new family)
+    w.fs.write(w.history_path(1, 2), b"Family: Old Player (Save 2)\r\n[2026-01-01 00:00:00] Generation 1\r\n"
+                                     b"  Name: Old\r\n\r\n")
+    pasted = f"{ROOT}2\\Data\\Family Tree\\Pictures\\Pasted 1.png"
+    w.fs.write(pasted, b"x")
+    _to_a_slot_the_game_cannot_load(w, 2, "Gus")
+    assert w.fs.read(pasted) == b"x"
+    assert w.last(2)[1][-4:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", "1 picture") + ["  Generation: 1"])
+
+
+def scenario_start_over_keeps_backups_and_pictures_as_vv(w: HistoryWorld):
+    """As the Virtual Villagers Fun Patcher's Start Over (native/shared/save_reset.c wipe_walk / wipe_file): Backups
+    (never entered) and every picture (.png .jpg .jpeg .bmp .gif, in any folder: the tree pictures, the exported and
+    the pasted ones) stay; the logs, statistics, data (the .tree file, its edits, Last Names) and the tree's page and
+    report go; a file that cannot be deleted is said; another slot is never touched."""
+    founded(w)
+    root = f"{ROOT}1"
+    stem = "Virtual Families 2 Family Tree - Save 1"
+    kept = [root + "\\Backups\\b.txt",
+            root + "\\Backups\\Replaced by copy 2026-12-01 - Save 1 - Old\\Logs\\x.txt",
+            root + f"\\Family Tree\\{stem}.png", root + f"\\Family Tree\\{stem} - Page 2.PNG",
+            root + "\\Data\\Family Tree\\My tree.jpg", root + "\\Data\\Family Tree\\Big tree.JPEG",
+            root + "\\Data\\Family Tree\\Pictures\\Pasted 2026-12-13 10-00-00-000000.png",
+            root + "\\Data\\Family Tree\\Pictures\\scan.bmp", root + "\\Data\\Family Tree\\Pictures\\a.gif"]
+    gone = [root + f"\\Family Tree\\{stem}.html", root + f"\\Family Tree\\{stem}.txt",
+            root + f"\\Data\\Family Tree\\{stem}.tree", root + "\\Data\\Family Tree\\Edits - Save 1.json",
+            root + "\\Statistics\\Family Statistics.txt", root + "\\Statistics\\Family Statistics.dat",
+            root + "\\Data\\Family Tree\\Pictures\\notes.png.txt"]
+    # the family's Last Names record is set aside as the "(earlier family)" file before the wipe, which keeps it
+    names = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1.dat"
+    earlier = root + "\\Data\\Last Names\\Virtual Families 2 Last Names - Save 1 (earlier family).dat"
+    held = root + "\\Data\\Sex Changes\\Sex Changes - Save 1.txt"
+    for path in kept + gone + [names, held]:
+        w.fs.write(path, b"x")
+    w.fs.write(f"{ROOT}2\\Data\\Family Tree\\other.tree", b"other slot")
+    w.fs.locked.add(w.fs.key(held))
+    w.start_over()
+    log = w.history_path(1, 1)
+    kept.append(earlier)
+    assert w.fs.under(root) == sorted([w.fs.key(p) for p in kept + [held, log]]), w.fs.under(root)
+    assert all(w.fs.read(p) == b"x" for p in kept)
+    assert w.fs.read(f"{ROOT}2\\Data\\Family Tree\\other.tree") == b"other slot"
+    assert w.fs.key(root + "\\Statistics") not in w.fs.dirs, "an emptied folder goes"
+    assert w.fs.key(root + "\\Data\\Family Tree\\Pictures") in w.fs.dirs, "a folder with a kept picture stays"
+    # the old log and the seven files above went; seven pictures and the earlier family's Last Names file
+    # stayed; the held file is said, with the real Windows error
+    said = (["  The earlier family's history was cleared."]
+            + wiped("8 files", "the Backups folder, 7 pictures and the earlier family's Last Names file")
+            + ["  Not removed: 1 file (in use by another program, Windows error 32)"])
+    assert w.records() == [("Start Over 1", said)], w.records()
+    # the next family: the pictures are still there, and its log opens with the Start Over record, its own
+    # first record saying nothing more about the wipe (Start Over's already did)
+    w.fs.locked.clear()
+    w.household(("Gus", MALE, 500))
+    w.new_family(0)
+    assert all(w.fs.read(p) == b"x" for p in kept)
+    assert w.records() == [
+        ("Start Over 1", said),
+        ("Generation 1", self_lines("Gus", 25, MALE) + ["  How: Founder (adopted and started the family)",
+                                                       "  Generation: 1"]),
+    ]
+
+
 def scenario_start_over_wipes_the_slot(w: HistoryWorld):
     founded(w)
     w.fs.write(f"{ROOT}1\\Backups\\keep.txt", b"kept")
@@ -1545,11 +1805,12 @@ def scenario_start_over_wipes_the_slot(w: HistoryWorld):
     log = w.history_path(1, 1)
     assert w.fs.under(f"{ROOT}1") == sorted([w.fs.key(f"{ROOT}1\\Backups\\keep.txt"), w.fs.key(log)]), \
         "only Backups is kept, and the log holds the Start Over"
-    assert w.records() == [("Start Over 1", ["  The earlier family's history was cleared."])]
+    said = ["  The earlier family's history was cleared."] + wiped("1 file", "the Backups folder")
+    assert w.records() == [("Start Over 1", said)]
     w.household(("Gus", MALE, 500))
     w.new_family(0)
     assert w.records() == [
-        ("Start Over 1", ["  The earlier family's history was cleared."]),
+        ("Start Over 1", said),
         ("Generation 1", self_lines("Gus", 25, MALE) + ["  How: Founder (adopted and started the family)",
                                                        "  Generation: 1"]),
     ]
@@ -1577,7 +1838,9 @@ def scenario_a_start_over_stays_in_its_own_slot(w: HistoryWorld):
     w.start_over()
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-3:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", None) + ["  Generation: 1"])
     # back in Save 1, its new family: the Start Over is still Save 1's
     w.set_slot(1)
     for s in range(30):
@@ -1597,7 +1860,9 @@ def scenario_an_eviction_stays_in_its_own_slot(w: HistoryWorld):
     one = w.history(1, 1)
     _to_a_slot_the_game_cannot_load(w, 2, "Gus")
     assert w.headings(2) == ["Generation 1"], w.headings(2)
-    assert w.last(2)[1][-2:] == ["  How: Founder (adopted and started the family)", "  Generation: 1"]
+    # Save 2's earlier family's log went, and its new family's first record says so
+    assert w.last(2)[1][-3:] == (["  How: Founder (adopted and started the family)"]
+                                 + wiped("1 file", None) + ["  Generation: 1"])
     assert w.history(1, 1) == one, "Save 1's log is untouched"
 
 
@@ -1641,6 +1906,9 @@ def scenario_new_family_wipes_the_old_one(w: HistoryWorld):
     w.household(("Hal", MALE, 500))
     w.new_family(0)
     assert w.headings() == ["Generation 1"]
+    # the earlier family's log it removed is said in the new family's first record
+    # (the Generation line after them is the tree's count, which this world's tree still holds from founded())
+    assert w.records()[0][1][-2:-1] == wiped("1 file", None)
     assert w.fs.read(f"{ROOT}2\\Logs\\Family History\\Family History 1.txt") == b"another slot\r\n"
 
 
@@ -2067,6 +2335,37 @@ def scenario_a_time_warp_is_logged(w: HistoryWorld):
     ]
 
 
+def scenario_time_warp_and_time_skip_say_what_changed_them(w: HistoryWorld):
+    """Area 1 spec (2026-12-11): every Time Warp record says what made it ("Changed by: Time Warp", or "Changed by:
+    Choose Time Skip Amount (years X to Y of N)"), and a time skip writes a "Time Skip" record when it starts and when it
+    ends, in place of the "Cheat" records it wrote before."""
+    founded(w)
+    by = w.e.dll_export("B200History_TimeWarpBy")
+    skip = w.e.dll_export("B200History_TimeSkip")
+    w.e.call(by, (0b11, 60, 2000, 0, _c(w, "Time Warp")))
+    w.e.call(skip, (5, 2000, 0, 0))
+    w.e.call(by, (0b01, 60, 2000, 0, _c(w, "Choose Time Skip Amount (years 1 to 3 of 5)")))
+    w.e.call(by, (0b01, 40, 0, 0, _c(w, "Choose Time Skip Amount (years 4 to 5 of 5)")))
+    w.e.call(skip, (5, 0, 5, _c(w, "finished.")))
+    w.e.call(skip, (9, 0, 3, _c(w, "stopped early. Another family was loaded.")))
+    w.e.call(skip, (0, 0, 0, 0))                                      # no years: no record
+    w.e.call(by, (0, 60, 2000, 0, _c(w, "Time Warp")))               # nobody queued: no record
+    rec = w.records()
+    assert rec[-6:] == [
+        ("Time Warp 1", ["  Age added: 3 years (60 age units)", "  Cost: $2000", "  Family members: Ana, Ben",
+                         "  Changed by: Time Warp", "  Generation: 1"]),
+        ("Time Skip 1", ["  Years asked for: 5", "  Cost: $2000", "  Generation: 1"]),
+        ("Time Warp 2", ["  Age added: 3 years (60 age units)", "  Cost: $2000", "  Family members: Ana",
+                         "  Changed by: Choose Time Skip Amount (years 1 to 3 of 5)", "  Generation: 1"]),
+        ("Time Warp 3", ["  Age added: 2 years (40 age units)", "  Cost: $0", "  Family members: Ana",
+                         "  Changed by: Choose Time Skip Amount (years 4 to 5 of 5)", "  Generation: 1"]),
+        ("Time Skip 2", ["  Years asked for: 5", "  Years lived: 5", "  Ended: finished.", "  Generation: 1"]),
+        ("Time Skip 3", ["  Years asked for: 9", "  Years lived: 3", "  Ended: stopped early. Another family was loaded.",
+                         "  Generation: 1"]),
+    ], rec[-6:]
+    assert [h for h in w.headings() if h.startswith("Time Skip")] == ["Time Skip 1", "Time Skip 2", "Time Skip 3"]
+
+
 def scenario_all_children_collect_together_is_logged(w: HistoryWorld):
     """All Children Collect Together (the executable's VF2CollectTogetherHandOut): one "Collected Together" record per
     drop that handed out copies, with How: All Children Collect Together; nothing when nobody got one."""
@@ -2102,7 +2401,8 @@ def scenario_added_and_custom_events_name_the_person_and_the_effects(w: HistoryW
     assert rec[-4:] == [
         ("Random Event 1", ["  Popup Event: A Day at the Beach", "  Person: Ana", "  Choice: B",
                             "  Effect: Ana gains 5 happiness.", "  Generation: 1"]),
-        ("Pick an Event 1", ["  Cost: $500", "  Popup Event: A Day at the Beach", "  Generation: 1"]),
+        ("Pick an Event 1", ["  Cost: $500", "  Popup Event: A Day at the Beach", "  Changed by: Pick an Event",
+                             "  Generation: 1"]),
         ("Random Event 2", ["  Email Event: Subject: A Letter", "  Effect: (no effect)", "  Generation: 1"]),
         ("Custom Event 1", ["  Custom Event: Ana's Party", "  Person: Ana", "  Page: 1", "  Choice: Dance",
                             "  Effect: Ana gains 10 happiness.", "  Page: 2", "  Effect: (no effect)",
@@ -2121,6 +2421,7 @@ def _skin_tones(w: HistoryWorld, tones: dict):
     w.e.dyn_procs["B200Skin_ToneOf"] = lambda emu: (numbers.get(emu.arg(0), 0) | (9 << 8) if emu.arg(0) in numbers
                                                     else 0xFFFFFFFF, 0)
     w.e.dyn_procs["B200Skin_ToneName"] = lambda emu: (names.get(emu.arg(0), 0), 0)
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = lambda emu: (0, 0)   # no event's conception refused
 
 
 def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
@@ -2153,6 +2454,38 @@ def scenario_skin_tones_twins_outcome_in_the_records(w: HistoryWorld):
     w.impregnate(0, 1, (99,))
     w.deliver(0)
     assert asked == [] and not any("Twins and triplets" in x for _, ls in w.records()[-2:] for x in ls)
+
+
+def scenario_skin_tones_event_babies_not_from_their_parents(w: HistoryWorld):
+    """The owner: everything is logged. When Skin Tones will give an event's babies no tones from their parents
+    (B200Skin_EventTonesRefused, asked for the mother while the game's Impregnate runs), the Conception record says
+    why, in plain words, under its Babies line; with nothing refused, no such line."""
+    founded(w)
+    _skin_tones(w, {0: "Copper", 1: "Ivory"})
+    why = {"code": 2}
+    asked = []
+
+    def refused(emu):
+        asked.append(emu.arg(0))
+        return why["code"], 0
+    w.e.dyn_procs["B200Skin_EventTonesRefused"] = refused
+    words = {1: "Their own, given when first shown, not from their parents (the mother was already expecting when "
+                "the event began)",
+             2: "Their own, given when first shown, not from their parents (someone else in the house is expecting "
+                "too)",
+             3: "Not from their parents (a baby already had a skin tone and keeps it; any other gets its own when "
+                "first shown)"}
+    for code in (2, 1, 3):
+        why["code"] = code
+        assert w.impregnate(0, 1, (99,)) == 1
+        lines = w.records()[-1][1]
+        assert lines[lines.index("  Babies Nursing: 1") + 1] == "  Babies' skin tones: " + words[code], lines
+        w.deliver(0)
+        assert not any("Babies' skin tones" in x for x in w.records()[-1][1]), "the Birth names none"
+    assert asked == [0, 0, 0]
+    why["code"] = 0
+    assert w.impregnate(0, 1, (99,)) == 1
+    assert not any("Babies' skin tones" in x for x in w.records()[-1][1])
 
 
 def scenario_skin_tones_and_last_names_in_the_records(w: HistoryWorld):
@@ -2197,6 +2530,42 @@ def scenario_the_father_from_the_log_after_his_looks_changed(w: HistoryWorld):
     assert w.last() == ("Birth 1", birth_lines(f"Baby {baby}", baby % 2))
 
 
+def scenario_appearance_changed_is_written_at_the_next_save(w: HistoryWorld):
+    """The owner (#13): an "Appearance changed" record is written when the game next saves, as the Virtual Villagers
+    patcher's (its Parentage Export holds it until the save: the game keeps the new look in the save only then, so the
+    log never runs ahead of the save). It is made at the change (the looks as they were then) and written, in order,
+    by the slot's next save, dated then and numbered as written. A save of another slot leaves it waiting; every other
+    record is written at once, as before; Start Over drops a waiting one with the rest of the slot's history."""
+    founded(w)
+    e = w.e
+    looks = e.dll_export("B200History_AppearanceChanged")
+    e.call(looks, (1, 3, 4, 9, 4, MALE, MALE, _c(w, "Change Appearance")))
+    e.call(e.dll_export("B200History_PresentationChanged"), (0, 0, 1, _c(w, "Gender presentation on")))
+    w.random_event(0x900, choice=0)                           # written at once
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")], "nothing before the save"
+    assert w.headings()[-1] == "Random Event 1"
+    w.set_clock(13)
+    w.save(2)                                                 # another slot's save: still waiting
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")]
+    w.set_clock(14)
+    assert w.save() == 1
+    rec = w.records()
+    assert [h for h, _ in rec][-2:] == ["Appearance changed 1", "Appearance changed 2"]
+    assert rec[-2][1] == ["  Name: Ben", "  Old head: 3", "  Old body: 4", "  New head: 9", "  New body: 4",
+                          "  Old sex: Male", "  New sex: Male", "  How: Change Appearance", "  Generation: 1"]
+    assert "  Old gender presentation: Own look" in rec[-1][1] and "  Name: Ana" in rec[-1][1]
+    assert "[2026-10-25 14:00:00] Appearance changed 1" in w.lines()
+    w.set_clock(15)
+    w.save()
+    assert len([h for h in w.headings() if h.startswith("Appearance changed")]) == 2, "never twice"
+    e.call(looks, (1, 9, 4, 3, 4, MALE, MALE, _c(w, "Change Appearance")))
+    w.start_over()                                            # the earlier family's history, and its waiting record
+    w.set_active(0, 0)                                        # the game's Init emptied the house; its save
+    w.set_active(1, 0)
+    w.save()
+    assert not [h for h in w.headings() if h.startswith("Appearance changed")]
+
+
 def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
     """Last Names and More Events read the log: every name it holds, a child's parent, a person's spouse; and the father
     of a conception while it is under way (none outside one)."""
@@ -2218,10 +2587,315 @@ def scenario_the_log_is_read_for_the_other_companions(w: HistoryWorld):
     assert s32(w.e.call(w.e.dll_export("B200History_ConceivingFather"), (0,))) == -1
 
 
+# ====================================================================== Daily changes (the Virtual Villagers patcher's)
+DAY = 86_400                       # CGameTime seconds in a game day
+
+
+def daily_file(slot=1):
+    return f"{ROOT}{slot}\\Daily Changes\\Daily Changes.dat"
+
+
+def daily(w: HistoryWorld, slot=1):
+    return [(h, b) for h, b in w.records(slot) if h.startswith("Daily changes ")]
+
+
+def day_family(w: HistoryWorld):
+    """Ana and Ben (health 100), their days begun at a save at 12:00 on game day 100."""
+    founded(w)
+    w.game_day(100 * DAY + 100)
+    w.set_clock(12)
+    w.pass_()
+    assert w.save() == 1 and w.saves == [1]
+    assert w.fs.read(daily_file()) is not None and not daily(w), "the days are kept before any record"
+
+
+def scenario_daily_changes_one_record_a_game_day(w: HistoryWorld):
+    """The first save of a new game day ends the day before: one record for each family member whose health changed
+    (Ben's did not: no record); never twice; the next day begins at that save."""
+    day_family(w)
+    w.set_health(0, 84)
+    w.set_clock(13)
+    w.pass_()
+    w.game_day(100 * DAY + 5000)                              # the same game day: nothing ends
+    w.save()
+    assert not daily(w)
+    w.set_health(0, 80)
+    w.pass_()
+    w.game_day(101 * DAY + 10)
+    w.set_clock(14)
+    w.save()
+    assert daily(w) == [("Daily changes 1", ["  Name: Ana", "  From: 2026-10-25 12:00:00", "  To: 2026-10-25 14:00:00",
+                                             "  Age: 25", "  Sex: Female", "  Head: 3", "  Body: 4",
+                                             "  Health: 100 -> 80", "  Changed by: Everyday life",
+                                             "  Generation: 1"])]
+    assert "[2026-10-25 14:00:00] Daily changes 1" in w.lines()
+    w.set_clock(15)
+    w.save()
+    assert len(daily(w)) == 1, "never twice"
+    w.set_health(0, 81)
+    w.pass_()
+    w.game_day(102 * DAY)
+    w.set_clock(16)
+    w.save()
+    head, body = daily(w)[1]
+    assert head == "Daily changes 2" and body[1:3] == ["  From: 2026-10-25 14:00:00", "  To: 2026-10-25 16:00:00"]
+    assert "  Health: 80 -> 81" in body
+
+
+def scenario_daily_changes_sickness_with_its_times(w: HistoryWorld):
+    """Became sick and Recovered with the time the physiology pass found each; a symptom ending while an infection
+    goes on is no change."""
+    day_family(w)
+    w.set_clock(12, 30)
+    w.set_sick(1, symptom=3)
+    w.pass_()
+    w.set_clock(13, 15, 5)
+    w.set_sick(1, symptom=3, on=False)
+    w.set_sick(1, infection=0)                                # still sick: a mild infection
+    w.pass_()
+    w.set_clock(14)
+    w.set_sick(1, infection=0, on=False)
+    w.pass_()
+    w.game_day(101 * DAY)
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and rec[0][1][0] == "  Name: Ben"
+    assert rec[0][1][-4:] == ["  Became sick: 2026-10-25 12:30:00", "  Recovered: 2026-10-25 14:00:00",
+                              "  Changed by: Everyday life", "  Generation: 1"]
+    assert not [x for x in rec[0][1] if x.startswith("  Health:")]
+
+
+def scenario_daily_changes_more_than_eight_sickness_changes(w: HistoryWorld):
+    day_family(w)
+    for k in range(10):
+        w.set_clock(12, k + 1)
+        w.set_sick(0, on=k % 2 == 0)
+        w.pass_()
+    w.game_day(101 * DAY)
+    w.save()
+    body = daily(w)[0][1]
+    assert len([x for x in body if x.startswith("  Became sick: ")]) == 4
+    assert len([x for x in body if x.startswith("  Recovered: ")]) == 4
+    assert "  More sickness changes that day: 2" in body
+
+
+def scenario_daily_changes_several_game_days_are_one_record(w: HistoryWorld):
+    day_family(w)
+    w.set_health(1, 70)
+    w.pass_()
+    w.game_day(104 * DAY + 7)                                 # time away, a Time Warp: four game days at once
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and rec[0][1][2:5] == ["  To: 2026-10-25 12:00:00", "  Game days: 4", "  Age: 26"]
+
+
+def scenario_daily_changes_a_time_skip_is_one_record(w: HistoryWorld):
+    """Choose Time Skip Amount: from its starting "Time Skip" record to its ending one no game day ends; the save
+    after it ends them all in one record. A skip a load resumed (its next step's Time Warp record says "Choose Time
+    Skip Amount") holds the days again."""
+    day_family(w)
+    skip = w.e.dll_export("B200History_TimeSkip")
+    by = w.e.dll_export("B200History_TimeWarpBy")
+    w.e.call(skip, (30, 2000, 0, 0))
+    for step in range(1, 4):                                  # its steps cross game days; the saves end none
+        w.set_health(0, 100 - step)
+        w.pass_()
+        w.game_day((100 + step) * DAY + 50)
+        w.save()
+    assert not daily(w)
+    w.e.call(skip, (30, 0, 30, _c(w, "finished.")))
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and "  Game days: 3" in rec[0][1] and "  Health: 100 -> 97" in rec[0][1]
+    assert w.load(1) == 1
+    w.e.call(by, (0b01, 60, 0, 0, _c(w, "Choose Time Skip Amount (years 4 to 6 of 9)")))
+    w.set_health(0, 96)
+    w.pass_()
+    w.game_day(105 * DAY)
+    w.save()
+    assert len(daily(w)) == 1
+
+
+def scenario_daily_changes_leave_out_what_a_features_own_record_says(w: HistoryWorld):
+    """Set exact values' "Values changed", a Custom Event's effect lines and a cheat's details each tell their own
+    change: the day has the rest (Ana's everyday changes before and after), and Ben none."""
+    day_family(w)
+    w.set_health(0, 85)                                       # everyday life
+    w.pass_()
+    w.set_health(0, 50)                                       # Set exact values, with its own record
+    w.e.call(w.e.dll_export("B200History_Values"),
+             (0, _w(w, "Set exact values"), _ints(w, (25, 85, 50, 60, 70)), _ints(w, (25, 50, 50, 60, 70))))
+    w.set_health(0, 48)                                       # everyday life again
+    w.pass_()
+    w.set_sick(1, symptom=2)                                  # a Custom Event made Ben sick and says so
+    w.set_health(1, 60)
+    w.e.call(w.e.dll_export("B200History_AddedEventEx"),
+             (2, _c(w, "Bad Clams"), 0xFFFFFFFF, 1,
+              _c(w, "Effect: {name} gets sick.\nEffect: {name} loses 40 health.")))
+    w.pass_()
+    w.set_sick(1, symptom=2, on=False)                        # the executable's cheat cured everyone and says so
+    w.set_health(1, 100)
+    w.e.call(w.e.dll_export("B200History_Cheat"), (0xFFFFFFFF, _w(w, "Cure illnesses"), _w(w, "Ben: cured")))
+    w.pass_()
+    w.game_day(101 * DAY)
+    w.save()
+    rec = daily(w)
+    assert [b[0] for _h, b in rec] == ["  Name: Ana"], "Ben's changes are all the event's and the cheat's"
+    body = rec[0][1]
+    assert body[-4:] == ["  Health: 100 -> 85", "  Health: 50 -> 48", "  Changed by: Everyday life",
+                         "  Generation: 1"]
+    assert not [x for x in body if "sick" in x]
+
+
+def scenario_daily_changes_someone_gone_and_someone_who_came(w: HistoryWorld):
+    """One gone (died and was taken away, left home) gets their record at the next save, as last seen; one who came
+    starts their day then."""
+    day_family(w)
+    w.set_health(1, 70)
+    w.pass_()
+    w.set_clock(12, 40)
+    w.set_active(1, 0)                                        # Ben is no longer in the house
+    w.set_villager(2, "Cy", MALE, age=20, health=60)
+    w.pass_()
+    w.set_clock(13)
+    w.save()                                                  # the same game day: only the one gone
+    rec = daily(w)
+    assert len(rec) == 1
+    assert rec[0][1][:4] == ["  Name: Ben", "  From: 2026-10-25 12:00:00", "  To: 2026-10-25 12:40:00 (last seen)",
+                             "  Age: 26"]
+    assert "  Health: 100 -> 70" in rec[0][1] and not [x for x in rec[0][1] if "Game days" in x]
+    w.set_health(2, 66)
+    w.pass_()
+    w.game_day(101 * DAY)
+    w.set_clock(14)
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 2
+    assert rec[1][1][:3] == ["  Name: Cy", "  From: 2026-10-25 12:40:00 (arrived)", "  To: 2026-10-25 14:00:00"]
+    assert "  Health: 60 -> 66" in rec[1][1]
+
+
+def scenario_daily_changes_a_load_starts_from_the_last_save(w: HistoryWorld):
+    """What an unsaved session changed is not counted; a sickness the first pass after a load finds is "between"
+    the last save and then; the file is kept before the records, so a load never writes a day twice."""
+    day_family(w)
+    w.set_health(0, 40)                                       # never saved: not counted
+    w.pass_()
+    w.set_health(0, 100)
+    assert w.load(1) == 1
+    w.set_clock(18)
+    w.set_sick(0)                                             # the first pass after the load: the time away
+    w.pass_()
+    w.set_clock(19)
+    w.set_sick(0, on=False)
+    w.pass_()
+    w.game_day(101 * DAY)
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and not [x for x in rec[0][1] if x.startswith("  Health:")]
+    assert "  Became sick: between 2026-10-25 12:00:00 and 2026-10-25 18:00:00" in rec[0][1]
+    assert "  Recovered: 2026-10-25 19:00:00" in rec[0][1]
+    assert w.load(1) == 1
+    w.game_day(101 * DAY + 5)
+    w.save()
+    assert len(daily(w)) == 1
+
+
+def scenario_daily_changes_start_over_and_another_slot_begin_again(w: HistoryWorld):
+    day_family(w)
+    w.set_health(0, 10)
+    w.set_slot(2)
+    assert w.load(2) == 1                                     # another slot with no file: its days begin at its save
+    w.pass_()
+    w.game_day(101 * DAY)
+    w.save(2)
+    assert w.fs.read(daily_file(2)) is not None and not daily(w, 2)
+    w.start_over()
+    assert w.fs.read(daily_file(2)) is None, "it went with the slot's folder"
+    assert w.fs.read(daily_file(1)) is not None
+    w.set_active(0, 0)                                        # the game's Init emptied the house; its save
+    w.set_active(1, 0)
+    w.save(2)
+    assert w.fs.read(daily_file(2)) is None, "nobody at home: nothing kept yet"
+    assert not [f for f in w.fs.files if f.endswith(".tmp")], "no temporary file left"
+
+
+def scenario_a_save_slot_of_other_executable_code_leaves_daily_changes_off(w: HistoryWorld):
+    """theGameState's Save slot holding other code of the executable's: the log plans without it (no Daily changes
+    record), and Family Statistics, which needs it, cannot be planned."""
+    vt = w.s("GS_VTABLE")
+    w.e.w32(vt + S.GS_SAVE_VSLOT, w.s("GS_LOAD"))
+    status, writes = w.test_plan(True)
+    assert status == 1 and [(va, len(raw)) for va, raw, d in writes if d] == [(vt + S.GS_LOAD_VSLOT, 4)]
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (1,))
+    status, _writes = w.test_plan(True)
+    assert status == -1, "Family Statistics needs the Save slot"
+    w.e.call(w.e.dll_export("B200History_TestStatistics"), (0,))
+
+
+def daily_skip_flag(w: HistoryWorld, slot=1):
+    """The Daily Changes file's time-skip flag (its header's sixth dword)."""
+    return struct.unpack_from("<I", w.fs.read(daily_file(slot)), 20)[0]
+
+
+def scenario_daily_changes_a_time_skip_survives_a_quit_and_a_load(w: HistoryWorld):
+    """The skip is kept in the Daily Changes file the moment it begins: a load of the slot (after a quit, or a crash
+    before any save) still ends no day before the skip's next step, nor until its end record."""
+    day_family(w)
+    w.e.call(w.e.dll_export("B200History_TimeSkip"), (30, 2000, 0, 0))
+    assert daily_skip_flag(w) == 1, "written at once, before any save"
+    w.set_health(0, 80)
+    w.pass_()
+    assert w.load(1) == 1                                     # the game quit mid-skip and loaded again
+    w.set_health(0, 79)
+    w.pass_()
+    w.game_day(103 * DAY)                                     # an autosave before the skip's next step
+    w.save()
+    assert not daily(w) and daily_skip_flag(w) == 1
+    w.e.call(w.e.dll_export("B200History_TimeSkip"), (30, 0, 30, _c(w, "finished.")))
+    assert daily_skip_flag(w) == 0
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and "  Game days: 3" in rec[0][1] and "  Health: 100 -> 79" in rec[0][1]
+
+
+def scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0(w: HistoryWorld):
+    """VV's daily_day_now leaves out a villager whose health is 0 or less (cod_daily.inc 501): a family member who
+    died is gone from the day as last seen alive, even while the body is still in the house."""
+    day_family(w)
+    w.set_health(1, 30)
+    w.pass_()
+    w.set_clock(12, 50)
+    w.set_health(1, 0)                                        # dead, the body not yet taken away
+    w.pass_()
+    w.set_clock(13)
+    w.save()
+    rec = daily(w)
+    assert len(rec) == 1 and rec[0][1][0] == "  Name: Ben"
+    assert rec[0][1][2] == "  To: 2026-10-25 12:50:00 (last seen)" and "  Health: 100 -> 30" in rec[0][1]
+    assert not [x for x in rec[0][1] if x.endswith("-> 0")]
+    w.game_day(101 * DAY)
+    w.save()
+    assert len(daily(w)) == 1, "never again while the body stays"
+
+
+DAILY = [scenario_daily_changes_one_record_a_game_day, scenario_daily_changes_sickness_with_its_times,
+         scenario_daily_changes_more_than_eight_sickness_changes,
+         scenario_daily_changes_several_game_days_are_one_record, scenario_daily_changes_a_time_skip_is_one_record,
+         scenario_daily_changes_leave_out_what_a_features_own_record_says,
+         scenario_daily_changes_someone_gone_and_someone_who_came,
+         scenario_daily_changes_a_load_starts_from_the_last_save,
+         scenario_daily_changes_start_over_and_another_slot_begin_again,
+         scenario_daily_changes_a_time_skip_survives_a_quit_and_a_load,
+         scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0]
+
+
 ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+       scenario_time_warp_and_time_skip_say_what_changed_them,
        scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,
        scenario_skin_tones_and_last_names_in_the_records, scenario_the_father_from_the_log_after_his_looks_changed,
+       scenario_appearance_changed_is_written_at_the_next_save,
        scenario_the_log_is_read_for_the_other_companions,
        scenario_pick_an_event_names_the_event_it_fired, scenario_purchases_that_did_not_happen_are_logged,
        scenario_staff_last_name_is_logged,
@@ -2232,20 +2906,25 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logg
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records, scenario_child_dies, scenario_spouse_dies_and_remarriage,
+       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records,
+       scenario_skin_tones_event_babies_not_from_their_parents, scenario_child_dies,
+       scenario_a_mother_who_dies_expecting_loses_the_babies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,
        scenario_a_widowed_spouses_divorce_names_no_dead_family_member, scenario_a_seventh_child_who_dies_is_a_child,
        scenario_a_grandparent_who_dies_is_a_grandparent,
        scenario_remarriage_over_a_dead_spouse_the_log_never_saw, scenario_divorce_and_remarriage,
        scenario_random_events, scenario_random_event_title_is_the_dialogs, scenario_the_choice_is_the_dialogs,
        scenario_children_join_and_leave, scenario_next_generation, scenario_evict_then_new_family_keeps_the_log,
-       scenario_start_over_wipes_the_slot, scenario_new_family_wipes_the_old_one, scenario_backfill_once,
+       scenario_start_over_wipes_the_slot, scenario_start_over_keeps_backups_and_pictures_as_vv,
+       scenario_start_over_with_nothing_to_keep_says_no_kept_line, scenario_start_over_keeps_one_picture_and_no_backups,
+       scenario_start_over_names_a_deeper_backups_folder,
+       scenario_new_family_wipes_the_old_one, scenario_backfill_once,
        scenario_a_start_over_stays_in_its_own_slot, scenario_an_eviction_stays_in_its_own_slot,
        scenario_a_start_over_outlives_the_game_being_closed,
        scenario_a_revived_person_who_dies_again_is_logged_again, scenario_the_log_name_for_revive_is_the_whole_name,
        scenario_a_load_with_no_family_writes_nothing, scenario_the_log_rolls_after_2000_records,
        scenario_numbers_continue_across_files, scenario_the_counters_follow_changes_by_others,
-       scenario_family_story_end_to_end]
+       scenario_family_story_end_to_end] + DAILY
 
 
 # ====================================================================== the setting off
@@ -2281,14 +2960,15 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
         emu.write(emu.arg(1), DLL_PATH.encode("utf-16-le") + b"\0\0")
         return len(DLL_PATH), 12
     # FamilyHistory=1; Family Statistics' own switch (vf2stats.ini) is off here: its DLL is not loaded; so is Check
-    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check)
+    # logs automatically's (vf2checklogs.ini; scenario_check_logs_automatically_starts_the_close_check) and Random
+    # Events Scale With Money's (vf2moneyevents.ini)
+    off = ("FamilyStatistics", "Automatic", "EventsScaleWithMoney")
     e.imports.update({"GetModuleFileNameW": module_name,
-                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics",
-                                                                                          "Automatic") else 1, 16)})
+                      "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) in off else 1, 16)})
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["requested"] == 1 and st["resolved"] == 1 and st["installed"] == 1
-    n = len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 1
+    n = len(S.CALL_HOOKS) + len(S.ENTRY_HOOKS) + 2          # and theGameState's Load and Save slots
     assert st["writeMask"] == (1 << n) - 1
     sites = [w.s(name) for name in S.CALL_HOOKS] + [w.s(name) for name in S.ENTRY_HOOKS]
     changed = w.changed_code()
@@ -2300,11 +2980,13 @@ def scenario_setting_on_installs_everything(w: HistoryWorld):
     assert w.e.read(entry, 1) == b"\xE9"
     assert DLL_BASE <= (entry + 5 + w.e.r32(entry + 1)) & 0xFFFFFFFF < DLL_BASE + 0x100000
     assert DLL_BASE <= w.e.r32(w.s("GS_VTABLE") + S.GS_LOAD_VSLOT) < DLL_BASE + 0x100000
+    assert DLL_BASE <= w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT) < DLL_BASE + 0x100000, "Save: the Daily changes"
 
 
 def scenario_statistics_on_without_its_dll_installs_the_log_alone(w: HistoryWorld):
     """vf2stats.ini says FamilyStatistics=1 but vf2stats_b200.dll cannot be loaded: the Family History installs as
-    always and the Save slot is left alone (nothing of Family Statistics is installed)."""
+    always (the Save slot chained for the Daily changes record, as without Family Statistics) and nothing of Family
+    Statistics is installed: a save hands nothing over."""
     e = w.e
     asked = []
 
@@ -2318,11 +3000,13 @@ def scenario_statistics_on_without_its_dll_installs_the_log_alone(w: HistoryWorl
     e.imports.update({"GetModuleFileNameW": module_name,
                       "GetPrivateProfileIntW": lambda emu: (0 if emu.wstr(emu.arg(1)) == "Automatic" else 1, 16),
                       "LoadLibraryW": load_library})
-    save_before = w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT)
     e.call(e.dll_export("B200History_Startup"))
     st = w.status()
     assert st["installed"] == 1 and asked and asked[0].endswith("vf2stats_b200.dll")
-    assert w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT) == save_before, "the Save slot is left alone"
+    assert DLL_BASE <= w.e.r32(w.s("GS_VTABLE") + S.GS_SAVE_VSLOT) < DLL_BASE + 0x100000
+    saves = w.e.r32(w.e.dll_export("B200History_StatisticsSaves"))
+    w.game_day(100 * DAY)
+    assert w.save() == 1 and w.e.r32(w.e.dll_export("B200History_StatisticsSaves")) == saves, "nothing handed over"
 
 
 # ====================================================================== Check logs automatically
@@ -2345,7 +3029,7 @@ def _close_check(w: HistoryWorld, automatic: int, files: tuple[str, ...], histor
         asked.append((emu.wstr(emu.arg(0)), key, emu.wstr(emu.arg(3))))
         if key == "Automatic":
             return automatic, 16
-        return (0 if key == "FamilyStatistics" else history), 16
+        return (0 if key in ("FamilyStatistics", "EventsScaleWithMoney") else history), 16
 
     def text(emu):
         value = {"Python": CLOSE_PYTHON, "Patcher": CLOSE_PATCHER}.get(emu.wstr(emu.arg(1)), "")
@@ -2402,6 +3086,7 @@ def scenario_check_logs_needs_the_family_history_log(w: HistoryWorld):
 
 
 OFF = [scenario_setting_off_writes_nothing, scenario_setting_on_installs_everything,
+       scenario_a_save_slot_of_other_executable_code_leaves_daily_changes_off,
        scenario_statistics_on_without_its_dll_installs_the_log_alone,
        scenario_check_logs_automatically_starts_the_close_check, scenario_check_logs_off_or_moved_starts_nothing,
        scenario_check_logs_with_the_patcher_moved_starts_nothing, scenario_check_logs_needs_the_family_history_log]
@@ -2464,7 +3149,7 @@ def run_loader(exe, dll, delta, history_flag, ini, time_flag=0, kids_flag=0, dll
                    + emu.wstr(emu.arg(3)))
         # vf2stats.ini and vf2checklogs.ini (Check logs automatically, #590) are not placed here: their switches
         # answer 0, so the DLL never goes on to read the Python and patcher paths
-        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "Automatic") else ini), 16
+        return (0 if emu.wstr(emu.arg(1)) in ("FamilyStatistics", "EventsScaleWithMoney", "Automatic") else ini), 16
     e.imports.update({"GetModuleFileNameW": dll_get_module_file_name, "GetPrivateProfileIntW": dll_get_ini})
     w.code_before = w._code()
     e.call(e.dll_export("B200History_TestSetModule"), (DLL_BASE,))

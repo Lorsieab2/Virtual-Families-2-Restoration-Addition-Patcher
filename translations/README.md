@@ -11,7 +11,8 @@ translator's credit name is shown in the credits.
 
 1. **Get a file.** To improve a language, open its file in this folder and press the download
    button ("Download raw file"), or use the patcher's **Download from GitHub...** button (Tools tab,
-   **Translations...**), which lists this folder and installs the ones you pick. To start a new
+   **Translations...**), which lists this folder and installs the ones you pick (only files recorded
+   as scanned clean in `manifest.json`, see "What happens next"). To start a new
    language, press **Make a translation...** in the same window: it writes the English template
    (every line of the game and of the patches, with the room each one has) and opens an editor.
 2. **Translate it** with any text editor (Notepad is fine) or a spreadsheet. Fill in the
@@ -107,16 +108,44 @@ Things to keep in a translation:
 
 ## What happens next
 
-When you open the pull request, two checks run on it:
+When you open the pull request, a check runs on it:
 
-1. **VirusTotal scan.** Every file is scanned. If any virus scanner reports it as malicious or
-   suspicious, or the scan could not run at all, the check fails and nothing is accepted.
+1. **File check.** Only `.tsv` files directly in this folder, at most 2 MB, UTF-8 text, can be
+   shared (never a name Windows keeps for a device, such as `con.tsv` or `nul.tsv`), and a
+   translation pull request may change only translation files.
 2. **Format check.** The file is read as data (never run) and checked: its rows, keys,
    placeholders and choices, the language code, and that there is no email address anywhere.
    The result is written on your pull request, naming each line to fix.
 
-You can fix the file and upload it again to the same pull request; both checks run again. Only
-`.tsv` files directly in this folder, at most 2 MB, can be shared.
+You can fix the file and upload it again to the same pull request; the check runs again.
 
-The owner accepts a translation that passed both checks by merging it, or by adding the
-**accept-translation** label (which merges it). A check that fails takes the label off again.
+The owner accepts a translation by merging it. Then every push to main **scans it with
+VirusTotal** where its SHA-256 is not yet recorded clean, and looks every recorded SHA-256 up on
+VirusTotal again: if any virus scanner reports it as malicious or suspicious, VirusTotal does not
+know it, or the scan could not run at all, it is left out. Each clean, valid file
+is recorded in `manifest.json` with its SHA-256, scan date and verdict. `manifest.json` is updated
+only from that check's scan, through a pull request. The patcher's **Download from GitHub...**
+offers only the files recorded clean there, and refuses any file whose SHA-256 is not the recorded
+one.
+
+`translation-record.yml` pushes nothing (the branch ruleset refuses the workflow's own pushes): it fails when
+the regenerated manifest differs from the committed one, and keeps the regenerated file as the run's
+`translation-manifest` artifact. Commit that file as `translations/manifest.json` through a pull request, or
+run `VT_API_KEY=<key> python -I scripts/translation_record.py` in a full clone and commit the result. You can
+also start the workflow by hand (Actions, Translation record, Run workflow).
+
+The **accept-translation** label does nothing on a pull request: the pull request's check runs
+with a read-only token and no secrets (GitHub no longer gives a pull request's checks write access
+or keys), so it cannot scan, and the owner accepts a translation by merging it. Its result is
+written on the pull request by a second workflow, `translations-comment.yml`, which reads it as
+data only; a pull request that changes anything outside this folder gets no result.
+
+After merging, the owner commits the manifest through a pull request of its own: the one
+`translation-record.yml` keeps. The pull request check accepts `manifest.json` only from the owner
+and collaborators (exactly as GitHub's pull request event says; never as a rename), and reads it as
+data: every entry must be a file in this folder after the merge, with that file's SHA-256 and the
+verdict clean, and none may be for a file the same pull request adds or changes (it has no scan
+yet). `translation-record.yml` checks it again on main, looking every recorded SHA-256 up on
+VirusTotal again. A file whose bytes were recorded
+keeps its recorded date, so a manifest regenerated before the merge is still current after it
+(unless other translations changed in between).

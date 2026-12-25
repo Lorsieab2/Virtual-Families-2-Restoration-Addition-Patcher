@@ -198,11 +198,14 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     enum = re.search(r"enum \{ CE_MONEY = 1, ([^}]*)\}", DLL).group(1)
     names = ["CE_MONEY"] + [n.strip() for n in enum.split(",") if n.strip()]
-    assert [n[3:].lower() for n in names] == list(ce.EFFECT_CODES)
+    # the gender presentation (21) is this DLL's own (vf2gender_b200.dll's writer), never the executable's
+    player = {k: v for k, v in ce.EFFECT_CODES.items() if k != "presentation"}
+    assert [n[3:].lower() for n in names] == list(player)
+    assert "enum { CE_PRESENTATION = 21 };" in DLL and ce.EFFECT_CODES["presentation"] == 21
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
     cases = {int(c) for c in re.findall(r"case (\d+):", effect)}
     # Custom Events' codes, and More Events' own (15..19) and its event-done count (20): tests/test_b200_more_events.py
-    assert cases == set(ce.EFFECT_CODES.values()) | set(range(15, 21))
+    assert cases == set(player.values()) | set(range(15, 21))
     assert "VF2CustomEventsClamp(field[0x0C / 4] + amount, 1, kVF2VillagerStatMaximum)" in effect   # never kills
     assert "if (amount == 2 || amount == 5 || amount == 6) state->SetSymptom((ESymptom)amount);" in effect
     assert "amount < -FoodStore.food ? -FoodStore.food : amount" in effect                         # food never < 0
@@ -220,8 +223,15 @@ def test_the_row_the_byte_and_the_purchase():
     purchase = gen_block().split('extern "C" void __cdecl VF2PurchaseCustomEvent() {', 1)[1].split("\n}\n", 1)[0]
     assert "VF2ApplyPriceMultiplier(gVF2FreeGuaranteedCheats == 1 ? 0 : __VF2_CUSTOM_EVENTS_PRICE__)" in purchase
     # The purchase only picks from the list and keeps the pick; it plays in the game's own popup once the store closes
-    assert "if (paid > 0) Money.Adjust((float)paid, false);" in purchase.split(
-        "if (!chosen || !check || !VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {", 1)[1]
+    kept, refunded = purchase.split(
+        "if (chosen && check && VF2PendingAdd(kVF2PendingCustom, chosen - 1, check, paid, false)) {", 1)[1].split(
+        "} else {", 1)
+    assert "Money.Adjust" not in kept and "VF2CustomEventsSaid(1, paid);" in kept
+    assert "if (paid > 0) Money.Adjust((float)paid, false);" in refunded
+    # the Custom Event editor gets the price for its own question (the area 1 spec)
+    assert '"B200CustomEvents_ChooseFor"' in purchase and "chosen = chooseFor(paid);" in purchase
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseFor(int paid)' in DLL
+    assert 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int paid)' in DLL
     # the pick is kept by its fingerprint and found again by it (Codex on #611: the folder may change meanwhile)
     assert 'int check = chosen ? VF2MoreEventsCall("B200CustomEvents_CustomCheck", chosen - 1, 0) : 0;' in purchase
     assert '"B200CustomEvents_CustomFind", event.check, -1' in gen_block()
@@ -448,8 +458,9 @@ static void Dump() {
 }
 
 static void File() {
-    wchar_t path[MAX_PATH];
-    CeWrittenPath(path, false);
+    wchar_t plain[CE_PATH_ROOM], path[CE_PATH_ROOM];
+    CeWrittenPath(plain, false);
+    CeLongName(plain, path);
     FILE *f = 0;
     if (_wfopen_s(&f, path, L"rb") != 0) f = 0;
     printf("FILE<<");
@@ -481,13 +492,28 @@ static void Walk(const char *name, Template &t) {
 }
 
 // ---- the dialogs, driven: every window the player can open, OK and Cancel
-static HWND gWin[6];
-static int gMessages, gDeleteQuestions;
+static HWND gWin[6], gEditor;
+static int gMessages, gDeleteQuestions, gRisk = IDCANCEL, gPrice = IDOK;
 static void Post(HWND dlg, int id) { PostMessageW(dlg, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), 0); }
+static void Bak() {
+    wchar_t path[CE_PATH_ROOM], plain[CE_PATH_ROOM], bak[CE_PATH_ROOM];
+    CeWrittenPath(path, false);
+    _snwprintf_s(plain, CE_PATH_ROOM, _TRUNCATE, L"%s.before delete.bak", path);
+    CeLongName(plain, bak);
+    FILE *f = 0;
+    if (_wfopen_s(&f, bak, L"rb") != 0) f = 0;
+    printf("BAK<<");
+    if (f) { char b[65536]; size_t n = fread(b, 1, sizeof b, f); fwrite(b, 1, n, stdout); fclose(f); }
+    else printf("(none)");
+    printf(">>BAK\n");
+}
 static int __cdecl Message(HWND, const wchar_t *text, UINT flags) {
-    ++gMessages;
     printf("MSG|"); Put(text); printf("\n");
     if (flags & MB_YESNO) return ++gDeleteQuestions == 1 ? IDNO : IDYES;   // the first Delete is answered No
+    if (!wcsncmp(text, L"This event can lower", 20)) { printf("RISKFLAGS|%u\n", flags); return gRisk; }
+    if (!wcsncmp(text, L"Do you want to buy", 18)) { printf("PRICEFLAGS|%u\n", flags); return gPrice; }
+    if (gMessages >= 3) return IDOK;
+    ++gMessages;
     switch (gMessages) {
     case 1:   // the outcome's chance "abc": refused; then 3 and an effect
         SetDlgItemTextW(gWin[CE_DLG_OUTCOME], ID_OC_CHANCE, L"3");
@@ -510,8 +536,79 @@ static int __cdecl Message(HWND, const wchar_t *text, UINT flags) {
     }
     return IDOK;
 }
-static int gWriters, gBacks;
+static int gWriters, gBacks, gEditors, gTexts;
+// one answer "Go" whose one outcome has `fx`, put in the editor's event as its own dialogs would
+static void OneAnswer(HWND dlg, CeEffect fx) {
+    CeWriterEdit *s = (CeWriterEdit *)GetWindowLongPtrW(dlg, DWLP_USER);
+    WAnswer &a = s->e.answers[s->e.answerCount++];
+    memset(&a, 0, sizeof(a));
+    a.label = CeDup(L"Go");
+    a.outcomeCount = 1;
+    a.outcomes[0].weight = 1;
+    a.outcomes[0].result = CeDup(L"");
+    a.outcomes[0].effectCount = 1;
+    a.outcomes[0].effects[0] = fx;
+}
 static void __cdecl Step(HWND dlg, int which) {
+    if (which == CE_DLG_TEXT) {                  // "Not in this game..." then the "?" help: shown, then closed
+        ++gTexts;
+        wchar_t text[400];
+        GetDlgItemTextW(dlg, ID_CE_ABOUT, text, 400);
+        wchar_t *end = wcschr(text, L'\r');
+        if (end) *end = 0;
+        printf("TEXT|"); Put(text); printf("\n");
+        Post(dlg, IDOK);
+        Post(gEditor, gTexts == 1 ? ID_WR_HELP : IDCANCEL);
+        return;
+    }
+    if (which == CE_DLG_EDITOR) {
+        gEditor = dlg;
+        ++gEditors;
+        CeWriterEdit *s = (CeWriterEdit *)GetWindowLongPtrW(dlg, DWLP_USER);
+        wchar_t title[80];
+        GetDlgItemTextW(dlg, ID_WR_TITLE, title, 80);
+        printf("EDITOR|%d|", gEditors); Put(title);
+        printf("|%d|%d|%d\n", s->e.answerCount, (int)SendDlgItemMessageW(dlg, ID_WR_WHO, CB_GETCOUNT, 0, 0),
+               (int)SendDlgItemMessageW(dlg, ID_WR_WHO, CB_GETCURSEL, 0, 0));
+        switch (gEditors) {
+        case 1:   // typed, then "Not in this game...", "?", and Cancel: the words are kept
+            SetDlgItemTextW(dlg, ID_WR_TITLE, L"Draft one");
+            SetDlgItemTextW(dlg, ID_WR_TEXT, L"Kept.");
+            Post(dlg, ID_WR_OMITTED);
+            break;
+        case 2:   // the draft again; From the library...
+            Post(dlg, ID_WR_LIBRARY);
+            break;
+        case 3:   // empty again (the draft was queued); a risky event, Cancel on the risk question
+            SetDlgItemTextW(dlg, ID_WR_TITLE, L"Risky");
+            SetDlgItemTextW(dlg, ID_WR_TEXT, L"Careful.");
+            OneAnswer(dlg, { CE_HEALTH, -5, 0, 0 });
+            gRisk = IDCANCEL;
+            Post(dlg, IDOK);
+            break;
+        case 4:   // the risky draft kept; OK on the risk, Cancel on the price
+            gRisk = IDOK; gPrice = IDCANCEL;
+            Post(dlg, IDOK);
+            break;
+        case 5:   // OK on both, the family member picked: queued
+            gPrice = IDOK;
+            SendDlgItemMessageW(dlg, ID_WR_WHO, CB_SETCURSEL, 1, 0);
+            Post(dlg, IDOK);
+            break;
+        default:  // a Sick effect while F08 is ticked: refused, the purchase ends
+            SetDlgItemTextW(dlg, ID_WR_TITLE, L"Sick");
+            SetDlgItemTextW(dlg, ID_WR_TEXT, L"Achoo.");
+            OneAnswer(dlg, { CE_SICK, 5, 0, 0 });
+            Post(dlg, IDOK);
+            break;
+        }
+        return;
+    }
+    if (which == CE_DLG_EDITOR_BACK) {           // the library was cancelled: Queue event with the draft
+        printf("EDITOR_BACK\n");
+        Post(dlg, IDOK);
+        return;
+    }
     if (which != CE_DLG_LIST_BACK) gWin[which] = dlg;
     wchar_t count[80];
     GetDlgItemTextW(dlg, which == CE_DLG_WRITER ? ID_WR_TITLE_COUNT : ID_AN_LABEL_COUNT, count, 80);
@@ -563,6 +660,7 @@ static void __cdecl Step(HWND dlg, int which) {
         ++gBacks;
         printf("BACK|%d|%d|%d\n", gBacks, gCustomEventCount, CeWrittenCount());
         File();
+        Bak();
         if (gBacks == 1) Post(dlg, ID_CE_WRITE);
         else if (gBacks == 2) Post(dlg, ID_CE_EDIT);
         else if (gBacks <= 4) Post(dlg, ID_CE_DELETE);
@@ -581,6 +679,8 @@ int wmain(int argc, wchar_t **argv) {
         Walk("answer", CeAnswerTemplate());
         Walk("outcome", CeOutcomeTemplate());
         Walk("effect", CeEffectTemplate());
+        Walk("editor", CeEditorTemplate());
+        Walk("text", CeTextTemplate(L"Not in This Game"));
         return 0;
     }
     if (!wcscmp(argv[1], L"roundtrip")) {
@@ -600,9 +700,10 @@ int wmain(int argc, wchar_t **argv) {
         CeEffect all[] = { { CE_FOOD_SET, 0, 0, 0 }, { CE_SICK, 5, 0, 1 }, { CE_CURE, 0, 0, 0 },
                            { CE_PROMOTE, 0, 0, 1 }, { CE_HOUSE_MESS, 4, 0, 0 }, { CE_WEEDS, 15, 0, 0 },
                            { CE_CLEAN_HOUSE, 0, 0, 0 }, { CE_CLEAN_YARD, 0, 0, 0 }, { CE_HAPPINESS, 10, 0, 1 },
-                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 } };
-        go.outcomes[1].effectCount = 12;
-        for (int k = 0; k < 12; ++k) go.outcomes[1].effects[k] = all[k];
+                           { CE_ENERGY, -3, 0, 0 }, { CE_FED, 30, 0, 1 }, { CE_FOOD, 10, 40, 0 },
+                           { CE_PRESENTATION, 1, 0, 0 }, { CE_PRESENTATION, 0, 0, 0 } };
+        go.outcomes[1].effectCount = 14;
+        for (int k = 0; k < 14; ++k) go.outcomes[1].effects[k] = all[k];
         e[0].answers[1].label = CeDup(L"Stay");
         e[1].title = CeDup(L"Only OK");
         e[1].text = CeDup(L"Nothing to answer.");
@@ -664,8 +765,16 @@ int wmain(int argc, wchar_t **argv) {
         gContentFilters = CE_FILTER_F08;        // Content Filters: F08 ticked
         gTestMessage = Message;
         gTestDialog = Step;
-        printf("CHOSEN|%d\n", B200CustomEvents_Choose());
-        printf("WHY|%d\n", B200CustomEvents_ChooseWhy());
+        for (int round = 1; round <= 6; ++round) {
+            int chosen = B200CustomEvents_ChooseFor(2000);
+            printf("CHOSEN|%d\n", chosen);
+            printf("WHY|%d\n", B200CustomEvents_ChooseWhy());
+            if (chosen) {                        // the family member picked for it, once
+                int first = CeTakeWho(chosen - 1);
+                printf("WHO|%d|%d\n", first, CeTakeWho(chosen - 1));
+                File();
+            }
+        }
         return 0;
     }
     return 1;
@@ -693,6 +802,7 @@ def writer_harness(tmp_path_factory):
 
 ROUNDTRIP = """\
 Event: Zoë 日本語 😀
+Version: 2
 Text: Back\\slash and\ttab
 Choice: Go
     Outcome: 2
@@ -712,6 +822,8 @@ Choice: Go
     Energy: -3 person
     Fed: +30 everyone
     Food: 10 to 40
+    Presentation: other
+    Presentation: own
 Choice: Stay
 
 Event: Only OK
@@ -788,6 +900,46 @@ def test_a_written_file_that_did_not_read_whole_is_set_aside_never_written_over(
 
 DAMAGED = ("VF2CE\t1\n" + GOOD_EVENT + "E\tSecond\t0\t1\nP\tBroken.\t1\nC\tGo\t1\nO\t1\t-1\t1\t\nX\t99\t1\t1\t0\n"
            + LATER_EVENT).encode("utf-8")
+
+
+def _long(path: Path) -> str:
+    """`path` as Python's own file calls take it past MAX_PATH (its long form)."""
+    return "\\\\?\\" + str(path)
+
+
+def test_a_deep_save_folder_keeps_the_written_events(writer_harness, tmp_path):
+    """A save folder so deep that Written Events.dat, its new file, its set-aside copy and its before-delete copy are
+    past MAX_PATH (260): each is written, read back, set aside and copied by its long form (runtime/native/common/
+    long_path.h), exactly as in a short folder. Before it every file call failed there: no written event was ever
+    saved, and a damaged file was never copied aside."""
+    deep = tmp_path
+    while len(str(deep)) < 245:
+        deep = deep / ("d" * max(1, min(40, 245 - len(str(deep)) - 1)))
+    deep = deep / "written"
+    file = deep / "Written Events.dat"
+    assert len(str(deep)) < 260 < len(str(file)) + len(".before delete.bak"), len(str(deep))
+    assert len(str(file)) > 260 or len(str(file)) + len(".new") > 260
+    os.makedirs(_long(deep.parent), exist_ok=True)
+    # a written event saved, edited, deleted (the copy before the delete) and read back
+    run = subprocess.run([str(writer_harness), "roundtrip", str(deep)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    out = run.stdout.decode("utf-8")
+    assert "at 0\nat 1\nat 2\n" in out and "delete -2 2\n" in out, out[:400]
+    assert file_block(out, 1) != "(none)"
+    assert os.path.isfile(_long(file)) and not os.path.exists(_long(deep / "Written Events.dat.new"))
+    # a damaged one: copied aside (never written over), then saved
+    os.remove(_long(file))
+    with open(_long(file), "wb") as f:
+        f.write(DAMAGED)
+    run = subprocess.run([str(writer_harness), "damaged", str(deep)], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    lines = run.stdout.decode("utf-8").splitlines()
+    assert lines[0] == "loaded 1" and "at 1" in lines and lines[-1] == "loaded 2", lines
+    with open(_long(deep / "Written Events.dat.damaged"), "rb") as f:
+        assert f.read() == DAMAGED                                            # every event kept, as it was
+    with open(_long(file), encoding="utf-8") as f:
+        saved = f.read()
+    assert "E\tFirst\t" in saved and "E\tAdded\t" in saved
 
 
 def test_a_damaged_file_stays_in_place_when_the_save_fails_after_it_was_kept(writer_harness, tmp_path):
@@ -876,14 +1028,14 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
                                           "used": int(part[5]), "items": []}
         else:
             current["items"].append((int(part[1]), int(part[2]), *map(int, part[3:7]), int(part[7]), part[8]))
-    assert set(dialogs) == {"list", "writer", "answer", "outcome", "effect"}
-    expected = {"list": 8, "writer": 14, "answer": 11, "outcome": 13, "effect": 13}
+    assert set(dialogs) == {"list", "writer", "answer", "outcome", "effect", "editor", "text"}
+    expected = {"list": 9, "writer": 14, "answer": 11, "outcome": 13, "effect": 13, "editor": 20, "text": 2}
     for name, d in dialogs.items():
         w, h = d["size"]
         assert d["count"] == len(d["items"]) == expected[name], name
         assert d["used"] < 8192, name                                   # the template's buffer
         ids = [i[0] for i in d["items"]]
-        assert 2 in ids, name                                           # Cancel (IDCANCEL) in every one
+        assert (2 in ids) == (name != "text"), name                     # Cancel (IDCANCEL), but a text only closes
         assert (1 in ids) == (name != "list"), name                     # OK, but the list plays or cancels
         for item_id, cls, x, y, cx, cy, _style, text in d["items"]:
             # every control inside the dialog, a margin kept (a combo box's height is its open list)
@@ -895,9 +1047,21 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
                 if a is not b:   # no two buttons overlap
                     assert a[2] + a[4] <= b[2] or b[2] + b[4] <= a[2] or a[3] + a[5] <= b[3] or b[3] + b[5] <= a[3]
     list_texts = [i[7] for i in dialogs["list"]["items"]]
-    assert list_texts[3:] == ["Write a New Event...", "Edit...", "Delete", "Play This Event", "Cancel"]
+    assert list_texts[4:] == ["Write a New Event...", "Edit...", "Delete", "Play This Event", "Cancel"]
+    # the "Not offered:" note: read-only, scrolling, above the list
+    note = dialogs["list"]["items"][0]
+    assert note[1] == 0x81 and note[6] & 0x800 and note[6] & 0x200000 and note[3] < dialogs["list"]["items"][1][3]
+    # the Custom Event editor (VV's dialog 302): its caption's words, Queue event the default, then Cancel
+    editor = dialogs["editor"]["items"]
+    texts = [i[7] for i in editor]
+    for words in ("Event title:", "Description:", "Family member in the picture:", "Not in this game...",
+                  "From the library...", "?", "Queue event", "Cancel"):
+        assert words in texts, words
+    queue = next(i for i in editor if i[7] == "Queue event")
+    assert queue[0] == 1 and queue[6] & 0xF == 1                         # IDOK, BS_DEFPUSHBUTTON
+    assert sum(1 for i in editor if i[1] == 0x80 and i[6] & 0xF == 1) == 1
     # every text box the player types in is never cut: multi-line ones scroll, single-line ones scroll sideways
-    for name in ("writer", "answer", "outcome", "effect"):
+    for name in ("writer", "answer", "outcome", "effect", "editor"):
         for item_id, cls, *_rest, style, _text in dialogs[name]["items"]:
             if cls == 0x81 and not style & 0x800:                       # an edit, not ES_READONLY
                 assert style & (0x4 | 0x80), (name, item_id)            # ES_MULTILINE or ES_AUTOHSCROLL
@@ -911,10 +1075,19 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     assert run.returncode == 0, run.stderr
     out = run.stdout.decode("utf-8")
     lines = out.splitlines()
-    # the window opens with no events at all, Play greyed out
-    assert lines[0] == "LIST|0|0"
+    # the bought row opens the Custom Event editor first (the area 1 spec: VV's dialog 302), empty, Random picked
+    # (Random and the one family member at home)
+    assert lines[0] == "EDITOR|1||0|2|0"
+    # "Not in this game..." and the "?" help, each in a scrolling window of its own; then Cancel
+    assert lines[1] == "TEXT|The Virtual Villagers patcher's Custom Island Event can do some things this game cannot:"
+    assert lines[2].startswith("TEXT|Write your own event here")
+    assert lines[3:5] == ["CHOSEN|0", "WHY|0"]
+    # what was typed is kept for the next time (VV's draft); From the library... opens the list
+    assert lines[5] == "EDITOR|2|Draft one|0|2|0"
+    # the list opens with no events at all, Play grayed out
+    assert lines[6] == "LIST|0|0"
     # the first writer was cancelled: nothing saved, no file, no event
-    assert lines[1] == "BACK|1|0|0" and file_block(out, 0) == "(none)"
+    assert lines[7] == "BACK|1|0|0" and file_block(out, 0) == "(none)"
     # the counter says a title one letter too long is too long
     assert "COUNT|61 / 60 characters - too long" in lines
     messages = [line[4:] for line in lines if line.startswith("MSG|")]
@@ -931,14 +1104,42 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     # Edit... then Cancel: the event as it was, and the file the same
     assert "EDIT|Picnic|1" in lines
     assert "BACK|3|1|1" in lines and file_block(out, 2).encode("utf-8") == want
-    # Delete asks first: No keeps it, Yes deletes it
+    # Delete asks first: No keeps it, Yes deletes it, after the file was kept as "<file>.before delete.bak"
     assert messages[3] == messages[4] == 'Delete "Picnic"? It is gone for good: this cannot be undone.'
     assert "BACK|4|1|1" in lines and "BACK|5|0|0" in lines
+    baks = re.findall(r"BAK<<(.*?)>>BAK", out, flags=re.S)
+    assert baks[:3] == ["(none)"] * 3                                      # nothing kept before a delete
+    assert baks[3] == "(none)"                                             # No: nothing deleted, nothing kept
+    assert baks[4].encode("utf-8") == want                                 # Yes: the file as it was
     assert file_block(out, 4) == "VF2CE\t1\r\n"
-    # the window's own Cancel: no event chosen, so the executable gives the money back
-    assert lines[-2] == "CHOSEN|0"
-    # ... and why, for the purchase's record: Cancel with no event left to pick (the reviewer on #669)
-    assert lines[-1] == "WHY|1"
+    assert (folder / "Written Events.dat.before delete.bak").read_bytes() == want
+    # the library's Cancel goes back to the editor; Queue event asks the price, then saves and queues the draft
+    back = lines.index("EDITOR_BACK")
+    assert lines[back + 1] == "MSG|Do you want to buy Custom Event for $2,000?"
+    assert lines[back + 2:back + 4] == ["", "Press OK to confirm, or Cancel."]
+    assert lines[back + 4] == "PRICEFLAGS|%d" % (0x1 | 0x20)                 # MB_OKCANCEL | MB_ICONQUESTION
+    assert lines[back + 5:back + 8] == ["CHOSEN|1", "WHY|0", "WHO|-1|-1"]   # Random: nobody kept for it
+    queued = ce.compile_events(ce.parse("Event: Draft one\nText: Kept.\n", "t.txt"))[0]
+    assert file_block(out, 5).encode("utf-8") == queued
+    # queued: the draft is done; a risky event asks first, and Cancel there ends the purchase
+    risk = ["MSG|This event can lower health or set the food to 0.", "",
+            "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!",
+            "RISKFLAGS|%d" % (0x1 | 0x100 | 0x30 | 0x40000)]   # OK/Cancel, Cancel the default, a warning, on top
+    third = lines.index("EDITOR|3||0|2|0")
+    assert lines[third + 1:third + 7] == risk + ["CHOSEN|0", "WHY|5"]
+    # the risky draft kept: OK on the risk, No on the price ends it
+    fourth = lines.index("EDITOR|4|Risky|1|2|0")
+    assert lines[fourth + 1:fourth + 5] == risk
+    assert lines[fourth + 5:fourth + 10] == ["MSG|Do you want to buy Custom Event for $2,000?", "",
+                                             "Press OK to confirm, or Cancel.", "PRICEFLAGS|33", "CHOSEN|0"]
+    assert lines[fourth + 10] == "WHY|4"
+    # OK on both, the family member picked: queued, after the draft; that member is kept for it once
+    fifth = lines.index("EDITOR|5|Risky|1|2|0")
+    assert lines[fifth + 9:fifth + 12] == ["CHOSEN|2", "WHY|0", "WHO|3|-1"]
+    # a Sick effect while F08 is ticked: refused (the purchase ends; the executable logs it)
+    sixth = lines.index("EDITOR|6||0|2|0")
+    assert lines[sixth + 1].startswith("MSG|This event has a Sick effect, and your Content Filters keep sickness out")
+    assert lines[sixth + 2:] == ["CHOSEN|0", "WHY|6"]
 
 
 def test_the_writer_checks_exactly_the_compilers_rules():
@@ -951,7 +1152,8 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     assert f"CE_MAX_EFFECTS = {ce.MAX_EFFECTS}" in DLL
     assert ("CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6" in WRITER_SOURCE
             and set(ce.SYMPTOMS.values()) == {2, 5, 6})
-    assert ce.EFFECT_FILTERS == {"sick": ("F08",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",), "hair": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert "CE_FILTER_F27 = 1u << 26" in WRITER_SOURCE
     # every refusal names its range, in the patcher's own numbers
     for words in ("from 1 to 1,000", "1 to 60 characters", "1 to 20,000 characters", "from -1,000,000 to 1,000,000",
                   "from -100,000 to 100,000", "from 0 to 100,000", "from -100 to +100, and not 0", "from 1 to 15",
@@ -959,7 +1161,13 @@ def test_the_writer_checks_exactly_the_compilers_rules():
         assert words in WRITER_SOURCE, words
     # the file is written whole and moved over the old one; it lives in the game's save folder, never the patcher's
     assert "MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)" in WRITER_SOURCE
-    assert r'L"\\Virtual Families 2 Patcher Data\\Custom Events"' in WRITER_SOURCE and "CSIDL_PERSONAL" in WRITER_SOURCE
+    # (the save folder from the one native resolver, Custom Save Folder: never Documents looked up here)
+    assert r'L"\\Virtual Families 2 Patcher Data", L"\\Custom Events"' in WRITER_SOURCE
+    assert "vf_save_folder_w(path, CE_PATH_ROOM, make ? 1 : 0)" in WRITER_SOURCE
+    # (a deep save folder's file goes by its long form: runtime/native/common/long_path.h, the one helper)
+    assert '#include "../common/long_path.h"' in WRITER_SOURCE
+    assert "vf2_long_path_w(plain, out, CE_PATH_ROOM)" in WRITER_SOURCE
+    assert '#include "../common/save_folder.h"' in WRITER_SOURCE and "CSIDL_PERSONAL" not in WRITER_SOURCE
     assert "FolderFile(" not in WRITER_SOURCE
     # every message box goes through one place (the harness answers it), and the dialogs never draw an event
     assert WRITER_SOURCE.count("MessageBoxW(") == 1 and "MessageBoxW(" not in DLL
@@ -967,13 +1175,13 @@ def test_the_writer_checks_exactly_the_compilers_rules():
 
 
 def test_a_division_never_meets_a_zero():
-    roll = DLL.split("static int CeRollOutcome(const CeChoice &c) {", 1)[1].split("\n}\n", 1)[0]
-    assert "if (total <= 0 || total > 0x7FFFFFFFLL) return 0;" in roll and "return -1;" in roll
+    roll = DLL.split("static int CeRollOutcome(const CeChoice &c, int person) {", 1)[1].split("\n}\n", 1)[0]
+    assert "if (total <= 0 || total > 0x7FFFFFFFLL) return first;" in roll and "return -1;" in roll
     amount = DLL.split("static int CeAmount(const CeEffect &x) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (span <= 1 || span > 0xFFFFFFFFLL) return x.a;" in amount
     assert "return n ? gCeSeed % n : 0;" in DLL
     pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
-    assert pages.count(": kNothing;") == 2                      # a choice with no outcome just closes
+    assert pages.count(": kCeNoOutcome;") == 2                  # a choice with no outcome says "(no effect)"
 
 
 # ===================================================================== Codex review (#563)
@@ -1006,6 +1214,7 @@ def test_the_patcher_file_settings_are_available_selectable_and_enabled_with_cus
                                               "content_notes": ("custom_events",),
                                               "more_events": ("custom_events", "render_unicode_in_game_fonts"),
                                               "every_event_can_happen": ("custom_events", "more_events"),
+                                              "family_event_packs": ("custom_events", "more_events"),
                                               "learning_skills_never_fails": ("core_executable",)}
     rows = [{"id": i, "description": "", "default": False} for i in ("custom_events", "content_filters", "other")]
     marked = {r["id"]: r for r in exporter.mark_informational_settings(

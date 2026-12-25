@@ -67,10 +67,15 @@ try:
 except ImportError:  # pragma: no cover - the module ships beside this one
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import vf2_difficulty_sliders as difficulty_sliders
+import vf2_save_folder as save_folder_resolver  # noqa: E402 -- Custom Save Folder: the one Python resolver
 
 
 class PatchError(RuntimeError):
-    """Raised for any validation or patching failure."""
+    """Raised for any validation or patching failure. Its text shows every path in the ordinary form: the file calls
+    use the \\\\?\\ form (long_path), which the player never reads."""
+
+    def __str__(self) -> str:
+        return shown_path(super().__str__())
 
 
 @dataclass(frozen=True)
@@ -178,48 +183,11 @@ ProgressCallback = Callable[[str], None]
 # The longest path, in characters, the game can open: Windows' MAX_PATH is 260 including the closing NUL,
 # and Virtual Families 2 is not long-path aware, so a game file past this is a file the game cannot load.
 GAME_MAX_PATH_CHARS = 259
-# The patcher's own reads and writes switch to the extended-length (\\?\) form from this length on, well
-# below MAX_PATH, so the names it derives from a path (".vf2patch.tmp" beside a target, a backup's
-# "files\..." copy, a parent folder for mkdir, whose own limit is 248) never reach the limit either.
-LONG_PATH_THRESHOLD = 200
-_EXTENDED_PREFIX = "\\\\?\\"
-
-
-def long_path(path: Path | str, *, force: bool = False) -> Path:
-    """PATH in Windows' extended-length form when it is long enough to need it (or always, with FORCE).
-
-    The unzipped patcher can sit deep (OneDrive, Desktop, long folder names, then the Virtual Families 2 Fun
-    Patcher Files folder), and Windows refuses an ordinary path past 260 characters unless long paths are
-    switched on for the whole machine. The extended-length form has no such limit. Short paths come back unchanged, so a
-    normal install behaves exactly as before; FORCE is for the root of a tree walk or delete, whose
-    descendants can be long even when the root is not. Off Windows the path is returned as it is.
-    """
-    if os.name != "nt":
-        return Path(path)
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text)
-    absolute = os.path.abspath(text)
-    if not force and len(absolute) < LONG_PATH_THRESHOLD:
-        return Path(path)
-    if absolute.startswith("\\\\"):
-        return Path(_EXTENDED_PREFIX + "UNC\\" + absolute[2:])
-    return Path(_EXTENDED_PREFIX + absolute)
-
-
-def plain_path(path: Path | str) -> Path:
-    """PATH without the extended-length prefix long_path() adds, for messages and comparisons."""
-    text = os.fspath(path)
-    if text.startswith(_EXTENDED_PREFIX + "UNC\\"):
-        return Path("\\\\" + text[len(_EXTENDED_PREFIX) + 4:])
-    if text.startswith(_EXTENDED_PREFIX):
-        return Path(text[len(_EXTENDED_PREFIX):])
-    return Path(text)
-
-
-def resolve_path(path: Path | str) -> Path:
-    """Path(PATH).resolve() that also works past MAX_PATH, returned in the ordinary form."""
-    return plain_path(long_path(Path(path)).resolve())
+# The patcher's own reads and writes use the extended-length (\\?\) form at every length (long_path; plain_path
+# and resolve_path give the ordinary form back). The save tools use the same helper: one module for the patcher and
+# every tool (vf2_long_paths).
+from vf2_long_paths import long_path, plain_path, resolve_path, shown_path  # noqa: E402,F401
+import vf2_long_paths as lp  # noqa: E402
 
 
 def check_game_path_lengths(output_dir: Path, rel_paths: list[str] | set[str]) -> None:
@@ -289,6 +257,7 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
 
 
 def emit_progress(args: argparse.Namespace, message: str) -> None:
+    message = shown_path(message)                  # paths as the player reads them, never the \\?\ form
     callback = getattr(args, "progress_callback", None)
     if callback is not None:
         callback(message)
@@ -343,7 +312,8 @@ def log_process_event(
     if error:
         row["error"] = error
     row.update(extra)
-    process_log.append(row)
+    # The log keeps paths in the ordinary form (the file calls' \\?\ form never reaches it).
+    process_log.append({key: shown_path(value) if isinstance(value, str) else value for key, value in row.items()})
 
 
 # A dry run's view of the slots that hold the player's own pictures (vf2_my_pictures.dry_run_view): the
@@ -352,7 +322,7 @@ _DRY_RUN_VIEW: dict[str, bytes] = {}
 
 
 def _view_key(path: Path) -> str:
-    return os.path.normcase(os.path.abspath(str(path)))
+    return os.path.normcase(os.path.abspath(str(plain_path(path))))
 
 
 def _viewed(path: Path) -> bytes | None:
@@ -465,7 +435,7 @@ def canonical_rel_path_key(rel_path: str) -> str:
 
 def _resolve_under(base: Path, rel_path: str, what: str) -> Path:
     # Checked in the ordinary form (plain_path), returned in the form the file I/O needs (long_path): a
-    # resolved path past LONG_PATH_THRESHOLD comes back extended-length, so every read, write, temp file
+    # resolved path comes back extended-length, so every read, write, temp file
     # and parent mkdir derived from it works however deep the folder sits.
     root = plain_path(long_path(base).resolve())
     candidate = root / rel_path
@@ -699,7 +669,7 @@ def relative_to_game_dir(game_dir: Path, path: Path) -> str:
     try:
         return str(plain_path(long_path(path).resolve()).relative_to(plain_path(long_path(game_dir).resolve())))
     except ValueError:
-        return str(path)
+        return str(plain_path(path))
 
 
 def resolve_expected_exe_target(
@@ -1442,6 +1412,7 @@ def write_skin_tone_twins(args: argparse.Namespace, output_dir: Path, enabled_se
 #   Strength=0..100, steps of 5               the AI 4K Filter's Strength (kit v5): 0 Pixel-Sharp, 100 the filter
 #                                             alone; 50 when missing or bad (the owner, 2026-12-09: "ok when you do
 #                                             the final release and any updates in place = 50% strength 4k filter.")
+#   HDScale=2 | 4                             HD Graphics (below); not written when Disabled
 # read by the DLL when the game starts. upscaled-art is drawn by its own companion, which Virtual Families 2 does not
 # have yet: vf2sharp_b200.dll draws the AI 4K Filter for it. --sharp-picture-fit, --sharp-picture-style and
 # --sharp-picture-strength set them;
@@ -1473,6 +1444,26 @@ def sharp_picture_fit_for(args: argparse.Namespace) -> str | None:
     return value
 
 
+# Stretch to Screen needs Sharp Full Screen Picture's DLL, and that needs Fix Vanilla Game Bugs. When a patch it needs
+# is off, a patch uses Picture size Off and says so in the log: it never fails and never ticks the other patch (the
+# owner, 2026-12-12). The Upscaling tab grays Stretch to Screen out with a note; the command line gets this line.
+PICTURE_SIZE_OFF_NOTE = ("Picture size: Off for this patch. Stretch to Screen needs {needs}, which is not ticked "
+                         "(the Patches tab).")
+
+
+def picture_size_off_note(args: argparse.Namespace, manifest: dict[str, Any], settings: dict[str, "PatchSetting"],
+                          selected: set[str]) -> str | None:
+    """The log's line when --sharp-picture-fit asks for stretch while Sharp Full Screen Picture is selected but
+    inactive (a patch it needs is off): nothing of it is installed, so the picture keeps its own shape (Off)."""
+    if getattr(args, "sharp_picture_fit", None) != "stretch" or SHARP_PICTURE_SETTING not in selected:
+        return None
+    if SHARP_PICTURE_SETTING not in effective_settings_report(manifest, settings, selected)["inactive"]:
+        return None
+    needs = setting_dependencies(manifest, settings).get(SHARP_PICTURE_SETTING, frozenset())
+    missing = [settings[other].label for other in sorted(needs) if other in settings and other not in selected]
+    return PICTURE_SIZE_OFF_NOTE.format(needs=", ".join(missing) or "a patch that is off")
+
+
 def sharp_picture_style_for(args: argparse.Namespace) -> str | None:
     """The Upscaling tab's style this run writes (SHARP_PICTURE_STYLES), or None to leave the folder's own."""
     value = getattr(args, "sharp_picture_style", None)
@@ -1502,11 +1493,210 @@ UPSCALING_TAB_NOTE = b"(the Upscaling tab)"     # this patcher's name for the ta
 
 
 def sharp_picture_ini_text(fit: str, style: str | None = None,
-                           strength: int = picture_styles.STRENGTH_DEFAULT) -> bytes:
+                           strength: int = picture_styles.STRENGTH_DEFAULT, hd: int = 0) -> bytes:
     """"Sharp Picture.ini"'s bytes: the picture kit's styles.ini_text (an unknown style is the AI 4K Filter; a bad
-    Strength is 50). The kit's comment line names the tab by its old name; the patcher's tab is called Upscaling (the
-    owner, 2026-12-11: "instead of calling the upscaling tab "Picture", call it "Upscaling"."), so its comment says so."""
-    return picture_styles.ini_text(style, fit == "stretch", strength).replace(KIT_TAB_NOTE, UPSCALING_TAB_NOTE, 1)
+    Strength is 50), and HDScale= when HD Graphics is on (2 or 4; nothing when Disabled), as the Virtual Villagers Fun
+    Patcher and the Virtual Families 1 Fun Patcher write it. The kit's comment line names the tab by its old name; the
+    patcher's tab is called Upscaling (the owner, 2026-12-11: "instead of calling the upscaling tab "Picture", call it
+    "Upscaling"."), so its comment says so."""
+    text = picture_styles.ini_text(style, fit == "stretch", strength).replace(KIT_TAB_NOTE, UPSCALING_TAB_NOTE, 1)
+    hd = sharp_picture_hd_or_default(hd)
+    return text + f"HDScale={hd}\r\n".encode("ascii") if hd else text
+
+
+# HD Graphics (the owner, 2026-12-11: the Virtual Villagers Fun Patcher's HD renderer, "the same implementation" in
+# Virtual Families; Disabled / 2x / 4x, Disabled by default, Owner's Defaults 4x): vf2sharp_b200.dll's HD renderer
+# (runtime/native/b200sharp/hd) draws the game on the graphics card with the art made 2x or 4x (the HD art pipeline).
+# Written as "HDScale=2" or "=4" into "Sharp Picture.ini" (nothing when Disabled), and the art for that scale is
+# installed beside the DLL ("HD Art\<k>x", src/package_hd_art.py's install: only the pictures whose file in the
+# patched folder is the one the art was made from). With HD on, HD draws each frame; the filter draws only when HD is
+# off or cannot start. It needs Sharp Full Screen Picture's DLL, so Fix Vanilla Game Bugs. --sharp-picture-hd sets it;
+# when it is not given the folder's own is kept.
+SHARP_PICTURE_HD_SCALES = (0, 2, 4)
+SHARP_PICTURE_HD_DEFAULT, SHARP_PICTURE_HD_OWNERS_DEFAULT = 0, 4
+HD_ART_REL = f"{SKIN_TONES_FOLDER}/HD Art"
+# The art: in the download, beside this script ("hd_art\<k>x"); in the repository, assets/hd_art/vf2/<k>x.
+HD_ART_FOLDERS = (Path(__file__).resolve().parent / "hd_art",
+                  Path(__file__).resolve().parents[1] / "assets" / "hd_art" / "vf2")
+# The listing's key for a picture this patcher adds or replaces: "vf2fp/" and the file's place in the patched folder
+# (the HD art pipeline's name for the patcher's own art). Its art is installed when the patched folder's file there is
+# the one the art was made from, as for the game's own pictures.
+HD_ART_PATCHER_KEY = "vf2fp/"
+
+
+def sharp_picture_hd_or_default(value) -> int:
+    """An HD scale as a setting holds it: 0, 2 or 4; anything else is 0 (Disabled)."""
+    if isinstance(value, (str, bytes)) and value.strip().isdigit():
+        value = int(value.strip())
+    return value if isinstance(value, int) and not isinstance(value, bool) and value in SHARP_PICTURE_HD_SCALES else 0
+
+
+def sharp_picture_hd_for(args: argparse.Namespace) -> int | None:
+    """The HD Graphics scale this run writes (0, 2 or 4), or None to leave the folder's own."""
+    hd = getattr(args, "sharp_picture_hd", None)
+    if hd is None:
+        return None
+    if isinstance(hd, bool) or hd not in SHARP_PICTURE_HD_SCALES:
+        raise PatchError(f"HD Graphics: the scale must be 0 (Disabled), 2 or 4, not {hd!r}. Nothing was written.")
+    return hd
+
+
+def hd_art_source(scale: int) -> Path | None:
+    """The patcher's art for `scale` (its listing.json's folder), or None when the patcher has none."""
+    for folder in HD_ART_FOLDERS:
+        if (folder / f"{scale}x" / "listing.json").is_file():
+            return folder / f"{scale}x"
+    return None
+
+
+# HD art over the size gate (work/hd_art_zips.py; the owner's release rule): when the art would take the release zip
+# to the gate, a scale ships in zips of its own beside it ("<release>-HD-Art-vf2-<k>x[-part-<n>-of-<m>].zip"), each
+# extracted into this folder, and the release's manifest.json lists them (hd_art_downloads: each zip's name, scale,
+# size and SHA-256, and each of its files' size and SHA-256). There is no installer: the ready check finds every file
+# listed, its size and SHA-256 (each file hashed once, then trusted while its size and time stay the same), and until
+# they are all in, HD stays off and the patcher names every zip of that scale.
+HD_ART_DOWNLOADS_KEY = "hd_art_downloads"
+HD_ART_READY_CACHE = "hd_art/ready_cache.json"
+# The words, as the Upscaling tab shows them (offline_vf2_patcher_gui.PICTURE_HD_NOT_DOWNLOADED, the same English) and
+# the Run Log writes them.
+HD_ART_NOT_DOWNLOADED = "{scale}x HD Graphics (art not downloaded: {parts})"
+_HD_ART_HASHES: dict[str, tuple[int, int, str]] = {}    # path -> (size, mtime_ns, SHA-256), this run's
+
+
+def _patcher_files_folder() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def hd_art_downloads(folder: Path | None = None) -> list[dict]:
+    """The release's HD art zips (manifest.json's hd_art_downloads beside this script), [] when there are none (every
+    scale ships inside the release zip, and in the repository)."""
+    try:
+        data = json.loads(((folder or _patcher_files_folder()) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = data.get(HD_ART_DOWNLOADS_KEY) if isinstance(data, dict) else None
+    return [row for row in rows if isinstance(row, dict) and isinstance(row.get("files"), dict)
+            and isinstance(row.get("name"), str)] if isinstance(rows, list) else []
+
+
+def _hd_art_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def hd_art_missing(scale: int, folder: Path | None = None, hash_files: bool = True) -> list[str]:
+    """[] when the art for `scale` is all in: every file the release's HD art zips for that scale hold is in this
+    folder, its size and SHA-256 the ones manifest.json lists (or the scale ships inside the release zip). Otherwise
+    the names of every zip of that scale. hash_files False (the Upscaling tab): sizes, and the hashes already known,
+    only; nothing is read."""
+    folder = folder or _patcher_files_folder()
+    rows = [row for row in hd_art_downloads(folder) if row.get("scale") == scale]
+    if not rows:
+        return []
+    names = [row["name"] for row in rows]
+    wanted: dict[str, dict] = {}
+    for row in rows:
+        wanted.update(row["files"])
+    found = {}
+    for rel, want in wanted.items():
+        parts = rel.split("/")
+        if not isinstance(want, dict) or any(p in ("", ".", "..") for p in parts) or ":" in rel:
+            return names
+        try:
+            st = (folder / rel).stat()
+        except OSError:
+            return names
+        if st.st_size != want.get("size"):
+            return names
+        found[rel] = (st.st_size, st.st_mtime_ns)
+    cache_path = folder / HD_ART_READY_CACHE
+    try:
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        cache = cache if isinstance(cache, dict) else {}
+    except (OSError, ValueError):
+        cache = {}
+    changed = False
+    for rel, (size, mtime) in found.items():
+        key = str(folder / rel)
+        known = _HD_ART_HASHES.get(key)
+        sha = known[2] if known and known[:2] == (size, mtime) else None
+        if sha is None:
+            row = cache.get(rel)
+            if isinstance(row, list) and len(row) == 3 and row[:2] == [size, mtime]:
+                sha = row[2]
+        if sha is None:
+            if not hash_files:
+                continue
+            try:
+                sha = _hd_art_sha256(folder / rel)
+            except OSError:
+                return names
+            cache[rel] = [size, mtime, sha]
+            changed = True
+        _HD_ART_HASHES[key] = (size, mtime, sha)
+        if sha != wanted[rel].get("sha256"):
+            return names
+    if changed:
+        try:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps(cache, indent=1) + "\n", encoding="utf-8")
+        except OSError:
+            pass                                      # hashed again next time
+    return []
+
+
+def hd_art_not_downloaded(scale: int, names: list[str]) -> str:
+    """The Run Log's line for art not all in: HD_ART_NOT_DOWNLOADED and that HD stays off until the scale's zip is
+    extracted, or every part of it (as the README says it)."""
+    until = "every part is" if len(names) > 1 else "it is"
+    return ("HD Graphics: " + HD_ART_NOT_DOWNLOADED.format(scale=scale, parts=", ".join(names))
+            + f". HD Graphics stays off until {until} extracted into the patcher folder.")
+
+
+def _package_hd_art():
+    """src/package_hd_art.py (the Virtual Villagers Fun Patcher's, byte for byte), beside this script."""
+    folder = Path(__file__).resolve().parent
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+    import package_hd_art
+    return package_hd_art
+
+
+def _hd_art_patcher_sources(source: Path, output_dir: Path) -> dict[str, Path]:
+    """{listing key: the patched folder's file} for the listing's pictures of this patcher's own ("vf2fp/<path>")."""
+    listing = json.loads((source / "listing.json").read_text(encoding="utf-8"))
+    found = {}
+    for entry in listing.get("pictures", []):
+        key = entry.get("source", "")
+        if key.startswith(HD_ART_PATCHER_KEY):
+            try:
+                found[key] = resolve_under_game_dir(output_dir, key[len(HD_ART_PATCHER_KEY):])
+            except PatchError:
+                continue                                   # outside the game folder: never installed
+    return found
+
+
+def install_hd_art(output_dir: Path, hd: int) -> dict:
+    """The HD art for `hd` (2 or 4) into the patched folder's "HD Art/<k>x" (package_hd_art.install, the files already
+    there removed first); every other scale's folder is removed (all of them when `hd` is 0 or this patcher has no
+    art for it). Returns what was done: {"scale", "pictures", "left_out", "damaged", "no_art"} (scale 0 when nothing
+    is installed; no_art: HD is on but this patcher has no art for it, so the game's own art is drawn)."""
+    folder = resolve_under_game_dir(output_dir, HD_ART_REL)
+    source = hd_art_source(hd) if hd else None
+    for k in (2, 4):
+        if (source is None or k != hd) and (folder / f"{k}x").is_dir():
+            shutil.rmtree(long_path(folder / f"{k}x"))
+    if source is None:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+        return {"scale": 0, "pictures": 0, "left_out": [], "damaged": [], "no_art": bool(hd)}
+    result = _package_hd_art().install(source, output_dir, folder / f"{hd}x",
+                                       extra_sources=_hd_art_patcher_sources(source, output_dir))
+    return {"scale": result["scale"], "pictures": result["pictures"], "left_out": list(result["left_out"]),
+            "damaged": list(result["damaged"]), "no_art": False}
 
 
 def sharp_picture_fit_path() -> str:
@@ -1552,6 +1742,15 @@ def read_sharp_picture_style(output_dir: Path | None) -> str | None:
     return None
 
 
+def read_sharp_picture_hd(output_dir: Path | None) -> int | None:
+    """The HD Graphics scale the folder has now (0 when its "Sharp Picture.ini" has none), or None when there is no
+    file or it cannot be read."""
+    values = _sharp_picture_values(output_dir)
+    if not values:
+        return None
+    return sharp_picture_hd_or_default(values.get("hdscale"))
+
+
 def read_sharp_picture_strength(output_dir: Path | None) -> int | None:
     """The AI 4K Filter's Strength the folder has now, or None (none, or it cannot be read; a bad one is 50)."""
     values = _sharp_picture_values(output_dir)
@@ -1573,11 +1772,15 @@ def _sharp_picture_backup_paths(output_dir: Path, enabled_settings: set[str]) ->
 
 def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
                             process_log: list[dict[str, Any]], kept: str | None = None,
-                            kept_style: str | None = None, kept_strength: int | None = None) -> None:
+                            kept_style: str | None = None, kept_strength: int | None = None,
+                            kept_hd: int | None = None, emit: Callable[[str], None] | None = None) -> None:
     """With Sharp Full Screen Picture installed, "Sharp Picture.ini" beside its DLL; without it, that file taken out
-    (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength`: the folder's own choices from
-    before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength), used when the run
-    names none (black bars, the AI 4K Filter and Strength 50 when there are none either)."""
+    (and an earlier vf2sharp.ini, always). `kept` / `kept_style` / `kept_strength` / `kept_hd`: the folder's own
+    choices from before the run (read_sharp_picture_fit, read_sharp_picture_style, read_sharp_picture_strength,
+    read_sharp_picture_hd), used when the run names none (black bars, the AI 4K Filter, Strength 50 and HD Graphics
+    Disabled when there are none either); HD off while that scale's art is not all downloaded (hd_art_missing: said in
+    the log). Then HD Graphics' art for the scale written (none when Disabled or not installed), checked against the
+    files the patched folder now has."""
     folder = output_dir / SKIN_TONES_FOLDER
     target = folder / SHARP_PICTURE_INI
     old = folder / OLD_SHARP_PICTURE_INI
@@ -1586,7 +1789,40 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
     strength = sharp_picture_strength_for(args)
     if strength is None:
         strength = picture_styles.STRENGTH_DEFAULT if kept_strength is None else kept_strength
+    hd = sharp_picture_hd_for(args)
+    if hd is None:
+        hd = SHARP_PICTURE_HD_DEFAULT if kept_hd is None else kept_hd
     installed = SHARP_PICTURE_SETTING in enabled_settings and (folder / SHARP_PICTURE_DLL).is_file()
+    missing = hd_art_missing(hd) if hd and installed else []
+    if missing:
+        log_process_event(process_log, phase="apply", kind="hd_art_not_downloaded", status="skipped",
+                          output_file_path=HD_ART_REL, scale=hd, zips=missing)
+        if emit is not None:
+            emit(hd_art_not_downloaded(hd, missing))
+        hd = 0
+    _write_sharp_picture_ini(target, old, installed, fit, style, strength, hd, process_log)
+    had_art = resolve_under_game_dir(output_dir, HD_ART_REL).exists()
+    try:
+        hd_art = install_hd_art(output_dir, hd if installed else 0)
+    except (OSError, ValueError, KeyError) as exc:
+        raise PatchError(f"Could not install HD Graphics' art ({output_dir / HD_ART_REL}): {exc}") from exc
+    if had_art or hd_art["scale"] or hd_art["no_art"]:   # logged when there is art, was art, or HD is on without art
+        log_process_event(process_log, phase="apply", kind="hd_art", status="success", output_file_path=HD_ART_REL,
+                          **hd_art)
+    if emit is not None:
+        if hd_art["scale"]:
+            emit(f"HD Graphics: {hd_art['pictures']} HD picture(s) installed for {hd_art['scale']}x "
+                 f"({len(hd_art['left_out'])} left as the game's own).")
+        elif hd_art["no_art"]:
+            emit("HD Graphics: this patcher has no HD art for that scale; the game's own art is drawn on the graphics "
+                 "card.")
+        for problem in hd_art["damaged"]:
+            emit(f"HD Graphics: {problem}")
+
+
+def _write_sharp_picture_ini(target: Path, old: Path, installed: bool, fit: str, style: str, strength: int, hd: int,
+                             process_log: list[dict[str, Any]]) -> None:
+    """"Sharp Picture.ini" written (or taken out when the DLL is not installed); the earlier vf2sharp.ini taken out."""
     try:
         if old.is_file():
             old.unlink()
@@ -1598,14 +1834,14 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
                 log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="removed",
                                   output_file_path=sharp_picture_fit_path())
             return
-        data = sharp_picture_ini_text(fit, style, strength)
+        data = sharp_picture_ini_text(fit, style, strength, hd)
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
     except OSError as exc:
         raise PatchError(f"Could not write Sharp Full Screen Picture's settings ({target}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="sharp_picture_fit", status="success",
-                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength)
+                      output_file_path=sharp_picture_fit_path(), fit=fit, style=style, strength=strength, hd=hd)
 
 
 # Check logs automatically (the Tools tab, beside Check Saves & Logs / Repair Saves & Logs; the Virtual Villagers Fun
@@ -1633,7 +1869,7 @@ def read_check_logs(output_dir: Path | None) -> str | None:
     if output_dir is None:
         return None
     try:
-        text = (output_dir / SKIN_TONES_FOLDER / CHECK_LOGS_INI).read_text(encoding="latin-1")
+        text = check_logs_ini_text((output_dir / SKIN_TONES_FOLDER / CHECK_LOGS_INI).read_bytes())
     except OSError:
         return None
     for line in text.splitlines():
@@ -1651,21 +1887,33 @@ def close_check_python() -> str:
 
 
 def check_logs_text(choice: str, python: str | None = None, patcher: str | None = None) -> str:
-    """vf2checklogs.ini's text. With it on, the Python and the patcher's folder are named; a path the file cannot hold
-    (not Latin-1, the ANSI file the DLL reads) is left out, and the game then starts no check."""
+    """vf2checklogs.ini's text. With it on, the Python and the patcher's folder are named, whatever letters their paths
+    hold (check_logs_bytes)."""
     lines = ["[CheckLogs]",
              "; Written by the Virtual Families 2 patcher: Check logs automatically (Automatic=1 on, 0 off), and the "
              "Python and patcher folder that check the families played when the game closes.",
              f"Automatic={'1' if choice == 'on' else '0'}"]
     if choice == "on":
-        for key, path in (("Python", python or close_check_python()),
-                          ("Patcher", patcher or str(Path(__file__).resolve().parent))):
-            try:
-                path.encode("latin-1")
-            except UnicodeEncodeError:
-                continue
-            lines.append(f"{key}={path}")
+        lines.append(f"Python={python or close_check_python()}")
+        lines.append(f"Patcher={patcher or Path(__file__).resolve().parent}")
     return "\r\n".join(lines) + "\r\n"
+
+
+def check_logs_bytes(text: str) -> bytes:
+    """vf2checklogs.ini's bytes: plain ASCII, as always, or, when a path holds any other letter, Windows' Unicode ini
+    form (UTF-16 LE with a BOM). Its one reader, vf2history_b200.dll's StartCloseCheck, reads it with
+    GetPrivateProfileIntW / GetPrivateProfileStringW, which take that form whole on any Windows (an ANSI file would be
+    read in the machine's own code page)."""
+    if text.isascii():
+        return text.encode("ascii")
+    return b"\xff\xfe" + text.encode("utf-16-le")
+
+
+def check_logs_ini_text(data: bytes) -> str:
+    """vf2checklogs.ini's text, in either form (an older file, written before Unicode paths, is ANSI)."""
+    if data.startswith(b"\xff\xfe"):
+        return data[2:].decode("utf-16-le", "replace")
+    return data.decode("latin-1")
 
 
 def check_logs_choice(args: argparse.Namespace, kept: str | None) -> str:
@@ -1700,7 +1948,7 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
                 log_process_event(process_log, phase="apply", kind="check_logs_automatically", status="removed",
                                   output_file_path=check_logs_path())
             return
-        data = check_logs_text(choice).encode("latin-1")
+        data = check_logs_bytes(check_logs_text(choice))
         if target.is_file() and target.read_bytes() == data:
             return
         atomic_write(target, data)
@@ -1710,6 +1958,85 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
                       output_file_path=check_logs_path(), automatic=choice)
 
 
+# Custom Save Folder (the Tools tab's Save Folder...; the owner, 2026-12-11; the same approach as every patcher's):
+# each patched copy's own choice of the folder that stands in for Documents, "Virtual Families 2 Patcher Files\VF2 Save
+# Folder.txt" (vf2_save_folder; read by "VF2 Save Folder.dll", the Virtual Villagers patcher's companion, when the game
+# starts). Only the Save Folder window writes it. An apply keeps a copy's existing choice byte for byte (read before
+# the output folder is refreshed, which removes it) and never writes one of its own: no file means Documents.
+def save_folder_choice_path() -> str:
+    """The choice file, relative to the game folder (backed up with every apply)."""
+    return f"{save_folder_resolver.PATCHER_FILES_FOLDER}/{save_folder_resolver.CHOICE_FILE}"
+
+
+def read_save_folder_choice(output_dir: Path | None) -> bytes | None:
+    """The copy's choice file's bytes, or None when it has none, read before the output folder is refreshed."""
+    if output_dir is None:
+        return None
+    target = resolve_under_game_dir(output_dir, save_folder_choice_path())
+    try:
+        return target.read_bytes() if target.is_file() else None
+    except OSError as exc:
+        raise PatchError(f"Could not read the save folder choice ({target}): {exc}") from exc
+
+
+def keep_save_folder_choice(output_dir: Path, kept: bytes | None, process_log: list[dict[str, Any]]) -> None:
+    """Put the copy's choice file back exactly as it was. A copy with none gets none (Documents)."""
+    if kept is None:
+        log_process_event(process_log, phase="apply", kind="save_folder_choice", status="none",
+                          output_file_path=save_folder_choice_path())
+        return
+    target = resolve_under_game_dir(output_dir, save_folder_choice_path())
+    try:
+        if not (target.is_file() and target.read_bytes() == kept):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(target, kept)
+    except OSError as exc:
+        raise PatchError(f"Could not keep the save folder choice ({target}): {exc}") from exc
+    log_process_event(process_log, phase="apply", kind="save_folder_choice", status="kept",
+                      output_file_path=save_folder_choice_path())
+
+
+# The save folder's two logs beside the choice are kept the same way (the owner's rule: everything is logged): the
+# Save Folder window's switch log (vf2_save_folder.SWITCH_LOG) and the companion's own log (LOG_FILE). Read before the
+# output folder is refreshed, put back byte for byte; never written or removed by an apply, and not in its backup (a
+# Restore Backup never rolls a log back).
+SAVE_FOLDER_KEPT_LOGS = (save_folder_resolver.SWITCH_LOG, save_folder_resolver.LOG_FILE)
+
+
+def save_folder_kept_paths() -> list[str]:
+    """Everything of Custom Save Folder a re-patch keeps, relative to the game folder: the choice and both logs."""
+    return [save_folder_choice_path(),
+            *(f"{save_folder_resolver.PATCHER_FILES_FOLDER}/{name}" for name in SAVE_FOLDER_KEPT_LOGS)]
+
+
+def read_save_folder_logs(output_dir: Path | None) -> dict[str, bytes]:
+    """The copy's save folder logs' bytes (relative path -> bytes; only those there), read before the refresh."""
+    kept: dict[str, bytes] = {}
+    if output_dir is None:
+        return kept
+    for rel in save_folder_kept_paths()[1:]:
+        target = resolve_under_game_dir(output_dir, rel)
+        try:
+            if target.is_file():
+                kept[rel] = target.read_bytes()
+        except OSError as exc:
+            raise PatchError(f"Could not read the save folder log ({target}): {exc}") from exc
+    return kept
+
+
+def keep_save_folder_logs(output_dir: Path, kept: dict[str, bytes], process_log: list[dict[str, Any]]) -> None:
+    """Put the copy's save folder logs back exactly as they were (a copy with none gets none)."""
+    for rel, data in kept.items():
+        target = resolve_under_game_dir(output_dir, rel)
+        try:
+            if not (target.is_file() and target.read_bytes() == data):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(target, data)
+        except OSError as exc:
+            raise PatchError(f"Could not keep the save folder log ({target}): {exc}") from exc
+        log_process_event(process_log, phase="apply", kind="save_folder_log", status="kept", output_file_path=rel)
+
+
 # Custom Events and Content Filters (the Virtual Families 1 patcher's, src/vf2_custom_events.py). With Custom Events
 # installed, the patcher compiles the player's Custom Events folder into "Custom Events.dat" beside the Custom Events
 # DLL (the Content Filters drop what they keep out when that row is on; Content Notes adds the notes), and writes the
@@ -1717,7 +2044,8 @@ def write_check_logs(args: argparse.Namespace, output_dir: Path, enabled_setting
 # when it is not given the folder's own choice is kept. --custom-events-dir names another folder of events.
 # More Events (src/vf2_more_events.py; its events are built into the same DLL) is "More Events.ini" beside it, written
 # while More Events and Custom Events are both on: [MoreEvents] On=1, Notes=1 with Content Notes,
-# EveryEventCanHappen=1 with Every Random Event Can Happen, and ReplacePercent=N, the replacement chance (the owner,
+# EveryEventCanHappen=1 with Every Random Event Can Happen, FamilyEventPacks=1 with Family Event Packs (the packs'
+# events, only with that row: the owner, Q62 of 2026-12-14), and ReplacePercent=N, the replacement chance (the owner,
 # 2026-12-05: a slider, 0 to 100% in steps of 5, 30 by default and 50 in Owner's Defaults). --more-events-replace-percent
 # sets it; when it is not given the folder's own choice is kept (else 30).
 CUSTOM_EVENTS_SETTING = "custom_events"
@@ -1725,6 +2053,7 @@ CONTENT_FILTERS_SETTING = "content_filters"
 CONTENT_NOTES_SETTING = "content_notes"
 MORE_EVENTS_SETTING = "more_events"
 EVERY_EVENT_SETTING = "every_event_can_happen"
+FAMILY_EVENT_PACKS_SETTING = "family_event_packs"
 CUSTOM_EVENTS_DLL = "vf2customevents_b200.dll"
 CUSTOM_EVENTS_FILE = "Custom Events.dat"
 CONTENT_FILTERS_FILE = "Content Filters.ini"
@@ -1738,15 +2067,18 @@ def custom_events_paths() -> tuple[str, ...]:
             f"{SKIN_TONES_FOLDER}/{MORE_EVENTS_FILE}")
 
 
-def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None) -> bytes:
+def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None,
+                    packs: bool = False) -> bytes:
     """"More Events.ini": More Events on, whether its content notes are shown (Content Notes), Every Random Event Can
-    Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV) and the
+    Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV), Family Event
+    Packs (FamilyEventPacks=1: the packs' events can come; without it the DLL keeps every one out) and the
     replacement chance (ReplacePercent, 0..100; the default 30 when None)."""
     import vf2_more_events
     percent = vf2_more_events.replace_percent(
         vf2_more_events.REPLACE_PERCENT_DEFAULT if replace_percent is None else replace_percent)
     return ("[MoreEvents]\r\nOn=1\r\nNotes=" + ("1" if notes else "0") + "\r\nEveryEventCanHappen="
-            + ("1" if every else "0") + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
+            + ("1" if every else "0") + "\r\nFamilyEventPacks=" + ("1" if packs else "0")
+            + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
 
 
 def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
@@ -1859,13 +2191,15 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
             atomic_write(filters_file, ("\r\n".join(lines) + "\r\n").encode("ascii"))
         if more_on:
             atomic_write(more_file, more_events_ini(CONTENT_NOTES_SETTING in enabled_settings,
-                                                    EVERY_EVENT_SETTING in enabled_settings, replace_percent))
+                                                    EVERY_EVENT_SETTING in enabled_settings, replace_percent,
+                                                    FAMILY_EVENT_PACKS_SETTING in enabled_settings))
     except OSError as exc:
         raise PatchError(f"Could not write the Custom Events files ({folder}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="custom_events", status="success",
                       output_file_path=f"{SKIN_TONES_FOLDER}/{CUSTOM_EVENTS_FILE}", events=report,
                       content_filters=sorted(ticked) if filters_on else [], more_events=more_on,
                       every_event_can_happen=more_on and EVERY_EVENT_SETTING in enabled_settings,
+                      family_event_packs=more_on and FAMILY_EVENT_PACKS_SETTING in enabled_settings,
                       more_events_replace_percent=replace_percent if more_on else None)
     for line in report:
         emit_progress(args, f"Custom Events: {line}")
@@ -2282,15 +2616,25 @@ def effective_settings_report(
             inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
         elif setting_id not in patcher_file_settings(manifest):
             inactive[setting_id] = "selected but inactive: no patch record uses this setting"
-    # A patcher-file setting (Content Filters, Content Notes) works exactly when its prerequisites took effect.
-    for setting_id, needs in patcher_file_settings(manifest).items():
-        if setting_id not in selected or setting_id not in settings:
-            continue
-        missing = sorted(needs - enabled)
-        if missing:
-            inactive[setting_id] = "selected but inactive: requires " + ", ".join(missing)
-        else:
-            enabled.add(setting_id)
+    # A patcher-file setting (Content Filters, Content Notes) works exactly when its prerequisites took effect. One
+    # can need another (Every Random Event Can Happen needs More Events), and the manifest lists them in any order
+    # (alphabetically once built), so they are resolved together: any whose prerequisites have all taken effect is
+    # enabled, and that repeats until none changes. Only what is still waiting then is inactive.
+    pending = {
+        setting_id: needs
+        for setting_id, needs in patcher_file_settings(manifest).items()
+        if setting_id in selected and setting_id in settings
+    }
+    progress = True
+    while progress:
+        progress = False
+        for setting_id, needs in list(pending.items()):
+            if needs <= enabled:
+                enabled.add(setting_id)
+                del pending[setting_id]
+                progress = True
+    for setting_id, needs in pending.items():
+        inactive[setting_id] = "selected but inactive: requires " + ", ".join(sorted(needs - enabled))
     return {
         "enabled": enabled,
         "inactive": inactive,
@@ -2415,7 +2759,7 @@ def manifest_output_save_folder_name(manifest: dict[str, Any], exe_name: str) ->
             if len(Path(rel).parts) != 1:
                 raise PatchError("Manifest output save folder name must be a single folder name.")
             return rel
-    return Path(exe_name).stem
+    return save_folder_resolver.exe_stem(exe_name)     # the game's MakePath: cut at the FIRST dot
 
 
 def resolve_apply_output_dir(
@@ -2440,13 +2784,13 @@ def make_writable(path: Path) -> None:
 
     Windows refuses to delete, rename over or overwrite a read-only file, and
     shutil.copy2 carries the attribute from the vanilla install into the output
-    folder. Symlinks are left alone so the chmod cannot reach outside the tree.
+    folder. Links (a junction or a symbolic link) are left alone so the chmod cannot reach outside the tree.
     """
     try:
         info = os.lstat(path)
     except FileNotFoundError:
         return
-    if stat.S_ISLNK(info.st_mode):
+    if stat.S_ISLNK(info.st_mode) or lp.is_link(path):
         return
     if not info.st_mode & stat.S_IWRITE:
         os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_IWRITE)
@@ -2454,23 +2798,102 @@ def make_writable(path: Path) -> None:
 
 def _retry_after_clearing_read_only(func: Callable[..., Any], path: str, exc: Any) -> None:
     error = exc if isinstance(exc, BaseException) else exc[1]
-    if not isinstance(error, PermissionError) or os.path.islink(path):
+    if not isinstance(error, PermissionError) or lp.is_link(path):
         raise error
     make_writable(Path(path))
     func(path)
 
 
 def remove_output_entry(path: Path) -> None:
-    """Delete one top-level entry of a modded output folder, including read-only files."""
-    path = long_path(path, force=True)
-    if path.is_dir():
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(path, onexc=_retry_after_clearing_read_only)
-        else:
-            shutil.rmtree(path, onerror=_retry_after_clearing_read_only)
+    """Delete one top-level entry of a modded output folder, including read-only files. A link (a junction or a
+    symbolic link), there or anywhere inside, goes as the link: never anything in the place it names."""
+    path = long_path(path)
+    if lp.is_link(path):
+        lp.unlink_link(path)
+    elif path.is_dir():
+        lp.remove_tree(path, onexc=_retry_after_clearing_read_only)
     else:
         make_writable(path)
         path.unlink()
+
+
+def _real_path(path: Path) -> Path:
+    """`path` with every link resolved (realpath on its long form), as an ordinary path."""
+    return plain_path(os.path.realpath(long_path(path)))
+
+
+def _real_folder(path: Path) -> str:
+    """`path` with every link resolved, for a case-insensitive comparison."""
+    return os.path.normcase(os.fspath(_real_path(path))).rstrip("\\/")
+
+
+def _inside_or_same(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def refuse_looping_links(source_folder: Path, output_folder: Path | None = None) -> list[tuple[Path, Path]]:
+    """The game folder is copied THROUGH its links (a junction or symbolic link is copied as the folder or file it
+    points to, as the Virtual Villagers patcher's copy does: src/vv_fun_patcher.py _refuse_looping_links), but never
+    through one that points back at a folder the copy is already inside -- the game folder itself, a folder holding
+    it, or (inside a linked folder) the linked folder or one holding it: copying that would never end.  Nor through
+    one to the modded output folder (``output_folder``), a folder holding it or one inside it, whose copy would read
+    what it writes, nor through one to a place that is not there, whose files would be missing from the copy.  The
+    links are found without following any (vf2_long_paths.walk), and each linked folder is checked the same way
+    before it is counted on, so this check cannot loop itself.  The game folder's own .vf2_patch_backups is never
+    copied, so nothing in it (nor the folder itself, if it is a link) is checked or followed.  Returns each link the
+    copy goes through, with the place it points to, for the Run Log."""
+    output = None if output_folder is None else _real_folder(Path(output_folder))
+    followed: list[tuple[Path, Path]] = []
+
+    def check(folder: Path, inside: list[str], top: bool = False) -> None:
+        found: list[Path] = []
+        for here, folders, _files in lp.walk(folder, found):
+            if top and here == folder:
+                folders[:] = [name for name in folders if name != DEFAULT_BACKUP_ROOT]
+        if top:                                 # the backups are never copied (prepare_output_dir): never looked at
+            found = [link for link in found if link != folder / DEFAULT_BACKUP_ROOT]
+        for link in sorted(found, key=lambda path: str(path).casefold()):
+            target = _real_path(link)
+            real = _real_folder(link)
+            if any(_inside_or_same(place, real) for place in inside + [_real_folder(link.parent)]):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, a folder the copy would already be inside, so the copy would never end. Nothing "
+                    "was copied. Remove that link and patch again (removing a link does not delete what it "
+                    "points to)."
+                )
+            if output is not None and (_inside_or_same(output, real) or _inside_or_same(real, output)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, the modded output folder or a folder holding it or inside it, so the copy would "
+                    "read what it writes. Nothing was copied. Remove that link and patch again (removing a link "
+                    "does not delete what it points to)."
+                )
+            if not os.path.exists(long_path(link)):
+                raise PatchError(
+                    f"The game folder could not be copied: {link} is a link (a junction or symbolic link) to "
+                    f"{target}, which is not there, so its files would be missing from the copy. Nothing was "
+                    "copied. Put back what it points to, or remove that link, and patch again."
+                )
+            followed.append((plain_path(link), target))
+            check(target, inside + [real])
+
+    check(Path(source_folder), [_real_folder(Path(source_folder))], top=True)
+    return followed
+
+
+def game_folder_entries(source_folder: Path) -> list[Path]:
+    """Every folder and file under the game folder (``source_folder``, a long path), THROUGH its links: a linked
+    folder's files are listed as the game folder's own, under the link's name, and a link to a file as the file.
+    refuse_looping_links must have passed first, so none of them loops.  The game folder's own .vf2_patch_backups is
+    never copied, so it is not entered (nor any link in it followed)."""
+    found: list[Path] = []
+    for here, folders, files in os.walk(source_folder, followlinks=True):
+        if Path(here) == Path(source_folder):
+            folders[:] = [name for name in folders if name != DEFAULT_BACKUP_ROOT]
+            files = [name for name in files if name != DEFAULT_BACKUP_ROOT]
+        found.extend(Path(here) / name for name in folders + files)
+    return found
 
 
 def check_output_dir_refresh_allowed(game_dir: Path, output_dir: Path) -> None:
@@ -2510,6 +2933,13 @@ def prepare_output_dir(
     if output_root == source_root:
         return
     check_output_dir_refresh_allowed(game_dir, output_dir)
+    # Before the refresh empties anything: a link inside the game folder is copied through, but never one back to
+    # it (refuse_looping_links), and each one followed is named in the Run Log.
+    followed = refuse_looping_links(game_dir, output_dir)
+    for link, target in followed:
+        emit_progress(args, f"Copying through a link: {link} is a link (a junction or symbolic link) to {target}; "
+                            "what it points to is copied into the modded folder as real files, and nothing is "
+                            "written there.")
     if output_root.exists() and any(output_root.iterdir()):
         emit_progress(args, f"Refreshing modded output folder from vanilla install: {output_root}")
         for child in output_root.iterdir():
@@ -2517,9 +2947,10 @@ def prepare_output_dir(
                 continue
             kept = child / KEPT_ON_REFRESH[1]
             picks = child / PENDING_EVENTS_ON_REFRESH
-            keep_font = kept.is_dir() and not kept.is_symlink()
-            keep_picks = picks.is_file() and not picks.is_symlink()
-            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not child.is_symlink() \
+            # never through a link (a junction or a symbolic link): a linked folder goes as the link
+            keep_font = kept.is_dir() and not lp.is_link(kept)
+            keep_picks = picks.is_file() and not lp.is_link(picks)
+            if child.name == KEPT_ON_REFRESH[0] and child.is_dir() and not lp.is_link(child) \
                     and (keep_font or keep_picks):
                 # the font chosen with the Tools tab's Unicode Font (vf2_unicode_font): the player's own choice;
                 # Pending Events.dat: events the player has already paid for, still waiting to show
@@ -2536,8 +2967,8 @@ def prepare_output_dir(
 
     output_root.mkdir(parents=True, exist_ok=True)
     normalized_skips = {str(Path(path)) for path in skip_rel_paths}
-    walk_root = long_path(source_root, force=True)
-    for source in walk_root.rglob("*"):
+    walk_root = long_path(source_root)
+    for source in game_folder_entries(walk_root):           # through its links, none looping (checked above)
         rel = source.relative_to(walk_root)
         if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
             continue
@@ -2570,8 +3001,10 @@ def planned_output_game_files(
     planned.update(str(Path(str(check.get("output_file_path") or check["file_path"]))) for check in asset_checks)
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
-        walk_root = long_path(game_dir, force=True)
-        for source in walk_root.rglob("*"):
+        # As prepare_output_dir copies it: through its links, never one back to it.
+        refuse_looping_links(game_dir, output_dir)
+        walk_root = long_path(game_dir)
+        for source in game_folder_entries(walk_root):
             rel = source.relative_to(walk_root)
             if rel.parts and rel.parts[0] == DEFAULT_BACKUP_ROOT:
                 continue
@@ -2656,10 +3089,10 @@ def enforce_modded_exe_name(
 
 
 def count_files(root: Path) -> int:
-    root = long_path(root, force=True)
+    root = long_path(root)
     if not root.is_dir():
         return 0
-    return sum(1 for path in root.rglob("*") if path.is_file())
+    return sum(1 for path in lp.rglob(root, "*") if path.is_file())        # never into a link
 
 
 def manifest_runtime_requirements(
@@ -4619,8 +5052,8 @@ def create_backup(
     backup_targets: dict[str, bool] = {rel_path: True for rel_path in grouped}
     output_backup_paths: set[str] = set()
     if output_dir.resolve() != game_dir.resolve() and output_dir.is_dir():
-        walk_root = long_path(output_dir, force=True)
-        for existing in walk_root.rglob("*"):
+        walk_root = long_path(output_dir)
+        for existing in lp.rglob(walk_root, "*"):           # never into a link (vf2_long_paths.walk)
             if not existing.is_file():
                 continue
             rel_path = str(existing.relative_to(walk_root)).replace("\\", "/")
@@ -4820,6 +5253,9 @@ def apply_manifest(args: argparse.Namespace) -> int:
         manifest = read_json(manifest_path)
         output_dir = game_dir if reconfigure_output else resolve_apply_output_dir(args, game_dir, manifest)
         settings, enabled_settings = resolve_enabled_settings(manifest, args)
+        picture_note = picture_size_off_note(args, manifest, settings, enabled_settings)
+        if picture_note:
+            emit_progress(args, picture_note)
         patches = manifest_patches(manifest, settings, enabled_settings)
         assets = manifest_asset_patches(manifest, settings, enabled_settings)
         post_asset_patches = manifest_post_asset_patches(manifest, settings, enabled_settings)
@@ -4959,15 +5395,19 @@ def apply_manifest(args: argparse.Namespace) -> int:
         kept_sharp_picture_fit = read_sharp_picture_fit(output_dir)
         kept_sharp_picture_style = read_sharp_picture_style(output_dir)
         kept_sharp_picture_strength = read_sharp_picture_strength(output_dir)
+        kept_sharp_picture_hd = read_sharp_picture_hd(output_dir)
         sharp_picture_fit_for(args)   # an unknown fit is refused before anything is written
         sharp_picture_style_for(args)   # and an unknown style
         sharp_picture_strength_for(args)   # and a Strength off the steps
+        sharp_picture_hd_for(args)   # and an HD scale other than 0, 2 or 4
         kept_check_logs = read_check_logs(output_dir)
         check_logs_choice(args, kept_check_logs)   # an unknown choice is refused before anything is written
         kept_content_filters = read_content_filters(output_dir)
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         kept_replace_percent = read_more_events_replace_percent(output_dir)
         more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
+        kept_save_folder = read_save_folder_choice(output_dir)
+        kept_save_folder_logs = read_save_folder_logs(output_dir)
         if not args.dry_run:
             skip_copy_paths = {
                 str(check.get("target_file_path") or check["file_path"])
@@ -5018,7 +5458,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
                                     *_skin_tone_preference_backup_paths(output_dir, enabled_settings),
                                     *_sharp_picture_backup_paths(output_dir, enabled_settings),
                                     *_check_logs_backup_paths(output_dir, enabled_settings),
-                                    *_custom_events_backup_paths(output_dir, enabled_settings)),
+                                    *_custom_events_backup_paths(output_dir, enabled_settings),
+                                    save_folder_choice_path()),
             )
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
@@ -5108,7 +5549,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
             write_sharp_picture_fit(args, output_dir, enabled_settings, process_log, kept_sharp_picture_fit,
-                                kept_sharp_picture_style, kept_sharp_picture_strength)
+                                    kept_sharp_picture_style, kept_sharp_picture_strength, kept_sharp_picture_hd,
+                                    emit=lambda line: emit_progress(args, line))
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
@@ -5157,8 +5599,18 @@ def apply_manifest(args: argparse.Namespace) -> int:
             ),
             enforced_exe_name or DEFAULT_EXE_NAME,
         )
+        if not args.dry_run:
+            keep_save_folder_choice(output_dir, kept_save_folder, process_log)
+            keep_save_folder_logs(output_dir, kept_save_folder_logs, process_log)
+        # Where this copy's game saves (vf2_save_folder): the root its kept choice names, else the Documents folder
+        # Windows reports (it may be redirected, to OneDrive say), + LDW + the exe's name cut at its FIRST dot, as the
+        # game's own MakePath builds it.
         save_folder_name = manifest_output_save_folder_name(manifest, modded_exe_name)
-        save_dir = Path.home() / "Documents" / "LDW" / save_folder_name
+        kept_root = (save_folder_resolver.parse_choice(kept_save_folder).root
+                     if kept_save_folder is not None else None)
+        save_root = kept_root or save_folder_resolver.documents_folder()
+        save_dir = (save_root / save_folder_resolver.LDW / save_folder_resolver.exe_stem(modded_exe_name)
+                    if save_root is not None else "")
         # Report what took effect, not what was ticked: a setting whose every
         # record needs an unticked prerequisite changed nothing.
         settings_report = effective_settings_report(manifest, settings, enabled_settings)
@@ -5546,7 +5998,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sharp Full Screen Picture (AI 4K Filter): the picture's shape kept with black bars at the sides (bars, "
              "the default) or stretched to the whole screen (stretch); used only while sharp_picture is enabled. When "
              "omitted, the folder's own choice is kept. (The window's Upscaling tab enables sharp_picture with "
-             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.)",
+             "--sharp-picture-style pixel-sharp for Stretch to Screen with the AI 4K Filter off.) While a patch "
+             "sharp_picture needs (Fix Vanilla Game Bugs) is off, nothing of it is installed, the picture keeps its "
+             "shape (Off), and the log says so.",
     )
     apply_cmd.add_argument(
         "--sharp-picture-style",
@@ -5564,6 +6018,16 @@ def build_parser() -> argparse.ArgumentParser:
              "the original pixel art, higher is smoother (more AI look); 50 is the default. Written as Strength= in "
              "\"Sharp Picture.ini\"; used only while sharp_picture is enabled. When omitted, the folder's own choice "
              "is kept.",
+    )
+    apply_cmd.add_argument(
+        "--sharp-picture-hd",
+        type=int,
+        choices=SHARP_PICTURE_HD_SCALES,
+        default=None,
+        help="HD Graphics (the Upscaling tab): 0 Disabled (the default), 2 or 4: the game drawn on the graphics card "
+             "with its art made 2x or 4x, written as HDScale= in \"Sharp Picture.ini\" with the art for that scale; "
+             "used only while sharp_picture is enabled (it needs Fix Vanilla Game Bugs). When omitted, the folder's "
+             "own choice is kept.",
     )
     apply_cmd.add_argument(
         "--check-logs-automatically",

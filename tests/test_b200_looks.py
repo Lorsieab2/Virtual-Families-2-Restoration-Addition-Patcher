@@ -104,19 +104,27 @@ def test_the_rows_and_their_records():
     gender, orig = rows["change_sex_and_gender"], rows["original_looks"]
     assert gender["label"] == "Change Sex and Gender Presentation" and gender["default"] is False
     assert orig["label"] == "Original Looks" and orig["default"] is True
+    # Neither needs Cheat Upgrades (the owner, 2026-12-13, #28): Fix Vanilla Game Bugs' DLL starts both, so Change
+    # Appearance (Details Screen Upgrades) has Change sex..., Gender presentation and Reset to original.
     for row in (gender, orig):
-        assert row["category"] == "optional" and "**Needs Cheat Upgrades" in row["description"]
+        assert "**Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL)" in row["description"]
+        assert "Needs Cheat Upgrades" not in row["description"]
+        assert "Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades)" in row["description"]
+    # Under Main Patches, as Virtual Families 1's row (the owner, 2026-12-13, #29); Original Looks stays Optional.
+    assert gender["category"] == "main" and orig["category"] == "optional"
     assert "Off by default and in Select All; Owner's Defaults ticks it" in gender["description"]
     assert "original_looks" in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert "change_sex_and_gender" not in exporter.FINAL_PLAYTEST_DEFAULT_ON_SETTINGS
     assert {"change_sex_and_gender", "original_looks"} <= exporter.SOURCE_BACKED_OPTIONAL_SETTINGS
     assert exporter.GENDER_INI_TEXT == "[Patches]\r\nChangeSexAndGender=1\r\n"
     assert exporter.ORIGINAL_LOOKS_INI_TEXT == "[Patches]\r\nOriginalLooks=1\r\n"
-    assert exporter.looks_asset_patches(Path("."), None, None, {}) == []          # no Story loader: no records
+    assert exporter.looks_asset_patches(Path("."), None, None, {}) == []          # no Outfit Pictures loader: none
+    assert exporter.looks_asset_patches(Path("."), None, None, {"StoryCheatUpgrades": {}}) == []
     with pytest.raises(ValueError, match="--gender-dll"):
-        exporter.looks_asset_patches(Path("."), None, None, {"StoryCheatUpgrades": {}})
+        exporter.looks_asset_patches(Path("."), None, None, {"OutfitPictures": {}})
     src = (ROOT / "work" / "export_offline_patch_bundle.py").read_text(encoding="utf-8")
-    assert '"requires": ["core_executable", "cheat_upgrades", setting_id],' in src
+    assert '"requires": ["core_executable", "fix_vanilla_game_bugs", setting_id],' in src
+    assert '"cheat_upgrades", setting_id' not in src
     assert "asset_patches.extend(looks_asset_patches(" in src
 
 
@@ -125,11 +133,12 @@ def test_the_records_stage_each_dll_and_its_switch(tmp_path):
     gender, orig = ROOT / "runtime" / "build" / "vf2gender_b200.dll", ROOT / "runtime" / "build" / "vf2origlook_b200.dll"
     if not gender.is_file() or not orig.is_file():
         pytest.skip("build runtime\\native\\build_b200gender.bat and build_b200origlook.bat first")
-    records = exporter.looks_asset_patches(tmp_path, gender, orig, {"StoryCheatUpgrades": {}})
+    records = exporter.looks_asset_patches(tmp_path, gender, orig, {"OutfitPictures": {}})
     files = {r["file_path"].rsplit("/", 1)[1]: r for r in records}
     assert sorted(files) == ["vf2gender.ini", "vf2gender_b200.dll", "vf2origlook.ini", "vf2origlook_b200.dll"]
-    assert files["vf2gender_b200.dll"]["requires"] == ["core_executable", "cheat_upgrades", "change_sex_and_gender"]
-    assert files["vf2origlook.ini"]["requires"] == ["core_executable", "cheat_upgrades", "original_looks"]
+    assert files["vf2gender_b200.dll"]["requires"] == ["core_executable", "fix_vanilla_game_bugs",
+                                                       "change_sex_and_gender"]
+    assert files["vf2origlook.ini"]["requires"] == ["core_executable", "fix_vanilla_game_bugs", "original_looks"]
     assert all(r["remove_when_disabled"] for r in records)
 
 
@@ -141,6 +150,28 @@ def test_owners_defaults_ticks_both_and_select_all_leaves_gender_off():
         assert setting_id not in gui.OWNERS_DEFAULT_OFF_SETTING_IDS
     assert "change_sex_and_gender" in gui.SELECT_ALL_OFF_SETTING_IDS
     assert "original_looks" not in gui.SELECT_ALL_OFF_SETTING_IDS
+
+
+def test_the_outfits_dll_starts_them_without_cheat_upgrades():
+    # The owner, 2026-12-13, #28: vf2outfits_b200.dll (Fix Vanilla Game Bugs) starts both, after Details Screen
+    # Upgrades (Change Appearance asks for their exports when it is used), Original Looks first, as the Story DLL does.
+    outfits = (NATIVE / "b200outfits" / "b200outfits.cpp").read_text(encoding="utf-8")
+    startup = outfits[outfits.index("B200Outfits_Startup() {"):outfits.index("bool on = SettingOn();")]
+    calls = ('StartFixCompanion(L"vf2upgrades_b200.dll", "B200Upgrades_Startup");',
+             'StartFixCompanion(L"vf2origlook_b200.dll", "B200OrigLook_Startup");',
+             'StartFixCompanion(L"vf2gender_b200.dll", "B200Gender_Startup");')
+    for call in calls:
+        assert startup.count(call) == 1
+    assert startup.index(calls[0]) < startup.index(calls[1]) < startup.index(calls[2])
+    # Loaded twice (the Story DLL too, with Cheat Upgrades): each startup installs once.
+    gender = (NATIVE / "b200gender" / "b200gender.cpp").read_text(encoding="utf-8")
+    orig = (NATIVE / "b200origlook" / "b200origlook.cpp").read_text(encoding="utf-8")
+    assert "B200Gender_Startup() {\n    if (gInstalled) return 1;" in gender.replace("\r\n", "\n")
+    assert "B200OrigLook_Startup() {\n    if (gInstalled) return 1;" in orig.replace("\r\n", "\n")
+    # Change Appearance looks them up by name when used, never at its own startup.
+    upgrades = (NATIVE / "b200upgrades" / "b200upgrades.cpp").read_text(encoding="utf-8")
+    assert 'Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex")' in upgrades
+    assert 'Export(L"vf2origlook_b200.dll", "B200OrigLook_Get")' in upgrades
 
 
 def test_the_story_dll_loads_them_and_the_release_builds_them():
@@ -498,7 +529,7 @@ int main(int, char **argv) {
     // the file cannot be written: nothing is changed
     char path[MAX_PATH + 80];
     DataPath(1, "Gender Presentation", ".dat", path, sizeof(path));
-    HANDLE lock = CreateFileA(path, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+    HANDLE lock = vf2_long_CreateFile(path, GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
     CHECK(lock != INVALID_HANDLE_VALUE);
     CHECK(B200Gender_SetPresentation(1, 1) == 0 && B200Gender_Presentation(1) == 0);
     CHECK(B200Gender_ChangeSex(0) == 0 && *(int *)(Vill(0) + LOOKS_VILLAGER_GENDER) == 0);
@@ -539,17 +570,27 @@ def _build(tmp: Path, source: str, name: str) -> Path:
     return exe
 
 
-def _run(tmp_path, test: str, source: Path, name: str, done: str):
+def _run(tmp_path, test: str, source: Path, name: str, done: str, deep: bool = False):
+    """The harness over a save folder: tmp_path's "saves", or (deep) one so deep that the game's save path stays under
+    MAX_PATH but every file below it is past it (260), each read and written by its long form
+    (runtime/native/common/long_path.h). Before it the ANSI calls failed there (ERROR_FILENAME_EXCED_RANGE): no look
+    was ever kept. The folder is returned by its long form when it is deep, so the test reads it whatever the machine's
+    long-path setting."""
     exe = _build(tmp_path, test.replace("@SOURCE@", source.as_posix()), name)
     saves = tmp_path / "saves"
-    saves.mkdir()
+    if deep:
+        from b200_time_emu import deep_folder
+        saves = Path(deep_folder(str(saves)))
+        assert len(str(saves / "Virtual Families 2 - Save 21.ldw")) < 260
+    Path("\\\\?\\" + str(saves)).mkdir(parents=True)
     r = subprocess.run([str(exe), str(saves) + "\\"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and done in r.stdout, r.stdout + r.stderr
-    return saves
+    return Path("\\\\?\\" + str(saves)) if deep else saves
 
 
-def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
-    saves = _run(tmp_path, ORIG_TEST, NATIVE / "b200origlook" / "b200origlook.cpp", "orig", "origlook: ok")
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_original_looks_keeps_follows_folds_and_resets(tmp_path, deep):
+    saves = _run(tmp_path, ORIG_TEST, NATIVE / "b200origlook" / "b200origlook.cpp", "orig", "origlook: ok", deep)
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Original Looks"
     # the other family's file and the unreadable one, set aside (the new family's is written at its next 2 s)
     assert sorted(p.name for p in data.iterdir()) == [
@@ -562,8 +603,9 @@ def test_original_looks_keeps_follows_folds_and_resets(tmp_path):
         b"VFP ORIGINAL LOOKS 1\r\nGame: VF2\r\nFounder: 416E6E204C6565\r\nFounder look: 1 3 4\r\n")     # renamed before Cyd's family
 
 
-def test_change_sex_and_gender_presentation(tmp_path):
-    saves = _run(tmp_path, GENDER_TEST, NATIVE / "b200gender" / "b200gender.cpp", "gender", "gender: ok")
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_change_sex_and_gender_presentation(tmp_path, deep):
+    saves = _run(tmp_path, GENDER_TEST, NATIVE / "b200gender" / "b200gender.cpp", "gender", "gender: ok", deep)
     data = saves / "Virtual Families 2 Patcher" / "Save 1" / "Data"
     assert sorted(p.name for p in data.iterdir()) == ["Gender Presentation", "Sex Changes"]
     assert (data / "Sex Changes" / "Sex Changes - Save 1.txt").read_bytes() == b"M\tF\tBob\r\nF\tM\tBob\r\nF\tM\tAnn\r\n"

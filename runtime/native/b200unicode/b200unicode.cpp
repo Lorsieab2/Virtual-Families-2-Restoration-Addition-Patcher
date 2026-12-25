@@ -38,6 +38,7 @@
 #include "b200words.h"         // without icu.dll: the ICU word lists for Thai, Lao, Khmer and Burmese
 #include "b200name_limit.h"    // kNameBoxBytes: the one name limit (src/vf2_game_text.py)
 #include "b200names_file.h"     // the Names file: header, CRC-32, one record (also read by the Family History DLL)
+#include "../common/save_layout.h"   // where the Names file is read and written (the one native router)
 
 // ================================================================ SDL (SDL2.dll / SDL2_image.dll, as the game links)
 struct SDL_PixelFormat {
@@ -683,11 +684,30 @@ static SDL_Surface *Tinted(SDL_Surface *src, unsigned color) {
     return dst;
 }
 
+// HD Graphics (vf2sharp_b200.dll's renderer, the Virtual Villagers Fun Patcher's) sees only the game's own SDL calls;
+// a surface this file frees with SDL directly it is told of first, through VV's VvfpHdOffscreen export (op 3: the
+// surface is freed), so a picture SDL makes next at the same address is never taken for the old one. Looked up once
+// that DLL is loaded (it is loaded by vf2outfits_b200.dll at the game's start); no DLL is loaded for it.
+typedef void (__stdcall *HdOffscreenFn)(int op, void *surface, void *target, const int *args);
+
+static HdOffscreenFn HdOffscreen() {
+    static bool found;
+    static HdOffscreenFn fn;
+    if (!found) {
+        HMODULE sharp = GetModuleHandleW(L"vf2sharp_b200.dll");
+        if (!sharp) return 0;
+        found = true;
+        fn = (HdOffscreenFn)(void *)GetProcAddress(sharp, "VvfpHdOffscreen");
+    }
+    return fn;
+}
+
 // The font's tint cache (ldwFontImpl +41Ch: nodes { colour, surface, next }): every cached copy remade from the sheet.
 static void RebuildTints(unsigned impl, SDL_Surface *sheet) {
     for (unsigned *node = *(unsigned **)(impl + 0x41C); node; node = (unsigned *)node[2]) {
         SDL_Surface *fresh = Tinted(sheet, node[0]);
         if (!fresh) continue;
+        if (HdOffscreenFn hd = HdOffscreen()) hd(3, (void *)node[1], 0, 0);   // before the free (see above)
         SdlFree((SDL_Surface *)node[1]);
         node[1] = (unsigned)fresh;
     }

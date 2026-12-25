@@ -35,6 +35,22 @@ What the patcher does
 - Supports Dry Run / Validate Only, which validates that the patcher's working
   and does not actually change or write files.
 - Provides restore support for backups created by the patcher.
+- Opens every file the patcher and its Tools tab's save tools read, write,
+  list, copy, move or delete in Windows' extended-length form (\\?\...),
+  whatever its length, so a save folder or backup deeper than 260 characters
+  still works without turning on long paths in Windows. The paths shown and
+  logged stay the ordinary ones. Delete Player Slot hands its files to the
+  Windows Recycle Bin by their ordinary paths; a file whose path is 260
+  characters or more cannot go there, so it is left where it is, never
+  deleted for good, and listed in the message and the Run Log.
+  A backup's file whose place in it would be 260 characters or more is kept
+  under a short name in the backup's "Long Paths (Fun Patcher)" folder, its
+  own place named in that folder's "Long Paths Index.txt" (as the Virtual
+  Villagers Fun Patcher's src/vv_save_backup.py keeps it). Restore Saves puts
+  it back at its own place, and the Backups window, the backup's Game Speed,
+  Delete Player Slot, Copy and Move Player Slot, Repair and Revive read it
+  there. An index line that names another folder, a place outside the save
+  folder or a missing file is ignored.
 
 What the patcher does not do
 ----------------------------
@@ -251,7 +267,10 @@ Changelog
   their cause, children who join or leave home, each new generation, renames,
   a new family, Start Over, Evict Family and every Random Event (Email Event or
   Popup Event). The save file itself is not changed. Rename Family adds a
-  Family Renamed record to a slot that already has a log.
+  Family Renamed record to a slot that already has a log. An "Appearance
+  changed" record (a change of looks) is written at the slot's next save, not
+  at the change, as the Virtual Villagers Fun Patcher's: the log never runs
+  ahead of the save.
   Installs vf2history_b200.dll in the Virtual Families 2 Patcher Files folder
   only while the setting is on; it needs executables built with its loader.
 
@@ -269,29 +288,49 @@ Changelog
   Patcher Files folder only while Family Statistics and the Family History log
   are on; the Family History DLL loads it (no executable byte of its own).
 
-- Change Sex and Gender Presentation (an Optional patch, off by default and
-  in Select All; Owner's Defaults ticks it; needs Cheat Upgrades): the Story /
-  Cheat Upgrades page's Change sex... writes the sex the game keeps for the
-  family member picked (and the current generation's Family Tree entries of
-  that person); Gender presentation: use the other sex's look only changes
-  the three draws that read the sex (the house, the Details screen, the
-  Random Event picture). Writes Gender Presentation - Save N.dat (the flag
-  and the birth sex) and appends Sex Changes - Save N.txt in the save slot's
-  Virtual Families 2 Patcher\Save N\Data folder, and an Appearance changed
-  record with the Family History log on. Installs vf2gender_b200.dll and
-  vf2gender.ini in the Virtual Families 2 Patcher Files folder only while
-  it and Cheat Upgrades are on; the Story / Cheat Upgrades DLL loads it (no
-  executable byte of its own). Not yet tested in a running game.
+- Change Sex and Gender Presentation (a Main patch since the owner's answer
+  of 2026-12-13, as in Virtual Families 1's patcher; off by default and in
+  Select All; Owner's Defaults ticks it; needs Fix Vanilla Game Bugs, and no
+  Cheat Upgrades since the owner's answer of 2026-12-13): Change Appearance
+  (Details Screen Upgrades) and, with Cheat Upgrades, the Story / Cheat
+  Upgrades page have Change sex..., which writes the sex the game keeps for
+  the family member picked (and the current generation's Family Tree entries
+  of that person); Gender presentation: use the other sex's look only
+  changes the three draws that read the sex (the house, the Details screen,
+  the Random Event picture). Writes Gender Presentation - Save N.dat (the
+  flag and the birth sex) and appends Sex Changes - Save N.txt in the save
+  slot's Virtual Families 2 Patcher\Save N\Data folder, and an Appearance
+  changed record with the Family History log on. Installs vf2gender_b200.dll
+  and vf2gender.ini in the Virtual Families 2 Patcher Files folder only
+  while it and Fix Vanilla Game Bugs are on; the Fix Vanilla Game Bugs DLL
+  starts it, and the Story / Cheat Upgrades DLL loads it too while Cheat
+  Upgrades is on (no executable byte of its own). Not yet tested in a
+  running game.
 
-- Original Looks (an Optional patch, on by default; needs Cheat Upgrades):
-  keeps each family member's first-seen sex, head and body (a look the game
-  itself gives them is kept in it) in Original Looks - Save N.dat in the save
-  slot's Virtual Families 2 Patcher\Save N\Data folder, for the Story /
-  Cheat Upgrades page's Reset to original. Writes nothing to the game except
-  when Reset to original is chosen. A file of another family is renamed
-  aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll and
-  vf2origlook.ini only while it and Cheat Upgrades are on; the Story / Cheat
-  Upgrades DLL loads it. Not yet tested in a running game.
+- Original Looks (an Optional patch, on by default; needs Fix Vanilla Game
+  Bugs, and no Cheat Upgrades since the owner's answer of 2026-12-13): keeps
+  each family member's first-seen sex, head and body (a look the game itself
+  gives them is kept in it) in Original Looks - Save N.dat in the save
+  slot's Virtual Families 2 Patcher\Save N\Data folder, for Reset to
+  original in Change Appearance (Details Screen Upgrades) and, with Cheat
+  Upgrades, on the Story / Cheat Upgrades page. Writes nothing to the game
+  except when Reset to original is chosen. A file of another family is
+  renamed aside (.other-N.dat), never deleted. Installs vf2origlook_b200.dll
+  and vf2origlook.ini only while it and Fix Vanilla Game Bugs are on; the
+  Fix Vanilla Game Bugs DLL starts it, and the Story / Cheat Upgrades DLL
+  loads it too while Cheat Upgrades is on. Not yet tested in a running game.
+- Random Events Scale With Money (an Optional patch, off by default and in
+  Owner's Defaults; needs the Family History log): a Random Event's money
+  gain or loss becomes the game's own amount plus a tenth of the family's
+  money, never less than the game's own; More Events are scaled the same
+  way, except an amount their words fix (a price a button names, a coin, a
+  small thank-you, loose change, a late fee, ice cream after a lost game),
+  Custom Events are not. Writes no file while the game runs and keeps
+  nothing in the save. Installs vf2moneyevents_b200.dll and
+  vf2moneyevents.ini only while it and the Family History log are on; the
+  Family History DLL loads it (no executable byte of its own). Its pins are
+  not yet proved on the game's executable, so no release ships it yet. Not
+  yet tested in a running game.
 - Check logs automatically (Tools tab; on by default; needs the Family History
   log): writes vf2checklogs.ini in the Virtual Families 2 Patcher Files folder
   (the setting, the Python that runs the patcher and the patcher's folder;
@@ -305,11 +344,65 @@ Changelog
   patcher folder has moved, nothing is started. Not yet tested in a running
   game. Check Saves & Logs only reads; Repair Saves & Logs refuses while the
   game runs and backs up first.
+- The read-only reconciliation (every window that picks a family: Check and
+  Repair Saves & Logs, Rename Family, Copy / Move / Delete Player Slot, Last
+  Names, Skin Tones, Game Speed, the Family Tree Maker): reads Virtual
+  Families 2<N>.ldw and its previous save (N+20; never Backups), the Family
+  History log, the Names and Sex Changes files, and
+  writes one file, its report: Virtual Families 2 Patcher\Save <N>\Logs\
+  Reconciliation\Virtual Families 2 Reconciliation - Save <N>.txt (through a
+  temporary file beside it, replaced whole each time). Copy / Move / Delete
+  Player Slot only read (no report). The save, its copies and every log are
+  never changed.
+- Its questions, asked in Repair Saves & Logs (Answer the questions... and
+  Answered questions...): when you press Repair, each answer other than "Don't
+  know" is kept, changed or cleared in one file, Virtual Families 2
+  Patcher\Save <N>\Data\Log Checks\Virtual Families 2 Log Decisions - Save
+  <N>.json (through a temporary file beside it; one that cannot be read is
+  moved beside itself as <name>.unreadable, never written over), and the Run
+  Log lists each; a name given back is kept there too, as an answered_alias
+  entry. Every answer kept, changed or cleared is also written in a Repaired
+  record at the end of the slot's Family History log (game closed). "<name> is
+  right (give the name back)" (since 2026-12-14, as the Virtual Villagers
+  patcher; game closed; backup first, "(before last names)"): a living family
+  member at home gets the name back in the save, the Names and Last Names
+  files, the Family History log (each line naming them with their looks, and
+  one Renamed record), the Up to 28 Children, Revive and Skin Tones files and
+  the Family Tree Maker's files; anyone else in the Family History log (never
+  a Death or Left Home record) and, in the save, only as the father's or
+  mother's name in each living child's record at home, and as the father a
+  living mother at home is expecting by, where these name them (with the
+  Up to 28 Children and other data files re-matched to the save; an "In the
+  save" line per field in their Renamed record); only then are the answers
+  kept, and a failure puts every file back and keeps no answer. The "Babies
+  lost with their mother" row's question (asked when only the Family History
+  log hints that a mother died expecting, or namesakes share her name and
+  looks): "Yes" adds her Death record's Nursing line and a Lost before birth
+  record after it to the Family History log, as Repair Saves & Logs does
+  (backup first, game closed), and only then is the answer kept in the file
+  above; "Don't know" writes nothing. Every other answer leaves the save and
+  its previous save unchanged.
 - Repair Saves & Logs' Give last names to everyone in the family tree (only
   when ticked; game closed; backup first) writes the new names into the save,
   the Names and Last Names files, the Family History log, the Up to 28
   Children, Revive and Skin Tones files and the Family Tree Maker's files of
   that family. No log record is dropped.
+- Repair Saves & Logs' Restore names the Details screen cut short and Number
+  duplicate names (only when ticked, or when the Family Tree Maker's Number
+  duplicate names asks and you click OK; game closed; backup first) rename
+  those family members in the save, the Names and Last Names files, the
+  Family History log (a Renamed record each), the Up to 28 Children, outfit
+  pictures, Revive and Skin Tones files (re-matched to the changed save) and
+  the Family Tree Maker's files of that family. Every Repair, after its
+  backup (made even when nothing is ticked, or nothing is left to do; refused
+  if the game was started meanwhile), also adds every number then in use to
+  the slot's Number Names file (never a file that is not the patcher's, nor
+  one behind a link). Its tick Number family
+  members who share a name automatically, when changed, rewrites only the
+  "auto" line of that same file, after the backup (made even when that tick
+  is the only change, as every Repair; the numbers it keeps are kept; refused
+  while the game runs, or when a link is on the way to the file).
+  Every repair is also written to the patcher's Run Log.
 
 - Last Names (an Optional patch, on by default; after B210, needs the
   executables rebuilt with the .vf2lnam loader): babies get the family name
@@ -324,6 +417,18 @@ Changelog
   Installs vf2lastnames_b200.dll and vf2lastnames.ini in the Virtual Families
   2 Patcher Files folder only while Last Names is on; the executable's own
   .vf2lnam loader loads it, right after the Family History DLL.
+
+- Number Duplicate Names Automatically (an Optional patch, off by default;
+  Owner's Defaults and Select All tick it; needs Last Names): a baby named like a living family member is numbered the
+  moment it is conceived, right after its last name ("Chip Kenobi" is born
+  "Chip Kenobi II"), never with a number given before. Every number given is
+  added to Virtual Families 2 Patcher\Save N\Data\Number Names in the save
+  folder (written through a temporary file beside it); a new family's file is
+  moved aside, never deleted. A name that already ends in a numeral, or a
+  numbered name longer than 18 bytes, is left as it is. Not yet tested in a
+  running game. Installs vf2numbers_b200.dll and vf2numbers.ini in the
+  Virtual Families 2 Patcher Files folder only while it and Last Names are on;
+  the Last Names DLL loads it (no executable byte of its own).
 
 - Skin Tones (an Optional patch, off by default and in Select All; Owner's
   Defaults ticks it; held out of B210, offered again in the next release):
@@ -384,6 +489,29 @@ Changelog
   calls them (no byte of the game or of SDL2.dll is written), and sets SDL's
   event filter for the bar clicks. vf2fsmouse_b200.dll asks it where the
   picture is. Game files, art and saves are untouched.
+
+- Virtual Families 2 Patcher Files\Sharp Picture.ini also holds, while HD
+  Graphics is 2x or 4x, HDScale=2 or HDScale=4 (no HDScale line when HD
+  Graphics is Disabled).
+- Virtual Families 2 Patcher Files\HD Art\2x or \4x (HD Graphics): only while
+  that file holds HDScale=2 or 4 and the patcher has art for that scale, made
+  again by every run from the patcher's own "Virtual Families 2 Fun Patcher
+  Files\hd_art\<k>x" (only read). It holds listing.json (the art's list,
+  copied), index.txt (one line a picture, for the HD renderer in
+  vf2sharp_b200.dll) and the art of each picture whose file in the patched
+  folder is the one the art was made from (its SHA-256), the patcher's own
+  pictures included: its PNG, copied once its SHA-256 is checked; for a big
+  picture, its .dds (a BC3 copy made when the patcher was built, not at
+  install) when the patcher has one; a picture shipped in parts, stitched and
+  saved whole as one PNG; and a sheet too big to load whole, cut at install
+  into tile files, <name>.tile<row>_<column>.png. A picture the patched folder
+  does not have, or has changed, keeps the game's own art. Whatever the folder
+  held before is removed first.
+- HD Graphics Disabled, Sharp Full Screen Picture or Fix Vanilla Game Bugs
+  unticked, or no art for that scale: the run removes Virtual Families 2
+  Patcher Files\HD Art\2x and \4x, then the HD Art folder when it is empty;
+  changing the scale removes the other scale's folder. HD Art is not in the
+  run's backup: every run makes it again.
 
 - Scrollable Item Slots (like the Decorate tab) (an Optional patch, on by
   default and in Owner's Defaults; needs Fix Vanilla Game Bugs). The owner,
@@ -574,12 +702,31 @@ Changelog
   setting is written. Code: vf2_backup_details.py,
   vf2_backup_details_window.py. No live test.
 
+- Write Family Roster (Tools tab, and the Family Tree Maker's Tools menu):
+  writes, only when asked, one text file listing the family members living
+  at home in one save (only the living, as the Virtual Villagers patcher's
+  Village Population roster; the dead, those who left home or the house and
+  babies not yet born stay in the logs and on the family tree):
+  Virtual Families 2 Patcher\Save N\Logs\Family Roster\Family Roster.txt,
+  256 people a file (Family Roster 2.txt and so on; higher-numbered files a
+  larger family left are deleted). It reads the save, the Names, Skin Tones
+  and Children files and the Family History log, and writes nothing else.
+  Each file goes to a .tmp file first and is moved over the old one, so a
+  failed write leaves the old roster as it was. Each write is a Run Log line.
+  Code: vf2_family_roster.py. No live test.
+
 - Copy Player Slot (Tools tab, after B204): copies one family into an empty
   save slot of the same save folder under a new name, with everything kept for
   it: the save, the game's previous save (slot + 20), the Up to 28 Children and
   outfit pictures files (Virtual Families 2 Patcher Data\Children and
   \Outfits), and Virtual Families 2 Patcher\Save N (the Family History log and
-  the Family Tree Maker's tree file; not its pictures, which it makes again).
+  the Family Tree Maker's tree file; not its pictures, which it makes again,
+  nor its Logs\Reconciliation report, written again when a family window
+  shows the slot; the Run Log says it was left out). Not copied either: the
+  Choose Time Skip Amount time skip under way (Virtual Families 2 Patcher
+  Data\Time Skip\<save file>.dat), which goes on in the old slot while the
+  copy starts with none, so it is never lived or paid for twice; the message
+  and the Run Log name it. Move and Delete take it with the slot.
   The new name goes into the copied save and the slot menu, and the settings
   file marks the slot in use. Each Children and Outfits file is re-keyed to the
   copied save's hash and size, so its DLL uses it for the copy; the log's first
@@ -592,7 +739,10 @@ Changelog
   file and is read back; any failure puts the folder back as it was. No other
   slot is touched. Code: vf2_copy_slot.py. No live test.
   Its Move choice moves the family itself, renaming every file of its slot to
-  the other slot's names (backed up first as "Backup <date> (before move)");
+  the other slot's names (backed up first as "Backup <date> (before move)"),
+  but its Logs\Reconciliation report, which goes to the Recycle Bin after the
+  move (never deleted for good; a path of 260 characters or more stays and is
+  listed), with its folder when empty, and the Run Log says so;
   only the slot number changes inside a log's first line and a tree file, and
   the newest Family History file gets one "Family Moved" record (the old and
   new slot). Code: vf2_move_slot.py. No live test.
@@ -931,6 +1081,22 @@ Changelog
   objects, the B210 executables and in a harness; never tested in a running
   game; needs the executables rebuilt.
 
+- After B212 (Custom Save Folder; the Tools tab's Save Folder...; the same
+  approach as the Virtual Villagers and Virtual Families 1 patchers): each
+  patched copy may keep its saves in a folder the player picks, which stands
+  in for Documents; the game makes LDW\<game name> inside it. Every patch
+  installs VF2 Save Folder.dll (the Virtual Villagers patcher's companion,
+  copied byte for byte) in the Virtual Families 2 Patcher Files folder. Only
+  the Save Folder window writes the copy's choice, VF2 Save Folder.txt, there;
+  patching again keeps it unchanged, and no file means Documents. The
+  executable's theGame::Init wrapper loads the DLL first of all the companion
+  DLLs, only when the choice file is there. The DLL makes the folder stand in
+  for Documents in every Documents lookup of the game (in memory); a folder
+  that cannot be used means Documents for that session, said once. The
+  executable file is never changed by it. Switching copies every file and
+  checks it (size and SHA-256); the originals stay. Not built here yet and
+  never tested in a running game; needs the executables rebuilt.
+
 - After B210 (Fix Vanilla Game Bugs, the window and the mouse; a port of the
   Virtual Families 1 Fun Patcher's #116): a maximized or full screen game
   window that comes back from the taskbar or an alt-tab no longer shows a
@@ -1105,6 +1271,37 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   Virtual Families 2 Patcher Data\Custom Events\Written Events.dat, so
   patching never removes them. Only the Custom Events DLL changes; tested
   with its own tests; never tested in a running game.
+
+- Next release (Family Event Packs, a new row; the owner, 2026-12-14: "the
+  packs get their own row like VV's: off by default, and Owner's Defaults
+  and Select All tick it"): More Events' family-friendly packs, Families
+  of Every Kind and Names, Coming Out and Presentation (28 events, adapted
+  from the owner's anthology in the Virtual Villagers patcher), come only
+  with this row. It needs More Events. The patcher writes
+  FamilyEventPacks=1 in "More Events.ini" while it is on; the Custom
+  Events DLL marks each pack event in its table and, without that line,
+  keeps every one of them out, as a ticked Content Filter keeps an event
+  out: never drawn, never listed by Pick an Event, never played from a
+  pick made before. Nobody is ever renamed: eight name events show a new
+  name ({chosen}, the event's Chosen: line saying of which sex), drawn
+  once when the event starts from the game's own first names (built into
+  the DLL), one no family member has (a sex the DLL cannot know counts as
+  male, as in Virtual Villagers), the same on every line; with Last Names
+  on, a last name after it: the person's own, the spouse's for the
+  spouse's new name, one of Last Names' list for a coworker's or a
+  teacher's; text only, never written to the save or the Names file. Five
+  can dress their family member in the other sex's style (the gender
+  presentation; the recorded sex never changes), only while Change Sex and
+  Gender Presentation is installed and started (If: presentation
+  available); otherwise another outcome of that choice comes, and Content
+  Filter F27 drops those outcomes. One (A Bold New Hair Color, If: hair
+  available) gives the person a new hairstyle: any other head row of the
+  game's own, as the store's Change Appearance writes it, with Original
+  Looks, the Family Tree, Revive, Last Names and the Family History told
+  (the game has no separate hair color); Content Filter F27 drops those
+  outcomes too, as Virtual Villagers tags its own. Only the Custom Events
+  DLL and the patcher change; tested with their own tests; never tested in
+  a running game.
 
 Have fun! -Lorsieab2 :)
 

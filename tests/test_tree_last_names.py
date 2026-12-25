@@ -117,7 +117,7 @@ def test_check_lists_it_as_an_addition_unticked_and_the_close_time_check_never_a
     assert fix.addition and fix.default is False and fix.title == "Give last names to everyone in the family tree"
     assert "Family tree (last names)" in result.text and "have no last name" in result.text
     asked = []
-    assert cc.fixes(result) == [f for f in result.repairs if not f.addition]
+    assert cc.fixes(result) == [f for f in result.repairs if not f.addition and not f.renames]
     outcomes = cc.check_after_close(folder, 0, ask=lambda t: asked.append(t) or False, tell=lambda *a, **k: None,
                                     processes=Processes())
     assert all("Give last names" not in q for q in asked) and outcomes[0][0] == 1
@@ -257,7 +257,9 @@ def test_the_looks_files_follow_the_renames_when_that_module_is_there(folder, mo
     before = (folder / r.save_file_name(1)).read_bytes()
     lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
     assert looks.read_bytes() == b"new"
-    assert seen[-1][:3] == (folder, 1, before) and seen[-1][3] == (folder / r.save_file_name(1)).read_bytes()
+    # (the check after the repair plans Number duplicate names, whose renames carry the looks files too)
+    after = (folder / r.save_file_name(1)).read_bytes()
+    assert any(s[:3] == (folder, 1, before) and s[3] == after for s in seen)
 
 
 def test_the_real_looks_files_follow_the_renames(folder):
@@ -295,6 +297,39 @@ def test_the_real_looks_files_follow_the_renames(folder):
         assert departed[1][2] == gone, "another look: not her, left"
 
 
+def test_the_head_look_and_sex_changes_files_follow_the_renames(folder):
+    """Head Look and Sex Changes follow the tree's renames as Original Looks does: the living by slot and name, the
+    renamed dead (slot -1) by their kept look, and a Sex Changes line by its one certain new name."""
+    import vf2_game_text as game_text
+    import vf2_looks_files as lf
+    import vf2_sex_changes as sc
+    save = folder / r.save_file_name(1)
+    people_before, founder_before = lf._names(save.read_bytes())
+    slot = next(k for k, n in people_before.items() if n)
+    jess = person(folder, "Jessiana")
+    gone = b"Jessiana".hex().upper()
+    head = lf.path(folder, 1, "Head Look")
+    head.parent.mkdir(parents=True, exist_ok=True)
+    head.write_bytes(f"VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: {founder_before.hex().upper()}\r\n"
+                     f"P {slot} {people_before[slot].hex().upper()} 2\r\n"
+                     f"P -1 {gone} 1 L 1 {jess.head} {jess.body}\r\n".encode("ascii"))
+    sex = sc.path(folder, 1)
+    sex.parent.mkdir(parents=True, exist_ok=True)
+    sex.write_bytes(b"F\tM\t" + people_before[slot] + b"\r\nM\tF\tJessiana\r\n")
+    new_jess = T.suggest(folder, 1).renamed[key(jess)]
+    lt.repair(folder, 1, {"tree_last_names"}, processes=Processes(), now=NOW)
+    people_after, founder_after = lf._names(save.read_bytes())
+    book = names.Book(folder)
+    text = head.read_bytes().decode("ascii")
+    assert f"Founder: {founder_after.hex().upper()}\r\n" in text
+    assert f"P {slot} {people_after[slot].hex().upper()} 2\r\n" in text
+    dead = [line.split(" ") for line in text.split("\r\n") if line.startswith("P -1 ")]
+    assert book.full(1, bytes.fromhex(dead[0][2]).decode("utf-8")) == new_jess
+    lines = sex.read_bytes().split(b"\r\n")
+    assert lines[0] == b"F\tM\t" + people_after[slot]
+    assert book.full(1, game_text.decode(lines[1].split(b"\t")[2])) == new_jess
+
+
 def test_refused_while_the_game_runs_and_nothing_changes(folder):
     before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
     with pytest.raises(lt.GameRunning):
@@ -304,9 +339,11 @@ def test_refused_while_the_game_runs_and_nothing_changes(folder):
 
 def test_kinds_are_a_registry_a_new_kind_drops_in(folder, monkeypatch):
     assert [k.id for k in lt.KINDS] == ["reset_values", "end_cut_records", "restore_whole_names", "set_aside",
-                                        "logged_renames", "tree_last_names", "missing_deaths", "revive_records"]
-    assert [k.id for k in lt.KINDS if k.addition] == ["logged_renames", "tree_last_names", "missing_deaths",
-                                                      "revive_records"]
+                                        "lost_babies", "logged_renames", "missing_deaths", "revive_records",
+                                        "cut_names", "tree_last_names", "number_names"]
+    assert [k.id for k in lt.KINDS if k.renames] == ["cut_names", "number_names"]
+    assert [k.id for k in lt.KINDS if k.addition] == ["lost_babies", "logged_renames", "missing_deaths",
+                                                      "revive_records", "tree_last_names"]
     extra = lt.Kind("say_hello", "Say hello", lambda ctx: (ctx.report.add("Hello", "NOTE", "hello."),
                                                             lt.Repair("say_hello", "Say hello"))[1],
                     default=False, addition=True)
@@ -338,7 +375,9 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         index = dialog._vf2_slot_list.curselection()[0]
         info = [i for i in __import__("vf2_rename_family").read_slots(folder)][index]
         checklist = app._repair_logs(dialog, folder, info)
-        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("tree_last_names", False)]
+        # the fixture's namesakes (Brunory, Logino, Lucky): Number duplicate names, ticked when found
+        assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("tree_last_names", False),
+                                                                                ("number_names", True)]
 
         def walk(w):
             for c in w.winfo_children():
@@ -348,7 +387,8 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         assert "Add what older records lack:" in texts
         assert any(t.startswith("Give last names to everyone in the family tree: ") and t.endswith(" found")
                    for t in texts)
-        checklist._vf2_ticks[0][1].set(True)
+        for fix_id, var in checklist._vf2_ticks:
+            var.set(fix_id == "tree_last_names")
         checklist._vf2_start()
         assert "(before repair)" in shown[-1][1]
         assert "Jessiana" not in {p.name for p in people(folder).values()}

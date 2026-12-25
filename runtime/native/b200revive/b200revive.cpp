@@ -27,6 +27,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
+
 // ---------------------------------------------------------------- the host table (the executable's side)
 struct VF2ReviveHost {
     unsigned magic;                     // 'RVH1'
@@ -128,8 +130,8 @@ static bool SameKey(const unsigned char *a, const unsigned char *b) {
 
 // ---------------------------------------------------------------- files
 static bool ReadFileAll(const char *path, unsigned char *buf, unsigned cap, unsigned *got) {
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
-                           FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD size = GetFileSize(h, 0), read = 0;
     bool ok = size != INVALID_FILE_SIZE && size <= cap && ReadFile(h, buf, size, &read, 0) && read == size;
@@ -138,59 +140,76 @@ static bool ReadFileAll(const char *path, unsigned char *buf, unsigned cap, unsi
     return ok;
 }
 
-static bool Exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
+static bool Exists(const char *path) { return vf2_long_GetFileAttributes(path) != INVALID_FILE_ATTRIBUTES; }
+
+// Every path buffer of the file: the router's own (../common/save_layout.h), so its deepest place fits; a path
+// past MAX_PATH (a deep save folder) is read and written by its long form (../common/long_path.h).
+static const unsigned kFilePathCap = VF2_LAYOUT_CAP;
+
+// The Windows error of the last write that failed (logged with it: nothing fails silently).
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize;
 
 static void MakeParents(const char *path) {
-    char dir[MAX_PATH + 64];
+    char dir[kFilePathCap];
     unsigned n = Length(path);
     if (n >= sizeof(dir)) return;
     Copy(dir, path, n + 1);
     for (unsigned i = 3; i < n; ++i) {
         if (dir[i] != '\\') continue;
         dir[i] = 0;
-        CreateDirectoryA(dir, 0);
+        vf2_long_CreateDirectory(dir, 0);
         dir[i] = '\\';
     }
 }
 
-// A temporary file beside it, then a replace, then read back.
-static bool WriteReplace(const char *path, const unsigned char *data, unsigned len) {
-    char tmp[MAX_PATH + 80];
-    unsigned n = Length(path);
-    if (n + 16 >= sizeof(tmp)) return false;
-    Copy(tmp, path, n);
-    Copy(tmp + n, ".revive-tmp", 12);
+static void AppendLog(const char *line);
+static void LogWriteFailed(const char *path, DWORD error);
+
+// A temporary file beside it (or in the older place when its own place in the save's own folder is a link: `link` is
+// the file's own, as Paths gave it; save_layout.h), then a replace, then read back.
+static bool WriteReplace(const char *path, const char *link, const unsigned char *data, unsigned len) {
+    char tmp[kFilePathCap + 32], helperLink[kFilePathCap + 32];
+    WriteError = ERROR_FILENAME_EXCED_RANGE;
+    if (!vf2_layout_temp(path, link, ".revive-tmp", tmp, sizeof(tmp), helperLink, sizeof(helperLink))) return false;
     MakeParents(path);
-    HANDLE h = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, data, len, &written, 0) && written == len && FlushFileBuffers(h);
+    HANDLE h = vf2_long_CreateFile(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
+    WriteSize = len;
+    BOOL ok = vf2_long_write_all(h, data, len, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
-        DeleteFileA(tmp);
+    if (ok && !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
+        WriteError = GetLastError();
+        ok = FALSE;
+    }
+    if (!ok) {
+        vf2_long_DeleteFile(tmp);
         return false;
+    }
+    if (helperLink[0]) {
+        // its temporary file was written in the older place because of a link: the writer says so (save_layout.h)
+        static char note[2 * (kFilePathCap + 32) + 64];
+        AppendLog(vf2_layout_link_note(helperLink, tmp, note, sizeof(note)));
     }
     unsigned got = 0;
     static unsigned char back[sizeof(FileBuffer)];
-    return ReadFileAll(path, back, sizeof(back), &got) && got == len && Same(back, data, len);
+    if (!ReadFileAll(path, back, sizeof(back), &got)) { WriteError = GetLastError(); return false; }
+    if (got == len && Same(back, data, len)) return true;
+    WriteError = ERROR_INVALID_DATA;                // read back, not what was written
+    return false;
 }
 
-// "<save folder>\Virtual Families 2 Patcher Data\Revive\<save file>.dat" and the save file's own path.
-static bool Paths(int number, char *save, char *sidecar, unsigned cap) {
+// The save file's own path, and its file where the router says it is read and written (../common/save_layout.h):
+// "<save folder>\Virtual Families 2 Patcher Data\Revive\<save file>.dat", or the same name in the save's own
+// "Virtual Families 2 Patcher\Save <S>\Data\Revive". `link` (optional, cap too) gets the link that kept it out of the
+// save's own folder ("" none).
+static bool Paths(int number, char *save, char *sidecar, unsigned cap, char *link = 0) {
     const char *p = Host->savePath(number);
+    if (!p) return false;
     unsigned n = Length(p);
-    if (!p || !n || n + 64 >= cap) return false;
+    if (!n || n + 64 >= cap) return false;
     Copy(save, p, n + 1);
-    unsigned cut = n;
-    while (cut && p[cut - 1] != '\\' && p[cut - 1] != '/') --cut;
-    static const char mid[] = "Virtual Families 2 Patcher Data\\Revive\\";
-    unsigned m = Length(mid);
-    if (cut + m + (n - cut) + 5 >= cap) return false;
-    Copy(sidecar, p, cut);
-    Copy(sidecar + cut, mid, m);
-    Copy(sidecar + cut + m, p + cut, n - cut);
-    Copy(sidecar + cut + m + (n - cut), ".dat", 5);
-    return true;
+    return vf2_layout_place(save, VF2_KIND_REVIVE, sidecar, cap, 0, link, link ? cap : 0) != 0;
 }
 
 // 1 a valid file (entries in out), 0 none, -1 damaged
@@ -219,10 +238,17 @@ static int ReadSidecar(const char *path, unsigned char (*out)[kEntry], unsigned 
     return 1;
 }
 
-static void SetAside(const char *path) {
-    char aside[MAX_PATH + 80];
+// An unreadable file set aside beside itself ("<name>.unreadable-<k>.dat", the first name free): never routed, never
+// over another file, never deleted. True when it moved; when it did not, vf2revive.log says so (the file, Windows'
+// error, and that it was kept where it is: save_layout.h), never silently.
+static bool SetAside(const char *path) {
+    char aside[kFilePathCap + 32];
+    static char note[VF2_LAYOUT_ASIDE_NOTE];
     unsigned n = Length(path);
-    if (n < 4 || n + 24 >= sizeof(aside)) return;
+    if (n < 4 || n + 24 >= sizeof(aside)) {
+        AppendLog(vf2_layout_aside_note(path, ERROR_FILENAME_EXCED_RANGE, note, sizeof(note)));
+        return false;
+    }
     for (unsigned k = 1; k < 1000; ++k) {
         Copy(aside, path, n - 4);
         unsigned m = n - 4;
@@ -234,8 +260,13 @@ static void SetAside(const char *path) {
         do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
         while (d) aside[m++] = digits[--d];
         Copy(aside + m, ".dat", 5);
-        if (!Exists(aside)) { MoveFileExA(path, aside, 0); return; }
+        if (Exists(aside)) continue;
+        if (vf2_long_MoveFileEx(path, aside, 0)) return true;
+        AppendLog(vf2_layout_aside_note(path, GetLastError(), note, sizeof(note)));
+        return false;
     }
+    AppendLog(vf2_layout_aside_note(path, ERROR_ALREADY_EXISTS, note, sizeof(note)));   // no name left
+    return false;
 }
 
 static int MakeFile(const unsigned char *save, unsigned saveLen) {     // into FileBuffer, sorted as make_file
@@ -375,7 +406,7 @@ static bool __fastcall LoadHook(void *state, void *edx, int slot) {
     if (!ok || slot < 1 || slot > 5) return ok;
     EntryCount = 0;
     LoadedSlot = slot;
-    char save[MAX_PATH + 64], side[MAX_PATH + 128];
+    char save[kFilePathCap], side[kFilePathCap];
     if (!Paths(slot, save, side, sizeof(side))) return ok;
     unsigned long long hash = 0;
     unsigned size = 0, n = 0;
@@ -390,8 +421,9 @@ static bool __fastcall LoadHook(void *state, void *edx, int slot) {
 static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     bool ok = NextSave(state, edx, slot);
     if (!ok || slot < 1 || slot > 5 || slot != LoadedSlot) return ok;
-    char save[MAX_PATH + 64], side[MAX_PATH + 128], prevSave[MAX_PATH + 64], prevSide[MAX_PATH + 128];
-    if (!Paths(slot, save, side, sizeof(side)) || !Paths(slot + 20, prevSave, prevSide, sizeof(prevSide)))
+    char save[kFilePathCap], side[kFilePathCap], prevSave[kFilePathCap], prevSide[kFilePathCap];
+    char link[kFilePathCap];
+    if (!Paths(slot, save, side, sizeof(side), link) || !Paths(slot + 20, prevSave, prevSide, sizeof(prevSide)))
         return ok;
     // the game moved N to N+20: the file that described it goes with it
     unsigned got = 0;
@@ -399,21 +431,35 @@ static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     unsigned long long hash = 0;
     unsigned size = 0, n = 0;
     int r = ReadSidecar(side, scratch, &n, &hash, &size);
+    bool kept = false;                         // an unreadable file that could not be set aside: never replaced
     if (r > 0 && ReadFileAll(prevSave, SaveBuffer, sizeof(SaveBuffer), &got) && got == size &&
         Fnv(SaveBuffer, got) == hash) {
         unsigned prevN = 0;
         unsigned long long ph = 0;
         unsigned ps = 0;
-        if (ReadSidecar(prevSide, scratch, &prevN, &ph, &ps) < 0) SetAside(prevSide);
-        MoveFileExA(side, prevSide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        // an unreadable file there is set aside first; one that could not be is never replaced
+        if (ReadSidecar(prevSide, scratch, &prevN, &ph, &ps) >= 0 || SetAside(prevSide))
+            vf2_long_MoveFileEx(side, prevSide, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     } else if (r < 0) {
-        SetAside(side);
+        kept = !SetAside(side);
     }
+    // moved or set aside, and maybe none written now: the other place's earlier copy goes too (save_layout.h), so it
+    // is never read back as this save's (or the backup's) file
+    vf2_layout_moved(side);
+    vf2_layout_moved(prevSide);
     CaptureTheDead(SRC_THIS_SAVE);
     if (!EntryCount) { B200Revive_Status.lastSave = 2; return ok; }
+    if (kept) { B200Revive_Status.lastSave = 3; return ok; }
     if (!ReadFileAll(save, SaveBuffer, sizeof(SaveBuffer), &got) || !got) { B200Revive_Status.lastSave = 3; return ok; }
     int len = MakeFile(SaveBuffer, got);
-    B200Revive_Status.lastSave = WriteReplace(side, FileBuffer, (unsigned)len) ? 1 : 3;
+    B200Revive_Status.lastSave = WriteReplace(side, link, FileBuffer, (unsigned)len) ? 1 : 3;
+    if (B200Revive_Status.lastSave == 1 && link[0]) {
+        // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
+        static char note[2 * kFilePathCap + 64];
+        AppendLog(vf2_layout_link_note(link, side, note, sizeof(note)));
+    } else if (B200Revive_Status.lastSave == 3) {
+        LogWriteFailed(side, WriteError);           // the save itself was written; only its Revive file was not
+    }
     return ok;
 }
 
@@ -702,7 +748,8 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
     k = AppendText(Line, k, "\r\n  Generation: ");
     k = AppendNum(Line, k, I32(e, E_GENERATION));
     k = AppendText(Line, k, "\r\n\r\n");
-    HANDLE h = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                                   0);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD written = 0;
     WriteFile(h, Line, k, &written, 0);
@@ -827,6 +874,33 @@ static void StartLog(const char *line) {
     WriteFile(h, line, Length(line), &written, 0);
     WriteFile(h, "\r\n", 2, &written, 0);
     CloseHandle(h);
+}
+
+// One more line at the end of vf2revive.log (StartLog begins it at each start).
+static void AppendLog(const char *line) {
+    wchar_t path[MAX_PATH];
+    unsigned n = 0;
+    while (Folder[n] && n + 16 < MAX_PATH) { path[n] = Folder[n]; ++n; }
+    const wchar_t *name = L"vf2revive.log";
+    for (unsigned i = 0; name[i]; ++i) path[n++] = name[i];
+    path[n] = 0;
+    HANDLE h = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, 0, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(h, line, Length(line), &written, 0);
+    WriteFile(h, "\r\n", 2, &written, 0);
+    CloseHandle(h);
+}
+
+// "the Revive file "<path>" could not be written (Windows error <n>)" in vf2revive.log: nothing fails silently.
+static void LogWriteFailed(const char *path, DWORD error) {
+    unsigned k = AppendText(Line, 0, "the Revive file \"");
+    k = AppendText(Line, k, path);
+    char why[64];
+    k = AppendText(Line, k, "\" could not be written (");
+    k = AppendText(Line, k, vf2_long_write_why(why, sizeof(why), error, WriteDone, WriteSize));
+    AppendText(Line, k, ")");
+    AppendLog(Line);
 }
 
 extern "C" __declspec(dllexport) void __cdecl B200Revive_Startup(const VF2ReviveHost *host) {

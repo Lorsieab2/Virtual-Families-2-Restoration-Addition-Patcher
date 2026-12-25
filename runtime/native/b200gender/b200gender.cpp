@@ -16,8 +16,9 @@
 // draws that read the sex (b200_looks_sites.py: DrawVillager, DrawDetailVillager, the Random Event picture) are
 // spliced to read the DRAWN sex: the other value while the flag is on. Everything else reads the field as before.
 //
-// Loaded by the Story / Cheat Upgrades DLL while vf2gender.ini says [Patches] ChangeSexAndGender=1. Files and people:
-// looks_common.h.
+// Started by vf2outfits_b200.dll (Fix Vanilla Game Bugs) when this file is beside it, so Change Appearance offers it
+// without Cheat Upgrades (the owner, 2026-12-13, #28); also loaded by the Story / Cheat Upgrades DLL while vf2gender.ini
+// says [Patches] ChangeSexAndGender=1. B200Gender_Startup installs once. Files and people: looks_common.h.
 
 #include "../b200looks/looks_common.h"
 
@@ -211,7 +212,7 @@ static int Change(int slot, int to, bool presentationOff, const char *how) {
     if (void *toneOf = Export(L"vf2skin_b200.dll", "B200Skin_ToneOf")) tone = CallSafe(toneOf, slot, 0, 0, 0);
     *(int *)(v + LOOKS_VILLAGER_GENDER) = to;
     ForOwnPeeps(slot, name, [&](unsigned char *peep) { *(int *)(peep + LOOKS_PEEP_GENDER) = to; });
-    char path[MAX_PATH + 80], line[64];
+    char path[kLooksPathCap], line[64];
     if (DataPath(gStore.slot, "Sex Changes", ".txt", path, sizeof(path))) {
         Text t;
         t.Init(line, sizeof(line));
@@ -306,11 +307,17 @@ extern "C" __declspec(dllexport) int __cdecl B200Gender_SetPresentation(int slot
     }
     PatcherChange(slot);
     RebuildFlips();
-    // The Family History's "Appearance changed" record: the head, body and sex stay; how says what changed.
+    // The Family History's "Appearance changed" record: the head, body and sex stay; VV's "Old gender presentation" /
+    // "New gender presentation" lines (native/shared/look_change_log.h), and how says what changed. A Family History
+    // DLL without B200History_PresentationChanged writes the record without those two lines.
+    const char *how = want ? "Gender presentation on" : "Gender presentation off";
+    typedef void (__cdecl *PresentationFn)(int, int, int, const char *);
     typedef void (__cdecl *ChangedFn)(int, int, int, int, int, int, int, const char *);
-    if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")) {
+    if (PresentationFn logged = (PresentationFn)Export(L"vf2history_b200.dll", "B200History_PresentationChanged")) {
+        logged(slot, 1 - want, want, how);
+    } else if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged")) {
         int head = I32(v, LOOKS_VILLAGER_HEAD), body = I32(v, LOOKS_VILLAGER_BODY), sex = I32(v, LOOKS_VILLAGER_GENDER);
-        changed(slot, head, body, head, body, sex, sex, want ? "Gender presentation on" : "Gender presentation off");
+        changed(slot, head, body, head, body, sex, sex, how);
     }
     return 1;
 }

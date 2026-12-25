@@ -42,10 +42,11 @@ import tkinter as tk
 import tkinter.font as tkfont
 from dataclasses import dataclass, field
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import vf2_custom_events as ce
-from vf2_scrollbars import AutoScrollbar, horizontal_bar, scrolled_listbox
+import scroll_both
+from vf2_scrollbars import AutoScrollbar, horizontal_bar, scrolled_listbox, window_page
 
 GAME_NAME = "Virtual Families 2"
 TITLE = "Custom Event Library"
@@ -112,7 +113,7 @@ EVERYONE = "Everyone"
 
 # Changes, in the order the Add menu offers them, with their plain names (vf2_custom_events' effects, every one).
 EFFECT_ORDER = ("money", "food", "food_set", "happiness", "health", "energy", "fed", "sick", "cure", "promote",
-                "house_mess", "weeds", "clean_house", "clean_yard")
+                "house_mess", "weeds", "clean_house", "clean_yard", "presentation")
 EFFECT_NAMES = {
     "money": "Add or take money",
     "food": "Add or take food",
@@ -128,11 +129,12 @@ EFFECT_NAMES = {
     "weeds": "Weeds in the yard",
     "clean_house": "Clean the house",
     "clean_yard": "Clean the yard",
+    "presentation": "Change the gender presentation",
 }
 EFFECT_KEYWORD = {"money": "Money", "food": "Food", "food_set": "Food", "happiness": "Happiness", "health": "Health",
                   "energy": "Energy", "fed": "Fed", "sick": "Sick", "cure": "Cure", "promote": "Promote",
                   "house_mess": "House mess", "weeds": "Weeds", "clean_house": "Clean house",
-                  "clean_yard": "Clean yard"}
+                  "clean_yard": "Clean yard", "presentation": "Presentation"}
 STATS = ("happiness", "health", "energy", "fed")
 WHO_KINDS = STATS + ("sick", "cure", "promote")
 RISKY = {
@@ -144,6 +146,9 @@ RISKY = {
 SYMPTOM_NAMES: dict[int, str] = {}
 for _name, _number in ce.SYMPTOMS.items():
     SYMPTOM_NAMES.setdefault(_number, _name)
+# A gender presentation by its word in the file format (Presentation: other / own), and in plain words.
+PRESENTATION_WORDS = {1: "other", 0: "own"}
+PRESENTATION_NAMES = {1: "The other style (the other sex's look)", 0: "Their own style again"}
 
 
 # ---- Plain words ---------------------------------------------------------------------------------------------------
@@ -196,6 +201,9 @@ def describe_effect(x: ce.Effect) -> str:
         return "Clean the house"
     if k == "clean_yard":
         return "Clean the yard"
+    if k == "presentation":
+        return "The event's family member dresses in the other style" if x.a else \
+            "The event's family member is back to their own style"
     return k
 
 
@@ -217,6 +225,8 @@ def new_effect(kind: str) -> ce.Effect:
         return ce.Effect("sick", next(iter(SYMPTOM_NAMES)))
     if kind in ("house_mess", "weeds"):
         return ce.Effect(kind, 5)
+    if kind == "presentation":
+        return ce.Effect("presentation", 1)
     return ce.Effect(kind)
 
 
@@ -278,9 +288,20 @@ def part_words(ev: ce.CustomEvent, part: tuple | None) -> str:
     return words
 
 
-def chance(c: ce.Choice, index: int) -> float:
-    total = sum(max(0, o.weight) for o in c.outcomes)
-    return 100.0 * max(0, c.outcomes[index].weight) / total if total else 0.0
+def chance(c: ce.Choice, index: int, available: bool = True) -> float:
+    """The outcome's share of its choice; with available=False, when the If: is not true (an If: outcome never comes
+    then, and the others share it all)."""
+    def weight(o: ce.Outcome) -> int:
+        return 0 if o.conditions and not available else max(0, o.weight)
+    total = sum(weight(o) for o in c.outcomes)
+    return 100.0 * weight(c.outcomes[index]) / total if total else 0.0
+
+
+def condition_words(cond: str, true: bool = True) -> str:
+    """When an If: is true (or, with true=False, not true), in words."""
+    if cond == "presentation available":
+        return "the gender presentation can be made" if true else "the gender presentation cannot be made"
+    return cond if true else f"not {cond}"
 
 
 def percent(value: float) -> str:
@@ -292,7 +313,10 @@ def outcome_summary(o: ce.Outcome) -> str:
     if o.result:
         bits.insert(0, "a popup")
     words = ", ".join(bits) if bits else "nothing happens"
-    return words + (f", then page {o.next}" if o.next else "")
+    words += f", then page {o.next}" if o.next else ""
+    for cond in o.conditions:
+        words += f", only when {condition_words(cond)}"
+    return words
 
 
 def free_page_name(ev: ce.CustomEvent) -> str:
@@ -353,7 +377,7 @@ def looks_like_keyword(line: str) -> bool:
 
 
 def _outcome_shape(o: ce.Outcome) -> tuple:
-    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content),
+    return (o.weight, canonical(o.result), o.next.strip(), tuple(o.content), tuple(o.conditions),
             tuple((x.kind, x.a, x.b, x.target) for x in o.effects))
 
 
@@ -438,6 +462,8 @@ def effect_line(x: ce.Effect) -> str:
         return f"{key}: {who}"
     if x.kind in ("house_mess", "weeds"):
         return f"{key}: {x.a}"
+    if x.kind == "presentation":
+        return f"{key}: {PRESENTATION_WORDS.get(x.a, 'other')}"
     return f"{key}: yes"
 
 
@@ -445,6 +471,8 @@ def write_event(ev: ce.CustomEvent, newline: str = "\n") -> Written:
     """The event in the file format (vf2_custom_events' docstring), with the part each line belongs to."""
     out = Written("")
     out.add(f"Event: {ev.title.strip()}".rstrip(), None)          # the event's own lines: the Event tab
+    if ce.needs_version_2(ev):
+        out.add(f"Version: {ce.EVENT_VERSION}", None)              # older patchers leave it out (vf2_custom_events)
     if ev.example:
         out.add("Example: yes", None)
     out.add("Enabled: " + ("yes" if ev.enabled else "no"), None)
@@ -461,13 +489,15 @@ def write_event(ev: ce.CustomEvent, newline: str = "\n") -> Written:
                 out.add(f"Choice: {label}", (pi, ci))
             elif len(page.choices) > 1:
                 out.add("Choice:", (pi, ci))          # an empty label among buttons: the check says so
-            explicit = len(c.outcomes) > 1 or any(o.weight != 1 or o.content for o in c.outcomes)
+            explicit = len(c.outcomes) > 1 or any(o.weight != 1 or o.content or o.conditions for o in c.outcomes)
             for oi, o in enumerate(c.outcomes):
                 part = (pi, ci, oi)
                 if explicit:
                     out.add(f"    Outcome: {o.weight}", part)
                     if o.content:
                         out.add("    Content: " + ", ".join(o.content), part)
+                    for cond in o.conditions:
+                        out.add(f"    If: {cond}", part)
                 if canonical(o.result):
                     _text_lines(out, "Result", o.result, part, "    ")
                 if o.next.strip():
@@ -534,8 +564,13 @@ def chances_text(ev: ce.CustomEvent) -> str:
         lines.append(capital(page_words(ev, pi)))
         for c in page.choices:
             lines.append(f"  {capital(button_words(c))}")
+            conds = sorted({cond for o in c.outcomes for cond in o.conditions})
             for oi, o in enumerate(c.outcomes):
-                lines.append(f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}")
+                line = f"    {percent(chance(c, oi)):>6}  {outcome_summary(o)}"
+                if conds and not o.conditions:      # its share when the If: is not true
+                    line += f", {percent(chance(c, oi, available=False))} when " + \
+                        ", ".join(condition_words(x, False) for x in conds)
+                lines.append(line)
         lines.append("")
     return "\n".join(lines).rstrip("\n")
 
@@ -888,7 +923,7 @@ ASK_YES_NO = messagebox.askyesno
 ASK_YES_NO_CANCEL = messagebox.askyesnocancel
 SHOW_INFO = messagebox.showinfo
 SHOW_ERROR = messagebox.showerror
-ASK_STRING = simpledialog.askstring
+ASK_STRING = scroll_both.ask_string           # a question box with both scroll bars
 ASK_OPEN = filedialog.askopenfilename
 ASK_SAVE = filedialog.asksaveasfilename
 RECYCLE = _recycle
@@ -898,7 +933,8 @@ RECYCLE = _recycle
 
 
 class ScrollingTab(ttk.Frame):
-    """A tab whose page scrolls both ways once the window is smaller than the page (never a tall page)."""
+    """A tab whose page scrolls both ways once the window is smaller than the page (never a tall page); both bars
+    are always shown (the owner, 2026-12-12)."""
 
     def __init__(self, notebook: ttk.Notebook, text: str) -> None:
         outer = ttk.Frame(notebook)
@@ -912,6 +948,7 @@ class ScrollingTab(ttk.Frame):
         vertical = AutoScrollbar(outer, show, lambda bar: bar.pack_forget(), orient="vertical",
                                  command=canvas.yview)
         canvas.configure(yscrollcommand=vertical.set)
+        vertical.place_now()                    # both bars always shown, grayed while the page fits
         horizontal_bar(canvas)
         super().__init__(canvas, padding=8)
         item = canvas.create_window(0, 0, window=self, anchor="nw")
@@ -1090,14 +1127,13 @@ class Library:
         top.transient(self.window)
         width, height, _least = window_size(top.winfo_screenwidth(), top.winfo_screenheight())
         top.geometry(f"{min(640, width)}x{min(560, height)}")
-        frame = ttk.Frame(top, padding=10)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both scroll bars always shown, and resizable (the owner, 2026-12-12); the text has its own.
+        frame = window_page(top, padding=10)
+        scroll_both.always_resizable(top)
         ttk.Button(frame, text="OK", command=top.destroy).pack(side="bottom", anchor="e", pady=(8, 0))
-        box = tk.Text(frame, wrap="word", relief="flat", padx=6, pady=6)
-        bar = ttk.Scrollbar(frame, orient="vertical", command=box.yview)
-        box.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        box.pack(side="left", fill="both", expand=True)
+        holder, box = scroll_both.scrolled(frame, tk.Text, wrap="word", relief="flat", padx=6, pady=6, width=60,
+                                           height=20)
+        holder.pack(side="left", fill="both", expand=True)
         box.tag_configure("heading", font=self.fonts["heading"])
         for i, part in enumerate(HELP_TEXT.split("\n\n")):
             heading, _, body = part.partition("\n")
@@ -1119,7 +1155,7 @@ class Library:
         holder = ttk.Frame(left)
         holder.pack(fill="both", expand=True, pady=(4, 0))
         self.tree = ttk.Treeview(holder, show="tree", selectmode="browse", style="Library.Treeview")
-        bar = ttk.Scrollbar(holder, orient="vertical", command=self.tree.yview)
+        bar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
@@ -1186,10 +1222,7 @@ class Library:
         holder.pack(fill="x", pady=(6, 0))
         box = tk.Text(holder, wrap="word", height=10, width=60, padx=6, pady=6, borderwidth=1, relief="solid",
                       undo=True)
-        bar = ttk.Scrollbar(holder, orient="vertical", command=box.yview)
-        box.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        box.pack(side="left", fill="both", expand=True)
+        scroll_both.bars(box, holder)                   # both bars, always shown
         box.bind("<<Modified>>", self._text_modified)
         self.text_box = box
         self.chars_label = ttk.Label(page, text="")
@@ -1242,7 +1275,7 @@ class Library:
                                     ("next", "Then goes to", 130)):
             self.outcome_table.heading(col, text=heading)
             self.outcome_table.column(col, width=width, minwidth=width, stretch=col == "outcome")
-        bar = ttk.Scrollbar(holder, orient="vertical", command=self.outcome_table.yview)
+        bar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=self.outcome_table.yview)
         self.outcome_table.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.outcome_table.pack(side="left", fill="x", expand=True)
@@ -1314,10 +1347,8 @@ class Library:
         holder.pack(fill="x", pady=(4, 0))
         problems = tk.Text(holder, wrap="word", height=8, width=60, padx=6, pady=6, borderwidth=1, relief="solid",
                            cursor="hand2")
-        bar = ttk.Scrollbar(holder, orient="vertical", command=problems.yview)
-        problems.configure(yscrollcommand=bar.set, state="disabled")
-        bar.pack(side="right", fill="y")
-        problems.pack(side="left", fill="both", expand=True)
+        scroll_both.bars(problems, holder)              # both bars, always shown
+        problems.configure(state="disabled")
         self.problem_box = problems
 
         ttk.Label(page, text="The chances of every outcome", font=self.fonts["heading"]).pack(anchor="w",
@@ -1325,7 +1356,7 @@ class Library:
         holder = ttk.Frame(page)
         holder.pack(fill="x", pady=(4, 0))
         table = tk.Text(holder, wrap="none", height=16, width=60, padx=6, pady=6, borderwidth=1, relief="solid")
-        bar = ttk.Scrollbar(holder, orient="vertical", command=table.yview)
+        bar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=table.yview)
         table.configure(yscrollcommand=bar.set, state="disabled", font=("Consolas", 10))
         bar.pack(side="right", fill="y")
         table.pack(side="left", fill="both", expand=True)
@@ -1998,6 +2029,12 @@ class Library:
             self._number_field(1, "How many:", x.a, set_attr("a"))
             ttk.Label(self.effect_form, text=f"From 1 to {ce.MAX_MESS}.").grid(row=2, column=0, columnspan=2,
                                                                               sticky="w")
+        elif x.kind == "presentation":
+            self._choice_field(1, "Style:", PRESENTATION_NAMES, x.a, set_attr("a"))
+            ttk.Label(self.effect_form, justify="left", wraplength=460, text=(
+                "Needs Change Sex and Gender Presentation; the recorded sex stays. Without it the change is not "
+                "made, and the outcome says so. Content filter F27.")).grid(row=2, column=0, columnspan=2,
+                                                                          sticky="w")
         else:
             ttk.Label(self.effect_form, text="Nothing to set." if x.kind not in WHO_KINDS else "").grid(
                 row=1, column=0, columnspan=2, sticky="w")

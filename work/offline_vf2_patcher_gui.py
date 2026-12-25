@@ -6,8 +6,10 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import logging
 import math
 import os
+import queue
 import re
 import subprocess
 import threading
@@ -27,11 +29,13 @@ import offline_vf2_patcher as patcher
 import vf2_difficulty_sliders as difficulty_sliders
 import vf2_how_to_use
 import vf2_save_backup
+import vf2_save_layout
 import vf2_skin_tones
 import vf2_picture_preview
 import vf2_custom_events
 import vf2_more_events
-from vf2_scrollbars import fit_window, scroll_page_wheel, scrolling_page
+import scroll_both
+from vf2_scrollbars import fit_window, idle_until_destroyed, scroll_page_wheel, scrolling_page, window_page
 from vf2_tools_gui import ToolsTabMixin
 from picture_kit import filter_preview
 from picture_kit import styles as picture_styles  # the picture kit: the Upscaling tab's styles and ini
@@ -77,9 +81,31 @@ PRESET_BUTTONS = (
 # Sharp Full Screen Picture (AI 4K Filter) is ON there (the owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."), the AI 4K Filter with
 # black bars; Default Patches leaves it off (2026-12-08: "Turn the 4k filter off in defaults ... But keep the big
 # windows patch").
+# Random Events Scale With Money stays off there too: the Virtual Villagers Fun Patcher's STORED row (Island Events Scale
+# With Stored Food and Tech Points) is off in its Owner's Defaults (the main PC, 2026-12-15, Q55); Select All ticks it.
 OWNERS_DEFAULT_OFF_SETTING_IDS = frozenset({"up_to_28_children", "use_unicode_font", "content_filters",
-                                            difficulty_sliders.NEVER_FAILS_SETTING_ID})
+                                            difficulty_sliders.NEVER_FAILS_SETTING_ID, "events_scale_with_money"})
 PATCH_SELECTION_SETTINGS_TITLE = "Patch Selection Settings"
+# The Difficulty Sliders page (the Virtual Villagers patcher's, the owner 2026-11-18: every slider on one page, the
+# patch's name beside each; src/vv_fun_patcher_gui.py DIFFICULTY_SLIDERS_*, _open_difficulty_sliders). The rows and
+# their Settings... windows stay; the page shows the same numbers.
+DIFFICULTY_SLIDERS_TITLE = "Difficulty Sliders"
+DIFFICULTY_SLIDERS_BUTTON = "Difficulty Sliders..."
+DIFFICULTY_SLIDERS_INTRO = (
+    "Every Difficulty Slider on one page, each beside its patch's name. Each reads -10 to 10: 10 is 10 times, -10 a "
+    "tenth, -2 half, and 1, in the middle, the normal game. The bank's rate is 1% to 11%; 10% is the normal game. A "
+    "slider is used only while its patch is ticked on the Patches tab. Apply the patches again after changing a "
+    "slider.")
+DIFFICULTY_SLIDER_OFF_NOTE = "(its patch is not ticked)"
+# Every change of a Difficulty Slider's number is written to the Run Log (the main PC, 2026-12-13): from the page, a
+# row's Settings... window, Owner's Defaults or Default Patches, once the number has stayed the same this long (a drag
+# of the slider is one line), and at once when any of those windows closes or the patcher closes. Easy / Normal /
+# Hard write one line naming the level and the sliders it changed.
+DIFFICULTY_SLIDER_LOG = "Difficulty Sliders: {name} set to {number} (was {was})."
+DIFFICULTY_PRESET_LOG = "Difficulty Sliders: the {preset} level set {changes}."
+DIFFICULTY_PRESET_CHANGE = "{name} to {number} (was {was})"
+DIFFICULTY_PRESET_UNCHANGED_LOG = "Difficulty Sliders: the {preset} level left every slider as it was."
+DIFFICULTY_SLIDER_LOG_DELAY_MS = 800
 # The Difficulty Sliders rows (src/vf2_difficulty_sliders.py) are off for players; Owner's Defaults ticks them and
 # sets each to its Owner's Defaults number (the owner, 2026-11-29, as in the Virtual Villagers patcher).  Default
 # Patches sets every number back to 1.
@@ -95,6 +121,12 @@ SELECT_ALL_OFF_SETTING_IDS = (frozenset(difficulty_sliders.SETTING_IDS) - SELECT
 # always has: Owner's Defaults or the player's own tick turns them on.
 CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {
     difficulty_sliders.NEVER_FAILS_SETTING_ID}
+# Enable All Main Patches ticks the Main Patches only: a Main row that needs an unticked row of another section (as
+# Change Sex and Gender Presentation needed Cheat Upgrades, an Optional row, when the owner put it under Main Patches,
+# 2026-12-13, #29; since #28 it needs only Fix Vanilla Game Bugs) is left off, with a Run Log line, so the button
+# never turns a cheat on. Ticking the row itself still ticks what it needs.
+CATEGORY_SELECT_LEFT_OFF_LOG = ("Enable All Main Patches: left {label} off; it needs {needs} ({section}), which this "
+                                "button does not tick. Tick {label} itself to turn both on.")
 SKIN_TONE_SETTINGS_INTRO = ("Preferred skin tone: with one of the eleven tones chosen (Default/Base Game, the game's "
                             "own skin, or one of the ten), about 4 in 5 of the people the game makes at random "
                             "(founders, arrivals, spouses, Adoption and proposal candidates, your family the first "
@@ -326,11 +358,13 @@ UPSCALING_FILTER_LABEL = "AI 4K Filter (Sharp Full Screen Picture)"
 UPSCALING_FILTER_NOTE = ("With the filter on, Off keeps the picture's shape with black bars at the sides; Stretch to "
                          "Screen fills the whole screen.")
 # Stretch to Screen without the filter installs Sharp Full Screen Picture's DLL, which needs Fix Vanilla Game Bugs
-# (its mouse fix puts the mouse on the right spot): a patch without it says so and writes nothing.
-UPSCALING_STRETCH_NEEDS = ("Stretch to Screen (the Upscaling tab) needs {needs}: tick it on the Patches tab, or set "
-                           "Picture size to Off. Nothing was written.")
+# (its mouse fix puts the mouse on the right spot). While what it needs is unticked, Stretch to Screen is grayed out
+# with this note and Off is shown; the saved choice is kept, so ticking the patch again brings it back. A patch then
+# uses Off and says so in the log; it never fails and never ticks the other patch (the owner, 2026-12-12: an option
+# that needs a patch that is off is grayed out with a short note, and the build treats Picture size as Off).
+UPSCALING_STRETCH_NEEDS_NOTE = "Stretch to Screen needs {needs} (Patches tab)."
 UPSCALING_TEXTS = (UPSCALING_TAB_INTRO, UPSCALING_FIT_LABEL, UPSCALING_FIT_OFF, UPSCALING_FIT_STRETCH,
-                   UPSCALING_FILTER_LABEL, UPSCALING_FILTER_NOTE)
+                   UPSCALING_FILTER_LABEL, UPSCALING_FILTER_NOTE, UPSCALING_STRETCH_NEEDS_NOTE)
 # The settings key every patcher shares ({game: "off" | "stretch"}); this patcher's one game.
 UPSCALING_FITS_KEY = "upscaling_fits"
 UPSCALING_GAME = "vf2"
@@ -364,10 +398,10 @@ def save_saved_upscaling_fit(fit: str, settings_path: Path | None = None) -> Non
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def upscaling_companion_needed(filter_on: bool, fit: str) -> bool:
-    """Whether the build installs Sharp Full Screen Picture's vf2sharp_b200.dll: the AI 4K Filter on, or Stretch to
-    Screen."""
-    return bool(filter_on) or fit == "stretch"
+def upscaling_companion_needed(filter_on: bool, fit: str, hd_scale: int = 0) -> bool:
+    """Whether the build installs Sharp Full Screen Picture's vf2sharp_b200.dll: the AI 4K Filter on, Stretch to
+    Screen, or HD Graphics 2x or 4x."""
+    return bool(filter_on) or fit == "stretch" or hd_scale > 0
 
 
 def upscaling_style(filter_on: bool, chosen: str) -> str:
@@ -379,6 +413,47 @@ def upscaling_style(filter_on: bool, chosen: str) -> str:
 def upscaling_patcher_fit(fit: str) -> str:
     """The patcher's fit for a Picture size: "stretch" (Stretch=1), else "bars" (Off: the picture's own shape)."""
     return "stretch" if fit == "stretch" else "bars"
+
+
+# HD Graphics (the Virtual Villagers Fun Patcher's row on its Upscaling tab, as the Virtual Families 1 Fun Patcher has
+# it; the owner 2026-12-11: Disabled / 2x / 4x; Disabled by default, 4x in Owner's Defaults): the game drawn on the
+# graphics card with its art made 2x or 4x (vf2sharp_b200.dll's HD renderer). Kept in the local settings file
+# ("picture_hd": {"vf2": 0 | 2 | 4}, VV's key and shape) and written as HDScale= into "Sharp Picture.ini", with the art
+# for that scale, when you patch. On, it ships Sharp Full Screen Picture's DLL even with the AI 4K Filter's switch off
+# (as Stretch to Screen does).
+PICTURE_HD_SETTING_KEY = "picture_hd"
+PICTURE_HD_LABEL = "HD Graphics:"
+PICTURE_HD_CHOICES = ((0, "Disabled"), (2, "2x HD Graphics"), (4, "4x HD Graphics"))
+PICTURE_HD_HELP = ("Draws the game on your graphics card with its art redrawn at 2x or 4x the detail (the same sizes "
+                   "on screen, sharper art). Disabled: the original art, with the AI 4K Filter as set above. With HD "
+                   "Graphics on, the filter is used only if HD cannot start. 4x needs about 1 GB of graphics memory. "
+                   "**Needs Fix Vanilla Game Bugs** (its full screen mouse fix puts clicks on the right spot of the "
+                   "HD picture).")
+UPSCALING_HD_NEEDS = ("HD Graphics (the Upscaling tab) needs {needs}: tick it on the Patches tab, or set HD Graphics "
+                      "to Disabled. Nothing was written.")
+# A scale whose art ships in zips of its own (the release's HD art over the size gate) and is not all in yet
+# (offline_vf2_patcher.hd_art_missing): said under the choices, naming every zip of it, and HD stays off when you patch
+# (the Run Log says so in offline_vf2_patcher.HD_ART_NOT_DOWNLOADED, the same English).
+PICTURE_HD_NOT_DOWNLOADED = "{scale}x HD Graphics (art not downloaded: {parts})"
+UPSCALING_TEXTS += (PICTURE_HD_LABEL, *(label for _value, label in PICTURE_HD_CHOICES), PICTURE_HD_HELP,
+                    PICTURE_HD_NOT_DOWNLOADED)
+
+
+def load_picture_hd(settings_path: Path | None = None) -> int:
+    """The HD Graphics scale the local settings file keeps for this game; 0 (Disabled) for anything else or none."""
+    saved = _read_settings_file(settings_path or local_settings_path()).get(PICTURE_HD_SETTING_KEY)
+    return patcher.sharp_picture_hd_or_default(saved.get(UPSCALING_GAME) if isinstance(saved, dict) else None)
+
+
+def save_picture_hd(scale: int, settings_path: Path | None = None) -> None:
+    """Keep the HD Graphics scale in the local settings file (every other key, and other games', kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    saved = data.get(PICTURE_HD_SETTING_KEY)
+    saved = dict(saved) if isinstance(saved, dict) else {}
+    saved[UPSCALING_GAME] = patcher.sharp_picture_hd_or_default(scale)
+    data[PICTURE_HD_SETTING_KEY] = saved
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_saved_sharp_picture_style(settings_path: Path | None = None) -> str:
@@ -441,6 +516,24 @@ def save_saved_check_logs(on: bool, settings_path: Path | None = None) -> None:
     data[CHECK_LOGS_KEY] = bool(on)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
+
+# Custom Save Folder (vf2_save_folder): the save roots the player picked for any copy (the Save Folder window), so the
+# save tools find saves kept there too ("save_roots", as the Virtual Villagers patcher's settings).
+SAVE_ROOTS_KEY = "save_roots"
+
+
+def load_save_roots(settings_path: Path | None = None) -> list[str]:
+    """The save roots the player picked for any copy, or []."""
+    roots = _read_settings_file(settings_path or local_settings_path()).get(SAVE_ROOTS_KEY)
+    return [r for r in roots if isinstance(r, str) and r.strip()] if isinstance(roots, list) else []
+
+
+def save_save_roots(roots: list[str], settings_path: Path | None = None) -> None:
+    """Keep the picked save roots in the settings file (every other key is kept)."""
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[SAVE_ROOTS_KEY] = list(roots)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 # Game Mechanics' Browse... (the Virtual Villagers Fun Patcher's): the game's exe for each save folder, kept in the
 # settings file ("game_mechanics_exes": {save folder: exe}), never in a save.
@@ -544,6 +637,30 @@ def setting_important_line(setting_id: str) -> str:
     """The bold IMPORTANT line at the start of a Settings... row's description ("" for any other row)."""
     ending = SETTINGS_IMPORTANT_ENDINGS.get(setting_id)
     return f"**{SETTINGS_IMPORTANT_TEXT.format(ending=ending)}** " if ending else ""
+
+
+# The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row (src/
+# vv_fun_patcher_gui.py, ISLAND_EVENT_ADVISORY_PICK and _CUSTOM, the owner's words of 2026-11-15), adapted to Virtual
+# Families 2 (the area 1 spec, 2026-12-11: "event" for "island event", "family member" for "villager"). Virtual
+# Families has no event safeguards to ignore; what Pick an Event's override can do instead is said. Drawn bold and red
+# (SETTINGS_IMPORTANT_COLOR) at the start of the row's description, as the IMPORTANT line is.
+SETTINGS_WARNING_PREFIX = "Warning:"
+PICK_EVENT_SETTING_ID = "pick_an_event"
+SETTINGS_ROW_WARNINGS = {
+    PICK_EVENT_SETTING_ID: (
+        "Warning: with Pick an Event's override, a picked event happens even when the game would not run it right "
+        "now. It happens with the family members your family has: it may not make story sense, and its effects "
+        "happen as the event says."),
+    CUSTOM_EVENTS_SETTING_ID: (
+        "Warning: player-created events may contain sensitive subjects. Their content and outcomes depend on the "
+        "creator; review custom events before enabling them."),
+}
+
+
+def setting_warning_line(setting_id: str) -> str:
+    """The bold red warning at the start of a picked or custom events row's description ("" for any other row)."""
+    warning = SETTINGS_ROW_WARNINGS.get(setting_id)
+    return f"**{warning}** " if warning else ""
 
 
 def load_saved_content_filters(settings_path: Path | None = None) -> set[str]:
@@ -700,6 +817,7 @@ def build_apply_namespace(
     sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
     sharp_picture_strength: int | None = None,
+    sharp_picture_hd: int | None = None,
 ) -> Namespace:
     settings = settings or {}
     selected_settings = selected_settings or set()
@@ -746,6 +864,8 @@ def build_apply_namespace(
         sharp_picture_style=None if sharp_picture_style is None else picture_styles.style_or_default(sharp_picture_style),
         # and the AI 4K Filter's Strength, 0..100 in steps of 5 (None keeps the folder's own)
         sharp_picture_strength=None if sharp_picture_strength is None else picture_strength(sharp_picture_strength),
+        # HD Graphics: 0 Disabled, 2 or 4 (Sharp Picture.ini HDScale=, with the art); None keeps what the folder holds.
+        sharp_picture_hd=None if sharp_picture_hd is None else patcher.sharp_picture_hd_or_default(sharp_picture_hd),
         # Check logs automatically, "on" / "off" (None keeps the folder's own; on when it has none); written beside the
         # Family History log's DLL while that row is ticked.
         check_logs_automatically=(None if check_logs_automatically is None
@@ -821,9 +941,46 @@ def restore_destination_text(backup_dir: str) -> str:
     return f" ({recorded})" if recorded else ""
 
 
+class RouterLines(logging.Handler):
+    """The save-folder router's lines (vf2_save_layout.LOG: a writer wrote a file in the older place because a link
+    is on the way to the save's own place, vf2_save_layout.log_written) in the Run Log of the window built last. Only
+    the main thread changes the Run Log: a line logged on another thread waits here until the next Run Log line."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.window = None
+        self.waiting: queue.SimpleQueue[str] = queue.SimpleQueue()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.waiting.put(self.format(record) + "\n")
+        if self.window is not None and threading.current_thread() is threading.main_thread():
+            with contextlib.suppress(tk.TclError):              # the window was closed meanwhile
+                self.window._append_log("")
+
+    def take(self) -> str:
+        """Every line waiting, in order, as one text ('' when none)."""
+        lines = []
+        with contextlib.suppress(queue.Empty):
+            while True:
+                lines.append(self.waiting.get_nowait())
+        return "".join(lines)
+
+
+ROUTER_LINES = RouterLines()
+
+
+def show_router_lines(window) -> None:
+    """From now on the router's lines go to ``window``'s Run Log (its _append_log)."""
+    ROUTER_LINES.window = window
+    if ROUTER_LINES not in vf2_save_layout.LOG.handlers:
+        vf2_save_layout.LOG.addHandler(ROUTER_LINES)
+
+
 # How often the main thread pumps the event loop while a worker runs. Small
 # enough that the bar animates smoothly, large enough not to spin the CPU.
 WAIT_POLL_SECONDS = 0.03
+# How often the main thread looks for what a patching run's worker thread handed it (_drain_worker_inbox).
+WORKER_POLL_MS = 50
 
 # How long to keep retrying the modal grab before giving up loudly.
 GRAB_TIMEOUT_SECONDS = 2.0
@@ -897,7 +1054,7 @@ class SettingsRowStack:
     def schedule_layout(self) -> None:
         if self._pending is None:
             with contextlib.suppress(tk.TclError):
-                self._pending = self.canvas.after_idle(self.layout)
+                self._pending = idle_until_destroyed(self.canvas, self.layout)
 
     def layout(self) -> None:
         self._pending = None
@@ -939,12 +1096,11 @@ class WaitWindow(tk.Toplevel):
         super().__init__(parent)
         self._modal = modal
         self.title(title)
-        self.resizable(False, False)
         # The X does nothing on purpose: the work cannot be cancelled part way
         # without leaving a half-copied game folder behind.
         self.protocol("WM_DELETE_WINDOW", lambda: None)
-        frame = ttk.Frame(self, padding=28)
-        frame.pack(fill="both", expand=True)
+        # Both scroll bars, always shown, and resizable (the owner, 2026-12-12: every window).
+        frame = scroll_both.scroll_window(self, padding=28)
         ttk.Label(frame, text=message, justify="center").pack()
         self._bar = ttk.Progressbar(frame, mode="indeterminate", length=300)
         self._bar.pack(pady=(18, 0))
@@ -1060,9 +1216,17 @@ def _window_buttons(event) -> None:
                 _follow_owner(window, window._vf_owner)
     except (tk.TclError, KeyError, OSError, AttributeError):
         pass
-    window.after_idle(add)
-    window.after(150, add)
-    window.after(600, add)
+    # Cancelled if the window closes first: an after() left on a closed window runs a command Tk has already deleted,
+    # a Tcl background error ("invalid command name ...add").
+    jobs = [window.after_idle(add), window.after(150, add), window.after(600, add)]
+
+    def closed(event) -> None:
+        if event.widget is not window:
+            return                              # one of its widgets, not the window
+        while jobs:
+            with contextlib.suppress(tk.TclError):
+                window.after_cancel(jobs.pop())
+    window.bind("<Destroy>", closed, add="+")
 
 
 _TK_GRAB_SET, _TK_GRAB_RELEASE = tk.Misc.grab_set, tk.Misc.grab_release
@@ -1246,6 +1410,7 @@ def install_window_behaviour(root: tk.Misc) -> None:
 class VF2PatcherGUI(ToolsTabMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
+        self.root._vf2_run_log = self._append_log      # vf2_reconcile_view.RUN_LOG: a report refused for a link
         install_window_behaviour(root)
         self.root.title(APP_DISPLAY_NAME)
         self.root.geometry("920x720")
@@ -1280,6 +1445,15 @@ class VF2PatcherGUI(ToolsTabMixin):
         # The Difficulty Sliders' numbers (by key), kept in the local settings file, and their open windows.
         self.slider_values: dict[str, int | float] = load_saved_sliders()
         self.slider_windows: dict[str, tk.Toplevel] = {}
+        # The Difficulty Sliders page (open_difficulty_sliders), and every slider shown in it or in a row's Settings...
+        # window: (setting id, track, box, note), grayed with the note while its patch is not ticked.
+        self.difficulty_sliders_window: tk.Toplevel | None = None
+        self.difficulty_slider_rows: list[tuple[str, tk.Scale, ttk.Entry, ttk.Label]] = []
+        # The Run Log's Difficulty Sliders lines (set_slider_values): the numbers it last gave, and the wait before the
+        # next line (cancelled when the patcher's window goes).
+        self._slider_logged: dict[str, int | float] = dict(self.slider_values)
+        self._slider_log_job: str | None = None
+        self.root.bind("<Destroy>", self._slider_log_closed, add="+")
         # Skin Tones' Preferred skin tone (0 none, 1..10, 15) and Random Inheritance (on, chance), kept in the local
         # settings file, and its open window.
         self.skin_tone_preference: int = load_saved_skin_tone_preference()
@@ -1295,6 +1469,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.upscaling_fit: str = load_saved_upscaling_fit()
         self.sharp_picture_style: str = load_saved_sharp_picture_style()
         self.sharp_picture_strength: int = load_saved_sharp_picture_strength()
+        # HD Graphics (Disabled / 2x / 4x), kept in the settings file and saved at once.
+        self.picture_hd_var = tk.IntVar(master=self.root, value=load_picture_hd())
+        self.picture_hd_var.trace_add("write", lambda *_args: self._save_picture_hd())
         # Check logs automatically (the Tools tab's box), kept in the local settings file.
         self.check_logs_var = tk.BooleanVar(master=self.root, value=load_saved_check_logs())
         # More Events' replacement chance (0..100, steps of 5), kept in the local settings file.
@@ -1328,6 +1505,8 @@ class VF2PatcherGUI(ToolsTabMixin):
                     pass
 
     def _load_saved_paths(self) -> None:
+        import vf2_save_folder
+        vf2_save_folder.remember_roots(load_save_roots())   # the save tools look in the picked save roots too
         saved = load_saved_paths()
         if saved.get("vanilla_game_dir"):
             self.game_dir_var.set(saved["vanilla_game_dir"])
@@ -1535,6 +1714,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         more.grid(row=1, column=0, columnspan=5, sticky="w", pady=(6, 0))
         self._button(more, PATCH_SELECTION_SETTINGS_TITLE + "...", self.open_patch_selection_settings).pack(side="left")
         self._help_button(more, "patch_selection_settings").pack(side="left", padx=(2, 0))
+        # Every Difficulty Slider on one page (the Virtual Villagers patcher's Difficulty Sliders... button).
+        self._button(more, DIFFICULTY_SLIDERS_BUTTON, self.open_difficulty_sliders).pack(side="left", padx=(8, 0))
+        self._help_button(more, "difficulty_sliders").pack(side="left", padx=(2, 0))
         self._button(more, "Enable All Main Patches", lambda: self.select_category_settings("main")).pack(side="left", padx=(8, 0))
         self._button(more, "Enable all Optional Content", lambda: self.select_category_settings("optional")).pack(side="left", padx=(6, 0))
         self._help_button(more, "patch_selection").pack(side="left", padx=(2, 0))
@@ -1546,10 +1728,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         outer.rowconfigure(0, weight=1)
 
         self.settings_canvas = tk.Canvas(outer, height=170, borderwidth=0, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(outer, orient="vertical", command=self.settings_canvas.yview)
-        self.settings_canvas.configure(yscrollcommand=scrollbar.set)
-        self.settings_canvas.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
+        # Both bars always shown, grayed while the rows fit (the owner, 2026-12-12); the rows fill the list's width.
+        scroll_both.bars(self.settings_canvas, outer)
 
         # No single frame holds the rows (a frame taller than 32,767 px paints blank): each row is its own small
         # window on the canvas, so the page holds any number of patches. The rows are the canvas's own children.
@@ -1610,10 +1790,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
         self.log_text = tk.Text(frame, height=11, wrap="word", state="disabled")
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.log_text.yview)
-        self.log_text.configure(yscrollcommand=scroll.set)
-        self.log_text.grid(row=0, column=0, sticky="nsew")
-        scroll.grid(row=0, column=1, sticky="ns")
+        scroll_both.bars(self.log_text, frame)          # both bars, always shown
+        show_router_lines(self)                         # a writer's line about a link (vf2_save_layout.log_written)
         return frame
 
     def _build_action_section(self, parent: tk.Widget) -> ttk.Frame:
@@ -1784,6 +1962,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             self.loaded_manifest_data = None
             self.version_var.set("Build: unknown")
             self._render_settings_placeholder("Load a manifest to see toggleable patch settings.")
+            self._refresh_upscaling_fit()
             self._set_error(f"Could not load manifest settings: {exc}")
             return False
 
@@ -1873,6 +2052,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                     buttons = [child for child in item.winfo_children() if isinstance(child, ttk.Button)]
                     for button in buttons:
                         button.configure(style=PATCH_ROW_BUTTON_STYLE)
+                    details = setting_warning_line(setting.id) + details
                     if any(button.cget("text") == difficulty_sliders.SETTINGS_BUTTON for button in buttons):
                         details = setting_important_line(setting.id) + details
                     self._markup_label(item, details).grid(row=1, column=0, sticky="ew", padx=(22, 0))
@@ -1880,8 +2060,14 @@ class VF2PatcherGUI(ToolsTabMixin):
                     row += 1
             for setting_id, var in self.setting_vars.items():
                 var.trace_add("write", lambda *_args, setting_id=setting_id: self._on_setting_toggled(setting_id))
+                # Stretch to Screen on the Upscaling tab is grayed out while a patch it needs is unticked.
+                var.trace_add("write", lambda *_args: self._refresh_upscaling_fit())
+                # The Difficulty Sliders page's notes follow the rows' ticks.
+                var.trace_add("write", lambda *_args: self._refresh_difficulty_sliders())
             self._normalize_setting_selection()
-        self._filter_patch_settings()              # a reload keeps the search box's text and shows only its matches
+        self._refresh_upscaling_fit()
+        self._refresh_difficulty_sliders()
+        self._filter_patch_settings()             # a reload keeps the search box's text and shows only its matches
         # Every setting widget now exists, so the render the popup was
         # covering is genuinely finished. This is the earliest point at which
         # closing it does not leave the window looking frozen: each setting
@@ -1920,7 +2106,12 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _on_settings_canvas_configure(self, event: tk.Event) -> None:
         self.settings_rows.set_width(event.width)
-        self.root.after_idle(self._resize_all_markup_labels)
+        if getattr(self, "_markup_resize_job", None) is None:     # once for any number of Configure events
+            self._markup_resize_job = idle_until_destroyed(self.settings_canvas, self._resize_markup_labels_now)
+
+    def _resize_markup_labels_now(self) -> None:
+        self._markup_resize_job = None
+        self._resize_all_markup_labels()
 
     def _markup_label(self, parent: tk.Widget, text: str) -> tk.Text:
         widget = tk.Text(
@@ -1941,7 +2132,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         widget.tag_configure("bold", font=bold_font, foreground="#555555")
         widget.tag_configure("important", font=bold_font, foreground=SETTINGS_IMPORTANT_COLOR)
         for segment, bold in markup_segments(text):
-            tag = ("important" if segment.startswith(SETTINGS_IMPORTANT_PREFIX) else "bold") if bold else "normal"
+            red = segment.startswith((SETTINGS_IMPORTANT_PREFIX, SETTINGS_WARNING_PREFIX))
+            tag = ("important" if red else "bold") if bold else "normal"
             widget.insert("end", segment, tag)
         widget._vf2_description_text = text  # type: ignore[attr-defined]
         widget._vf2_normal_font = normal_font  # type: ignore[attr-defined]
@@ -1949,7 +2141,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         widget.bind("<Configure>", lambda _event, text_widget=widget: self._resize_markup_label(text_widget))
         widget.bind("<MouseWheel>", self._scroll_settings_canvas)
         self.description_widgets.append(widget)
-        self.root.after_idle(lambda text_widget=widget: self._resize_markup_label(text_widget))
+        # Queued on the label itself and cancelled if it goes first (a reload, or the window closed at once).
+        idle_until_destroyed(widget, lambda text_widget=widget: self._resize_markup_label(text_widget))
         return widget
 
     def _category_header(self, parent: tk.Widget, text: str, color: str) -> tk.Label:
@@ -2105,6 +2298,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self._set_picture_hd(patcher.SHARP_PICTURE_HD_DEFAULT)   # HD Graphics Disabled (the owner, 2026-12-11)
         # Skin Tones for players (the owner, 2026-12-04): No preference, Random inheritance off.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
         self.set_skin_tone_random(False, vf2_skin_tones.RANDOM_SLIDER_DEFAULT)
@@ -2137,6 +2331,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         normal game, with every slider unticked. Owner's Defaults is separate and is not changed."""
         numbers = difficulty_sliders.preset_numbers(name)
         ticks = difficulty_sliders.preset_ticks(name)
+        self.log_slider_changes()           # what was changed before, on its own lines
+        before = dict(self.slider_values)
         with self._bulk_setting_change():
             for setting_id in difficulty_sliders.SETTING_IDS:
                 var = self.setting_vars.get(setting_id)
@@ -2144,6 +2340,24 @@ class VF2PatcherGUI(ToolsTabMixin):
                     var.set(setting_id in ticks)
         self.set_slider_values({difficulty_sliders.SLIDER_BY_SETTING[setting_id].key: value
                                 for setting_id, value in numbers.items()})
+        # One Run Log line: the level and every slider it changed.
+        changes = []
+        for slider in difficulty_sliders.SLIDERS:
+            was = before.get(slider.key, slider.default_number)
+            now = self.slider_values.get(slider.key, slider.default_number)
+            if now != was:
+                changes.append(DIFFICULTY_PRESET_CHANGE.format(name=self._slider_name(slider),
+                                                               number=slider.text_for(now) + slider.unit,
+                                                               was=slider.text_for(was) + slider.unit))
+        if changes:
+            self._append_log(DIFFICULTY_PRESET_LOG.format(preset=name, changes=", ".join(changes)) + "\n")
+        else:
+            self._append_log(DIFFICULTY_PRESET_UNCHANGED_LOG.format(preset=name) + "\n")
+        self._slider_logged.update(self.slider_values)
+        if self._slider_log_job is not None:
+            with contextlib.suppress(tk.TclError):
+                self.root.after_cancel(self._slider_log_job)
+            self._slider_log_job = None
 
     def _difficulty_presets_line(self, parent: tk.Widget) -> ttk.Frame:
         """"Difficulty:" with Easy, Normal and Hard buttons and their "?" (the Virtual Villagers games' three levels)."""
@@ -2171,6 +2385,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_upscaling_fit("off")
         self.set_sharp_picture_style(picture_styles.DEFAULT)
         self.set_sharp_picture_strength(picture_styles.STRENGTH_DEFAULT)
+        self._set_picture_hd(patcher.SHARP_PICTURE_HD_OWNERS_DEFAULT)   # HD Graphics 4x (the owner, 2026-12-11)
         # Skin Tones (the owner, 2026-12-04: "my entire village to roughly be equal across all skin tones including
         # default"): No preference, Random inheritance on at 50.
         self.set_skin_tone_preference(vf2_skin_tones.NO_PREFERENCE)
@@ -2211,8 +2426,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         dialog.transient(self.root)
         dialog.geometry("620x560")
         self._patch_selection_dialog = dialog
-        frame = ttk.Frame(dialog, padding=12)
-        frame.pack(fill="both", expand=True)
+        # Both scroll bars, always shown, on the window's page (the owner, 2026-12-12).
+        frame = window_page(dialog, padding=12)
+        scroll_both.always_resizable(dialog)
         ttk.Label(frame, text="Tick or untick several patches at once", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(
             frame,
@@ -2232,11 +2448,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         search_entry.pack(side="left", fill="x", expand=True, padx=(6, 0))
         list_box = ttk.Frame(frame)
         list_box.pack(fill="both", expand=True)
-        canvas = tk.Canvas(list_box, borderwidth=0, highlightthickness=0)
-        scroll = ttk.Scrollbar(list_box, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=scroll.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
+        # Asks for little room: the list fills what the window has left, so the buttons under it stay in view.
+        canvas = tk.Canvas(list_box, borderwidth=0, highlightthickness=0, height=160)
+        scroll_both.bars(canvas, list_box)
         inner = ttk.Frame(canvas)
         canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda _event: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -2316,10 +2530,58 @@ class VF2PatcherGUI(ToolsTabMixin):
                 save_saved_sliders(self.slider_values)
         except OSError as exc:
             self._append_log(f"Could not save the Difficulty Sliders: {exc}\n")
+        if changed:
+            # Its Run Log line waits until the number has stayed the same a moment (a drag is one line).
+            with contextlib.suppress(tk.TclError):
+                if self._slider_log_job is not None:
+                    self.root.after_cancel(self._slider_log_job)
+                self._slider_log_job = self.root.after(DIFFICULTY_SLIDER_LOG_DELAY_MS, self.log_slider_changes)
         for window in list(self.slider_windows.values()):
             with contextlib.suppress(tk.TclError, AttributeError):
                 if window.winfo_exists():
                     window._vf2_show()
+        page = self.difficulty_sliders_window
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if page is not None and page.winfo_exists():
+                page._vf2_show()
+
+    def _slider_name(self, slider) -> str:
+        return self.settings[slider.setting_id].label if slider.setting_id in self.settings else slider.label
+
+    def log_slider_changes(self) -> None:
+        """Write a Run Log line for each Difficulty Slider whose number differs from the one last logged (a window
+        closing and the patcher closing call this at once)."""
+        if self._slider_log_job is not None:
+            with contextlib.suppress(tk.TclError):
+                self.root.after_cancel(self._slider_log_job)
+            self._slider_log_job = None
+        with contextlib.suppress(tk.TclError):
+            for slider in difficulty_sliders.SLIDERS:
+                was = self._slider_logged.get(slider.key, slider.default_number)
+                now = self.slider_values.get(slider.key, slider.default_number)
+                if now != was:
+                    self._slider_logged[slider.key] = now
+                    self._append_log(DIFFICULTY_SLIDER_LOG.format(
+                        name=self._slider_name(slider), number=slider.text_for(now) + slider.unit,
+                        was=slider.text_for(was) + slider.unit) + "\n")
+
+    def _slider_log_closed(self, event) -> None:
+        """The patcher's window is going: its wait is cancelled (never left to run on a closed window) and any line
+        still waiting is written, if the Run Log is still there."""
+        if event.widget is self.root:
+            self.log_slider_changes()
+
+    def _slider_window_closes(self, dialog: tk.Toplevel, rows: list) -> None:
+        """When `dialog` (the page or a row's Settings... window) closes: a Difficulty Slider line still waiting is
+        written at once, and its sliders are no longer grayed by the ticks."""
+        def closed(event) -> None:
+            if event.widget is not dialog:
+                return
+            self.log_slider_changes()
+            self.difficulty_slider_rows[:] = [row for row in self.difficulty_slider_rows if row not in rows]
+            if self.difficulty_sliders_window is dialog:
+                self.difficulty_sliders_window = None
+        dialog.bind("<Destroy>", closed, add="+")
 
     def open_slider_settings(self, setting_id: str) -> tk.Toplevel:
         """A Difficulty Slider's Settings window: a track (logarithmic, 0.1 to 10, 1 in the middle, its ends labelled
@@ -2342,6 +2604,46 @@ class VF2PatcherGUI(ToolsTabMixin):
         ttk.Label(frame, text=intro, wraplength=520, justify="left").pack(anchor="w", pady=(4, 8))
         line = ttk.Frame(frame)
         line.pack(fill="x", anchor="w")
+        scale, box, show, commit = self._slider_line(line, slider)
+        # Grayed, with the Difficulty Sliders page's note, while the patch is not ticked (the main PC, 2026-12-13).
+        note = ttk.Label(line, text="", foreground="#666666", wraplength=300, justify="left")
+        note.pack(side="left", padx=(8, 0))
+        row = (setting_id, scale, box, note)
+        self.difficulty_slider_rows.append(row)
+        self._slider_window_closes(dialog, [row])
+        dialog._vf2_note = note
+        self._refresh_difficulty_sliders()
+        od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
+        normal = slider.text_for(slider.default_number) + slider.unit
+        ttk.Label(frame, text=f"Owner's Defaults sets it to {od}. Default Patches sets it to {normal}.",
+                  wraplength=520, justify="left", foreground="#555555").pack(anchor="w", pady=(8, 0))
+        show()
+
+        def close() -> None:
+            if box.instate(["!disabled"]):
+                commit()                        # a number typed and not yet taken
+            self.slider_windows.pop(setting_id, None)
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+        ttk.Button(buttons, text="Close", command=close).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Escape>", lambda _event: close())
+        dialog._vf2_show = show
+        dialog._vf2_scale = scale
+        dialog._vf2_box = box
+        dialog._vf2_commit = commit
+        dialog._vf2_close = close
+        self._center_dialog(dialog)
+        with contextlib.suppress(tk.TclError):
+            dialog.grab_set()                   # held the Windows way while open
+        return dialog
+
+    def _slider_line(self, line: tk.Widget, slider) -> tuple[tk.Scale, ttk.Entry, object, object]:
+        """One Difficulty Slider kept whole on `line` (its row's Settings... window and the Difficulty Sliders page):
+        its track's two ends, the track (moving it sets the number and saves), the number box and the "?". Returns the
+        track, the box, show() (the box and the knob go to the number kept) and commit() (the box's number is taken)."""
         # A multiplier runs on the logarithmic track; the bank's rate is a whole percent on a plain one (1% .. 11%).
         if slider.percent:
             to_position, from_position, steps = (lambda v: int(v) - slider.minimum,
@@ -2383,16 +2685,55 @@ class VF2PatcherGUI(ToolsTabMixin):
         box.pack(side="left", padx=(8, 0))
         for sequence in ("<Return>", "<KP_Enter>", "<FocusOut>"):
             box.bind(sequence, commit)
-        self._help_button(line, setting_id).pack(side="left", padx=(4, 0))
-        od = slider.text_for(slider.number(slider.owners_default)) + slider.unit
-        normal = slider.text_for(slider.default_number) + slider.unit
-        ttk.Label(frame, text=f"Owner's Defaults sets it to {od}. Default Patches sets it to {normal}.",
-                  wraplength=520, justify="left", foreground="#555555").pack(anchor="w", pady=(8, 0))
-        show()
+        self._help_button(line, slider.setting_id).pack(side="left", padx=(4, 0))
+        return scale, box, show, commit
+
+    def open_difficulty_sliders(self) -> tk.Toplevel:
+        """The Difficulty Sliders page (the Virtual Villagers patcher's, src/vv_fun_patcher_gui.py
+        _open_difficulty_sliders): the Difficulty presets' line, then every slider, each with its patch's name, its
+        track, number box and "?" (_slider_line, as in the row's Settings... window: the same number, saved at once),
+        grayed out with a note while its patch is not ticked. A second click brings the page forward. Not held, as the
+        Virtual Villagers patcher's: the rows can be ticked while it is open, and the notes follow. Its changes are
+        written to the Run Log as every slider change is (set_slider_values)."""
+        existing = self.difficulty_sliders_window
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        dialog, frame = self._scrolling_dialog(DIFFICULTY_SLIDERS_TITLE)
+        self.difficulty_sliders_window = dialog
+        ttk.Label(frame, text=DIFFICULTY_SLIDERS_TITLE, font=("Segoe UI", 10, "bold"), wraplength=560,
+                  justify="left").pack(anchor="w")
+        ttk.Label(frame, text=DIFFICULTY_SLIDERS_INTRO, wraplength=560, justify="left").pack(anchor="w", pady=(4, 6))
+        self._difficulty_presets_line(frame).pack(anchor="w", pady=(0, 6))
+        rows = []
+        shows, commits = [], []
+        for slider in difficulty_sliders.SLIDERS:
+            line = ttk.Frame(frame)
+            line.pack(fill="x", anchor="w", pady=2)
+            name = self.settings[slider.setting_id].label if slider.setting_id in self.settings else slider.label
+            ttk.Label(line, text=f"{name}:").pack(side="left", padx=(0, 4))      # the patch's name
+            scale, box, show, commit = self._slider_line(line, slider)
+            note = ttk.Label(line, text="", foreground="#666666", wraplength=300, justify="left")
+            note.pack(side="left", padx=(8, 0))
+            rows.append((slider.setting_id, scale, box, note))
+            shows.append(show)
+            commits.append(commit)
+            show()
+        self.difficulty_slider_rows.extend(rows)
+        self._slider_window_closes(dialog, rows)        # a line still waiting is written as the page closes
+
+        def changed() -> None:
+            # set_slider_values changed a number (here, in a row's window, a level, Owner's Defaults ...).
+            for show in shows:
+                with contextlib.suppress(tk.TclError):
+                    show()
 
         def close() -> None:
-            commit()
-            self.slider_windows.pop(setting_id, None)
+            for (_id, _scale, box, _note), commit in zip(rows, commits):
+                if box.instate(["!disabled"]):
+                    commit()                    # a number typed and not yet taken, as a row's window takes it
             dialog.destroy()
 
         buttons = ttk.Frame(frame)
@@ -2400,15 +2741,30 @@ class VF2PatcherGUI(ToolsTabMixin):
         ttk.Button(buttons, text="Close", command=close).pack(side="right")
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.bind("<Escape>", lambda _event: close())
-        dialog._vf2_show = show
-        dialog._vf2_scale = scale
-        dialog._vf2_box = box
-        dialog._vf2_commit = commit
+        dialog._vf2_show = changed
         dialog._vf2_close = close
-        self._center_dialog(dialog)
-        with contextlib.suppress(tk.TclError):
-            dialog.grab_set()                   # held the Windows way while open
+        dialog._vf2_rows = rows
+        dialog._vf2_commits = commits
+        self._refresh_difficulty_sliders()
         return dialog
+
+    def _refresh_difficulty_sliders(self) -> None:
+        """Gray out each slider on the Difficulty Sliders page and in the rows' Settings... windows whose patch is not
+        ticked, with a note (the Virtual Villagers patcher's _refresh_difficulty_sliders)."""
+        rows = self.difficulty_slider_rows
+        for row in list(rows):
+            setting_id, scale, box, note = row
+            try:
+                if not scale.winfo_exists():
+                    rows.remove(row)
+                    continue
+                variable = self.setting_vars.get(setting_id)
+                on = bool(variable is not None and variable.get())
+                scale.configure(state="normal" if on else "disabled")
+                box.state(["!disabled"] if on else ["disabled"])
+                note.configure(text="" if on else DIFFICULTY_SLIDER_OFF_NOTE)
+            except tk.TclError:
+                rows.remove(row)
 
     # -- Skin Tones' Settings window ---------------------------------------------
 
@@ -2698,9 +3054,14 @@ class VF2PatcherGUI(ToolsTabMixin):
         box = ttk.LabelFrame(tab, text="Virtual Families 2", style="Section.TLabelframe", padding=10)
         box.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         box.columnconfigure(0, weight=1)
-        # Picture size: one line, Off or Stretch to Screen (never grayed out).
-        fit = ttk.Frame(box)
-        fit.grid(row=0, column=0, sticky="w")
+        # Picture size: one line, Off or Stretch to Screen (Off is never grayed out; Stretch to Screen is, with a note
+        # under the line, while a patch it needs is unticked). The buttons show what a patch uses: the choice, but Off
+        # while Stretch to Screen is grayed out (the choice, self.upscaling_fit, is kept).
+        fit_box = ttk.Frame(box)
+        fit_box.grid(row=0, column=0, sticky="ew")
+        fit = ttk.Frame(fit_box)
+        fit.pack(anchor="w")
+        self.upscaling_fit_line = fit
         ttk.Label(fit, text=UPSCALING_FIT_LABEL).pack(side="left", padx=(0, 6))
         self.upscaling_fit_var = tk.StringVar(master=self.root, value=self.upscaling_fit)
         self.upscaling_fit_buttons: list[ttk.Radiobutton] = []
@@ -2710,6 +3071,8 @@ class VF2PatcherGUI(ToolsTabMixin):
             button.pack(side="left", padx=(0, 10))
             self.upscaling_fit_buttons.append(button)
         self._help_button(fit, "sharp_picture_fit").pack(side="left")
+        self.upscaling_stretch_note = ttk.Label(fit_box, text="", justify="left", wraplength=start)
+        wrapped.append(self.upscaling_stretch_note)
         # The AI 4K Filter: its switch (Sharp Full Screen Picture's tick, bound when the manifest is loaded), then its
         # style and Strength, grayed out while it is off.
         switch = ttk.Frame(box)
@@ -2750,10 +3113,11 @@ class VF2PatcherGUI(ToolsTabMixin):
                                                          anchor="e")
                 self.picture_strength_number.pack(side="left", padx=(8, 0))
                 row += 2
-        # HD art (the HD renderer, its own branch): an empty frame between the filter and the preview, for its
-        # "HD art" choice, as on the Virtual Villagers Fun Patcher's Upscaling tab.
+        # HD Graphics (Disabled / 2x / 4x) between the filter and the preview, as on the Virtual Villagers Fun
+        # Patcher's Upscaling tab.
         self.upscaling_hd_frame = ttk.Frame(box)
         self.upscaling_hd_frame.grid(row=3, column=0, sticky="ew")
+        self._build_picture_hd(self.upscaling_hd_frame)
         # the live preview (picture kit v6; the owner, 2026-12-09: "make the pic a screenshot of the details screen
         # with a villager on it! for each individual games"): Virtual Families 2's Details screen with one family
         # member, drawn from the vanilla game folder (vf2_picture_preview); the kit's test picture without one.
@@ -2774,6 +3138,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
         self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
         self._upscaling_filter_ticked()
+        self._refresh_upscaling_fit()
 
         def rewrap(event) -> None:
             # the tab's width less its padding, the box's frame and padding and the explanations' indent
@@ -2784,6 +3149,38 @@ class VF2PatcherGUI(ToolsTabMixin):
                         label.configure(wraplength=width)
 
         tab.bind("<Configure>", rewrap, add="+")
+
+    def _build_picture_hd(self, parent: tk.Widget) -> None:
+        """HD Graphics: its label and three choices on one line (saved at once), and its help under them, the
+        dependency in **bold** (as the Virtual Villagers Fun Patcher's build_picture_hd_row)."""
+        line = ttk.Frame(parent)
+        line.pack(anchor="w", fill="x", pady=(8, 0))
+        ttk.Label(line, text=PICTURE_HD_LABEL).pack(side="left", padx=(0, 6))
+        for value, label in PICTURE_HD_CHOICES:
+            ttk.Radiobutton(line, text=label, value=value, variable=self.picture_hd_var).pack(side="left",
+                                                                                             padx=(0, 10))
+        for scale, _label in PICTURE_HD_CHOICES[1:]:
+            missing = patcher.hd_art_missing(scale, hash_files=False)   # sizes only: the window never waits
+            if missing:
+                ttk.Label(parent, text=PICTURE_HD_NOT_DOWNLOADED.format(scale=scale, parts=", ".join(missing)),
+                          justify="left", wraplength=640).pack(anchor="w", fill="x", pady=(2, 0))
+        help_text = self._markup_label(parent, PICTURE_HD_HELP)
+        help_text.unbind("<MouseWheel>")   # the wheel scrolls this tab, not the Patches tab's list
+        help_text.pack(anchor="w", fill="x", pady=(2, 0))
+
+    def picture_hd(self) -> int:
+        """The HD Graphics scale now: 0 (Disabled), 2 or 4 (Disabled when the variable holds anything else)."""
+        try:
+            return patcher.sharp_picture_hd_or_default(self.picture_hd_var.get())
+        except (tk.TclError, ValueError, TypeError, AttributeError):
+            return 0
+
+    def _set_picture_hd(self, scale: int) -> None:
+        self.picture_hd_var.set(patcher.sharp_picture_hd_or_default(scale))   # saved by its trace
+
+    def _save_picture_hd(self) -> None:
+        with contextlib.suppress(OSError, TypeError, ValueError):
+            save_picture_hd(self.picture_hd())
 
     def upscaling_filter_on(self) -> bool:
         """Whether the AI 4K Filter's switch (Sharp Full Screen Picture's tick) is on."""
@@ -2797,7 +3194,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         """What the preview draws: (style, Strength, stretch) as the patch writes them (the plain Pixel-Sharp picture
         with the filter off; for Off, the picture's own shape)."""
         return (upscaling_style(self.upscaling_filter_on(), self.sharp_picture_style), self.sharp_picture_strength,
-                self.upscaling_fit == "stretch")
+                self.upscaling_effective_fit() == "stretch")
 
     def upscaling_build(self, selected: set[str]) -> tuple[set[str], str, str]:
         """What a patch applies for the Upscaling tab, from the ticked patches: (the patches, the style, the patcher's
@@ -2810,19 +3207,73 @@ class VF2PatcherGUI(ToolsTabMixin):
         | on     | Stretch to Screen | installed         | the chosen style    | 1        |
 
         Stretch to Screen without the filter adds Sharp Full Screen Picture to this patch only (its tick stays off); it
-        needs what the patch needs (Fix Vanilla Game Bugs), and a clear error says so when that is not ticked."""
+        needs what the patch needs (Fix Vanilla Game Bugs). While that is unticked the patch uses Off (nothing
+        installed): it never fails and never ticks it (upscaling_fallback_message says so in the log). HD Graphics
+        without the filter adds it the same way; it needs Fix Vanilla Game Bugs too, and a clear error says so when
+        that is not ticked."""
         selected = set(selected)
         filter_on = SHARP_PICTURE_SETTING_ID in selected
-        if upscaling_companion_needed(filter_on, self.upscaling_fit) and not filter_on and \
-                SHARP_PICTURE_SETTING_ID in self.settings:
-            needs = self.setting_prerequisites.get(SHARP_PICTURE_SETTING_ID, frozenset())
-            missing = [self.settings[other].label for other in sorted(needs)
-                       if other in self.settings and other not in selected]
+        fit = self.upscaling_effective_fit(selected)
+        hd = self.picture_hd()
+        if hd and not filter_on and SHARP_PICTURE_SETTING_ID in self.settings:
+            missing = self.upscaling_stretch_missing(selected)
             if missing:
-                raise patcher.PatchError(UPSCALING_STRETCH_NEEDS.format(needs=", ".join(missing)))
+                raise patcher.PatchError(UPSCALING_HD_NEEDS.format(needs=", ".join(missing)))
+        if upscaling_companion_needed(filter_on, fit, hd) and SHARP_PICTURE_SETTING_ID in self.settings:
             selected.add(SHARP_PICTURE_SETTING_ID)
-        return (selected, upscaling_style(filter_on, self.sharp_picture_style),
-                upscaling_patcher_fit(self.upscaling_fit))
+        return (selected, upscaling_style(filter_on, self.sharp_picture_style), upscaling_patcher_fit(fit))
+
+    def _ticked_settings(self) -> set[str]:
+        return {setting_id for setting_id, var in getattr(self, "setting_vars", {}).items() if var.get()}
+
+    def upscaling_stretch_missing(self, selected: set[str] | None = None) -> list[str]:
+        """The names of the unticked patches Stretch to Screen needs, with the filter's switch and the Patches tab as
+        they are now (or as `selected` says): none with the filter on (its switch ticks what it needs) or without a
+        loaded manifest, else Sharp Full Screen Picture's unticked prerequisites (Fix Vanilla Game Bugs)."""
+        settings = getattr(self, "settings", {})
+        if SHARP_PICTURE_SETTING_ID not in settings:
+            return []
+        selected = self._ticked_settings() if selected is None else set(selected)
+        if SHARP_PICTURE_SETTING_ID in selected:
+            return []
+        needs = getattr(self, "setting_prerequisites", {}).get(SHARP_PICTURE_SETTING_ID, frozenset())
+        return [settings[other].label for other in sorted(needs) if other in settings and other not in selected]
+
+    def upscaling_effective_fit(self, selected: set[str] | None = None) -> str:
+        """The Picture size a patch uses: the chosen one, but Off while Stretch to Screen needs an unticked patch."""
+        fit = upscaling_fit_or_off(getattr(self, "upscaling_fit", "off"))
+        return "off" if fit == "stretch" and self.upscaling_stretch_missing(selected) else fit
+
+    def upscaling_fallback_message(self, selected: set[str] | None = None) -> str | None:
+        """The log's line when Stretch to Screen is chosen but a patch it needs is unticked (the patch uses Off)."""
+        if upscaling_fit_or_off(getattr(self, "upscaling_fit", "off")) != "stretch":
+            return None
+        missing = self.upscaling_stretch_missing(selected)
+        return patcher.PICTURE_SIZE_OFF_NOTE.format(needs=", ".join(missing)) if missing else None
+
+    def _refresh_upscaling_fit(self) -> None:
+        """Stretch to Screen is grayed out, with its note, while a patch it needs is unticked, and the buttons show
+        Off; the choice itself (and the settings file) is kept. Follows the Patches tab and the filter's switch."""
+        missing = self.upscaling_stretch_missing()
+        shown = self.upscaling_effective_fit()
+        variable = getattr(self, "upscaling_fit_var", None)
+        with contextlib.suppress(tk.TclError):
+            if variable is not None and variable.get() != shown:
+                variable.set(shown)
+        for value, button in zip((key for key, _text in UPSCALING_FITS), getattr(self, "upscaling_fit_buttons", ())):
+            with contextlib.suppress(tk.TclError):
+                button.state(["disabled"] if value == "stretch" and missing else ["!disabled"])
+        note = getattr(self, "upscaling_stretch_note", None)
+        if note is not None:
+            with contextlib.suppress(tk.TclError):
+                if missing:
+                    note.configure(text=UPSCALING_STRETCH_NEEDS_NOTE.format(needs=", ".join(missing)))
+                    if not note.winfo_manager():
+                        note.pack(anchor="w", fill="x", padx=(20, 0), pady=(2, 0), after=self.upscaling_fit_line)
+                else:
+                    note.configure(text="")
+                    note.pack_forget()
+        self._picture_preview_changed()
 
     def _bind_upscaling_filter(self, var: tk.BooleanVar) -> None:
         """A loaded manifest's Sharp Full Screen Picture tick becomes the Upscaling tab's AI 4K Filter switch."""
@@ -2834,8 +3285,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._upscaling_filter_ticked()
 
     def _upscaling_filter_ticked(self) -> None:
-        """The filter's switch moved: its style and Strength are grayed out while it is off (Picture size is never
-        changed or grayed out: the owner, 2026-12-12); the preview follows."""
+        """The filter's switch moved: its style and Strength are grayed out while it is off (the Picture size choice is
+        never changed: the owner, 2026-12-12; Stretch to Screen follows _refresh_upscaling_fit); the preview follows."""
         on = self.upscaling_filter_on()
         for radio in getattr(self, "picture_style_radios", {}).values():
             with contextlib.suppress(tk.TclError):
@@ -2915,11 +3366,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 save_saved_upscaling_fit(chosen)
             except OSError as exc:
                 self._append_log(f"Could not save the Upscaling tab's Picture size: {exc}\n")
-        variable = getattr(self, "upscaling_fit_var", None)
-        with contextlib.suppress(tk.TclError):
-            if variable is not None and variable.get() != chosen:
-                variable.set(chosen)
-        self._picture_preview_changed()
+        self._refresh_upscaling_fit()          # the buttons show Off while Stretch to Screen is grayed out
         return chosen
 
     # -- Content Filters' and Custom Events' Settings windows ----------------------
@@ -2999,8 +3446,8 @@ class VF2PatcherGUI(ToolsTabMixin):
         ttk.Label(frame, text="Custom Events", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         ttk.Label(frame, text=CUSTOM_EVENTS_INTRO.format(folder=folder), wraplength=520, justify="left").pack(
             anchor="w", pady=(4, 8))
-        box = tk.Text(frame, width=80, height=14, wrap="word")
-        box.pack(fill="both", expand=True)
+        holder, box = scroll_both.scrolled(frame, tk.Text, width=80, height=14, wrap="word")
+        holder.pack(fill="both", expand=True)
 
         def check() -> None:
             report = self.custom_events_report()
@@ -3057,14 +3504,37 @@ class VF2PatcherGUI(ToolsTabMixin):
         return window
 
     def select_category_settings(self, category: str) -> None:
+        ticked = {setting_id for setting_id, var in self.setting_vars.items() if var.get()}
+        left_off: list[tuple[str, list[str]]] = []
         with self._bulk_setting_change():
             for setting_id in setting_ids_for_category(self.settings, category):
                 if setting_id in CATEGORY_SELECT_OFF_SETTING_IDS:
                     continue        # the Difficulty Sliders: Owner's Defaults or the player's own tick
                 var = self.setting_vars.get(setting_id)
                 if var is not None and not self.settings[setting_id].blocked:
+                    outside = self._other_section_needs(setting_id, category, ticked)
+                    if outside:
+                        left_off.append((setting_id, outside))
+                        continue    # Enable All Main Patches never ticks a row of another section
                     var.set(True)
                     self._tick_prerequisites(setting_id)
+        section = {key: label for key, label, _color in SETTING_CATEGORIES}
+        for setting_id, outside in left_off:
+            needs = [self.settings[other] for other in outside]
+            self._append_log(CATEGORY_SELECT_LEFT_OFF_LOG.format(
+                label=self.settings[setting_id].label, needs=" and ".join(other.label for other in needs),
+                section=" and ".join(dict.fromkeys(section.get((other.category or "main").lower(), "Other Patches")
+                                                   for other in needs))) + "\n")
+
+    def _other_section_needs(self, setting_id: str, category: str, ticked: set[str]) -> list[str]:
+        """For Enable All Main Patches: the unticked rows outside the Main Patches that `setting_id` needs (none for
+        the other sections' buttons, which tick what their rows need, as they always have)."""
+        if category.lower() != "main":
+            return []
+        prerequisites = getattr(self, "setting_prerequisites", {}).get(setting_id, frozenset())
+        return sorted(other for other in prerequisites
+                      if other in self.settings and other not in ticked
+                      and (self.settings[other].category or "main").lower() != "main")
 
     @contextlib.contextmanager
     def _bulk_setting_change(self):
@@ -3200,16 +3670,15 @@ class VF2PatcherGUI(ToolsTabMixin):
                 sharp_picture_fit=picture_fit,
                 sharp_picture_style=picture_style,
                 sharp_picture_strength=self.sharp_picture_strength,
+                sharp_picture_hd=self.picture_hd(),
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))
             return
-        args.progress_callback = lambda message: self.root.after(
-            0,
-            lambda text=message: self._append_log(text + "\n"),
-        )
+        inbox = self._worker_inbox()                    # the run's lines, shown by the main thread as they come
+        args.progress_callback = lambda message: inbox.put(("log", message + "\n"))
 
         if not dry_run and not messagebox.askyesno(
             f"Enable/Disable {APP_DISPLAY_NAME}",
@@ -3219,7 +3688,10 @@ class VF2PatcherGUI(ToolsTabMixin):
             return
 
         label = "Dry run" if dry_run else "Enable/Disable patches"
+        fallback = self.upscaling_fallback_message()
         self._run_worker(label, lambda: patcher.apply_manifest(args), args=args, dry_run=dry_run)
+        if fallback:
+            self._append_log(fallback + "\n")
 
     def start_restore(self) -> None:
         try:
@@ -3306,8 +3778,9 @@ class VF2PatcherGUI(ToolsTabMixin):
             "Checking your game files and preparing the patches.\n"
             "This can take a minute on a full release.\n"
         )
+        inbox = self._worker_inbox()
 
-        def worker() -> None:
+        def worker() -> None:              # never touches Tk, and holds nothing of the window (see _worker_inbox)
             stdout = io.StringIO()
             stderr = io.StringIO()
             success = True
@@ -3324,7 +3797,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             output = stdout.getvalue()
             err_output = stderr.getvalue()
             summary = getattr(args, "last_apply_summary", None) if args is not None else None
-            self.root.after(0, lambda: self._finish_worker(label, success, message, output, err_output, summary, dry_run))
+            inbox.put(("done", (label, success, message, output, err_output, summary, dry_run)))
 
         # If the thread cannot start -- the OS refusing another thread is the
         # real case -- nothing will ever call _finish_worker, and the popup
@@ -3335,6 +3808,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # is never scheduled.
         try:
             threading.Thread(target=worker, daemon=True).start()
+            self.root.after(WORKER_POLL_MS, self._drain_worker_inbox)
         except RuntimeError as exc:
             self._close_work_wait()
             self._set_busy(False)
@@ -3347,6 +3821,35 @@ class VF2PatcherGUI(ToolsTabMixin):
                 f"{label} could not be started because a worker thread "
                 f"could not be created:\n\n{exc}",
             )
+
+    def _worker_inbox(self) -> queue.SimpleQueue:
+        """What a patching run's worker thread hands the main thread: ("log", text) for each line of the run and
+        ("done", the _finish_worker arguments) at its end. A worker thread never calls Tk itself: with no main loop
+        to take the call it waits for one (a run that never finishes), and a window it held the last reference to
+        would be freed on that thread, which makes Tcl abort the patcher. It only puts in this queue, which the main
+        thread empties (_drain_worker_inbox)."""
+        inbox = self.__dict__.get("_inbox")
+        if inbox is None:
+            inbox = self._inbox = queue.SimpleQueue()
+        return inbox
+
+    def _drain_worker_inbox(self) -> None:
+        """On the main thread, every WORKER_POLL_MS while a run goes on: its lines shown, and its end handled."""
+        inbox, finished = self._worker_inbox(), None
+        while finished is None:
+            try:
+                kind, value = inbox.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "log":
+                self._append_log(value)
+            else:
+                finished = value
+        if finished is not None:
+            self._finish_worker(*finished)
+            return
+        with contextlib.suppress(tk.TclError):              # the window was closed meanwhile
+            self.root.after(WORKER_POLL_MS, self._drain_worker_inbox)
 
     def _finish_worker(
         self,
@@ -3476,6 +3979,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._append_log(f"ERROR: {message}\n")
 
     def _append_log(self, text: str) -> None:
+        text = ROUTER_LINES.take() + text           # the router's lines logged meanwhile come first (RouterLines)
+        if not text:
+            return
         self.log_text.configure(state="normal")
         self.log_text.insert("end", text)
         self.log_text.see("end")
@@ -3553,12 +4059,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         log_frame.columnconfigure(0, weight=1)
         log_frame.rowconfigure(0, weight=1)
         file_text = tk.Text(log_frame, height=14, wrap="none")
-        file_scroll_y = ttk.Scrollbar(log_frame, orient="vertical", command=file_text.yview)
-        file_scroll_x = ttk.Scrollbar(log_frame, orient="horizontal", command=file_text.xview)
-        file_text.configure(yscrollcommand=file_scroll_y.set, xscrollcommand=file_scroll_x.set)
-        file_text.grid(row=0, column=0, sticky="nsew")
-        file_scroll_y.grid(row=0, column=1, sticky="ns")
-        file_scroll_x.grid(row=1, column=0, sticky="ew")
+        scroll_both.bars(file_text, log_frame)          # both bars, always shown
         file_lines = [f"- {value}" for value in sorted(set(altered_files))] or ["(none)"]
         if log_path:
             file_lines.insert(0, f"Patch log: {log_path}")
@@ -3608,6 +4109,7 @@ class VF2PatcherGUI(ToolsTabMixin):
 
     def _on_close(self) -> None:
         self._save_current_paths()
+        self.log_slider_changes()           # a Difficulty Slider line still waiting
         self.root.destroy()
 
 

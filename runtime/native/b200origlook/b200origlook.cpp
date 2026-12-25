@@ -1,8 +1,8 @@
 // vf2origlook_b200.dll -- "Original Looks", a companion DLL for the B200 Virtual Families 2 executable. One feature,
 // one DLL (the Virtual Villagers patcher's "VVFP Original Look.dll").
 //
-// It keeps each family member's original look -- sex, head and body, the first time it saw them -- for the Story /
-// Cheat Upgrades page's "Reset to original". It writes nothing to the game except when Reset to original is chosen
+// It keeps each family member's original look -- sex, head and body, the first time it saw them -- for "Reset to
+// original" in Change Appearance (Details Screen Upgrades) and on the Story / Cheat Upgrades page. It writes nothing to the game except when Reset to original is chosen
 // (then the head and body numbers, and the current generation's own Family Tree entries of that person). The skin
 // tone is not part of the original (Skin Tones keeps its own birth tone). To follow a rename on the Details screen it
 // retargets theVillagerScene's two calls of CFamilyTree::ChangeName to a handler that calls on (looks_common.h).
@@ -13,8 +13,10 @@
 // B200OrigLook_PatcherChange(slot) BEFORE it writes, so its change is not folded. When a save is loaded the look it
 // last saw is the save's look (nothing is folded across sessions: an entry seen again starts from what it sees).
 //
-// Loaded by the Story / Cheat Upgrades DLL (vf2story_b200.dll) while vf2origlook.ini says [Patches] OriginalLooks=1
-// (the "Original Looks" row; an executable with Cheat Upgrades built). The file and the people: looks_common.h.
+// Started by vf2outfits_b200.dll (Fix Vanilla Game Bugs) when this file is beside it, so Change Appearance's Reset to
+// original needs no Cheat Upgrades (the owner, 2026-12-13, #28); also loaded by the Story / Cheat Upgrades DLL
+// (vf2story_b200.dll) while vf2origlook.ini says [Patches] OriginalLooks=1. B200OrigLook_Startup installs once. The
+// file and the people: looks_common.h.
 
 #include "../b200looks/looks_common.h"
 
@@ -123,6 +125,11 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Reset(int slot) {
     int oldSex = I32(v, LOOKS_VILLAGER_GENDER), oldHead = I32(v, LOOKS_VILLAGER_HEAD);
     int oldBody = I32(v, LOOKS_VILLAGER_BODY);
     const int sex = gStore.e[i].v[0], head = gStore.e[i].v[1], body = gStore.e[i].v[2];
+    // The gender presentation before (Change Sex and Gender Presentation's B200Gender_Presentation: 1 on, 0 off; -1
+    // not known): B200Gender_ResetSex turns it off, and the record says so in VV's words.
+    int oldPresentation = -1;
+    if (void *presentation = Export(L"vf2gender_b200.dll", "B200Gender_Presentation"))
+        oldPresentation = CallSafe(presentation, slot, 0, 0, 0);
     if (void *resetSex = Export(L"vf2gender_b200.dll", "B200Gender_ResetSex")) {
         if (CallSafe(resetSex, slot, sex, 0, 0) == 0) return 0;     // its file could not be written: nothing changed
     }
@@ -148,8 +155,17 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Reset(int slot) {
     // Skin Tones' reset to the birth tone, int __cdecl B200Skin_ToneReset(int slot) (free; it writes its own
     // "Appearance changed" record); not there (Skin Tones off, or an older DLL): skipped quietly.
     if (void *skin = Export(L"vf2skin_b200.dll", "B200Skin_ToneReset")) CallSafe(skin, slot, 0, 0, 0);
+    // The record, with VV's "Old gender presentation" / "New gender presentation" lines when Reset turned it off (a
+    // Family History DLL without B200History_AppearanceChangedEx writes it without them).
+    typedef void (__cdecl *ChangedExFn)(int, int, int, int, int, int, int, int, int, const char *);
     typedef void (__cdecl *ChangedFn)(int, int, int, int, int, int, int, const char *);
-    if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
+    int newPresentation = -1;
+    if (void *presentation = Export(L"vf2gender_b200.dll", "B200Gender_Presentation"))
+        newPresentation = CallSafe(presentation, slot, 0, 0, 0);
+    if (ChangedExFn changedEx = (ChangedExFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChangedEx"))
+        changedEx(slot, oldHead, oldBody, head, body, oldSex, I32(v, LOOKS_VILLAGER_GENDER), oldPresentation,
+                  newPresentation, "Reset to original");
+    else if (ChangedFn changed = (ChangedFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
         changed(slot, oldHead, oldBody, head, body, oldSex, I32(v, LOOKS_VILLAGER_GENDER), "Reset to original");
     return 1;
 }

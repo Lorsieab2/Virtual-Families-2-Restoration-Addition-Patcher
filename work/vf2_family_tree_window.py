@@ -4,9 +4,10 @@ A port of the Virtual Villagers Fun Patcher's editor (src/vv_genealogy_window.py
 main 9e709a80 on 2026-12-08, every later tree change that applies), by way of the
 Virtual Families 1 Patcher's (vf1_family_tree_window.py): the same canvas,
 panels, toolbar, shortcuts, hover tips, marks, descriptors, text boxes, per-group settings, pages, export and
-.tree files.  Not ported: the Village Matchmaker, numbering names in the save, the Heathens and "started over"
-filters and the renamed-villager questions (Virtual Villagers only).  Nothing here writes the save: the tree's
-edits and .tree file go to Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree beside it.
+.tree files.  Not ported: the Village Matchmaker, the Heathens and "started over" filters and the renamed-villager
+questions (Virtual Villagers only).  The tree's edits and .tree file go to Virtual Families 2 Patcher\\Save
+<N>\\Data\\Family Tree beside the save; the save and the logs are written only when the player says yes to Number
+duplicate names' question, through Repair Saves & Logs (vf2_number_names).
 
 The Virtual Villagers description, which still holds:
 
@@ -37,13 +38,16 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
-from tkinter import colorchooser, filedialog, font as tkfont, messagebox, simpledialog, ttk
+from tkinter import colorchooser, filedialog, font as tkfont, messagebox, ttk
 
+import scroll_both
 import vf2_family_tree as ft
 import vf2_gdiplus
 import vf2_genealogy as gen
 import vf2_line_colours
+import vf2_long_paths as lp
 import vf2_member_info
+import vf2_reconcile_view as reconcile_view
 import vf2_save_reader
 import vf2_save_backup as save_backup
 import vf2_tree_memory
@@ -434,8 +438,9 @@ PAGES (Layout tab)
 NUMBERS
   Layout tab                 Roman numerals or numbers for the generations
   Faces & Text tab                Renumber edited portraits
-  Number duplicate names          namesakes numbered, in order of appearance (Soda I, Soda II...); it offers
-  (Faces & Text tab, Tools menu)  to number them in the game's save and logs too
+  Number duplicate names          namesakes numbered (Soda I, Soda II...) in the order chosen under it;
+  (Faces & Text tab, Tools menu)  it asks (OK / Cancel) to number them in the game's save and logs too,
+                                  backed up first
 
 PICTURES AND TEXT BOXES (Pictures tab)
   Drag its middle                 move it                 Arrow keys      nudge it (Shift: by 10)
@@ -505,7 +510,7 @@ def slot_families(folder: Path) -> list[SimpleNamespace]:
     for slot in range(1, 6):
         path = gen.save_path(folder, slot)
         name, label = None, f"Save {slot}: (empty)"
-        if path.is_file():
+        if lp.long_path(path).is_file():
             try:
                 save = vf2_save_reader.read_family_save(path)
                 name = save.nickname or f"Save {slot}"
@@ -541,6 +546,13 @@ def _guess_game_folder(app) -> str:
     return ""
 
 
+def _folder_labels(folders: list[Path]) -> list[str]:
+    """The save folders' names, each with its save root when another listed folder has the same name (a copy saving
+    in a picked folder, vf2_save_folder): the list picks by position, and a repeated name would pick the first."""
+    import vf2_save_folder
+    return [vf2_save_folder.folder_label(f, folders) for f in folders]
+
+
 def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_game_folder: bool,
                  folders: list[Path] | None = None) -> tk.Toplevel | None:
     """A save folder and a family (and the game folder the faces come from), then
@@ -565,14 +577,14 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
     state: dict = {"folders": list(folders), "slots": []}
     ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
     folder_box = ttk.Combobox(frame, textvariable=folder_var, state="readonly", width=48,
-                              values=[f.name for f in state["folders"]])
+                              values=_folder_labels(state["folders"]))
     folder_box.grid(row=1, column=1, sticky="we", pady=2)
 
     def browse_saves() -> None:
         chosen = filedialog.askdirectory(parent=dialog, title="A Virtual Families save folder (Documents\\LDW\\...)")
         if chosen:
             state["folders"].append(Path(chosen))
-            folder_box.configure(values=[f.name for f in state["folders"]])
+            folder_box.configure(values=_folder_labels(state["folders"]))
             folder_box.current(len(state["folders"]) - 1)
             load_slots()
 
@@ -601,6 +613,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
     go_button = ttk.Button(buttons, text=go_text)
     go_button.pack(side="left")
     ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
+    reconcile_var = tk.StringVar()          # the read-only reconciliation's one line (vf2_reconcile_view)
+    ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
+        row=row + 2, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
     def chosen():
         picked = slot_list.curselection()
@@ -613,6 +628,9 @@ def pick_village(app, build, title: str, intro: str, go_text: str, on_go, ask_ga
         return images_folder(images_var.get())
 
     def refresh(*_args) -> None:
+        index = folder_box.current()
+        where = state["folders"][index] if 0 <= index < len(state["folders"]) else None
+        reconcile_view.show(dialog, reconcile_var, where, reconcile_view.slot_of(where, chosen()))
         problem = None
         if not state["folders"]:
             problem = "No save folder was found. Choose one with Other... (Documents\\LDW\\<the game's name>)."
@@ -770,7 +788,8 @@ def open_family_tree(app, build=None, folders: list[Path] | None = None):
         "Draws the chosen family's tree from its save (the game's own Family Tree, up to six children a "
         "generation, and children 7 to 28 when Up to 28 Children keeps them), and the Family History log when "
         "there is one, and lets you mark and edit "
-        "it.  The save is only read: your marks and edits, and the .tree file, are kept in Virtual Families 2 "
+        "it.  The save is only read unless you ask Number duplicate names to number them there too (it asks first, and "
+        "backs the save folder up): your marks and edits, and the .tree file, are kept in Virtual Families 2 "
         "Patcher\\Save <N>\\Data\\Family Tree beside the save.  Export as Picture saves the tree where you choose.",
         "Open Family Tree Maker", lambda dialog, folder, game, info, title, images:
         _open_editor(app, dialog, folder, game, info, title, images),
@@ -787,7 +806,7 @@ def _saved_renames(folder: Path, game: int, slot: int) -> dict:
     """The renamed-family member answers the saved edits keep; none when there is no readable file."""
     try:
         path = ft.Edits.path(folder, game, slot)
-        return ft.Edits.load(path).renames if path.is_file() else {}
+        return ft.Edits.load(path).renames if lp.long_path(path).is_file() else {}
     except ValueError:
         return {}
 
@@ -860,7 +879,7 @@ def _open_editor(app, parent, folder: Path, game: int, info, title: str, images:
     path = ft.Edits.path(folder, game, info.slot)
     try:
         # A village with no tree of its own yet starts with the look last used (ft.STYLE_KEYS).
-        edits = ft.Edits.load(path) if path.is_file() else ft.styled(getattr(app, "tree_style", None))
+        edits = ft.Edits.load(path) if lp.long_path(path).is_file() else ft.styled(getattr(app, "tree_style", None))
     except ValueError as exc:
         if not messagebox.askyesno("Family Tree Maker", f"{exc}\n\nStart with no marks or edits?  (The file is "
                                                   "kept as it is until you change something.)", parent=parent):
@@ -922,7 +941,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         # tree never saved goes back to them (it went to the factory look, and made that the look
         # remembered for every new tree).
         self.opened_edits = json.dumps(edits.to_data())
-        self.opened_from_file = ft.Edits.path(self.folder, game, slot).is_file()
+        self.opened_from_file = lp.long_path(ft.Edits.path(self.folder, game, slot)).is_file()
         self.present = ft.sheets_present(game, images, village, edits)     # with each member's skin tone
         self.library = game_libraries(app)
         self.selected: list[int] = []
@@ -962,7 +981,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         done = self.__dict__.get("_backdrop_done", {})
         done["closed"] = True
         if "ok" in done and done.get("temp") is not None:     # drawn, but not yet shown
-            done["temp"].unlink(missing_ok=True)
+            lp.long_path(done["temp"]).unlink(missing_ok=True)
         for name in ("_backdrop_poll", "_write_job", "_backdrop_job"):
             job = self.__dict__.pop(name, None)
             if job is not None:
@@ -1134,8 +1153,9 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         body.pack(fill="both", expand=True)
         left = ttk.Frame(body)
         self.canvas = tk.Canvas(left, background=OUTSIDE, highlightthickness=0)
-        xs = ttk.Scrollbar(left, orient="horizontal", command=self.canvas.xview)
-        ys = ttk.Scrollbar(left, orient="vertical", command=self.canvas.yview)
+        # Both bars always shown (the owner, 2026-12-12), grayed while the tree fits.
+        xs = scroll_both.AlwaysScrollbar(left, orient="horizontal", command=self.canvas.xview)
+        ys = scroll_both.AlwaysScrollbar(left, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(xscrollcommand=xs.set, yscrollcommand=ys.set)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         ys.grid(row=0, column=1, sticky="ns")
@@ -1236,8 +1256,9 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                                relief="groove", takefocus=False, command=lambda w=what: self._format_text(w))
             button.pack(side="left", padx=(0, 2))
             self.format_buttons[what] = button
-        self.lines_text = tool_text(box, height=5, width=34, undo=True)
-        self.lines_text.pack(fill="x")
+        # Both scroll bars, always shown (the owner, 2026-12-12).
+        holder, self.lines_text = scroll_both.scrolled(box, tool_text, height=5, width=34, undo=True)
+        holder.pack(fill="x")
         self.lines_text.bind("<Button-3>", self._format_menu)
         self.lines_text.bind("<Control-b>", lambda _e: self._format_text("bold"))
         self.lines_text.bind("<Control-i>", lambda _e: self._format_text("italic"))
@@ -2103,8 +2124,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         gen_box = ttk.Combobox(tab, textvariable=self.gen_var, values=[gen.roman(g) for g in gens], state="readonly", width=8)
         gen_box.pack(anchor="w")
         gen_box.bind("<<ComboboxSelected>>", lambda _e: self._show_generation())
-        self.gen_text = tool_text(tab, height=4, width=34)
-        self.gen_text.pack(fill="x", pady=(2, 2))
+        holder, self.gen_text = scroll_both.scrolled(tab, tool_text, height=4, width=34)   # both bars, always
+        holder.pack(fill="x", pady=(2, 2))
         row = ttk.Frame(tab)
         row.pack(fill="x")
         ttk.Button(row, text="Save label", command=self._apply_generation).pack(side="left")
@@ -2944,7 +2965,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             "View": [("Zoom In", "+", lambda: self._zoom_step(1)), ("Zoom Out", "-", lambda: self._zoom_step(-1)),
                      ("Fit", "", self._zoom_fit), ("100%", "Ctrl+0", lambda: self._zoom_to(1.0)), None,
                      ("Hide or Show the Panel", "F4", self._toggle_panel), ("Full Screen", "F11", self._toggle_full)],
-            "Tools": [("Number Duplicate Names...", "", self._number_names)],
+            "Tools": [("Number Duplicate Names...", "", self._number_names),
+                      ("Write Family Roster", "", self._write_roster)],
             "Help": [("Controls", "F1", self._help)],
         }
         for name, entries in items.items():
@@ -3031,6 +3053,9 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                           "and start again from the save?  (Exported pictures, and the family members the tree "
                           "remembers, are kept.)"):
             return
+        if self._link_refused([vf2_tree_memory.tree_file(self.folder, self.slot),    # before any folder is made
+                               ft.Edits.path(self.folder, self.game, self.slot)]):
+            return
         tree = self._tree_file()
         try:
             data = vf2_tree_memory.read_tree_file(tree) if tree is not None else {}
@@ -3042,7 +3067,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         for path in (ft.Edits.path(self.folder, self.game, self.slot),):
             try:
                 if path is not None:
-                    path.unlink(missing_ok=True)
+                    lp.long_path(path).unlink(missing_ok=True)
             except OSError as exc:
                 messagebox.showerror("Family Tree Maker", f"{path.name} could not be deleted: {exc}", parent=self)
                 return
@@ -3110,15 +3135,14 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         window = tk.Toplevel(self)
         window.title("Appearance changed")
         window.transient(self)
-        frame = ttk.Frame(window, padding=12)
-        frame.pack(fill="both", expand=True)
+        frame = scrollable_frame(window, padding=12)        # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text="These family members' looks were changed with Change Appearance.  Update their "
                               "portraits on the tree to the new look?", wraplength=460).pack(anchor="w", pady=(0, 8))
         # A whole village at once scrolls (Codex, #558).
         box = ttk.Frame(frame)
         box.pack(fill="both", expand=True)
         canvas = tk.Canvas(box, highlightthickness=0, borderwidth=0, height=min(420, 34 * len(changed)), width=520)
-        bar = ttk.Scrollbar(box, orient="vertical", command=canvas.yview)
+        bar = scroll_both.AlwaysScrollbar(box, orient="vertical", command=canvas.yview)
         canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
@@ -3742,7 +3766,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             except (OSError, ValueError):
                 done["ok"] = False
             if done.get("closed"):              # the editor closed meanwhile: nobody will show it
-                temp.unlink(missing_ok=True)
+                lp.long_path(temp).unlink(missing_ok=True)
         self._backdrop_done = done
         thread = threading.Thread(target=work, name="Family Tree background", daemon=True)
         thread.start()
@@ -3763,7 +3787,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             pass                                # the editor was closed meanwhile
         finally:
             try:
-                temp.unlink()
+                lp.long_path(temp).unlink()
             except OSError:
                 pass
 
@@ -4732,16 +4756,111 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         self.status.set(f"{changed} family member(s) renumbered." if changed else
                         "Every number in your own text already matches the tree.")
 
+    def _write_roster(self) -> None:
+        """Tools > Write Family Roster (the Tools tab's Write Family Roster...): this family's roster, in its save's
+        Logs\\Family Roster, read again from the save as the Tools tab reads it (the tree's own edits are not in it)."""
+        import vf2_family_roster
+        title = "Write Family Roster"
+        work = lambda: vf2_family_roster.write_roster(self.folder, self.slot)  # noqa: E731
+        try:
+            run = getattr(self.app, "_run_with_wait", None)
+            written = run("Writing the family roster…\n\nThe save is only read.", work) if run else work()
+        except (gen.GenealogyError, OSError) as exc:
+            words = f"Write Family Roster (Family Tree Maker): the roster was not written. {lp.shown_path(exc)}"
+            if hasattr(self.app, "_append_log"):
+                self.app._append_log(f"ERROR: {words}\n")
+            self.status.set(words.splitlines()[0])
+            messagebox.showerror(title, words, parent=self)
+            return
+        if hasattr(self.app, "_append_log"):
+            self.app._append_log(vf2_family_roster.describe(written) + "\n")
+        members = "family member" if written.people == 1 else "family members"
+        self.status.set(f"Family Roster written: {written.people} {members}, {lp.shown_path(written.paths[0])}")
+        paths = "\n".join(lp.shown_path(p) for p in written.paths)
+        messagebox.showinfo(title, f"The family roster lists {written.people} {members}.\n\n{paths}", parent=self)
+
     def _number_names(self) -> None:
-        """Number Duplicate Names on the tree ("Happi I", "Happi II"): only the tree's names -- the save is
-        never changed."""
+        """Number Duplicate Names (the owner: "If there are duplicate "Soda"s, name the first one "Soda I", and the
+        second one "Soda II" etc.  Also offer to edit the save files"; the Virtual Villagers patcher's
+        _number_names): numbered on the tree, then, if the player says so (OK / Cancel), in the game's save and logs
+        too, through Repair Saves & Logs (vf2_number_names, vf2_log_tools.repair): the game closed, the tree saved
+        and the save folder backed up first, a "Renamed" record per family member in the Family History log, a line
+        in the patcher's Run Log."""
+        import vf2_cut_names
+        import vf2_last_names
+        import vf2_log_tools as log_tools
+        import vf2_number_names
         if not gen.duplicate_names(self.village, self.edits.number_order):
             self.status.set("No two family members share a name.")
             return
         if not self.edits.number_names:
             self._change(number_names=True)
-        self.status.set(f"Duplicate names are numbered on the tree, "
-                        f"{gen.NUMBER_ORDERS[self.edits.number_order].lower()}.  The save is not changed.")
+        order = gen.NUMBER_ORDERS[self.edits.number_order].lower()
+        tree_only = f"Duplicate names are numbered on the tree, {order}.  The save is not changed."
+        if not messagebox.askokcancel(
+                "Number Duplicate Names",
+                f"Duplicate names are numbered on the tree, {order} (change it under \"Number duplicates in this "
+                "order\" on the Faces & Text tab).\n\nAlso number them in the game's save and logs?  The game must be "
+                "closed; the tree is saved and the save folder is backed up first, as Repair Saves & Logs does "
+                "(\"Backup <date> (before repair)\").\n\nCancel leaves the save and the logs as they are.",
+                parent=self):
+            self.status.set(tree_only)
+            return
+        try:
+            cuts = vf2_cut_names.find(self.folder, self.slot).cuts
+        except (OSError, ValueError, vf2_save_reader.SaveFormatError, vf2_last_names.LastNamesError):
+            cuts = []
+        if cuts:
+            # Numbering would number the cut names (the Virtual Villagers patcher's review, 2026-10-07): Repair Saves &
+            # Logs restores them first.
+            messagebox.showinfo(
+                "Number Duplicate Names",
+                f"{len(cuts)} name(s) in the save were cut short by the original game's Details screen. Restore them "
+                "first with Repair Saves & Logs, then number the names in the game. They stay numbered on the tree.",
+                parent=self)
+            self.status.set(tree_only)
+            return
+        try:
+            wanted = vf2_number_names.pending(self.folder, self.slot, self.edits.number_order)
+        except (gen.GenealogyError, OSError, ValueError) as exc:
+            messagebox.showerror("Number Duplicate Names", f"The names were not numbered. {exc}", parent=self)
+            return
+        if not wanted.renamed:
+            messagebox.showinfo("Number Duplicate Names", "\n\n".join(
+                ["Nothing in the save needed numbering."] + [n[0].upper() + n[1:] + "." for n in wanted.notes]),
+                parent=self)
+            self.status.set(tree_only)
+            return
+        if self.dirty and not self._save_tree():
+            return
+        work = lambda: log_tools.repair(self.folder, self.slot, {vf2_number_names.KIND_ID},  # noqa: E731
+                                        number_order=self.edits.number_order)
+        try:
+            run = getattr(self.app, "_run_with_wait", None)
+            done = run("Numbering the names…\n\nThe save folder is backed up first.", work) if run else work()
+        except (log_tools.LogToolError, save_backup.BackupError, OSError) as exc:
+            messagebox.showerror("Number Duplicate Names", f"The names were not numbered. {exc}", parent=self)
+            return
+        if hasattr(self.app, "_append_log"):
+            self.app._append_log(f"Number Duplicate Names (Family Tree Maker): {log_tools.describe(done)}\n")
+        if hasattr(self.app, "_log_history_links"):
+            self.app._log_history_links("Number Duplicate Names (Family Tree Maker)", self.folder, [self.slot])
+        try:                                    # the tree's edits follow the new names (re-keyed on disk)
+            self.edits = ft.Edits.load(ft.Edits.path(self.folder, self.game, self.slot))
+        except (OSError, ValueError):
+            pass
+        self.history.clear()                    # earlier steps name the family members as they were
+        self.future.clear()
+        self.last_state = self._state()
+        self._refresh_panels()
+        self._update_from_game(ask=False)       # the player already said yes to the numbering
+        self.dirty = False
+        numbered = sum(fix.found for fix in done.done if fix.id == vf2_number_names.KIND_ID)
+        messagebox.showinfo("Number Duplicate Names", "\n\n".join(
+            [f"{numbered} family member(s) numbered in the save and the logs ({len(done.changed)} file(s) written "
+             "and read back)."] + [n[0].upper() + n[1:] + "." for n in wanted.notes]
+            + [f"Backup: {done.backup.backup_folder}"]), parent=self)
+        self.status.set(f"Duplicate names are numbered in the save and the logs, {order}.")
 
     def _reset_frames(self) -> None:
         """The selected family members' portraits back to their shape's own size, not turned."""
@@ -5610,7 +5729,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         """A ready-made mark (or the name typed in its box), given to the selected family members."""
         label = self.preset_mark.get().strip()
         if not label or label == CUSTOM_MARK:
-            label = (simpledialog.askstring("Special mark", "Name the mark (for example: Favorite):",
+            label = (scroll_both.ask_string("Special mark", "Name the mark (for example: Favorite):",
                                             parent=self) or "").strip()
             if not label:
                 return
@@ -5627,7 +5746,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                         else f"{label} added.  Select family members, then click Give mark on the Family Members tab.")
 
     def _add_mark(self) -> None:
-        label = simpledialog.askstring("New mark", "What is the mark for?  (for example: Favorite)", parent=self)
+        label = scroll_both.ask_string("New mark", "What is the mark for?  (for example: Favorite)", parent=self)
         if not label or not label.strip():
             return
         label = label.strip()
@@ -5642,7 +5761,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         if old is None:
             return
         if new is None:
-            new = simpledialog.askstring("Rename mark", "The mark's new name:", initialvalue=old, parent=self)
+            new = scroll_both.ask_string("Rename mark", "The mark's new name:", initialvalue=old, parent=self)
         if not new or not new.strip() or new.strip() == old or new.strip() in self.edits.marks:
             return
         new = new.strip()
@@ -5801,10 +5920,13 @@ class TreeEditor(CanvasTools, tk.Toplevel):
 
     def _trees_folder(self) -> Path | None:
         """The patcher's own folder for this save's tree, Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree
-        beside the save (made when first needed)."""
+        beside the save (made when first needed); None when it cannot be made, or a link is on the way to it (no
+        folder is ever made through one: vf2_long_paths.link_in_the_way)."""
         folder = ft.data_folder(self.folder, self.slot)
+        if lp.link_in_the_way(self.folder, [folder]) is not None:
+            return None
         try:
-            folder.mkdir(parents=True, exist_ok=True)
+            lp.long_path(folder).mkdir(parents=True, exist_ok=True)
         except OSError:
             return None
         return folder
@@ -5819,9 +5941,21 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         folder = self._trees_folder()
         return vf2_tree_memory.tree_file(self.folder, self.slot) if folder else None
 
+    def _link_refused(self, paths: list[Path | None]) -> bool:
+        """True (and the player told) when a link is on the way to the tree file or the edits file: neither is written
+        or deleted through one (vf2_long_paths.link_in_the_way), so they never part."""
+        link = lp.link_in_the_way(self.folder, [p for p in paths if p is not None])
+        if link is None:
+            return False
+        messagebox.showerror("Family Tree Maker", save_backup.link_refusal(link), parent=self)
+        return True
+
     def _save_tree(self) -> bool:
         """The tree saved to be worked on later (the owner: "Save to Save Folder - should save the
         family tree as an editable file"): its tree file, and the edits file the tool opens it from."""
+        if self._link_refused([vf2_tree_memory.tree_file(self.folder, self.slot),    # before any folder is made
+                               ft.Edits.path(self.folder, self.game, self.slot)]):
+            return False
         path = self._tree_file()
         if path is None:
             messagebox.showerror("Family Tree Maker", f"The folder {ft.data_folder(self.folder, self.slot)} could not be made.",
@@ -5852,7 +5986,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         if not path:
             return
         try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            data = json.loads(lp.long_path(Path(path)).read_text(encoding="utf-8"))
             if not isinstance(data, dict) or data.get("format") != TREE_FORMAT:
                 raise ValueError("it is not a Family Tree Maker tree file")
             edits = ft.Edits.from_data(data.get("edits", {}))
@@ -5903,7 +6037,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
             photo = None
         finally:
             try:
-                temp.unlink()
+                lp.long_path(temp).unlink()
             except OSError:
                 pass
         window = tk.Toplevel(self)
@@ -6047,7 +6181,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
         box = tk.Text(holder, width=96, height=44, wrap="none", font=("Consolas", 10))
         box.insert("1.0", CONTROLS)
         box.configure(state="disabled")
-        box_bar = ttk.Scrollbar(holder, orient="vertical", command=box.yview)
+        box_bar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=box.yview)
         box.configure(yscrollcommand=box_bar.set)
         box_bar.pack(side="right", fill="y")
         box.pack(side="left", fill="both", expand=True)
@@ -6066,7 +6200,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                 path = ft.Edits.path(self.folder, self.game, self.slot)
                 keep_look = True                # nothing saved: the remembered look stays as it was
                 try:
-                    if path.is_file():
+                    if lp.long_path(path).is_file():
                         self.edits, keep_look = ft.Edits.load(path), False
                     elif self.opened_from_file:     # deleted (Delete This Tree): as a new tree opens
                         self.edits = ft.styled(getattr(self.app, "tree_style", None))

@@ -20,7 +20,8 @@ So each time the tree is opened, what the save shows is compared with what the t
 was seen is kept, with when the tree first saw them and when it saw a change (the save's own game clock and the
 time the save was written), and the way they left the save -- only as the save proves it.  A member is known by
 their place in the save's Family Tree (generation and seat) and, for a spouse, by their villager slot or name and
-sex, so new looks or a new name never make two people of one.  Nothing is ever removed by the tree itself.  A new
+sex, so new looks or a new name never make two people of one (nor a sex change: a member whose sex changed,
+vf2_sex_changes, is the same member whichever sex a record shows).  Nothing is ever removed by the tree itself.  A new
 family in the slot (another founder) starts a fresh memory; the old tree file is kept beside it as a backup.
 
 The file: Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree\\Virtual Families 2 Family Tree - Save <N>.tree,
@@ -34,6 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import vf2_genealogy as gen
+import vf2_long_paths as lp
 import vf2_save_reader as reader
 
 FORMAT = "Virtual Families 2 Patcher family tree"
@@ -48,7 +50,7 @@ def tree_file(folder: Path, slot: int) -> Path:
 def read_tree_file(path: Path) -> dict:
     """The tree file's contents ({} when there is none); ValueError when it is not a tree file."""
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(lp.long_path(Path(path)).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except (OSError, json.JSONDecodeError) as exc:
@@ -60,10 +62,10 @@ def read_tree_file(path: Path) -> dict:
 
 def write_tree_file(path: Path, data: dict) -> None:
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + ".tmp")
-    temp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    os.replace(temp, path)
+    lp.long_path(temp).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(lp.long_path(temp), lp.long_path(path))
 
 
 def clock(save: reader.FamilySave) -> dict:
@@ -85,16 +87,22 @@ def family_id(save: reader.FamilySave) -> dict:
             "children": [[c.name, c.gender] for c in rec.children]}
 
 
-def _dropped_to(members: list, save: reader.FamilySave) -> int | None:
+def _alike(member: dict, name, sex, head, body, sex_changed=frozenset()) -> bool:
+    """The member has this name, head and body, and this sex -- or another, when their sex changed (vf2_sex_changes)."""
+    return [member.get("name"), member.get("head"), member.get("body")] == [name, head, body] and \
+        gen._same_sex(name, member.get("sex"), sex, sex_changed)
+
+
+def _dropped_to(members: list, save: reader.FamilySave, sex_changed=frozenset()) -> int | None:
     """When MakeRoomInTree has dropped older generations: the generation the save's oldest record is, from the
     remembered parent 1 of that generation (the same name, sex, head and body); None when none is remembered."""
     if not save.family_tree.generations:
         return None
     first = save.family_tree.generations[0].parent1
-    want = [first.name, gen.SEX_WORDS.get(first.gender), first.head, first.body]
     for m in members:
         seat = m.get("seat", "")
-        if m.get("displaced") or [m.get("name"), m.get("sex"), m.get("head"), m.get("body")] != want:
+        if m.get("displaced") or not _alike(m, first.name, gen.SEX_WORDS.get(first.gender), first.head, first.body,
+                                            sex_changed):
             continue
         if seat.endswith(".p1"):
             return int(seat[1:].split(".")[0])
@@ -103,31 +111,42 @@ def _dropped_to(members: list, save: reader.FamilySave) -> int | None:
     return None
 
 
-def _heir_member(members: list, seat: str, p: gen.Person) -> dict | None:
+def _heir_member(members: list, seat: str, p: gen.Person, sex_changed=frozenset()) -> dict | None:
     """Parent 1 of generation g, remembered as a child of generation g - 1 who inherited the house (their record
     of generation g - 1 may have been dropped by MakeRoomInTree since)."""
     g = int(seat[1:].split(".")[0])
-    want = [p.name, p.sex, p.head, p.body]
     return next((m for m in members if m.get("heir") and not m.get("displaced")
                  and m.get("seat", "").startswith(f"g{g - 1}.c")
-                 and [m.get("name"), m.get("sex"), m.get("head"), m.get("body")] == want), None)
+                 and _alike(m, p.name, p.sex, p.head, p.body, sex_changed)), None)
 
 
-def first_generation(folder: Path, slot: int, save: reader.FamilySave) -> int:
+def first_generation(folder: Path, slot: int, save: reader.FamilySave, sex_changed=frozenset()) -> int:
     """The generation of the save's oldest record: 1, unless the tree file remembers that record's parent 1 as a
-    later generation's (the game's Family Tree keeps only the latest 30 generations)."""
+    later generation's (the game's Family Tree keeps only the latest 30 generations).  `sex_changed`: the names
+    whose sex changed (vf2_sex_changes)."""
     try:
         memory = read_tree_file(tree_file(folder, slot)).get("members")
     except ValueError:
         return 1
     if not isinstance(memory, dict):
         return 1
-    return _dropped_to(memory.get("list") or [], save) or 1
+    return _dropped_to(memory.get("list") or [], save, sex_changed) or 1
 
 
-def same_family(old: dict, new: dict) -> bool:
+def _without_changed_sex(entry, sex_changed) -> list | None:
+    """A family_id entry ([name, sex, ...]) with the sex left out when that member's sex changed (vf2_sex_changes):
+    a sex change is never another family."""
+    if not isinstance(entry, list) or len(entry) < 2 or entry[0] not in sex_changed:
+        return entry
+    return [entry[0], None] + entry[2:]
+
+
+def same_family(old: dict, new: dict, sex_changed=frozenset()) -> bool:
     if not old or not new:
         return not old
+    if sex_changed:
+        old, new = ({k: ([_without_changed_sex(c, sex_changed) for c in v] if k == "children" and isinstance(v, list)
+                         else _without_changed_sex(v, sex_changed)) for k, v in d.items()} for d in (old, new))
     if old.get("founder") == new.get("founder"):
         return True
     if old.get("spouse") and new.get("founder") and old["spouse"] == new["founder"][:2]:
@@ -136,10 +155,10 @@ def same_family(old: dict, new: dict) -> bool:
     return bool(a) and a == b[:len(a)]
 
 
-def _same(member: dict, p: gen.Person) -> bool:
-    """One member: the same living villager slot and sex, or the same name and sex."""
-    sex = p.sex
-    if member.get("sex") != sex:
+def _same(member: dict, p: gen.Person, sex_changed=frozenset()) -> bool:
+    """One member: the same living villager slot and sex, or the same name and sex (a member whose sex changed,
+    vf2_sex_changes: either sex)."""
+    if not gen._same_sex((member.get("name"), p.name), member.get("sex"), p.sex, sex_changed):
         return False
     if p.alive and p.slot is not None and member.get("slot") == p.slot and member.get("state") == "alive":
         return True
@@ -169,7 +188,7 @@ def _record(member: dict, p: gen.Person, now: dict) -> None:
         member["changed"] = now
 
 
-def _leaving(save: reader.FamilySave, member: dict) -> tuple[str, str]:
+def _leaving(save: reader.FamilySave, member: dict, sex_changed=frozenset()) -> tuple[str, str]:
     """How a spouse left the save's tree, as far as the save proves it: (state, words).  Only a death is proved (their
     own villager record, health 0); Divorce Spouse resets the villager, so the save cannot show a divorce."""
     if member.get("state") == "died":
@@ -177,7 +196,8 @@ def _leaving(save: reader.FamilySave, member: dict) -> tuple[str, str]:
     slot = member.get("slot")
     if isinstance(slot, int) and 0 <= slot < reader.VILLAGER_SLOTS:
         v = save.villagers[slot]
-        if v.name == member.get("name") and gen.SEX_WORDS.get(v.gender) == member.get("sex") and v.health <= 0:
+        if v.name == member.get("name") and v.health <= 0 and \
+                gen._same_sex(v.name, gen.SEX_WORDS.get(v.gender), member.get("sex"), sex_changed):
             return "died", "Died (their own villager record says so)."
     return "left", ("No longer in the save's Family Tree; the save does not say why (they may have died, or been "
                     "divorced).")
@@ -190,6 +210,11 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
     & Logs: a memory of another family is then only left out)."""
     path = tree_file(folder, slot)
     notes: list[str] = []
+    link = lp.link_in_the_way(folder, [path])
+    if link is not None:
+        village.notes.append(f"{lp.shown_path(link)} is a link (a junction or a symbolic link) to another place, so "
+                             "the tree file is neither read nor written there: no earlier members are added.")
+        return []
     try:
         data = read_tree_file(path)
     except ValueError as exc:
@@ -199,18 +224,19 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
     memory = data.get("members") if isinstance(data.get("members"), dict) else {}
     now = clock(save)
     fid = family_id(save)
-    if memory.get("list") and not same_family(memory.get("family") or {}, fid) and \
-            _dropped_to(memory["list"], save) is None and not write:
+    changed = village.sex_changed
+    if memory.get("list") and not same_family(memory.get("family") or {}, fid, changed) and \
+            _dropped_to(memory["list"], save, changed) is None and not write:
         data, memory = {}, {}
-    elif memory.get("list") and not same_family(memory.get("family") or {}, fid) and \
-            _dropped_to(memory["list"], save) is None:
+    elif memory.get("list") and not same_family(memory.get("family") or {}, fid, changed) and \
+            _dropped_to(memory["list"], save, changed) is None:
         # Another family in this slot (a new family, or Start Over): a fresh memory; the old file is kept.
         stamp = datetime.now().strftime("%Y-%m-%d %H-%M-%S")
         backup = path.with_name(f"{path.stem} (earlier family, kept {stamp}){path.suffix}")
-        path.replace(backup)
+        lp.long_path(path).replace(lp.long_path(backup))
         edits = path.parent / f"Virtual Families 2 Family Tree Edits - Save {slot}.json"
-        if edits.is_file():
-            edits.replace(edits.with_name(f"{edits.stem} (earlier family, kept {stamp}){edits.suffix}"))
+        if lp.long_path(edits).is_file():
+            lp.long_path(edits).replace(lp.long_path(edits.with_name(f"{edits.stem} (earlier family, kept {stamp}){edits.suffix}")))
         notes.append(f"This save holds a new family, so the tree starts afresh; the earlier family's tree file is "
                      f"kept as {backup.name}.")
         data, memory = {}, {}
@@ -243,18 +269,18 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
             continue
         m = active(seat)
         if m is None and seat.endswith(".p1") and not seat.startswith("g1."):
-            m = _heir_member(members, seat, p)
-        if seat.endswith(".p1") and m is not None and not _same(m, p):
+            m = _heir_member(members, seat, p, changed)
+        if seat.endswith(".p1") and m is not None and not _same(m, p, changed):
             spouse = active(seat[:-1] + "2")
-            if spouse is not None and _same(spouse, p):
+            if spouse is not None and _same(spouse, p, changed):
                 # ReportDeath: parent 1 died with no children and parent 2 took their place.
                 m.update(displaced=True, seat=seat + "#dead", state="died", left_seen=now,
                          left="Died with no children: the game put the one they married in their place in its "
                               "Family Tree.")
                 spouse["seat"] = seat
                 m = spouse
-        if m is not None and not _same(m, p) and ".p2" in seat:
-            state, words = _leaving(save, m)
+        if m is not None and not _same(m, p, changed) and ".p2" in seat:
+            state, words = _leaving(save, m, changed)
             displace(m, state, words)
             m = None
         if m is None:
@@ -272,7 +298,7 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
         if m.get("displaced") or m.get("seat") in shown:
             continue
         if ".p2" in m.get("seat", "") and int(m["seat"][1:].split(".")[0]) == current:
-            state, words = _leaving(save, m)
+            state, words = _leaving(save, m, changed)
             displace(m, state, words)
 
     _add_remembered(village, members, mid_of, now)

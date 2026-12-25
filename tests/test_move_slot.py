@@ -43,6 +43,14 @@ class Base(tc.Base):
 
 
 class MoveTests(Base):
+    def test_the_daily_changes_file_moves_with_the_family(self):
+        data = b"VFD2" + bytes(range(200))
+        self.put(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat", data)
+        self.move()
+        after = self.snapshot()
+        self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
+        self.assertNotIn(Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat"), after)
+
     def test_everything_of_the_slot_moves_and_the_source_is_left_empty(self):
         before = self.snapshot()
         result = self.move()
@@ -100,10 +108,63 @@ class MoveTests(Base):
         self.assertEqual((backups[0].path / "Virtual Families 21.ldw").exists(), True)
         self.assertIsNone(result.set_aside)
 
+    def test_a_last_names_record_waiting_to_be_set_aside_moves_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files (it could not set the earlier
+        family's record aside) move with the record, each name saying the target's number."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+        self.move()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                self.assertNotIn(Path(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}"), after)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Last Names/{name.format(n=4)}")],
+                                 f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+
+    def test_a_number_names_file_waiting_to_be_set_aside_moves_with_its_waiting_files(self):
+        """The Number Names file's waiting file and numbered "(earlier family)" files move with it, each name saying
+        the target's number, as the Last Names ones do."""
+        names = ("Virtual Families 2 Number Names - Save {n}.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Number Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 2.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 3.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}",
+                     f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode())
+        self.move()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                self.assertNotIn(Path(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}"), after)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Number Names/{name.format(n=4)}")],
+                                 f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode())
+
     def test_the_question_names_the_revive_and_skin_tones_files(self):
         from datetime import datetime
         text = ms.move_text(ms.plan_move(self.folder, 1, 4), datetime(2026, 11, 27, 12, 0, 0))
         self.assertIn("the Revive snapshots, the skin tones,", text)
+
+    def test_the_time_skip_file_moves_with_the_family(self):
+        """b200time's Time Skip file (the paid skip under way, matched to the family at home, never to a slot) goes
+        with the slot, N and N+20 as the sidecars, unchanged: the moved family goes on with it in Save 4. A deleted
+        family's file in the target is set aside, never deleted."""
+        mine = self.put(f"{tc.TIME_SKIP}/Virtual Families 21.ldw.dat", tc.time_skip_file())
+        older = self.put(f"{tc.TIME_SKIP}/Virtual Families 221.ldw.dat", tc.time_skip_file(9, 3, version=1))
+        leftover = self.put(f"{tc.TIME_SKIP}/Virtual Families 24.ldw.dat", tc.time_skip_file(5, 1))
+        self.assertIn(mine, ms.slot_files(self.folder, 1))
+        self.assertTrue(ms.slot_of_relative(Path(tc.TIME_SKIP, "Virtual Families 221.ldw.dat"), 1))
+        self.assertFalse(ms.slot_of_relative(Path(tc.TIME_SKIP, "Virtual Families 222.ldw.dat"), 1))
+        result = self.move()
+        self.assertFalse(mine.exists() or older.exists())
+        self.assertEqual(leftover.read_bytes(), tc.time_skip_file())
+        self.assertEqual((self.folder / tc.TIME_SKIP / "Virtual Families 224.ldw.dat").read_bytes(),
+                         tc.time_skip_file(9, 3, version=1))
+        self.assertEqual((result.set_aside / leftover.relative_to(self.folder)).read_bytes(), tc.time_skip_file(5, 1))
 
     def test_slot_numbers_inside_files_are_updated(self):
         result = self.move()
@@ -318,6 +379,53 @@ class ConfirmationTests(Base):
         self.assertIn("backed up first", text)
         self.assertEqual(len(lines), len(result.moved))
         self.assertIn(f"Virtual Families 21.ldw  ->  Virtual Families 24.ldw", lines)
+
+
+
+class ReconciliationReportTests(Base):
+    """The source's reconciliation report is never moved: once the move is done it goes to the Recycle Bin (never
+    deleted for good), and its emptied folders go too. The target's is written again when a family window shows it."""
+
+    def setUp(self):
+        super().setUp()
+        self.report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt",
+                               b"Save 1: Testfamily\r\n")
+        patcher = mock.patch.object(ms, "too_long_for_the_recycle_bin", lambda path: False)   # the temp folder's depth
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_old_report_goes_to_the_recycle_bin(self):
+        from test_delete_slot import FakeBin
+        plan = ms.plan_move(self.folder, 1, 4, WHEN)
+        self.assertEqual(plan.left_out, [self.report])
+        self.assertTrue(all(m.source != self.report for m in plan.moves))
+        self.assertIn(f"{self.report.relative_to(self.folder)}  ->  the Recycle Bin (the old reconciliation report; "
+                      "Save 4's is written again)", ms.preview_lines(plan, WHEN))
+        bin_ = FakeBin(self.folder)
+        result = self.move(recycle=bin_)
+        self.assertEqual(bin_.calls, [[self.report]])
+        self.assertEqual((result.left_out, result.recycled, result.not_recycled), ([self.report], [self.report], []))
+        self.assertEqual(bin_.kept[self.report].read_bytes(), b"Save 1: Testfamily\r\n")    # in the Recycle Bin
+        self.assertFalse((self.folder / PATCHER / "Save 1").exists())     # Logs\Reconciliation went once empty
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
+        self.assertTrue((self.folder / "Virtual Families 24.ldw").is_file())
+
+    def test_a_report_the_recycle_bin_refuses_stays_and_is_listed(self):
+        from test_delete_slot import FakeBin
+        result = self.move(recycle=FakeBin(self.folder, refuse=0))
+        self.assertEqual((result.recycled, result.not_recycled), ([], [self.report]))
+        self.assertIn("refused", result.recycle_problem)
+        self.assertEqual(self.report.read_bytes(), b"Save 1: Testfamily\r\n")          # never deleted
+        self.assertTrue((self.folder / "Virtual Families 24.ldw").is_file())          # the move itself stands
+
+    def test_a_report_past_the_recycle_bins_length_stays_and_is_never_sent(self):
+        from test_delete_slot import FakeBin
+        bin_ = FakeBin(self.folder)
+        with mock.patch.object(ms, "too_long_for_the_recycle_bin", lambda path: Path(path) == self.report):
+            result = self.move(recycle=bin_)
+        self.assertEqual((bin_.calls, result.not_recycled), ([], [self.report]))
+        self.assertIn("260 characters", result.recycle_problem)
+        self.assertEqual(self.report.read_bytes(), b"Save 1: Testfamily\r\n")
 
 
 if __name__ == "__main__":

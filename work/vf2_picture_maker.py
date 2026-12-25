@@ -42,7 +42,6 @@ put into (or back in) a modded game folder: the save is only read.
 from __future__ import annotations
 
 import contextlib
-import os
 from dataclasses import dataclass
 from pathlib import Path
 import tkinter as tk
@@ -50,12 +49,15 @@ from tkinter import filedialog, messagebox, ttk
 
 import vf2_genealogy as gen
 import vf2_game_pictures as gp
+import vf2_long_paths as lp
 import vf2_people_pictures as pp
 import vf2_picture_image as pi
 import vf2_save_reader as reader
+import vf2_sex_changes
 import vf2_skin_tones as skin
 import vf2_upscaled_art as upscaled
-from vf2_scrollbars import fit_window, horizontal_bar, window_page
+import scroll_both
+from vf2_scrollbars import fit_window, horizontal_bar, open_page_window, window_page
 
 TITLE = "Picture Studio"
 # waifu2x sizes (the owner, 2026-12-08: "implement the waifu2x upscaling on the picture studio too!!!!!!!!"): redrawn
@@ -380,13 +382,15 @@ def tree_view(seat: str) -> str:
 
 
 def saved_items(folder: Path, slot: int) -> list[SavedItem]:
-    """Everyone the save names, in family words, and the tool tray's outfits. Read only."""
+    """Everyone the save names, in family words, and the tool tray's outfits. Read only. A family member whose sex
+    changed (Change sex: the slot's Sex Changes file, vf2_sex_changes) is one person, as on the Family Tree."""
     path = gen.save_path(folder, slot)
-    data = path.read_bytes()
+    data = lp.long_path(path).read_bytes()
     save = reader.parse_family_save(data)
     tones, baby_tone = kept_tones(folder, slot, data, save)
     seats = tree_tones(folder, slot, data, save)
-    family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot))
+    family = gen.build_family(save, slot, data=data, sidecar=gen._sidecar(Path(folder), slot),
+                              sex_changed=vf2_sex_changes.changed_names(folder, slot))
     items: list[SavedItem] = []
     seen_slots: set[int] = set()
     for person in sorted(family.people.values(), key=lambda p: (p.generation, p.birth_record or 0, p.id)):
@@ -427,7 +431,7 @@ def saved_items(folder: Path, slot: int) -> list[SavedItem]:
                                       f"Tree.{age}{kept}", tone=tone, drawn_in=(tree_view(person.seat),)))
     sidecar = None
     with contextlib.suppress(OSError):
-        sidecar = pp.outfit_sidecar_path(folder, slot).read_bytes()
+        sidecar = lp.long_path(pp.outfit_sidecar_path(folder, slot)).read_bytes()
     for outfit in pp.tray_outfits(data, sidecar):
         sex = pp.SEXES[outfit.sex]
         whose = ("its own picture (the patcher's Outfit Pictures)" if outfit.own
@@ -809,7 +813,7 @@ def _files_under(folder: Path, sub: str) -> list[str]:
     root = Path(folder).joinpath(*sub.split("/"))
     out = []
     if root.is_dir():
-        for dirpath, _dirs, names in os.walk(root):
+        for dirpath, _dirs, names in lp.walk(root):                # never into a link (a junction loops)
             for name in names:
                 out.append((Path(dirpath) / name).relative_to(folder).as_posix())
     return sorted(out, key=str.casefold)
@@ -1019,8 +1023,8 @@ class PictureMaker:
         holder = ttk.Frame(parent)
         canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0,
                            background=ttk.Style(self.window).lookup("TFrame", "background") or "#f0f0f0")
-        ybar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
-        xbar = ttk.Scrollbar(holder, orient="horizontal", command=canvas.xview)
+        ybar = scroll_both.AlwaysScrollbar(holder, orient="vertical", command=canvas.yview)
+        xbar = scroll_both.AlwaysScrollbar(holder, orient="horizontal", command=canvas.xview)
         canvas.configure(yscrollcommand=ybar.set, xscrollcommand=xbar.set)
         ybar.pack(side="right", fill="y")
         xbar.pack(side="bottom", fill="x")
@@ -1053,8 +1057,8 @@ class PictureMaker:
         self.save_tree.heading("what", text="In the game")
         self.save_tree.column("#0", width=260)
         self.save_tree.column("what", width=150, stretch=False)
-        yscroll = ttk.Scrollbar(left, orient="vertical", command=self.save_tree.yview)
-        xscroll = ttk.Scrollbar(left, orient="horizontal", command=self.save_tree.xview)
+        yscroll = scroll_both.AlwaysScrollbar(left, orient="vertical", command=self.save_tree.yview)
+        xscroll = scroll_both.AlwaysScrollbar(left, orient="horizontal", command=self.save_tree.xview)
         self.save_tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
         yscroll.pack(side="right", fill="y")
         xscroll.pack(side="bottom", fill="x")
@@ -1164,7 +1168,7 @@ class PictureMaker:
         self.all_tree.heading("count", text="Pictures")
         self.all_tree.column("#0", width=470)
         self.all_tree.column("count", width=70, stretch=False, anchor="e")
-        scroll = ttk.Scrollbar(left, orient="vertical", command=self.all_tree.yview)
+        scroll = scroll_both.AlwaysScrollbar(left, orient="vertical", command=self.all_tree.yview)
         self.all_tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.all_tree.pack(side="left", fill="both", expand=True)
@@ -1461,23 +1465,20 @@ class PictureMaker:
         window = tk.Toplevel(self.window)
         window.title(f"How to use: {guide.title}")
         window.transient(self.window)
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both scroll bars always shown, and resizable (the owner, 2026-12-12); the text has its own.
+        frame = window_page(window, padding=16)
         ttk.Label(frame, text=guide.title, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
         ttk.Button(frame, text="Close", command=window.destroy).pack(side="bottom", anchor="e", pady=(6, 0))
-        body = ttk.Frame(frame)
-        body.pack(fill="both", expand=True)
         rows = max(10, min(30, (window.winfo_screenheight() - 200) // 17))
-        text = tk.Text(body, width=82, height=rows, wrap="word", font=("Segoe UI", 9), relief="flat", borderwidth=0,
-                       background=ttk.Style(window).lookup("TFrame", "background") or "#f0f0f0")
-        scroll = ttk.Scrollbar(body, orient="vertical", command=text.yview)
-        text.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        text.pack(side="left", fill="both", expand=True)
+        body, text = scroll_both.scrolled(frame, tk.Text, width=82, height=rows, wrap="word", font=("Segoe UI", 9),
+                                          relief="flat", borderwidth=0,
+                                          background=ttk.Style(window).lookup("TFrame", "background") or "#f0f0f0")
+        body.pack(fill="both", expand=True)
         text.insert("1.0", "\n\n".join(guide.lines))
         text.configure(state="disabled")
         window.help_text = text
         window.bind("<Escape>", lambda _e: window.destroy())
+        open_page_window(window, frame)
         return window
 
     # ---- the game folder and its pictures

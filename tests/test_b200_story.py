@@ -257,9 +257,13 @@ def test_a_story_row_the_family_cannot_pay_for_is_logged_as_refused():
     B200History_Purchase, kind 1), with the row's English name, its price, nothing charged and why."""
     short = DLL.index("if (price > gHost->money()) {")
     branch = DLL[short:DLL.index("return TRUE;", short)]
-    assert "Message(dlg, text);" in branch and 'StoryHistory("B200History_Purchase")' in branch
+    # the area 1 spec (2026-12-11): checked before the row's own window opens, in a box titled "Not enough money"
+    assert 'TRW(L"This costs %s, and your family has %s.")' in branch
+    assert 'MessageBoxW(dlg, text, TRW(L"Not enough money"), MB_OK | MB_ICONINFORMATION);' in branch
+    assert "EndDialog" not in branch                         # the row's own window never opens
+    assert 'StoryHistory("B200History_Purchase")' in branch
     assert 'logged(1, link.item, 0, -1, 0, price, 0, how);' in branch
-    assert 'LOG_TEXT("not enough money ($%d)"), gHost->money()' in branch
+    assert 'LOG_TEXT("The family had $%d, not enough money."),' in branch
     assert '{ ID_ST_PICK, STORY_ROW_PICK_EVENT, LOG_TEXT("Pick an Event") }' in DLL
 
 
@@ -311,8 +315,14 @@ DLL_HARNESS = r'''
 #include <stdio.h>
 // every message box of the source answers here (none is shown): the answer No, the text kept
 static int gBoxes; static wchar_t gBoxText[8192];
+// Owned Upgrades' order of events: each question ("[ask]"), setOwned call ("[set]") and message box ("[box]")
+static wchar_t gSeq[32768];
+static void SeqAdd(const wchar_t *tag, const wchar_t *text) {
+    wcsncat(gSeq, tag, 32767 - wcslen(gSeq)); wcsncat(gSeq, text, 32767 - wcslen(gSeq));
+    wcsncat(gSeq, L"\n|", 32767 - wcslen(gSeq));
+}
 static int WINAPI FakeMessageBoxW(HWND, LPCWSTR text, LPCWSTR, UINT) {
-    ++gBoxes; wcsncpy(gBoxText, text, 8191); return IDNO;
+    ++gBoxes; wcsncpy(gBoxText, text, 8191); SeqAdd(L"[box]", text); return IDNO;
 }
 #define MessageBoxW FakeMessageBoxW
 #include "@SOURCE@"
@@ -419,6 +429,7 @@ static wchar_t gAsked[8192];
 static int __cdecl FakeOwned(int item) { return item >= 0 && item < 0x200 ? gOwnedState[item] : -1; }
 static int __cdecl FakeSetOwned(int item, int on) {
     gSetItem[gSetCalls] = item; gSetOn[gSetCalls] = on; ++gSetCalls;
+    wchar_t tag[32]; swprintf(tag, 32, L"[set %X %d]", item, on); SeqAdd(tag, L"");
     if (item != 0x116) gOwnedState[item] = on ? 1 : 0;         // the Gardener stands for a change the game refused
     return gOwnedState[item];
 }
@@ -430,7 +441,11 @@ static int __cdecl FakeRowPrice(int) { return -1; }
 static int __cdecl FakeMoney() { return 0; }
 static int __cdecl FakeSetting(int) { return 0; }
 static int gAskAnswer;
-static int FakeAsk(HWND, const wchar_t *text) { ++gAsks; wcsncpy(gAsked, text, 8191); return gAskAnswer; }
+static const int *gAskScript;                                   // the answers in turn, when set (0 ends them)
+static int FakeAsk(HWND, const wchar_t *text) {
+    ++gAsks; wcsncpy(gAsked, text, 8191); SeqAdd(L"[ask]", text);
+    return gAskScript && gAskScript[gAsks - 1] ? gAskScript[gAsks - 1] : gAskAnswer;
+}
 static int Owned() {
     VF2StoryHost v2 = { 2, FakePeople, FakeName, FakeValue, FakeSet, FakeRowPrice, FakeMoney, FakeSetting,
                         FakeOwned, FakeSetOwned };
@@ -462,27 +477,58 @@ static int Owned() {
     gBoxes = 0;
     CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 0 && gSetCalls == 0 && gBoxes == 1
           && wcsstr(gBoxText, L"Nothing to change"), "an Apply with no change");
-    // Anti-spam off, Deck Expansion and the Brokerage Account on, the Gardener on; the hidden row's tick ignored
+    // Anti-spam off, Deck Expansion and the Brokerage Account on, the Gardener on; the hidden row's tick ignored.
+    // A removal is its own question (the owner, Q50), No the default; the rows turned on share one.
     want[10] = false; want[0] = true; want[14] = true; want[13] = true; want[11] = true;
-    gAskAnswer = IDNO;
-    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 1 && gSetCalls == 0, "No changed something");
+    gAskAnswer = IDNO; gBoxes = 0; gSeq[0] = 0;
+    CHECK(OwnedApply(0, want, shown, FakeAsk) == 0 && gAsks == 2 && gSetCalls == 0 && gBoxes == 0,
+          "No changed something");
     CHECK(gOwnedState[0x158] == 1 && gOwnedState[0xE1] == 0 && gOwnedState[0x117] == 0, "No wrote a record");
+    CHECK(wcsstr(gSeq, L"[ask]Remove Anti-spam Software? It is not refunded, and you can buy it again later.\n|[ask]")
+          == gSeq, "the removal's own question, with the upgrade's name, first");
     CHECK(wcsstr(gAsked, L"Change the upgrades your family owns?") == gAsked, "the question's first line");
-    CHECK(wcsstr(gAsked, L"\n\nTurn on (free):\n    Deck Expansion\n    On Call Gardening Service\n    Brokerage Account")
-          != 0, "the question does not list what is turned on");
-    CHECK(wcsstr(gAsked, L"\n\nTurn off:\n    Anti-spam Software\n\nNot fully undone") != 0, "Turn off");
+    CHECK(wcsstr(gAsked, L"\n\nTurn on (free):\n    Deck Expansion\n    On Call Gardening Service\n    Brokerage Account"
+                         L"\n\nNot fully undone") != 0, "the question does not list what is turned on");
+    CHECK(!wcsstr(gAsked, L"Turn off:") && !wcsstr(gAsked, L"Anti-spam"), "a removal is in the turn-on question");
     CHECK(wcsstr(gAsked, L"Brokerage Account: each purchase adds 2%") != 0, "the Brokerage Account's note");
-    CHECK(!wcsstr(gAsked, L"Rockhound"), "a hidden row is listed");
+    CHECK(!wcsstr(gSeq, L"Rockhound"), "a hidden row is listed");
     CHECK(wcsstr(gAsked, L"\n\nYes changes them now. No changes nothing.") != 0, "the question's last line");
-    gAskAnswer = IDYES; gBoxes = 0;
+    gAskAnswer = IDYES; gBoxes = 0; gAsks = 0; gSeq[0] = 0;
     int changed = OwnedApply(0, want, shown, FakeAsk);
     CHECK(changed == 3, "Yes changed %d, not 3", changed);
-    CHECK(gSetCalls == 4 && gSetItem[0] == 0xE1 && gSetOn[0] == 1 && gSetItem[1] == 0x158 && gSetOn[1] == 0
+    CHECK(gSetCalls == 4 && gSetItem[0] == 0x158 && gSetOn[0] == 0 && gSetItem[1] == 0xE1 && gSetOn[1] == 1
           && gSetItem[2] == 0x116 && gSetOn[2] == 1 && gSetItem[3] == 0x117 && gSetOn[3] == 1,
           "Yes did not call setOwned for exactly the changed rows (%d calls)", gSetCalls);
     CHECK(gOwnedState[0x159] == -1 && gOwnedState[0xE4] == 1 && gOwnedState[0x118] == 1, "an unchanged row was written");
-    CHECK(gBoxes == 1 && wcsstr(gBoxText, L"The game did not change these:\n    On Call Gardening Service"),
+    // the removal's result only after setOwned removed it, before the next question
+    CHECK(wcsstr(gSeq, L"[ask]Remove Anti-spam Software? It is not refunded, and you can buy it again later.\n|"
+                       L"[set 158 0]\n|[box]Anti-spam Software was removed. No refund was issued.\n|"
+                       L"[ask]Change the upgrades your family owns?") == gSeq, "the removal's result");
+    CHECK(gBoxes == 2 && wcsstr(gBoxText, L"The game did not change these:\n    On Call Gardening Service"),
           "the row the game did not change is not named");
+    // each removal asked on its own: Yes, Yes, No. The one the game did not remove (the Gardener) gets no "was removed";
+    // the Brokerage Account's removal question carries its note.
+    gOwnedState[0x116] = 1;
+    for (int i = 0; i < kOwnedCount; ++i) want[i] = FakeOwned(kOwnedRows[i].item) == 1;
+    want[3] = false; want[13] = false; want[14] = false;      // Bedroom 1, the Gardener, the Brokerage Account
+    static const int kYesYesNo[] = { IDYES, IDYES, IDNO, 0 };
+    gAskScript = kYesYesNo; gAsks = 0; gSetCalls = 0; gBoxes = 0; gSeq[0] = 0;
+    changed = OwnedApply(0, want, shown, FakeAsk);
+    gAskScript = 0;
+    CHECK(changed == 1 && gAsks == 3 && gSetCalls == 2, "Yes, Yes, No: %d changed, %d asked, %d set", changed, gAsks,
+          gSetCalls);
+    CHECK(gOwnedState[0xE4] == 0 && gOwnedState[0x116] == 1 && gOwnedState[0x117] == 1, "Yes, Yes, No's records");
+    CHECK(wcsstr(gSeq, L"[ask]Remove Bedroom 1? It is not refunded, and you can buy it again later.\n|[set E4 0]\n|"
+                       L"[box]Bedroom 1 was removed. No refund was issued.\n|"
+                       L"[ask]Remove On Call Gardening Service? It is not refunded, and you can buy it again later.\n|"
+                       L"[set 116 0]\n|"
+                       L"[ask]Remove Brokerage Account? It is not refunded, and you can buy it again later.\n\n"
+                       L"Not fully undone by turning it back:\n    Brokerage Account: each purchase adds 2%") == gSeq,
+          "Yes, Yes, No's questions and results");
+    CHECK(!wcsstr(gSeq, L"On Call Gardening Service was removed") && !wcsstr(gSeq, L"Brokerage Account was removed")
+          && !wcsstr(gSeq, L"Change the upgrades"), "a result without a removal, or a turn-on question with none");
+    CHECK(gBoxes == 2 && wcsstr(gBoxText, L"The game did not change these:\n    On Call Gardening Service"),
+          "the removal the game did not make is not named");
     // the Brokerage Account's note only when it changes
     for (int i = 0; i < kOwnedCount; ++i) want[i] = FakeOwned(kOwnedRows[i].item) == 1;
     want[5] = !want[5];
@@ -517,11 +563,11 @@ static int Layout(const DLGTEMPLATE *page) {
     while (*q++) {}                           // title
     ++q;                                      // point size
     while (*q++) {}                           // font
-    struct R { int x, y, cx, cy; DWORD style; WORD cls; } r[64];
+    struct R { int x, y, cx, cy; DWORD style; WORD cls; WORD id; } r[64];
     for (int i = 0; i < count && i < 64; ++i) {
         if (((const BYTE *)q - p) % 4) ++q;
         const DLGITEMTEMPLATE *it = (const DLGITEMTEMPLATE *)q;
-        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style;
+        r[i].x = it->x; r[i].y = it->y; r[i].cx = it->cx; r[i].cy = it->cy; r[i].style = it->style; r[i].id = it->id;
         q = (const WORD *)(it + 1);
         r[i].cls = q[1];
         q += 2;
@@ -537,6 +583,9 @@ static int Layout(const DLGTEMPLATE *page) {
             bool apart = r[i].x + r[i].cx <= r[j].x || r[j].x + r[j].cx <= r[i].x
                       || r[i].y + r[i].cy <= r[j].y || r[j].y + r[j].cy <= r[i].y;
             CHECK(group || apart, "controls %d and %d overlap", i, j);
+            // one id, one control (GetDlgItem finds the first: the Owned Upgrades button shared 830 with the Looks
+            // line, so it was never grayed out)
+            CHECK(r[i].id == 0xFFFF || r[i].id != r[j].id, "controls %d and %d share the id %d", i, j, r[i].id);
         }
     printf("layout: %d controls\n", count);
     return gFail ? 1 : 0;
@@ -598,6 +647,33 @@ def test_owned_upgrades_reads_the_ticks_and_no_changes_nothing(dll_harness):
     greys the button out."""
     r = subprocess.run([str(dll_harness), "owned"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "owned: 18 rows" in r.stdout, r.stdout + r.stderr
+
+
+def test_owned_upgrades_removal_asks_and_answers_in_the_owners_words():
+    """The owner (Q50, both Virtual Families patchers): an upgrade turned off is asked about on its own, "Remove X? It
+    is not refunded, and you can buy it again later." (Yes / No, No the default), and once the game removed it, "X was
+    removed. No refund was issued.", X the name the window shows. Both are lines of the translation template, with a
+    row in the French TEST file."""
+    import json
+    owned = (DLL_SOURCE.parent / "owned_upgrades.inc").read_text(encoding="utf-8")
+    ask = 'TRW(L"Remove %s? It is not refunded, and you can buy it again later.")'
+    told = 'TRW(L"%s was removed. No refund was issued.")'
+    assert ask in owned and told in owned
+    apply = owned.split("static int OwnedApply(", 1)[1].split("\n}\n", 1)[0]
+    assert apply.index("OwnedRemoveQuestion(") < apply.index("ask(dlg, text) != IDYES") < apply.index(told)
+    assert "now == 0" in apply.split(told, 1)[0].rsplit("setOwned(", 1)[1]      # only after the game removed it
+    box = owned.split("static int OwnedAskBox(", 1)[1].split("\n}\n", 1)[0]
+    assert "MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2" in box
+    for name in ("src", "work"):
+        data = json.loads((ROOT / name / "vf2_patch_strings.json").read_text(encoding="utf-8"))
+        english = {r["english"]: r for r in data["literals"]}
+        for line in ("Remove %s? It is not refunded, and you can buy it again later.",
+                     "%s was removed. No refund was issued."):
+            assert english[line]["is_format"] is True, line
+    fr = (ROOT / "translations" / "fr.tsv").read_text(encoding="utf-8")
+    for line in ("Remove %s? It is not refunded, and you can buy it again later.",
+                 "%s was removed. No refund was issued."):
+        assert f"\t{line}\t" in fr, line
 
 
 def test_owned_upgrades_is_a_button_on_the_page_and_uses_the_stores_own_calls():

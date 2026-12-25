@@ -18,13 +18,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_copy_slot as cs  # noqa: E402
+import vf2_family_history as fh  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
 import vf2_last_names as ln  # noqa: E402
 import vf2_log_tools as lt  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_names as names  # noqa: E402
 import vf2_revive as revive  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
+from save_snapshots import wait_for_reports  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures" / "vf2_saves"
 NOW = datetime(2026, 12, 4, 12, 0, 0)
@@ -106,6 +109,7 @@ def sidecar(folder: Path, kind: str, number: int = 1) -> Path:
 
 
 def tree(folder: Path) -> dict[str, bytes]:
+    wait_for_reports()                      # no reconciliation report half-written while the folder is read
     return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*")
             if p.is_file() and sb.BACKUPS_FOLDER not in p.relative_to(folder).parts}
 
@@ -210,6 +214,31 @@ def test_only_the_established_end_of_a_range_is_checked(folder):
     # the trend's two ends (docs/vf2-save-format.md: -500..500)
     trend = with_value(with_value(fixture(), 0, 0x3C, 501), 1, 0x3C, -501)
     assert [fixed for _at, _v, fixed, _who, _what in lt.out_of_range(trend)] == [500, -500]
+
+
+DAILY = ("[2026-10-25 14:00:00] Daily changes 1\r\n  Name: Snap\r\n  From: 2026-10-24 12:00:00\r\n"
+         "  To: 2026-10-25 14:00:00\r\n  Game days: 2\r\n  Age: 3\r\n  Sex: Female\r\n  Head: 11\r\n  Body: 48\r\n"
+         "  Health: 90 -> 80\r\n  Became sick: between 2026-10-24 12:00:00 and 2026-10-24 18:00:00\r\n"
+         "  Recovered: 2026-10-24 19:00:00\r\n  Changed by: Everyday life\r\n  Generation: 1\r\n\r\n")
+
+
+def test_a_daily_changes_record_is_read_and_never_flagged(folder):
+    """The Daily changes record (area 7, the Virtual Villagers patcher's; runtime/native/b200history): read whole,
+    nothing wrong about it, nothing to repair and nothing to backfill; its own file beside the log is no sidecar."""
+    history_file(folder).write_bytes(history_text(BIRTH.format(name="Snap") + DAILY))
+    kept = gen.slot_root(folder, 1) / "Daily Changes" / "Daily Changes.dat"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"VFD2" + bytes(60))
+    result = lt.check(folder, 1)
+    assert result.wrong == 0 and result.repairs == []
+    assert "2 record(s), each whole." in result.text
+    assert not [line for line in lines(result, "NOTE") if "Daily" in line]
+    e = fh.entries(history_text(DAILY).decode("utf-8"))[0]
+    assert (e.kind, e.number, e.get("Name"), e.get("Health"), e.get("Changed by")) == \
+        ("Daily changes", 1, "Snap", "90 -> 80", "Everyday life")
+    assert e.get("Became sick") == "between 2026-10-24 12:00:00 and 2026-10-24 18:00:00"
+    h = fh.parse(history_text(BIRTH.format(name="Snap") + DAILY).decode("utf-8"))
+    assert [x.kind for x in h.entries] == ["Birth", "Daily changes"] and len(h.births) == 1
 
 
 def test_a_cut_off_record_is_wrong_and_a_missing_blank_line_a_note(folder):
@@ -389,7 +418,8 @@ def test_repair_backs_up_first_and_does_only_what_was_ticked(folder, monkeypatch
     backups = sb.list_backups(folder)
     assert len(backups) == 1 and backups[0].before_repair and backups[0].label.endswith("(before repair)")
     assert backups[0].path.name == "Backup 2026-12-04 12-00-00 (before repair)"
-    assert (backups[0].path / log.relative_to(folder)).read_bytes() == cut
+    # (at its own place, or kept under a short name in the backup's Long Paths folder when that place is too long)
+    assert lp.long_path(sb.backup_contents(backups[0].path)[log.relative_to(folder)]).read_bytes() == cut
     assert [r_.id for r_ in result.done] == ["end_cut_records"]
     assert "(before repair)" in lt.describe(result)
     assert [r_.id for r_ in lt.check(folder, 1).repairs] == ["reset_values"]
@@ -534,3 +564,13 @@ def test_nothing_to_repair_is_said(folder):
 def test_the_backup_label_is_known_to_back_up_saves():
     assert sb.BEFORE_REPAIR == lt.BACKUP_LABEL == "(before repair)"
     assert sb._parse_backup_name("Backup 2026-12-04 12-00-00 (2) (before repair)")[2] == "(before repair)"
+
+
+def test_the_save_format_doc_records_the_old_no_per_slot_file_claim_as_wrong():
+    # AGENTS.md section 11: a corrected claim stays written down as wrong, so it is not re-derived.
+    doc = (ROOT / "docs" / "vf2-save-format.md").read_text(encoding="utf-8")
+    section = doc[doc.index("**The patcher's per-slot files**"):doc.index("### Where the Back Up / Restore tool's rule")]
+    flat = " ".join(section.split())
+    assert "Time Skip\\<save file name>.dat" in flat                   # the corrected claim
+    assert '"The Time Controls DLL keeps nothing per slot"' in flat     # the superseded one, quoted
+    assert "was wrong" in flat

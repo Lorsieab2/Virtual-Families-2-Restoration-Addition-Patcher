@@ -1,0 +1,14 @@
+{
+  "what": "The Virtual Villagers Fun Patcher's two-way scroll bars for Win32 dialogs, native/shared/scroll_both.h, copied byte for byte (the owner, 2026-12-12: every Windows dialog made inside the game shows a horizontal and a vertical scroll bar, always). Never edited here: a change is made upstream and copied again with this record.",
+  "source_repository": "Lorsieab2/Virtual-Villagers-Fun-Patcher",
+  "source_branch": "main",
+  "source_commit": "bf0bbd524a90b0954bcbc7f17ee0afa4f19bedc2",
+  "source_folder": "native/shared",
+  "folder": "runtime/native/shared",
+  "files": {
+    "scroll_both.h": {
+      "sha256": "6c5ca159404a5e058932f602762d82421f7a2e1f9de5c8fd11abba81bfa70b1d",
+      "git_blob": "9c2d0f79e854d288e979db57aa197f676e7b0967"
+    }
+  }
+}

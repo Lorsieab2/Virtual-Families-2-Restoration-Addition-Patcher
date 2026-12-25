@@ -40,7 +40,7 @@ sys.path.insert(0, str(ROOT / "runtime" / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import b200_skin_sites as S  # noqa: E402
 import gen_b200_skin_sites as G  # noqa: E402
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, find_first_file_seams, long_form_plain  # noqa: E402
 from unicorn import UC_HOOK_CODE, UcError  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
@@ -127,6 +127,8 @@ class Files:
         self.log: list = []
         self.opened: list[str] = []
         self.overrides: dict[str, bytes | None] = {}    # game / mask files replaced (None: missing)
+        self.log_lines: list[str] | None = None   # vf2skin.log's lines, when kept (else its open fails)
+        self.short_write = None   # a temporary file's write is cut short to this many bytes (Windows says so, no error)
 
     @staticmethod
     def key(path: str) -> str:
@@ -200,7 +202,16 @@ class Files:
         def create_w(e):
             path = e.wstr(e.arg(0))
             if path.lower().endswith("vf2skin.log"):
-                return INVALID, 28
+                if fs.log_lines is None:
+                    return INVALID, 28
+                h = fs.next
+                fs.next += 4
+                fs.handles[h] = {"key": "<log>", "data": bytearray(), "pos": 0, "writing": True, "log": True}
+                return h, 28
+            if path.startswith("\\\\?\\"):           # the long form of a save's file (common/long_path.h): as
+                plain = long_form_plain(path)          # the ANSI call it stands in for, past MAX_PATH
+                e.long_calls.append(("CreateFileW", plain))
+                return open_(plain, e.arg(1), e.arg(4), False), 28
             return open_(path, e.arg(1), e.arg(4), True), 28
 
         def read_file(e):
@@ -217,12 +228,17 @@ class Files:
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
             assert st["writing"], "the DLL writes only a file it created"
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
 
         def close(e):
             st = fs.handles.pop(e.arg(0))
+            if st.get("log"):
+                fs.log_lines += bytes(st["data"]).decode("latin-1").splitlines()
+                return 1, 4
             if st["writing"]:
                 fs.files[st["key"]] = bytes(st["data"])
             return 1, 4
@@ -275,13 +291,18 @@ class Files:
             "MoveFileExA": move, "FlushFileBuffers": lambda e: (1, 4), "GetLastError": lambda e: (fs.last_error, 0),
             "Sleep": lambda e: (0, 4),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class SkinWorld:
     """One emulated process: the B209 core executable + the test DLL, the DLL installed (unless install=False)."""
 
     def __init__(self, exe, dll, images, built, delta=0, setting=1, install=True, native_scan=False, preferred=None,
-                 random=None, twins=None):
+                 random=None, twins=None, save_dir=SAVE_DIR):
+        self.save_dir = save_dir             # the game's save folder (a deep one: test_a_deep_save_folder_keeps_its_file)
         self.exe_path = Path(exe)
         self.e = Emu(exe, dll, delta)
         self.delta = delta
@@ -289,7 +310,7 @@ class SkinWorld:
         self.seam_fns: dict = {}
         self.fs = Files(images, built)
         self.fs.bind(self.e)
-        self.fs.mkdirs(SAVE_DIR)
+        self.fs.mkdirs(self.save_dir)
         if preferred is not None:            # the patcher's Preferred skin tone file beside the DLL (bytes, as written)
             self.fs.write(FOLDER + "vf2skin_preferred.txt", preferred)
         if random is not None:               # the patcher's Random Inheritance file beside the DLL (bytes, as written)
@@ -517,7 +538,7 @@ class SkinWorld:
         self.path_buffer = e.alloc(0x200)
 
         def make_path(emu):
-            emu.write(self.path_buffer, f"{SAVE_DIR}\\Virtual Families 2{emu.arg(0)}.ldw".encode("ascii") + b"\0")
+            emu.write(self.path_buffer, f"{self.save_dir}\\Virtual Families 2{emu.arg(0)}.ldw".encode("ascii") + b"\0")
             return self.path_buffer, 4
         self.seam(stub, make_path)
         # the stock Load and Save bodies: the save file is the scenario's
@@ -529,8 +550,8 @@ class SkinWorld:
 
         def save(emu):
             slot = emu.arg(0)
-            path = f"{SAVE_DIR}\\Virtual Families 2{slot}.ldw"
-            back = f"{SAVE_DIR}\\Virtual Families 2{slot + 20}.ldw"
+            path = f"{self.save_dir}\\Virtual Families 2{slot}.ldw"
+            back = f"{self.save_dir}\\Virtual Families 2{slot + 20}.ldw"
             if self.fs.read(path) is not None:
                 self.fs.write(back, self.fs.read(path))
             self.fs.write(path, self.save_bytes)
@@ -664,7 +685,7 @@ class SkinWorld:
         return self.e.call(self.vslot(S.GS_SAVE_VSLOT), (slot,), ecx=self.state) & 0xFF
 
     def tones_path(self, slot: int) -> str:
-        return f"{TONES_DIR}\\Virtual Families 2{slot}.ldw.dat"
+        return f"{self.save_dir}\\Virtual Families 2 Patcher Data\\Skin Tones\\Virtual Families 2{slot}.ldw.dat"
 
     # ------------------------------------------------------------------ the family
     def manager(self) -> int:

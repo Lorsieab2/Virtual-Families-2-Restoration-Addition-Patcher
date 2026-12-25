@@ -47,9 +47,12 @@ class GuideContentTests(unittest.TestCase):
                 self.assertIsNone(TECHNICAL.search(guides.guide(key).text))
 
     def test_guides_use_families_not_villagers(self):
+        # One name keeps the word: the Details screen's "Villager Upgrades" window, which the owner named as the
+        # other patchers' (owner answer #20). Everywhere else a guide says family member, never villager.
         for key in guides.keys():
             with self.subTest(key=key):
-                self.assertNotRegex(guides.guide(key).text, r"(?i)villag")
+                text = guides.guide(key).text.replace("Villager Upgrades", "")
+                self.assertNotRegex(text, r"(?i)villag")
 
     def test_the_new_tools_are_covered(self):
         for key in ("back_up_saves", "restore_saves", "rename_family", "how_to_use", "check_updates", "restore_backup",
@@ -67,9 +70,9 @@ class GuideContentTests(unittest.TestCase):
 
     def test_the_family_history_setting_is_covered(self):
         self.assertIn("family_history", guides.keys())
-        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "change_sex_and_gender", "original_looks", "expanded_flea_market", "r_refreshes_store", "red_ball",
+        self.assertEqual(guides.setting_keys(), ["family_history", "family_statistics", "last_names", "number_names_automatically", "change_sex_and_gender", "original_looks", "expanded_flea_market", "r_refreshes_store", "red_ball",
                                                 "copy_paste_text_boxes", "revive", "skin_tones", "skin_tone_preference", "sharp_picture", "sharp_picture_fit", "scrollable_item_slots", "furniture_layering", "free_placement", "pick_an_event", "custom_events", "content_filters",
-                                                "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", *SLIDER_GUIDES, "learning_skills_never_fails", "title_screen_player_name_box",
+                                                "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", "family_event_packs", "events_scale_with_money", *SLIDER_GUIDES, "learning_skills_never_fails", "title_screen_player_name_box",
                                                 "translations", "keep_game_log", "fix_vanilla_game_bugs", "full_names_on_details_screen", "details_upgrades",
                                                 *PARITY_GUIDES])
         box = guides.guide("title_screen_player_name_box").text
@@ -98,6 +101,16 @@ class GuideContentTests(unittest.TestCase):
         for words in ("70 new Random Events", "only as natural Random Events and from Pick an Event", 
                       "30% chance (50% in Owner's Defaults; set it in Settings...)",
                       "Needs Custom Events", "Off by default"):
+            self.assertIn(words, text)
+
+    def test_the_family_event_packs_guide_says_what_it_adds_and_what_it_needs(self):
+        # the owner, Q62 of 2026-12-14: "the packs get their own row like VV's: off by default, and Owner's Defaults
+        # and Select All tick it"
+        text = guides.guide("family_event_packs").text
+        for words in ("28 family-friendly Random Events", "Families of Every Kind", "Names, Coming Out and Presentation",
+                      "Nobody is ever renamed", "With it off, none of them comes", "Needs More Events",
+                      "Five can dress", "Change Sex and Gender Presentation is installed and started",
+                      "Off by default; Owner's Defaults and Select All Patches tick it."):
             self.assertIn(words, text)
 
     def test_the_skin_tones_guides_are_covered(self):

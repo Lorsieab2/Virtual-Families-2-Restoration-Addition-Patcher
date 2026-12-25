@@ -461,6 +461,42 @@ def test_a_rename_carries_the_original_looks_and_gender_presentation_files(folde
                                             f"P 1 {paulolo} 0 1\r\nP -1 {elsa} 0 0\r\n").encode("ascii")
 
 
+def test_a_rename_carries_the_head_look_and_sex_changes_files(folder):
+    """Head Look (vf2headlook_b200.dll) keys each person by slot and stored name as Original Looks does, and the Sex
+    Changes file (vf2gender_b200.dll) names each person by stored name: a rename carries both, written and listed
+    with the rename's other files."""
+    import vf2_looks_files as LF
+    import vf2_sex_changes as SC
+    elsa, paulolo, lee = b"Elsa".hex().upper(), b"Paulolo".hex().upper(), b"Elsa Lee".hex().upper()
+    head = LF.path(folder, 1, "Head Look")
+    head.parent.mkdir(parents=True, exist_ok=True)
+    head.write_bytes(f"VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: {elsa}\r\nP 0 {elsa} 2\r\nP 1 {paulolo} 0\r\n"
+                     f"P -1 {elsa} 1\r\n".encode("ascii"))
+    sex = SC.path(folder, 1)
+    sex.parent.mkdir(parents=True, exist_ok=True)
+    sex.write_bytes(b"M\tF\tElsa\r\nF\tM\tPaulolo\r\n")
+    result = give(folder, {ELSA: "Lee"})
+    assert head.read_bytes() == (f"VFP HEAD LOOK 1\r\nGame: VF2\r\nFounder: {lee}\r\nP 0 {lee} 2\r\nP 1 {paulolo} 0\r\n"
+                                 f"P -1 {elsa} 1\r\n").encode("ascii")
+    assert sex.read_bytes() == b"M\tF\tElsa Lee\r\nF\tM\tPaulolo\r\n"
+    assert SC.changed_names(folder, 1) == {"Elsa Lee", "Paulolo"}
+    assert {head, sex} <= set(result.changed)
+
+
+def test_a_sex_changes_line_follows_only_a_certain_new_name():
+    """A Sex Changes line names a stored name, no slot: it takes the new name only when every rename of that name
+    agrees and nobody living still has the old one; any other line, and every other byte, stays."""
+    import vf2_looks_files as LF
+    people = {(0, b"Ann"): b"Ann Lee", (1, b"Ann"): b"Ann Bo", (2, b"Bob"): b"Bob Lee", (3, b"Cy"): b"Cy Lee"}
+    raw = b"M\tF\tAnn\r\nF\tM\tBob\r\nM\tF\tCy\r\nM\tF\tDee\r\nnot a line\r\nF\tM\tBob"
+    assert LF.carry_sex_changes(raw, people, still_named={b"Cy"}) == \
+        b"M\tF\tAnn\r\nF\tM\tBob Lee\r\nM\tF\tCy\r\nM\tF\tDee\r\nnot a line\r\nF\tM\tBob Lee"
+    departed = {("Dee Ray", 1, 2, "Female"): b"Dee Ray"}
+    assert LF.carry_sex_changes(b"M\tF\tDee\r\n", {}, set(), departed, whole=lambda s: s + " Ray") == \
+        b"M\tF\tDee Ray\r\n"
+    assert LF.carry_sex_changes(raw, {}, set()) == raw
+
+
 def test_two_members_who_look_the_same_cannot_have_their_own_rule(folder):
     fam = L.read_family(folder, 1)
     twin = next(m for m in fam.members if m.key[0] == "Pierur")
@@ -591,6 +627,75 @@ def test_move_player_slot_carries_the_record(folder):
     plan = ms.plan_move(folder, 1, 3)
     moved = [m for m in plan.moves if m.source == L.record_path(folder, 1)]
     assert len(moved) == 1 and moved[0].target == L.record_path(folder, 3)
+
+
+# ===================================================================== a record waiting to be set aside
+EARLIER_RECORD = b"VF2 LAST NAMES v1\nrule\tmother\nused\tBaker\n"
+WAITING_RECORD = b"VF2 LAST NAMES v1\nrule\trandom\nused\tCole\n"
+
+
+def _waiting(folder: Path, slot: int = 1, numbered: tuple[int, ...] = ()) -> Path:
+    """The slot as vf2lastnames_b200.dll leaves it when it could not set the earlier family's record aside."""
+    live = L.record_path(folder, slot)
+    live.parent.mkdir(parents=True, exist_ok=True)
+    live.write_bytes(EARLIER_RECORD)
+    L.waiting_path(folder, slot).write_bytes(WAITING_RECORD)
+    for k in numbered:
+        live.with_name(f"{live.stem} (earlier family) {k}.dat").write_bytes(f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+    return live
+
+
+def test_the_waiting_file_is_the_familys_record_while_it_is_there(folder):
+    """The DLL's waiting file (b200lastnames.cpp Waiting) is read and written instead of the earlier family's record
+    beside it, which is never shown or written as this family's."""
+    assert L.kept_path(folder, 1) == L.record_path(folder, 1) and L.waiting_state(folder, 1) is None
+    live = _waiting(folder, numbered=(3, 2, 12))
+    assert L.waiting_path(folder, 1) == live.with_name("Virtual Families 2 Last Names - Save 1 (waiting to be set "
+                                                       "aside).dat")
+    assert L.kept_path(folder, 1) == L.waiting_path(folder, 1)
+    record = L.read_record(folder, 1)
+    assert record.rule == "random" and record.used == {"Cole"}                  # never "mother" and "Baker"
+    change = L.write_record(folder, 1, L.Record("father", used={"Dunn"}))
+    assert change.path == L.waiting_path(folder, 1) and not change.created
+    assert L.parse_record(change.updated.decode("utf-8")).used == {"Cole", "Dunn"}
+    waits = L.waiting_state(folder, 1)
+    assert waits.record == live and waits.path == L.waiting_path(folder, 1)
+    assert waits.lines == ["rule\trandom", "used\tCole"]
+    assert [p.name for p in waits.numbered] == [f"Virtual Families 2 Last Names - Save 1 (earlier family) {k}.dat"
+                                                for k in (2, 3, 12)]
+
+
+def test_giving_last_names_while_the_record_waits_writes_the_waiting_file(folder):
+    """The Last Names window's Apply keeps the rules in the waiting file; the earlier family's record stays byte for
+    byte."""
+    live = _waiting(folder)
+    give(folder, {}, L.Record("mother", {ELSA: "list"}))
+    assert live.read_bytes() == EARLIER_RECORD
+    kept = L.parse_record(L.waiting_path(folder, 1).read_text(encoding="utf-8"))
+    assert kept.rule == "mother" and kept.own == {ELSA: "list"} and kept.used == {"Cole"}
+
+
+@pytest.mark.parametrize("tool", ["copy", "move"])
+def test_copy_and_move_player_slot_carry_the_waiting_files_with_the_targets_number(folder, tool):
+    """The waiting file and the numbered "(earlier family)" files go with the slot like the record, each name saying
+    the target's number, so the DLL finds them there."""
+    _waiting(folder, numbered=(2,))
+    names = ["Virtual Families 2 Last Names - Save {n}.dat",
+             "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+             "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat"]
+    where = L.record_path(folder, 1).parent
+    if tool == "copy":
+        plan = cs.plan_copy(folder, 1, 2, "Copy", WHEN)
+        pairs = {f.source: f.path for f in plan.files}
+        target = 2
+    else:
+        plan = ms.plan_move(folder, 1, 3)
+        pairs = {m.source: m.target for m in plan.moves}
+        target = 3
+    there = L.record_path(folder, target).parent
+    for name in names:
+        assert pairs[where / name.format(n=1)] == there / name.format(n=target)
+    assert L.kept_path(folder, 1) == L.waiting_path(folder, 1)
 
 
 def test_two_people_who_swap_last_names_each_keep_their_own(folder):

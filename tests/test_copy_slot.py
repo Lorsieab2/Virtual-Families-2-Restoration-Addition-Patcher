@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_copy_slot as cs  # noqa: E402
 import vf2_genealogy as gen  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_rename_family as rf  # noqa: E402
 import vf2_save_backup as sb  # noqa: E402
 import vf2_save_reader as r  # noqa: E402
@@ -213,6 +214,55 @@ class CopyTests(Base):
         self.assertEqual((tree["slot"], tree["family"]), (4, "The Copies"))
         self.assertEqual(tree["members"], {"list": [], "next": 1})
 
+    def test_the_daily_changes_file_goes_with_the_copy(self):
+        """vf2history_b200.dll's Daily Changes file (the days so far, a time skip under way) is copied as it is: it
+        names no slot and no family name."""
+        data = b"VFD2" + bytes(range(200))
+        self.put(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat", data)
+        self.copy()
+        after = self.snapshot()
+        self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
+        self.assertEqual(after[Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat")], data)
+
+    def test_a_last_names_record_waiting_to_be_set_aside_is_copied_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files (it could not set the earlier
+        family's record aside) are copied with the record, each name saying the target's number; the source keeps
+        its own."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", f"VF2 LAST NAMES v1\nused\tN{k}\n".encode())
+        self.copy()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                data = f"VF2 LAST NAMES v1\nused\tN{k}\n".encode()
+                self.assertEqual(after[Path(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}")], data)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Last Names/{name.format(n=4)}")], data)
+
+    def test_a_number_names_file_waiting_to_be_set_aside_is_copied_with_its_waiting_files(self):
+        """The Number Names file's waiting file and numbered "(earlier family)" files (vf2lastnames_b200.dll could not
+        set the earlier family's file aside) are copied with it, each name saying the target's number, as the Last
+        Names ones are; the source keeps its own."""
+        names = ("Virtual Families 2 Number Names - Save {n}.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Number Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 2.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 3.dat")
+        for k, name in enumerate(names):
+            self.put(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}",
+                     f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode())
+        self.copy()
+        after = self.snapshot()
+        for k, name in enumerate(names):
+            with self.subTest(name=name):
+                data = f"VF2 NUMBER NAMES v1\nused\tN\t{k + 1}\n".encode()
+                self.assertEqual(after[Path(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}")], data)
+                self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Number Names/{name.format(n=4)}")], data)
+        self.assertFalse([p for p in after if "Save 4" in str(p) and "Save 1" in p.name], "no name keeps Save 1")
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")
@@ -288,12 +338,13 @@ class CopyTests(Base):
         moves = []
         real_rename, real_replace = os.rename, os.replace
 
+        # Recorded in the ordinary form: the file calls themselves get the \\?\ form (vf2_long_paths).
         def rename(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_rename(a, b)
 
         def replace(a, b):
-            moves.append((Path(a), Path(b)))
+            moves.append((lp.plain_path(a), lp.plain_path(b)))
             return real_replace(a, b)
 
         with mock.patch.object(cs.os, "rename", rename), mock.patch.object(cs.os, "replace", replace), \
@@ -577,6 +628,22 @@ class BackupLabelTests(unittest.TestCase):
             self.assertEqual(info.label, "2026-10-31 12:00:00 (before copy)")
 
 
+
+class ReconciliationReportTests(Base):
+    """Save <N>\\Logs\\Reconciliation (vf2_reconcile's report) is written again when a family window shows a slot; a
+    copy would name the source's slot, so it is left out and listed."""
+
+    def test_the_report_is_left_out_of_a_copy_and_listed(self):
+        import vf2_reconcile
+        self.assertEqual(cs.REGENERATED, ("Logs", vf2_reconcile.REPORT_FOLDER))
+        report = self.put(f"{PATCHER}/Save 1/Logs/Reconciliation/Virtual Families 2 Reconciliation - Save 1.txt", b"Save 1: Testfamily\r\n")
+        result = self.copy()
+        self.assertFalse((self.folder / PATCHER / "Save 4" / "Logs" / "Reconciliation").exists())
+        self.assertIn((report, cs.REGENERATED_WHY), result.skipped)
+        self.assertEqual(report.read_bytes(), b"Save 1: Testfamily\r\n")        # the source's is only read
+        self.assertTrue((self.folder / PATCHER / "Save 4" / "Logs" / "Family History" / "Family History 1.txt").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -601,3 +668,79 @@ class LongNameCopyTests(unittest.TestCase):
             self.assertEqual(names.parse(entry.data), [member, names.Entry(short, names.FAMILY_ROOM, whole)])
             copy = next(f for f in plan.files if f.path == cs.save_path(folder, 2))
             self.assertEqual(r.parse_family_save(copy.data).nickname, short)
+
+# ------------------------------------------------------------------ Choose Time Skip Amount's file
+
+TIME_SKIP = f"{DATA}/Time Skip"
+
+
+def fnv1a32(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
+def time_skip_file(years: int = 20, done: int = 6, charged: int = 2000, free: int = 0, step: int = 0,
+                   pending: int = 0, version: int = 2) -> bytes:
+    """A Time Skip file as b200time_time.inc writes it (SkipFileWrite): "VF2TSKIP", version 2, years asked for, years
+    lived, years left, money charged, free, the 30 household slots' ages (-1: not at home), the step under way's years
+    and the slots not yet given it, and an FNV-1a 32 of all of that: 164 bytes (version 1: 156, no step words)."""
+    size = 164 if version == 2 else 156
+    out = bytearray(size)
+    out[:8] = b"VF2TSKIP"
+    struct.pack_into("<Iiiiii", out, 8, version, years, done, years - done, charged, free)
+    for i in range(30):
+        struct.pack_into("<i", out, 32 + 4 * i, 40 * i if i < 3 else -1)
+    if version == 2:
+        struct.pack_into("<iI", out, 152, step, pending)
+    struct.pack_into("<I", out, size - 4, fnv1a32(bytes(out[:size - 4])))
+    return bytes(out)
+
+
+class TimeSkipTests(Base):
+    """b200time's Choose Time Skip Amount keeps a paid time skip under way in "Time Skip\\<save>.dat" (removed when
+    none is), and a load of the slot goes on with it, not charged again. A copy that carried it would be a second time
+    skip of the same purchase, so Copy leaves it out, as the Virtual Families 1 patcher leaves its paid-for Event Mail
+    out, and says so; a deleted family's file in the target is set aside with the rest."""
+
+    def test_the_file_is_read_as_its_dll_reads_it(self):
+        self.assertEqual(cs.read_time_skip(time_skip_file()), (20, 6))
+        self.assertEqual(cs.read_time_skip(time_skip_file(version=1)), (20, 6))
+        self.assertEqual(cs.read_time_skip(time_skip_file(years=9, done=9, step=3, pending=0b101)), (9, 9))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(years=9, done=9)))          # 0 years left, no step
+        self.assertIsNone(cs.read_time_skip(time_skip_file(years=73, done=0)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(step=4, pending=1)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file(free=2)))
+        damaged = bytearray(time_skip_file())
+        damaged[20] ^= 1
+        self.assertIsNone(cs.read_time_skip(bytes(damaged)))
+        self.assertIsNone(cs.read_time_skip(time_skip_file()[:-1]))
+
+    def test_the_time_skip_files_are_the_slots(self):
+        self.assertEqual(sb.file_slot(Path(TIME_SKIP, "Virtual Families 21.ldw.dat")), 1)
+        self.assertEqual(sb.file_slot(Path(TIME_SKIP, "Virtual Families 221.ldw.dat")), 1)
+        self.assertIsNone(sb.file_slot(Path(TIME_SKIP, "notes.txt")))
+        self.put(f"{TIME_SKIP}/Virtual Families 24.ldw.dat", time_skip_file())
+        self.assertIn(self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat", cs.leftovers(self.folder, 4))
+
+    def test_a_time_skip_under_way_is_left_out_of_a_copy_and_listed(self):
+        mine = self.put(f"{TIME_SKIP}/Virtual Families 21.ldw.dat", time_skip_file())
+        older = self.put(f"{TIME_SKIP}/Virtual Families 221.ldw.dat", time_skip_file(9, 3, version=1))
+        leftover = self.put(f"{TIME_SKIP}/Virtual Families 24.ldw.dat", time_skip_file(5, 1))
+        result = self.copy()
+        why = dict(result.skipped)
+        self.assertEqual(why[mine], "the time skip under way, years lived 6 of 20: it goes on in Save 1 and Save 4 "
+                                    "starts with none, so it is never lived or paid for twice")
+        self.assertIn("years lived 3 of 9", why[older])
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat").exists())
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 224.ldw.dat").exists())
+        self.assertEqual(mine.read_bytes(), time_skip_file())                          # the source's is only read
+        self.assertEqual((result.aside_folder / leftover.relative_to(self.folder)).read_bytes(), time_skip_file(5, 1))
+
+    def test_a_damaged_time_skip_file_is_not_copied(self):
+        damaged = self.put(f"{TIME_SKIP}/Virtual Families 21.ldw.dat", b"VF2TSKIP damaged")
+        result = self.copy()
+        self.assertFalse((self.folder / TIME_SKIP / "Virtual Families 24.ldw.dat").exists())
+        self.assertEqual(dict(result.skipped)[damaged], "its Time Skip file is damaged; its DLL never reads it")
+

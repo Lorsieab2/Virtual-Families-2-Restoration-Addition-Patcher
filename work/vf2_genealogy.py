@@ -23,7 +23,9 @@ traced in Virtual Families 2's own code, FamilyTree.obj, not carried over from V
   passes no names, the one Adoption Services and The Little Visitor use);
 * the Up to 28 Children sidecar (Virtual Families 2 Patcher Data\\Children\\<save file>.dat, runtime/native/b200kids),
   children 7 to 28 of the current generation, used only when its hash matches the save file;
-* the Family History log and the tree file, when there are (vf2_family_history, vf2_tree_memory).
+* the Family History log and the tree file, when there are (vf2_family_history, vf2_tree_memory);
+* the Sex Changes file and the log's sex changes (vf2_sex_changes): a member whose sex changed is one person whichever
+  sex a record shows (earlier generations' entries keep the sex they had then).
 
 What no record says is left unknown and labelled as such (Person.unknowns), never guessed.
 """
@@ -35,6 +37,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 UNITS_PER_YEAR = reader.AGE_UNITS_PER_YEAR
@@ -42,7 +46,7 @@ GAME = 2                                  # the renderer's game number (one head
 GAME_TITLE = "Virtual Families 2"
 
 PATCHER_FOLDER = "Virtual Families 2 Patcher"                 # the patcher's folder for each save: ...\Save <N>
-CHILDREN_FOLDER = "Virtual Families 2 Patcher Data\\Children"  # b200kids.cpp SidecarPath
+CHILDREN_KIND = "Children"         # b200kids.cpp SidecarPath: a kind of vf2_save_layout
 
 SEX_WORDS = {0: "Male", 1: "Female"}      # bio+4: 0 male, 1 female (VERIFIED); the game's words eSayMale / eSayFemale
 
@@ -155,6 +159,7 @@ class Village:
     couples: dict = field(default_factory=dict)          # generation -> its parents' ids (as the save holds them)
     history_events: list = field(default_factory=list)   # the log's Random Events ("<when>: Popup Event: <title>")
     sources: list[str] = field(default_factory=list)     # the files read
+    sex_changed: set[str] = field(default_factory=set)   # names whose sex changed (vf2_sex_changes)
 
     def living(self) -> list[Person]:
         return [p for p in self.people.values() if p.alive]
@@ -186,7 +191,9 @@ def slot_root(folder: Path, slot: int) -> Path:
 
 
 def children_sidecar_path(folder: Path, slot: int) -> Path:
-    return Path(folder) / CHILDREN_FOLDER / reader.children_sidecar_name(slot)
+    """Where the save's Up to 28 Children file is read: the older layout's Children folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(folder, CHILDREN_KIND, reader.children_sidecar_name(slot))
 
 
 # ---- the Up to 28 Children sidecar (b200kids.cpp, "the sidecar") ----
@@ -377,22 +384,34 @@ def _peep(name: str, sex: int, head: int, body: int, slot: int) -> reader.PeepRe
     return reader.PeepRecord(name, True, sex, head, body, slot, -1, -1, "", "")
 
 
-def matching_villager(save: reader.FamilySave, peep: reader.PeepRecord) -> reader.Villager | None:
+def _same_sex(names, a, b, sex_changed=frozenset()) -> bool:
+    """The two sexes are the same, or one of `names` is a member whose sex changed (vf2_sex_changes' rule: one person
+    whichever sex a record shows).  Unlike vf2_sex_changes.same_sex, a sex not said agrees only with one not said
+    (as before)."""
+    names = (names,) if isinstance(names, str) else tuple(names)
+    return a == b or any(n in sex_changed for n in names if n)
+
+
+def matching_villager(save: reader.FamilySave, peep: reader.PeepRecord,
+                      sex_changed=frozenset()) -> reader.Villager | None:
     """The villager record a Family Tree entry is, if its slot still holds them: the slot, sex and head as the
-    game's own FindPeepRecord matches them, and the name.  Older records' slots are stale (reused)."""
+    game's own FindPeepRecord matches them, and the name.  Older records' slots are stale (reused).  A member whose
+    sex changed (`sex_changed`, vf2_sex_changes) matches whichever sex the entry kept."""
     if not 0 <= peep.slot < reader.VILLAGER_SLOTS:
         return None
     v = save.villagers[peep.slot]
-    if v.gender == peep.gender and v.head == peep.head and v.name == peep.name:
+    if _same_sex(peep.name, v.gender, peep.gender, sex_changed) and v.head == peep.head and v.name == peep.name:
         return v
     return None
 
 
-def _dead_record(save: reader.FamilySave, peep: reader.PeepRecord) -> reader.Villager | None:
+def _dead_record(save: reader.FamilySave, peep: reader.PeepRecord,
+                 sex_changed=frozenset()) -> reader.Villager | None:
     """A dead member's own villager record, when the save still holds it (a record is never cleared, only reused):
     the one record with their name, sex, head and body and health 0.  None when there is not exactly one (reused,
     or two alike: never a guess)."""
-    hits = [v for v in save.villagers if v.health <= 0 and v.name == peep.name and v.gender == peep.gender
+    hits = [v for v in save.villagers if v.health <= 0 and v.name == peep.name
+            and _same_sex(peep.name, v.gender, peep.gender, sex_changed)
             and v.head == peep.head and v.body == peep.body]
     return hits[0] if len(hits) == 1 else None
 
@@ -451,15 +470,19 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
     folder = Path(folder)
     path = Path(save_file) if save_file is not None else save_path(folder, slot)
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
     except OSError as exc:
         raise GenealogyError(f"The save {path} could not be read: {exc}") from exc
     try:
         save = reader.parse_family_save(data)
     except (reader.SaveFormatError, ValueError, IndexError, struct.error) as exc:
         raise GenealogyError(f"{path.name} is not a Virtual Families 2 save the patcher can read: {exc}") from exc
-    first = vf2_tree_memory.first_generation(folder, slot, save) if remember else 1
-    family = build_family(save, slot, data=data, sidecar=_sidecar(folder, slot), first_generation=first)
+    import vf2_sex_changes
+    # a member whose sex changed is one person whichever sex a record shows (the Sex Changes file holds stored names)
+    changed = vf2_sex_changes.changed_names(folder, slot)
+    first = vf2_tree_memory.first_generation(folder, slot, save, changed) if remember else 1
+    family = build_family(save, slot, data=data, sidecar=_sidecar(folder, slot), first_generation=first,
+                          sex_changed=changed)
     family.sources.insert(0, str(path))
     if remember:
         vf2_tree_memory.remember(folder, slot, save, family, write=write_memory)
@@ -471,6 +494,7 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
         if isinstance(person.name, str):
             person.name = book.full(slot, person.name)
     family.tribe = book.full(slot, family.tribe)
+    family.sex_changed |= {book.full(slot, n) for n in changed}
     history = vf2_family_history.read(folder, slot)
     if history is not None:
         vf2_family_history.whole_names(history, book, slot)
@@ -504,7 +528,7 @@ def read_skin_tones(folder: Path, slot: int, data: bytes, save, village: Village
 
 def _sidecar(folder: Path, slot: int) -> ChildrenSidecar | None:
     try:
-        raw = children_sidecar_path(folder, slot).read_bytes()
+        raw = lp.long_path(children_sidecar_path(folder, slot)).read_bytes()
     except OSError:
         return None
     return read_children_sidecar(raw)
@@ -515,10 +539,13 @@ def _same_peep(a: reader.PeepRecord, b: reader.PeepRecord) -> bool:
 
 
 def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
-                 sidecar: ChildrenSidecar | None = None, first_generation: int = 1) -> Village:
+                 sidecar: ChildrenSidecar | None = None, first_generation: int = 1,
+                 sex_changed=frozenset()) -> Village:
     """The family from a parsed save (and, when given, the Children sidecar of that very save file).
     `first_generation`: the generation of the save's oldest record (1 unless the tree file saw MakeRoomInTree drop
-    older ones)."""
+    older ones).  `sex_changed`: the stored names whose sex changed (vf2_sex_changes): each is one person whichever
+    sex an entry kept."""
+    sex_changed = set(sex_changed)
     people: dict[int, Person] = {}
     notes: list[str] = []
     unborn = {s for s in save.pending_baby_slots if 0 <= s < reader.VILLAGER_SLOTS}
@@ -548,12 +575,12 @@ def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
             # only): a death.
             p.alive, p.gone = False, "died"
             p.sources.append("The Family Tree records the death (its slot is -1).")
-            dead = _dead_record(save, peep)
+            dead = _dead_record(save, peep, sex_changed)
             if dead is not None:
                 p.age = dead.age_units
                 p.cause = p.cause or cause_words(dead.cause_of_death)
             return
-        v = matching_villager(save, peep)
+        v = matching_villager(save, peep, sex_changed)
         if v is not None:
             tree_slots.add(v.slot)              # an heir's entry among the children names their own record too
             _apply_villager(p, v, unborn)
@@ -582,7 +609,7 @@ def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
         q.alive, q.gone = False, "died"
         q.sources.append("The Family Tree still names them as the spouse, marked no longer present: the game does "
                          "that only when a spouse dies with no children.")
-        dead = _dead_record(save, peep)
+        dead = _dead_record(save, peep, sex_changed)
         if dead is not None:
             q.age = dead.age_units
             q.cause = cause_words(dead.cause_of_death)
@@ -596,9 +623,12 @@ def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
         if rec.parent1.present:
             idx = rec.parent1.heir_index
             prev = by_seat.get(f"g{g - 1}.c{idx}") if g > 1 and idx >= 0 else None
-            if prev is not None and not shifted and people[prev].sex == SEX_WORDS.get(rec.parent1.gender):
+            if prev is not None and not shifted and _same_sex((people[prev].name, rec.parent1.name), people[prev].sex,
+                                                              SEX_WORDS.get(rec.parent1.gender), sex_changed):
                 p1 = people[prev]
                 p1.heir = True
+                # their sex changed since their entry among the children: the newer entry's sex is theirs now
+                p1.sex = SEX_WORDS.get(rec.parent1.gender, p1.sex)
                 if p1.name != rec.parent1.name:
                     p1.former.append(p1.name)
                     p1.name = rec.parent1.name
@@ -668,7 +698,7 @@ def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
                 c.father, c.mother = _parents_by_sex(people, couple)
                 c.sources.append("Children 7 to 28: the Up to 28 Children file.")
                 if extra.state == "alive":
-                    v = matching_villager(save, peep)
+                    v = matching_villager(save, peep, sex_changed)
                     if v is not None:
                         _apply_villager(c, v, unborn)
                         bio_event(c, peep)
@@ -698,6 +728,7 @@ def build_family(save: reader.FamilySave, slot: int, data: bytes | None = None,
 
     village = Village(GAME, slot, save.nickname, people, notes, generations=generations)
     village.couples = couple_of
+    village.sex_changed = sex_changed
     if generations >= reader.FAMILY_RECORDS:
         village.notes.append("The save's Family Tree is full (30 generations): the game drops the oldest generation "
                              "each time a new one starts.")

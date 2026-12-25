@@ -11,7 +11,8 @@ Each record is the Virtual Villagers patcher's layout: a heading "[YYYY-MM-DD HH
 "  Label: value" lines, a family member's own lines one step further in ("    Sex: Female"), then a blank line.
 The kinds: Conception, Birth, Death, Marriage, Divorce, Arrived, Revived, Left Home, Generation, New Generation, Random
 Event (an "Email Event" or a "Popup Event"), Roll the Dice, Pick an Event, Collected Together, Evict Family, Start Over, Family Renamed, Appearance
-changed, Family Tree.
+changed, Family Tree, Daily changes (the Virtual Villagers patcher's: once a game day, a family member's own health
+and sickness changes; kept for the record, it changes nobody's place in the tree).
 Only the records after the last Evict Family belong to the family in the save.
 
 Virtual Families 2's own (VF2 origin/feat/family-history 9bfd948, docs/FAMILY_HISTORY.md): an e-mail is "Email
@@ -21,7 +22,11 @@ record before it; a child who arrives or leaves with a Random Event is recorded 
 "Earlier spouse: X" carries "(died)" or "(divorced)" only when the log proves it; Start Over precedes the new
 family's Generation 1. "Appearance changed <n>" (the patcher's Skin Tones window, src/vf2_skin_tones.py, as Virtual
 Families 1's) records a family member's new skin tone (Name, Age, Sex, Head, Body, Old skin tone, New skin tone, How,
-Generation): kept for the record; it changes nobody's place in the tree.
+Generation): kept for the record; it changes nobody's place in the tree.  Change sex and Reset to original
+(runtime/native/b200gender, b200origlook) write one with Old head, Old body, New head, New body, "Old sex" / "New
+sex" and How: a member whose sex changed is one person whichever sex a record shows (vf2_sex_changes, as Virtual
+Villagers'); Gender presentation turned on or off adds the Virtual Villagers patcher's "Old gender presentation" /
+"New gender presentation" lines ("Own look", "Other sex's look").
 The patcher's own tools add records too (appended_records): a "Renamed <n>" with "How:" for last names given by the
 Last Names window or Repair Saves & Logs, "Repaired <n>" (What, Done, How) for each repair Repair Saves & Logs did,
 "Game speed changed <n>" (Old speed, New speed, How, Backup, Generation) from the Game Speed window and "Backup
@@ -39,6 +44,8 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_genealogy as gen
+import vf2_long_paths as lp
+import vf2_sex_changes
 
 _HEADING = re.compile(r"^\[(?P<when>[^\]]*)\] (?P<kind>.+) (?P<n>\d+)$")
 _FIELD = re.compile(r"^(?P<indent> +)(?P<label>[^:]+): ?(?P<value>.*)$")
@@ -116,19 +123,85 @@ class History:
     renamed: list[tuple[str, str, str]] = field(default_factory=list)     # Renamed: (old, new, sex)
     # Appearance changed: (name, sex, old skin tone, new skin tone, generation)
     appearances: list[tuple[str, str, str, str, int]] = field(default_factory=list)
+    # Appearance changed with an Old sex / New sex pair that differ: the names whose sex changed (vf2_sex_changes)
+    sex_changed: set[str] = field(default_factory=set)
+    # Appearance changed with "Old gender presentation" / "New gender presentation": (name, old, new, how, generation)
+    presentations: list[tuple[str, str, str, str, int | None]] = field(default_factory=list)
     last_event: Event | None = None                                       # the record before: a Random Event
     backfilled: bool = False                               # the log began after the family did
     evictions: int = 0
     files: list[Path] = field(default_factory=list)
 
 
+HISTORY_FILE = re.compile(r"^Family History (\d+)\.txt$", re.IGNORECASE)
+
+
+def history_folder(folder: Path, slot: int) -> Path:
+    """<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Logs\\Family History."""
+    return gen.slot_root(Path(folder), slot) / "Logs" / "Family History"
+
+
+def link_to(folder: Path, path: Path) -> Path | None:
+    """The first link (a junction or a symbolic link: vf2_long_paths.is_link) on the way from the save folder
+    ``folder`` down to ``path``, ``path`` itself included; None when there is none, or ``path`` is not in ``folder``.
+    A log reached through one is outside the save folder, or another file than it looks."""
+    try:
+        relative = Path(path).relative_to(Path(folder))
+    except ValueError:
+        return None
+    return lp.link_on_the_way(Path(folder), relative)
+
+
+def links(folder: Path, slot: int) -> list[Path]:
+    """The links no log edit of the slot ever goes through (the Virtual Villagers patcher's rule, its #1039): a link
+    on the way from the save folder down to the Family History folder (that folder itself included), else each Family
+    History file that is itself one. Nothing in the place a link names is read, and no record is written or added
+    through one; the Run Log names each (vf2_tools_gui._log_history_links)."""
+    base = history_folder(folder, slot)
+    link = link_to(folder, base)
+    if link is not None:
+        return [link]
+    try:
+        return sorted(p for p in lp.iterdir(base) if HISTORY_FILE.match(p.name) and lp.is_link(p))
+    except OSError:
+        return []
+
+
 def files(folder: Path, slot: int) -> list[Path]:
-    base = gen.slot_root(folder, slot) / "Logs" / "Family History"
+    """The slot's Family History files, oldest first (Family History 1.txt, 2.txt ... up to the first number missing),
+    never one reached through a link (links): a link on the way to the folder leaves every file out, and a file that
+    is one is left out, so no tool reads it or edits it."""
+    base = history_folder(folder, slot)
+    if link_to(folder, base) is not None:
+        return []
     out, k = [], 1
-    while (base / f"Family History {k}.txt").is_file():
-        out.append(base / f"Family History {k}.txt")
+    while True:
+        path = base / f"Family History {k}.txt"
+        if not lp.is_link(path):
+            if not lp.long_path(path).is_file():
+                return out
+            out.append(path)
         k += 1
-    return out
+
+
+def every_file(folder: Path, slot: int) -> list[Path]:
+    """Every Family History file of the slot, numbers missing or not, by name; never one reached through a link
+    (links), as files."""
+    base = history_folder(folder, slot)
+    if link_to(folder, base) is not None:
+        return []
+    try:
+        return sorted(p for p in lp.iterdir(base)
+                      if HISTORY_FILE.match(p.name) and not lp.is_link(p) and lp.long_path(p).is_file())
+    except OSError:
+        return []
+
+
+def appendable(folder: Path, slot: int) -> list[Path]:
+    """files, for a tool that adds a record at the end of the newest file, numbered after every earlier one: none (no
+    record is added) when the log has a link on its way (links), so a record is never written through one, never goes
+    into an older file in place of the newest, and is never numbered without the records behind the link."""
+    return [] if links(folder, slot) else files(folder, slot)
 
 
 def _years(text: str | None) -> int | None:
@@ -234,6 +307,12 @@ def _take(h: History, e: Entry) -> None:
     elif e.kind == "Appearance changed":
         h.appearances.append((e.get("Name", ""), e.get("Sex", ""), e.get("Old skin tone", ""),
                               e.get("New skin tone", ""), g))
+        changed = vf2_sex_changes.record_name(e.get("Name"), e.get("Old sex"), e.get("New sex"))
+        if changed:
+            h.sex_changed.add(changed)
+        old, new = e.get("Old gender presentation"), e.get("New gender presentation")
+        if old is not None and new is not None:
+            h.presentations.append((e.get("Name", ""), old, new, e.get("How", ""), g))
 
 
 def _rename(h: History, old: str, new: str, sex: str) -> None:
@@ -242,7 +321,8 @@ def _rename(h: History, old: str, new: str, sex: str) -> None:
     if not old or not new or old == new:
         return
     h.renamed.append((old, new, sex))
-    swap = lambda name, s="": new if name == old and (not s or not sex or s == sex) else name  # noqa: E731
+    swap = lambda name, s="": new if name == old and (  # noqa: E731
+        not s or not sex or s == sex or old in h.sex_changed) else name
     h.marriages = [Marriage(m.again, swap(m.head, m.head_sex), m.head_sex, swap(m.spouse, m.spouse_sex), m.spouse_sex,
                             m.spouse_years, m.generation, swap(m.earlier) if m.earlier else m.earlier, m.earlier_how,
                             m.backfilled) for m in h.marriages]
@@ -286,14 +366,15 @@ def appended_records(folder: Path, slot: int, records: list[tuple[str, list[tupl
     everything"), each (kind, fields), added to the end of the slot's newest Family History file, each numbered after
     every earlier record of its kind in all of the log's files: (that file, its bytes now, its bytes with the records).
     ``planned`` holds a file's new bytes when the caller is already changing it. None when the slot has no log (the
-    Family History patch never wrote one) or there is nothing to add. Nothing is written here."""
+    Family History patch never wrote one), the log has a link on its way (appendable: nothing is ever written through
+    a link) or there is nothing to add. Nothing is written here."""
     if not records:
         return None
-    logs = files(folder, slot)
+    logs = appendable(folder, slot)
     if not logs:
         return None
     planned = planned or {}
-    texts = [log_text(planned[p] if p in planned else p.read_bytes()) for p in logs]
+    texts = [log_text(planned[p] if p in planned else lp.long_path(p).read_bytes()) for p in logs]
     numbers: dict[str, int] = {}
     out = []
     for kind, fields in records:
@@ -303,7 +384,7 @@ def appended_records(folder: Path, slot: int, records: list[tuple[str, list[tupl
         numbers[kind] += 1
         out.append(record_text(kind, numbers[kind], when, fields))
     newest = logs[-1]
-    before = newest.read_bytes()
+    before = lp.long_path(newest).read_bytes()
     current = planned.get(newest, before)
     prefix = b"" if not current or current.endswith(b"\n") else b"\r\n"
     return newest, before, current + prefix + log_bytes("".join(out))
@@ -313,7 +394,7 @@ def save_generation(folder: Path, slot: int) -> int | None:
     """The generation the slot's save is at (its Family Tree's), or None when the save cannot be read."""
     import struct
     try:
-        save = gen.reader.parse_family_save((folder / gen.reader.save_file_name(slot)).read_bytes())
+        save = gen.reader.parse_family_save(lp.long_path(folder / gen.reader.save_file_name(slot)).read_bytes())
         return save.family_tree.num_generations
     except (OSError, gen.reader.SaveFormatError, ValueError, struct.error, AttributeError):
         return None
@@ -332,14 +413,14 @@ def append_record(folder: Path, slot: int, kind: str, fields: list[tuple[str, ob
     path, before, after = change
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(after)
-        if path.read_bytes() != before:
+        if lp.long_path(path).read_bytes() != before:
             raise OSError(f"{path.name} changed while a record was added to it.")
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
     return path
 
 
@@ -354,6 +435,8 @@ def whole_names(h: History, book, slot: int) -> None:
             return tuple(whole(v) for v in value)
         if isinstance(value, list):
             return [whole(v) for v in value]
+        if isinstance(value, set):
+            return {whole(v) for v in value}
         if isinstance(value, dict):
             return {k: whole(v) for k, v in value.items()}
         if dataclasses.is_dataclass(value) and not isinstance(value, type):    # Marriage, Birth, Event, Entry
@@ -373,7 +456,7 @@ def read(folder: Path, slot: int) -> History | None:
     h = History()
     for path in paths:
         try:
-            parse(log_text(path.read_bytes()), h)
+            parse(log_text(lp.long_path(path).read_bytes()), h)
         except OSError:
             continue
         h.files.append(path)
@@ -386,10 +469,12 @@ def _row(p: gen.Person) -> int | None:
 
 
 def _one(people: dict, name: str, sex: str | None = None, pred=lambda p: True,
-         generation: int | None = None) -> gen.Person | None:
-    """The one family member with this name (and sex) the predicate allows; narrowed to a generation's seats when
-    more than one has the name.  None when it is nobody, or still more than one (never a guess)."""
-    hits = [p for p in people.values() if p.name == name and (not sex or p.sex == sex) and pred(p)]
+        generation: int | None = None, sex_changed=frozenset()) -> gen.Person | None:
+    """The one family member with this name (and sex: either sex for a name whose sex changed, vf2_sex_changes) the
+    predicate allows; narrowed to a generation's seats when more than one has the name.  None when it is nobody, or
+    still more than one (never a guess)."""
+    hits = [p for p in people.values()
+            if p.name == name and (not sex or p.sex == sex or name in sex_changed) and pred(p)]
     if len(hits) > 1 and generation is not None:
         hits = [p for p in hits if _row(p) == generation]
     return hits[0] if len(hits) == 1 else None
@@ -422,6 +507,11 @@ def apply(village: gen.Village, h: History) -> None:
     away).  A name the log gives that matches nobody, or more than one member, is left alone (never a guess)."""
     people = village.people
     lost = 0
+    # a member whose sex changed is one person whichever sex a record shows (vf2_sex_changes)
+    village.sex_changed = set(village.sex_changed) | h.sex_changed
+
+    def one(*args, **kwargs) -> gen.Person | None:
+        return _one(*args, sex_changed=village.sex_changed, **kwargs)
 
     def add_spouse(name: str, sex: str, g: int, partner: str) -> gen.Person:
         nonlocal lost
@@ -439,7 +529,7 @@ def apply(village: gen.Village, h: History) -> None:
         return q
 
     def spouse_of(name: str, sex: str | None, g: int, partner: str) -> gen.Person:
-        p = _one(people, name, sex, lambda q: not q.upcoming, generation=g)
+        p = one(people, name, sex, lambda q: not q.upcoming, generation=g)
         return p if p is not None else add_spouse(name, sex or "", g, partner)
 
     # Marriages: who married in, the earlier spouses the save no longer holds, and each head's order of marriages
@@ -447,7 +537,7 @@ def apply(village: gen.Village, h: History) -> None:
     order: dict[tuple[int, str], list] = {}
     for w in h.marriages:
         spouse = spouse_of(w.spouse, w.spouse_sex, w.generation, w.head)
-        head = _one(people, w.head, w.head_sex or None, lambda q: not q.upcoming, generation=w.generation)
+        head = one(people, w.head, w.head_sex or None, lambda q: not q.upcoming, generation=w.generation)
         if head is not None and head.id != spouse.id:
             spouse.partner = head.id
         spouse.sources.append(f"Married {w.head} (generation {w.generation})"
@@ -481,7 +571,7 @@ def apply(village: gen.Village, h: History) -> None:
 
     # Deaths, with the game's own cause.
     for name, sex, years, _role, g, cause in h.deaths:
-        p = _one(people, name, sex, lambda q: not q.alive and not q.upcoming, generation=g)
+        p = one(people, name, sex, lambda q: not q.alive and not q.upcoming, generation=g)
         if p is None:
             continue
         p.alive, p.gone = False, "died"
@@ -496,13 +586,13 @@ def apply(village: gen.Village, h: History) -> None:
     litter = max((p.litter or 0 for p in people.values()), default=0)
     for b in h.births:
         in_gen = lambda q, g=b.generation: (_row(q) == g and ".c" not in q.seat) or not q.seat  # noqa: E731
-        mother = _one(people, b.mother, None, in_gen) or _one(people, b.mother)
+        mother = one(people, b.mother, None, in_gen) or one(people, b.mother)
         father = None
         if b.father is not None:
-            father = _one(people, b.father, None, in_gen) or _one(people, b.father)
+            father = one(people, b.father, None, in_gen) or one(people, b.father)
         kids = []
         for name, sex in b.babies:
-            c = _one(people, name, sex, lambda q: not q.upcoming and ".c" in (q.seat or "c"), generation=b.generation)
+            c = one(people, name, sex, lambda q: not q.upcoming and ".c" in (q.seat or "c"), generation=b.generation)
             if c is None:
                 continue
             kids.append(c)
@@ -520,7 +610,7 @@ def apply(village: gen.Village, h: History) -> None:
 
     # Who joined: Adoption Services and the Random Events' children ("Adopted (Popup Event: The Little Visitor)").
     for name, sex, _years, how, _parents, _g, event in h.joined:
-        p = _one(people, name, sex, lambda q: not q.upcoming)
+        p = one(people, name, sex, lambda q: not q.upcoming)
         if p is None:
             continue
         # The event before it brought them, unless the record names its own way in (Adoption Services).
@@ -539,7 +629,7 @@ def apply(village: gen.Village, h: History) -> None:
     # Who left home, and how ("Eve is going to college!", "Left home with The Talent Scout (Popup Event)",
     # "Sent to Boarding School", "Left the house (Popup Event: <title>)").
     for name, sex, _years, what, _g, event in h.left:
-        p = _one(people, name, sex, lambda q: not q.upcoming)
+        p = one(people, name, sex, lambda q: not q.upcoming)
         if p is None:
             continue
         p.left_how = what
@@ -555,7 +645,7 @@ def apply(village: gen.Village, h: History) -> None:
 
     # Renamed in the Details box: one person, now under the new name (the tree file links the two by their seat).
     for old, new, sex in h.renamed:
-        p = _one(people, new, sex or None)
+        p = one(people, new, sex or None)
         if p is not None and old not in p.former:
             p.former.append(old)
             p.sources.append(f"Renamed from {old} in the Details box (Family History log).")

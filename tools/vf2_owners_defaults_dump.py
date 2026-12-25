@@ -84,6 +84,30 @@ class Value:
         self._traces.append(lambda: callback())
 
 
+class Number(Value):
+    """A number's value (a Tk IntVar): the HD Graphics scale, 0, 2 or 4."""
+
+    def __init__(self, value: int):
+        super().__init__(False)
+        self._value = int(value)
+
+    def set(self, value) -> None:
+        self._value = int(value)
+        for trace in list(self._traces):
+            trace()
+
+
+class NoWaits:
+    """The window's Tk root where it only waits: a Difficulty Slider's Run Log line, which the real window writes once
+    the number has settled, is never scheduled here; main() writes it with log_slider_changes after the preset."""
+
+    def after(self, _ms, _callback):
+        return None
+
+    def after_cancel(self, _job) -> None:
+        pass
+
+
 def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list[str]):
     """The window's state after load_manifest_settings, with no Tk: the same attributes the preset reads and sets."""
 
@@ -97,7 +121,12 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w = Headless()
     # as VF2PatcherGUI.__init__ sets them (each read from the local settings file, here a new empty one)
     w.slider_values = gui.load_saved_sliders()
+    w.root = NoWaits()                                      # never a Tk window: only its waits
+    w._slider_logged = dict(w.slider_values)                # the numbers last written to the Run Log
+    w._slider_log_job = None
     w.slider_windows = {}
+    w.difficulty_sliders_window = None                      # the Difficulty Sliders page, never opened here
+    w.difficulty_slider_rows = []
     w.skin_tone_preference = gui.load_saved_skin_tone_preference()
     w.skin_tone_random_on, w.skin_tone_random_percent = gui.load_saved_skin_tone_random()
     if hasattr(gui, "load_saved_skin_tone_twins"):           # a bundle from before the Twins and triplets sliders has none
@@ -115,6 +144,8 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     if hasattr(gui, "load_saved_sharp_picture_strength"):   # a bundle from before the Strength slider has none
         w.sharp_picture_strength = gui.load_saved_sharp_picture_strength()
     w.sharp_picture_window = None
+    if hasattr(gui, "load_picture_hd"):                    # the Upscaling tab's HD Graphics (a bundle from before it has none)
+        w.picture_hd_var = Number(gui.load_picture_hd())
     w.check_logs_var = Value(gui.load_saved_check_logs())
     w.more_events_replace_percent = gui.load_saved_more_events_replace_percent()
     w.more_events_window = None
@@ -179,6 +210,8 @@ def main(argv=None) -> int:
     log: list[str] = []
     window = headless_window(gui, patcher, manifest_path, manifest, log)
     getattr(window, PRESETS[args.preset])()                     # the preset button
+    if hasattr(window, "log_slider_changes"):                 # the slider lines the window writes once they settle
+        window.log_slider_changes()
 
     chosen = {
         "patches": {sid: bool(var.get()) for sid, var in sorted(window.setting_vars.items())},
@@ -193,6 +226,7 @@ def main(argv=None) -> int:
         "sharp_picture_fit": getattr(window, "sharp_picture_fit", None),
         "sharp_picture_style": getattr(window, "sharp_picture_style", None),
         "sharp_picture_strength": getattr(window, "sharp_picture_strength", None),
+        "sharp_picture_hd": window.picture_hd() if hasattr(window, "picture_hd_var") else None,
         "check_logs_automatically": bool(window.check_logs_var.get()),
     }
     # the Apply button (start_apply's build_apply_namespace call, value for value)
@@ -202,6 +236,8 @@ def main(argv=None) -> int:
         twins["sharp_picture_style"] = window.sharp_picture_style
     if hasattr(window, "sharp_picture_strength"):
         twins["sharp_picture_strength"] = window.sharp_picture_strength
+    if hasattr(window, "picture_hd_var"):
+        twins["sharp_picture_hd"] = window.picture_hd()
     if hasattr(window, "upscaling_build"):                  # the Upscaling tab: the patches, style and fit it hands on
         selected, twins["sharp_picture_style"], picture_fit = window.upscaling_build(selected)
     else:

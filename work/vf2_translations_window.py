@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 import webbrowser
 
 import threading
@@ -23,7 +23,8 @@ import vf2_translation_format as tfmt
 import vf2_translation_strings as tstr
 import vf2_translations as tr
 import vf2_translations_github as ghub
-from vf2_scrollbars import fit_window, scrolling_page, window_page
+import scroll_both
+from vf2_scrollbars import fit_window, scrolled_listbox, scrolling_page, window_page
 
 TITLE = "Translations"
 GAME = "vf2"
@@ -55,7 +56,9 @@ HELP = (
         "\"Language in the game\" at the top.",
         "Download from GitHub... lists the translations in the public translations folder on the patcher's "
         "GitHub page (language, credit, when it last changed, and \"Update available\" when yours differs): "
-        "select one or more and press Download. No account is needed and nothing about you is sent.",
+        "select one or more and press Download. No account is needed and nothing about you is sent. Only files "
+        "the GitHub page's own check recorded as scanned clean (VirusTotal) are listed, and any other file is "
+        "refused; the Run Log names each file left out and why.",
         "Export... saves a copy of each selected translation (one file each). Delete... moves the selected "
         "files to the Windows Recycle Bin, after one Yes/No (No does nothing), so you can restore them from "
         "there. \"English (original)\" is part of the game and is never deleted. A translation that came with "
@@ -163,8 +166,9 @@ class FileDrop:
 
 class TranslationsWindow:
     def __init__(self, master, game: str | None, folders: dict[str, list], folder: Path | None = None,
-                 choices_path: Path | None = None) -> None:
+                 choices_path: Path | None = None, log=None) -> None:
         self.master = master
+        self.log = log                              # the patcher's Run Log (text), or None
         self.folders = {g: [str(f) for f in v if f] for g, v in folders.items()}
         self.folder = folder or tr.TRANSLATIONS_DIR
         self.choices_path = choices_path
@@ -208,7 +212,9 @@ class TranslationsWindow:
         listed = ttk.LabelFrame(frame, text="Translations in the patcher", padding=10)
         # Several at once: click, Ctrl+click, Shift+click (Tk's "extended" mode), Ctrl+A and Select All.
         # Selecting here never changes the game's language; that is only the box above.
-        self.listbox = tk.Listbox(listed, height=7, activestyle="none", selectmode="extended", exportselection=False)
+        # Both scroll bars, always shown (the owner, 2026-12-12).
+        list_box, self.listbox = scrolled_listbox(listed, height=7, activestyle="none", selectmode="extended",
+                                                  exportselection=False)
         self.listbox.bind("<Double-Button-1>", lambda _e: self.edit())
         for sequence in ("<Control-a>", "<Control-A>", "<<SelectAll>>"):
             self.listbox.bind(sequence, self._select_all_key)
@@ -232,7 +238,7 @@ class TranslationsWindow:
         under_list.append(ttk.Label(listed, textvariable=self.drop_hint, foreground="#666666"))
         for widget, pady in reversed(list(zip(under_list, ((4, 0), (6, 0), (6, 0), (4, 0))))):
             widget.pack(side="bottom", anchor="w", fill="x" if isinstance(widget, ttk.Frame) else "none", pady=pady)
-        self.listbox.pack(fill="both", expand=True)
+        list_box.pack(fill="both", expand=True)
 
         group = ttk.LabelFrame(frame, text="Share", padding=10)
         ttk.Label(group, text=tr.SHARE_INVITE, wraplength=700).pack(anchor="w")
@@ -345,11 +351,11 @@ class TranslationsWindow:
         name = self.new_language.get()
         code = dict(tr.LANGUAGES).get(name, "")
         if name == OTHER_LANGUAGE:
-            name = (simpledialog.askstring(TITLE, "The language's own name (as its speakers write it):",
+            name = (scroll_both.ask_string(TITLE, "The language's own name (as its speakers write it):",
                                            parent=self.window) or "").strip()
             if not name:
                 return None
-            code = (simpledialog.askstring(TITLE, "Its language code (e.g. fr, tr, ja, zh-Hans); leave empty "
+            code = (scroll_both.ask_string(TITLE, "Its language code (e.g. fr, tr, ja, zh-Hans); leave empty "
                                                   "if you do not know it:", parent=self.window) or "").strip()
         if tfmt.contains_email(name) or tfmt.contains_email(code):
             messagebox.showerror(TITLE, tfmt.EMAIL_MESSAGE, parent=self.window)
@@ -560,7 +566,7 @@ class TranslationsWindow:
 
     def download(self) -> "DownloadDialog":
         """Download from GitHub...: the public translations folder's files, to pick and install."""
-        return DownloadDialog(self.window, self.folder, on_installed=self.refresh)
+        return DownloadDialog(self.window, self.folder, on_installed=self.refresh, log=self.log)
 
     def open_folder(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -622,8 +628,7 @@ class TranslationsWindow:
     def show_guide(self) -> tk.Toplevel:
         window = tk.Toplevel(self.window)
         window.title("How to use: Translations")
-        frame = ttk.Frame(window, padding=16)
-        frame.pack(fill="both", expand=True)
+        frame = scroll_both.scroll_window(window, padding=16)  # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text=HELP[0], font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 8))
         for line in HELP[1]:
             ttk.Label(frame, text=line, wraplength=520, justify="left").pack(anchor="w", pady=(0, 6))
@@ -640,34 +645,51 @@ class TranslationsWindow:
         self.window.destroy()
 
 
+def _read(folder: Path, http) -> tuple[list, str, list]:
+    """The translations on GitHub, "" (or [] and what went wrong) and the files left out as not scanned clean
+    (name, reason). Called on a worker thread: no Tk here."""
+    hidden: list = []
+    try:
+        return ghub.list_remote(folder, http, hidden=hidden), "", hidden
+    except ghub.GitHubError as exc:
+        return [], str(exc), hidden
+
+
 class DownloadDialog:
     """Download from GitHub...: the translations in the patcher's GitHub repository's public translations/ folder
     (vf2_translations_github): language, credit, last change and status; several at once (click, Ctrl+click,
-    Shift+click, Select All); Download checks each as data before it is installed. The list is read in the
-    background; `http` is the downloader (tests pass a stand-in) and `background` False reads it at once."""
+    Shift+click, Select All); Download checks each as data before it is installed. Only files the repository's
+    workflow recorded as scanned clean are listed (as in the Virtual Villagers patcher); each file left out, with
+    the reason, goes to `log` (the patcher's Run Log), as does each refused download. The list is read in the background; `http` is the
+    downloader (tests pass a stand-in) and `background` False reads it at once."""
 
     COLUMNS = (("language", "Language", 200), ("credit", "Credit", 150), ("changed", "Last changed", 100),
                ("status", "Status", 130))
 
-    def __init__(self, master, folder: Path, on_installed=None, http=None, background: bool = True) -> None:
+    def __init__(self, master, folder: Path, on_installed=None, http=None, background: bool = True,
+                 log=None) -> None:
         self.folder = folder
         self.on_installed = on_installed
         self.http = http or ghub.fetch
+        self.log = log
+        self._logged: set[str] = set()
         self.remotes: list[ghub.Remote] = []
         win = self.window = tk.Toplevel(master)
         win.title("Download from GitHub")
         win.geometry("660x420")
-        frame = ttk.Frame(win, padding=12)
-        frame.pack(fill="both", expand=True)
+        # The window's page, both scroll bars always shown, and resizable (the owner, 2026-12-12); the list has its own.
+        frame = window_page(win, padding=12)
+        scroll_both.always_resizable(win)
         ttk.Label(frame, text="Translations in the public translations folder on the patcher's GitHub page. Select "
                               "one or more (Ctrl+click, Shift+click) and press Download. No account is needed and "
                               "nothing about you is sent.", wraplength=620).pack(anchor="w")
-        self.tree = ttk.Treeview(frame, columns=[c for c, _t, _w in self.COLUMNS], show="headings",
-                                 selectmode="extended", height=10)
+        # Asks for a few rows: the list fills what the window has left, so the buttons under it stay in view.
+        holder, self.tree = scroll_both.scrolled(frame, ttk.Treeview, columns=[c for c, _t, _w in self.COLUMNS],
+                                                 show="headings", selectmode="extended", height=6)
         for column, title, width in self.COLUMNS:
             self.tree.heading(column, text=title)
             self.tree.column(column, width=width, anchor="w")
-        self.tree.pack(fill="both", expand=True, pady=(8, 0))
+        holder.pack(fill="both", expand=True, pady=(8, 0))
         self.status = tk.StringVar(master=win, value="Reading the list from GitHub...")
         ttk.Label(frame, textvariable=self.status, wraplength=620, foreground="#245a9a").pack(anchor="w", pady=(6, 0))
         row = ttk.Frame(frame)
@@ -678,31 +700,62 @@ class DownloadDialog:
         ttk.Button(row, text="Close", command=win.destroy).pack(side="right")
         win.bind("<Escape>", lambda _e: win.destroy())
         if background:
-            threading.Thread(target=self._read_in_background, daemon=True).start()
+            # The worker thread never touches Tk and holds nothing of the window: with no main loop to take a Tk
+            # call it would wait for one, and a window freed on it makes Tcl abort the patcher. It leaves the list
+            # in `box`, which the window looks at (_show_when_read).
+            box: list = []
+            folder, http = self.folder, self.http
+            threading.Thread(target=lambda: box.append(_read(folder, http)), daemon=True).start()
+            self._poll_job = self.window.after(self.POLL_MS, lambda: self._show_when_read(box))
+            self.window.bind("<Destroy>", self._stop_polling, add="+")
         else:
             self.show(*self._read())
 
-    def _read(self) -> tuple[list, str]:
-        try:
-            return ghub.list_remote(self.folder, self.http), ""
-        except ghub.GitHubError as exc:
-            return [], str(exc)
+    POLL_MS = 100
 
-    def _read_in_background(self) -> None:
-        remotes, problem = self._read()
+    def _read(self) -> tuple[list, str, list]:
+        return _read(self.folder, self.http)
+
+    def _show_when_read(self, box: list) -> None:
+        """On the main thread: the list shown once the worker has read it (nothing if the dialog was closed)."""
+        self._poll_job = None
         try:
-            self.window.after(0, lambda: self.show(remotes, problem))
-        except (tk.TclError, RuntimeError):
+            if not self.window.winfo_exists():
+                return
+            if box:
+                self.show(*box[0])
+            else:
+                self._poll_job = self.window.after(self.POLL_MS, lambda: self._show_when_read(box))
+        except tk.TclError:
             pass                                    # the dialog was closed meanwhile
 
-    def show(self, remotes: list, problem: str = "") -> None:
+    def _stop_polling(self, event=None) -> None:
+        """The dialog closed while the list was being read: its next look is cancelled. An after() left on a closed
+        window runs a command Tk has already deleted: a Tcl background error ("invalid command name")."""
+        if event is not None and event.widget is not self.window:
+            return                                  # one of its widgets, not the dialog
+        job, self._poll_job = self.__dict__.get("_poll_job"), None
+        if job is not None:
+            with contextlib.suppress(tk.TclError):
+                self.window.after_cancel(job)
+
+    def _log(self, line: str) -> None:
+        """A line in the patcher's Run Log, once per dialog."""
+        if self.log is not None and line not in self._logged:
+            self._logged.add(line)
+            self.log(line + "\n")
+
+    def show(self, remotes: list, problem: str = "", hidden=()) -> None:
         self.remotes = list(remotes)
+        for name, why in hidden:                    # not listed (not recorded as scanned clean): the Run Log says why
+            self._log(f"Download from GitHub: {name} is not offered: {why}")
         self.tree.delete(*self.tree.get_children())
         for n, (remote, label) in enumerate(zip(self.remotes, ghub.labels(self.remotes))):
             status = remote.problem and f"Cannot be used: {remote.problem}" or remote.status
             self.tree.insert("", "end", iid=str(n), values=(label, remote.translator, remote.changed or "?", status))
         if problem:
             self.status.set(problem)
+            self._log(f"Download from GitHub: nothing is offered: {problem}")
         elif not self.remotes:
             self.status.set("There are no translations on GitHub yet.")
         else:
@@ -724,6 +777,9 @@ class DownloadDialog:
         results = ghub.install(chosen, self.folder, self.http)
         done = [r for r, path, _p in results if path is not None]
         failed = [f"{r.name}: {p}" for r, path, p in results if path is None]
+        for r, path, p in results:
+            if path is None:
+                self._log(f"Download from GitHub: {r.name} was not downloaded: {p}")
         self.show(self.remotes)
         message = f"Downloaded {len(done)} translation(s); choose one under \"Language in the game\"."
         if failed:
@@ -745,8 +801,7 @@ class CreditDialog:
         win = self.window = tk.Toplevel(master)
         win.title("Credit name")
         win.transient(master)
-        frame = ttk.Frame(win, padding=14)
-        frame.pack(fill="both", expand=True)
+        frame = scroll_both.scroll_window(win, padding=14)     # both bars, resizable (the owner, 2026-12-12)
         ttk.Label(frame, text="Credit name (required):", font=("Segoe UI", 10, "bold")).pack(anchor="w")
         self.var = tk.StringVar(master=win, value="")
         self.entry = ttk.Entry(frame, textvariable=self.var, width=40)
@@ -871,10 +926,7 @@ class TranslationEditor:
                                     ("translation", "Translation", 440)):
             self.tree.heading(column, text=text)
             self.tree.column(column, width=width, stretch=column != "status")
-        bar = ttk.Scrollbar(table, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        bar.pack(side="right", fill="y")
+        scroll_both.bars(self.tree, table)              # both bars, always shown
         self.tree.tag_configure("error", foreground="#c00")
         self.tree.tag_configure("changed", foreground="#a60")
         self.tree.tag_configure("old", foreground="#888")
@@ -889,11 +941,11 @@ class TranslationEditor:
         notes = ttk.Label(edit, textvariable=self.notes, foreground="#555", wraplength=1000)
         notes.pack(anchor="w")
         ttk.Label(edit, text="English:").pack(anchor="w")
-        self.english_text = tk.Text(edit, height=4, wrap="word", background="#f3f3f3")
-        self.english_text.pack(fill="x")
+        holder, self.english_text = scroll_both.scrolled(edit, tk.Text, height=4, wrap="word", background="#f3f3f3")
+        holder.pack(fill="x")
         ttk.Label(edit, text="Translation:").pack(anchor="w", pady=(4, 0))
-        self.translation_text = tk.Text(edit, height=5, wrap="word", undo=True)
-        self.translation_text.pack(fill="x")
+        holder, self.translation_text = scroll_both.scrolled(edit, tk.Text, height=5, wrap="word", undo=True)
+        holder.pack(fill="x")
         for widget in (self.english_text, self.translation_text):
             widget.tag_configure("placeholder", foreground="#0057c2", background="#e6efff")
         self.translation_text.bind("<KeyRelease>", lambda _e: self.changed())
@@ -1210,7 +1262,9 @@ def open_window(master, folders: list, hold=None) -> TranslationsWindow:
                 existing.window.deiconify()
                 existing.window.lift()
                 return existing
-    window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)})
+    # Download from GitHub... says in the patcher's Run Log why a file is not offered or was refused.
+    window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)},
+                                log=getattr(master, "_append_log", None))
     if hold is not None:
         hold(window.window)
     with contextlib.suppress(AttributeError):

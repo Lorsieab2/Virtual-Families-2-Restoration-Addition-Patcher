@@ -98,7 +98,9 @@ def test_the_source_has_no_hard_coded_game_address():
 def test_names_agree_everywhere():
     cpp = (SRC / "b200kids.cpp").read_text()
     assert "UpTo28Children" in cpp and "vf2kids.ini" in cpp and "B200Kids_Startup" in cpp
-    assert "Virtual Families 2 Patcher Data\\\\Children\\\\" in cpp
+    assert "vf2_layout_place(save, VF2_KIND_CHILDREN," in cpp
+    import test_save_layout as layout_native
+    assert (S.DATA_KIND_FOLDER, ".dat") == layout_native.native_router_kinds()["VF2_KIND_CHILDREN"]
     assert "'.', 'v', 'f', '2', 'k', 'i', 'd', 't'" in cpp
     gen = (ROOT / "work" / "patch_mobile_furniture_pack.py").read_text(encoding="utf-8")
     for needle in ('UP_TO_28_CHILDREN_FLAG_SECTION = ".vf2kids"', 'UP_TO_28_CHILDREN_TABLE_SECTION = ".vf2kidt"',
@@ -394,16 +396,16 @@ MUTATIONS = [
     # the three sidecar defects: each fix removed must fail its scenario
     ("unreadable backup deleted unread",
      "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);",
-     "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = DeleteFileA(backup) != 0;",
+     "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = vf2_long_DeleteFile(backup) != 0;",
      "scenario_unreadable_backup_is_set_aside"),
     ("foreign backup deleted unread",
      "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);",
-     "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = DeleteFileA(backup) != 0;",
+     "    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = vf2_long_DeleteFile(backup) != 0;",
      "scenario_foreign_backup_is_set_aside"),
     ("backup removed without being read", "    int old = Classify(backup, backupSave, &oldFile);",
-     "    int old = (DeleteFileA(backup), FILE_MISSING); (void)&oldFile;", "scenario_unreadable_backup_is_set_aside"),
-    ("an unvalidated sidecar rotated", "    if (mine == FILE_OK) {\n        if (clear) MoveFileExA(path, backup, 0);",
-     "    if (mine == FILE_OK || mine == FILE_FOREIGN) {\n        if (clear) MoveFileExA(path, backup, 0);",
+     "    int old = (vf2_long_DeleteFile(backup), FILE_MISSING); (void)&oldFile;", "scenario_unreadable_backup_is_set_aside"),
+    ("an unvalidated sidecar rotated", "    if (mine == FILE_OK) {\n        if (clear) vf2_long_MoveFileEx(path, backup, 0);",
+     "    if (mine == FILE_OK || mine == FILE_FOREIGN) {\n        if (clear) vf2_long_MoveFileEx(path, backup, 0);",
      "scenario_foreign_backup_is_set_aside"),
     ("no retry of a shut file", "    return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED;",
      "    return e == 0xFFFFu;", "scenario_shut_sidecar_is_retried_never_set_aside"),
@@ -439,7 +441,9 @@ def _build_variant(source: str, out_dir: Path) -> Path:
     (out_dir / "build.bat").write_text(
         "@echo off\r\n"
         f'call "{VCVARS}" >nul || exit /b 1\r\n'
-        "cl /nologo /O2 /MT /EHsc /W4 /WX /DB200KIDS_TEST /LD /GS b200kids.cpp /Fevf2kids_b200_test.dll "
+        # /I the real source folder: b200kids.cpp includes "../common/save_layout.h" (the one native router),
+        # which is found from there, not from this copy's folder
+        f'cl /nologo /O2 /MT /EHsc /W4 /WX /DB200KIDS_TEST /LD /GS /I "{SRC}" b200kids.cpp /Fevf2kids_b200_test.dll '
         "/link kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1\r\n", encoding="ascii")
     r = subprocess.run(["cmd.exe", "/c", str(out_dir / "build.bat")], cwd=out_dir, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr

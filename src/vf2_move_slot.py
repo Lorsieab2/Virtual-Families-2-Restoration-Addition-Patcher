@@ -10,9 +10,17 @@ changes.
 What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_slot.leftovers)
     * "Virtual Families 2<N>.ldw" and the game's previous save "Virtual Families 2<N+20>.ldw".
     * "Virtual Families 2 Patcher Data\\Children\\..." and "...\\Outfits\\..." sidecars of N and N+20 (and the
-      ".unreadable-K.dat" ones a DLL set aside), and the Names file "...\\Names\\Virtual Families 2<N>.ldw.txt".
+      ".unreadable-K.dat" ones a DLL set aside; every folder of vf2_copy_slot.SLOT_DATA_FOLDERS), the Time Skip file
+      "...\\Time Skip\\Virtual Families 2<N>.ldw.dat" (Choose Time Skip Amount's paid time skip under way: the moved
+      family goes on with it in the target, which Copy never allows), and the Names file
+      "...\\Names\\Virtual Families 2<N>.ldw.txt".
     * Everything in "Virtual Families 2 Patcher\\Save <N>\\": the Family History log, the Family Tree Maker's tree
-      file and edits, and its Family Tree folder (the page, report and pictures).
+      file and edits, and its Family Tree folder (the page, report and pictures). Not its "Logs\\Reconciliation"
+      (the read-only reconciliation's report, vf2_copy_slot.REGENERATED): once the move is done and verified,
+      the source's old report is sent to the Recycle Bin (vf2_translations.recycle; never deleted for good: a
+      path of 260 characters or more, which the Recycle Bin cannot take, stays where it is and is listed), and
+      its folder too when that leaves it empty. The target's is written again the next time a family window
+      shows it.
     * In the shared settings file "Virtual Families 20.ldw": the target's slot-menu entry gets the family's name
       and its in-use flag, and the source's gets "NEW PLAYER" and a clear flag, as the game itself writes them.
     The whole-folder backups in "Backups" are snapshots of every slot at once and stay as they are.
@@ -55,9 +63,11 @@ from typing import Callable
 import vf2_copy_slot as cs
 import vf2_family_history as family_history
 import vf2_game_text as game_text
+import vf2_long_paths as lp
 import vf2_names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 TITLE = "Move Player Slot"
@@ -80,32 +90,40 @@ class GameRunning(MoveError):
 # ---------------------------------------------------------------------------
 
 
-def _walk(root: Path) -> list[Path]:
-    """Every file under ``root`` (never through a link), sorted."""
+def _walk(root: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under ``root`` (never through a link: a junction or a symbolic link, ``root`` itself too, is never
+    entered or listed; each one met is added to ``links`` when given), sorted."""
     found: list[Path] = []
-    if not root.is_dir() or save_backup._is_link(root):
+    if lp.is_link(root):
+        if links is not None:
+            links.append(root)
         return found
-    for entry in sorted(root.iterdir(), key=lambda item: item.name.casefold()):
-        if save_backup._is_link(entry):
+    if not lp.long_path(root).is_dir():
+        return found
+    for entry in sorted(lp.iterdir(root), key=lambda item: item.name.casefold()):
+        if lp.is_link(entry):
+            if links is not None:
+                links.append(entry)
             continue
-        if entry.is_dir():
-            found += _walk(entry)
-        elif entry.is_file():
+        if lp.long_path(entry).is_dir():
+            found += _walk(entry, links)
+        elif lp.long_path(entry).is_file():
             found.append(entry)
     return found
 
 
-def slot_files(folder: Path, slot: int) -> list[Path]:
+def slot_files(folder: Path, slot: int, links: list[Path] | None = None) -> list[Path]:
     """Every file tied to save slot ``slot`` of ``folder`` (a save folder, or a whole-folder backup of one): the
     saves N and N+20, their sidecars (and the set-aside ones), the Names file and everything in the patcher's
-    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups."""
+    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups, nor
+    anything behind a link (each link met is added to ``links`` when given)."""
     out: list[Path] = []
-    for path in cs.leftovers(Path(folder), slot, replace=True):
-        if save_backup._is_link(path):
+    for path in cs.leftovers(Path(folder), slot, replace=True, links=links):
+        if cs._linked(Path(folder), path, links):
             continue
-        if path.is_dir():
-            out += _walk(path)
-        elif path.is_file():
+        if lp.long_path(path).is_dir():
+            out += _walk(path, links)
+        elif lp.long_path(path).is_file():
             out.append(path)
     unique: dict[str, Path] = {}
     for path in out:
@@ -113,18 +131,47 @@ def slot_files(folder: Path, slot: int) -> list[Path]:
     return sorted(unique.values(), key=lambda p: str(p).casefold())
 
 
+def slot_of_relative(relative: Path, slot: int) -> bool:
+    """Whether a file at ``relative`` in a save folder is slot ``slot``'s by its path alone, by slot_files' rule
+    (a backup's long file kept under a short name in its Long Paths folder, vf2_save_backup.long_places). The
+    Virtual Villagers patcher's src/vv_move_slot.py slot_of_relative."""
+    relative = Path(relative)
+    parts = relative.parts
+    if not parts:
+        return False
+    if parts[0].casefold() == cs.PATCHER_FOLDER.casefold():               # Virtual Families 2 Patcher\Save <N>\...
+        return len(parts) >= 3 and parts[1].casefold() == f"save {slot}"
+    numbers = (slot, slot + OFFSET)
+    if len(parts) == 1:
+        return relative.name.casefold() in {reader.save_file_name(n).casefold() for n in numbers}
+    kind = layout.data_kind(relative)       # in the older layout's folder (the save's own went with Save <N>, above)
+    if kind is None or not layout.is_older_layout(relative):
+        return False
+    name = parts[2].casefold()
+    if kind == vf2_names.FOLDER:
+        return name == vf2_names.file_name(slot).casefold()
+    if kind not in cs.SLOT_DATA_FOLDERS:
+        return False
+    # its file, or one a DLL set aside: "<the save's name>.unreadable-<k>.dat" (vf2_copy_slot.leftovers)
+    return any(name == cs.sidecar_name(n).casefold() for n in numbers) or (name.endswith(".dat") and any(
+        name.startswith((reader.save_file_name(n) + ".unreadable-").casefold()) for n in numbers))
+
+
 def moved_relative(relative: Path, source: int, target: int) -> Path:
     """Where the slot's file ``relative`` (inside the save folder) goes in the target slot."""
     parts = relative.parts
-    if len(parts) >= 2 and parts[0].casefold() == cs.PATCHER_FOLDER.casefold() \
-            and parts[1].casefold() == f"save {source}":
-        return Path(parts[0], f"Save {target}", *[cs._retarget_name(part, source, target) for part in parts[2:]])
     name = parts[-1]
     for number, new in ((source + OFFSET, target + OFFSET), (source, target)):
         old = reader.save_file_name(number)
         if name.casefold().startswith(old.casefold()):
             name = reader.save_file_name(new) + name[len(old):]
             break
+    kind = layout.data_kind(relative)
+    if kind is not None and not layout.is_older_layout(relative):  # ...Patcher\Save <N>\Data\<kind>\<file>
+        return layout.kind_folders("", kind, target)[1] / name
+    if len(parts) >= 2 and parts[0].casefold() == cs.PATCHER_FOLDER.casefold() \
+            and parts[1].casefold() == f"save {source}":
+        return Path(parts[0], f"Save {target}", *[cs._retarget_name(part, source, target) for part in parts[2:]])
     return Path(*parts[:-1], name)
 
 
@@ -154,6 +201,9 @@ class Plan:
     overwritten: str | None = None                              # the family replaced ("(no name)" unreadable)
     fingerprints: tuple = ()                                    # what each file was when planned
     moved_record: Path | None = None                            # the log file given the Family Moved record
+    left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
+                                                                # sent to the Recycle Bin after the move
+    links: list[Path] = field(default_factory=list)             # links met: never entered, moved or moved through
 
     @property
     def shown_name(self) -> str:
@@ -179,7 +229,7 @@ class Plan:
 
 def _fingerprint(path: Path, data: bytes | None = None) -> tuple:
     try:
-        info = path.stat()
+        info = lp.long_path(path).stat()
     except OSError:
         return (str(path).casefold(), None)
     digest = hashlib.sha256(data).hexdigest() if data is not None else ""
@@ -297,7 +347,7 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
         raise MoveError("Choose a slot other than the family's own.")
     save = cs.save_path(folder, source)
     try:
-        data = save.read_bytes()
+        data = lp.long_path(save).read_bytes()
     except FileNotFoundError as exc:
         raise MoveError(f"Save {source} has no family ({save.name} is missing).") from exc
     except OSError as exc:
@@ -310,9 +360,9 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     except reader.SaveFormatError as exc:
         raise MoveError(f"{save.name} could not be read ({exc}), so nothing was moved.") from exc
     destination = cs.save_path(folder, target)
-    if os.path.lexists(destination) and not destination.is_file():
+    if os.path.lexists(lp.long_path(destination)) and not lp.long_path(destination).is_file():
         raise MoveError(f"{destination.name} is not a file, so nothing can be moved into Save {target}.")
-    overwritten = cs.target_family_name(folder, target) if destination.is_file() else None
+    overwritten = cs.target_family_name(folder, target) if lp.long_path(destination).is_file() else None
     settings = cs._settings_bytes(folder)
     if settings is None:
         raise MoveError(f"The settings file {rename.settings_path(folder).name} is not one the game can load.")
@@ -320,23 +370,30 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     after = _with_menu(after, source, EMPTY_SLOT, False)
     plan = Plan(folder, source, target, name, settings, after, overwritten=overwritten)
     try:
-        everything = slot_files(folder, source)
-        plan.removals = slot_files(folder, target)
+        everything = slot_files(folder, source, plan.links)
+        plan.removals = slot_files(folder, target, plan.links)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
+    root_s = cs.slot_root(folder, source)
     for path in everything:
+        if path.is_relative_to(root_s) and cs.regenerated(path.relative_to(root_s)):
+            plan.left_out.append(path)                      # the reconciliation report: never moved, recycled
+            continue
         relative = path.relative_to(folder)
         try:
-            raw = path.read_bytes()
+            raw = lp.long_path(path).read_bytes()
         except OSError as exc:
             raise MoveError(f"Could not read {relative}: {exc}") from exc
         new_relative = moved_relative(relative, source, target)
         plan.moves.append(Move(path, folder / new_relative, raw, _new_content(relative, raw, source, target)))
     with_moved_record(plan, vf2_names.Book(folder).full(source, plan.shown_name), when)
+    # Nothing set aside, nor moved into, through a link (a "Save <N>" folder that is a link included).
+    cs.refuse_links_in_the_way(folder, plan.removals, error=MoveError)
+    cs.refuse_links_in_the_way(folder, [m.target for m in plan.moves], error=MoveError)
     # Every place a file goes must be free once the target's files are set aside: nothing is ever written over.
     removing = {str(p).casefold() for p in plan.removals}
     places = [m.target for m in plan.moves]
-    taken = [p for p in places if os.path.lexists(p) and str(p).casefold() not in removing]
+    taken = [p for p in places if os.path.lexists(lp.long_path(p)) and str(p).casefold() not in removing]
     if taken:
         shown = "; ".join(str(p.relative_to(folder)) for p in taken[:8])
         more = f" and {len(taken) - 8} more" if len(taken) > 8 else ""
@@ -391,6 +448,9 @@ def preview_lines(plan: Plan, when: datetime) -> list[str]:
     lines = plan.preview()
     for path in plan.removals:
         lines.append(f"Kept in {aside_label(plan, when)}:  {path.relative_to(plan.folder)}")
+    for path in plan.left_out:
+        lines.append(f"{path.relative_to(plan.folder)}  ->  the Recycle Bin (the old reconciliation report; Save "
+                     f"{plan.target}'s is written again)")
     return lines
 
 
@@ -404,6 +464,7 @@ def confirm_and_move(
     parent=None,
     processes=None,
     now: datetime | None = None,
+    recycle=None,
 ) -> "MoveResult | None":
     """Refused at once while the game runs. A target that holds a family gets the replace question first; then the
     move's question over the list of every file. Only Yes to both backs up and moves exactly what was listed. None
@@ -417,7 +478,8 @@ def confirm_and_move(
     if not preview(parent, TITLE, move_text(plan, when), preview_lines(plan, when), "Move it?"):
         return None
     shown = plan.signature()
-    return run(lambda: move_slot(folder, source, target, processes=controller, now=when, expected=shown))
+    return run(lambda: move_slot(folder, source, target, processes=controller, now=when, expected=shown,
+                                 recycle=recycle))
 
 
 # ---------------------------------------------------------------------------
@@ -437,6 +499,11 @@ class MoveResult:
     removed: list[Path] = field(default_factory=list)            # the target's files, set aside
     set_aside: Path | None = None
     overwritten: str | None = None
+    left_out: list[Path] = field(default_factory=list)           # not moved: the reconciliation report
+    recycled: list[Path] = field(default_factory=list)           # of left_out: sent to the Recycle Bin
+    not_recycled: list[Path] = field(default_factory=list)       # of left_out: still in Save <S>
+    recycle_problem: str | None = None                           # why not_recycled are still there
+    links: list[Path] = field(default_factory=list)              # links met (the backup's too): skipped, never followed
 
 
 @dataclass
@@ -451,30 +518,30 @@ class _Done:
 
 def _rename(source: Path, target: Path) -> None:
     """``source`` renamed to ``target``, never over a file that is there (Windows refuses one itself)."""
-    if os.path.lexists(target):
+    if os.path.lexists(lp.long_path(target)):
         raise MoveError(f"{target.name} is already there; nothing was moved over it.")
-    os.rename(source, target)
+    os.rename(lp.long_path(source), lp.long_path(target))
 
 
 def _write_over(path: Path, data: bytes, times: tuple[int, int]) -> None:
     """``path``'s content replaced through a temporary file, its times kept, read back."""
     temporary = path.with_name(f"{path.name}.move-{uuid.uuid4().hex[:12]}.tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.utime(temporary, ns=times)
-        os.replace(temporary, path)
+        os.utime(lp.long_path(temporary), ns=times)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise MoveError(f"{path.name} did not read back as written.")
 
 
 def _move_one(folder: Path, move: Move, done: _Done, fail: bool = False) -> None:
-    info = move.source.stat()
+    info = lp.long_path(move.source).stat()
     times = (info.st_atime_ns, info.st_mtime_ns)
     cs._make_folders(folder, move.target, done.dirs)
     _rename(move.source, move.target)
@@ -484,19 +551,19 @@ def _move_one(folder: Path, move: Move, done: _Done, fail: bool = False) -> None
     if move.data is not None:
         done.moved[-1][1] = True
         _write_over(move.target, move.data, times)
-    if move.target.read_bytes() != (move.data if move.data is not None else move.original):
+    if lp.long_path(move.target).read_bytes() != (move.data if move.data is not None else move.original):
         raise MoveError(f"{move.target.name} did not read back after the move.")
 
 
 def _remove_empty(root: Path, removed: list[Path]) -> None:
     """The folders under ``root`` (and ``root``) left empty, removed deepest first; anything left in one stays."""
-    if not root.is_dir() or save_backup._is_link(root):
+    if not lp.long_path(root).is_dir() or lp.is_link(root):
         return
-    folders = [Path(dirpath) for dirpath, _dirs, _files in os.walk(root)]
+    folders = [dirpath for dirpath, _dirs, _files in lp.walk(root)]       # never into a link
     for sub in sorted(folders, key=lambda p: -len(p.parts)):
         try:
-            if not any(sub.iterdir()):
-                sub.rmdir()
+            if not any(lp.iterdir(sub)):
+                lp.long_path(sub).rmdir()
                 removed.append(sub)
         except OSError:
             pass
@@ -507,43 +574,43 @@ def _roll_back(plan: Plan, done: _Done) -> list[str]:
     if done.settings:
         path = rename.settings_path(plan.folder)
         try:
-            if path.read_bytes() != plan.settings_before:
+            if lp.long_path(path).read_bytes() != plan.settings_before:
                 rename._write_atomically(path, plan.settings_before)
         except (OSError, rename.RenameError) as exc:
             problems.append(f"{path.name}: {exc}")
     for directory in reversed(done.removed_dirs):
         try:
-            directory.mkdir(parents=True, exist_ok=True)
+            lp.long_path(directory).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             problems.append(f"{directory}: {exc}")
     for move, rewritten in reversed(done.moved):
         # A file whose rewrite failed (read-only) still holds its original bytes: it is only renamed back. A rewrite
         # that cannot be undone never stops the rename, so the file is always back in its own place.
         try:
-            if rewritten and move.target.read_bytes() != move.original:
-                info = move.target.stat()
+            if rewritten and lp.long_path(move.target).read_bytes() != move.original:
+                info = lp.long_path(move.target).stat()
                 _write_over(move.target, move.original, (info.st_atime_ns, info.st_mtime_ns))
         except (OSError, MoveError) as exc:
             problems.append(f"{move.source.name} (now {move.target}): {exc}")
         try:
-            move.source.parent.mkdir(parents=True, exist_ok=True)
+            lp.long_path(move.source.parent).mkdir(parents=True, exist_ok=True)
             _rename(move.target, move.source)
         except (OSError, MoveError) as exc:
             problems.append(f"{move.source.name} (now {move.target}): {exc}")
     for directory in sorted(done.dirs, key=lambda p: -len(p.parts)):   # deepest first
         try:
-            directory.rmdir()
+            lp.long_path(directory).rmdir()
         except OSError:
             pass
     for original, aside in reversed(done.aside):
         try:
-            original.parent.mkdir(parents=True, exist_ok=True)
+            lp.long_path(original.parent).mkdir(parents=True, exist_ok=True)
             _rename(aside, original)
         except (OSError, MoveError) as exc:
             problems.append(f"{original.name} (set aside as {aside}): {exc}")
     for directory in reversed(done.aside_dirs):
         try:
-            directory.rmdir()
+            lp.long_path(directory).rmdir()
         except OSError:
             pass
     return problems
@@ -553,20 +620,20 @@ def verify(plan: Plan) -> None:
     """The source left empty, the moved save read with the patcher's reader, every file read back, and the settings
     file listing the family in the target and NEW PLAYER in the source."""
     folder = plan.folder
-    if os.path.lexists(cs.save_path(folder, plan.source)):
+    if os.path.lexists(lp.long_path(cs.save_path(folder, plan.source))):
         raise MoveError(f"Save {plan.source} still has a save after the move.")
     moved = cs.save_path(folder, plan.target)
-    data = moved.read_bytes()
+    data = lp.long_path(moved).read_bytes()
     original = next(m.original for m in plan.moves if m.target == moved)
     if data != original or rename.save_name(data) != plan.name:
         raise MoveError("The moved save is not the family that was moved.")
     reader.parse_family_save(data)
     for m in plan.moves:
-        if m.source.exists():
+        if lp.long_path(m.source).exists():
             raise MoveError(f"{m.source.name} is still in Save {plan.source}.")
-        if m.target.read_bytes() != (m.data if m.data is not None else m.original):
+        if lp.long_path(m.target).read_bytes() != (m.data if m.data is not None else m.original):
             raise MoveError(f"{m.target.name} did not read back after the move.")
-    settings = rename.settings_path(folder).read_bytes()
+    settings = lp.long_path(rename.settings_path(folder)).read_bytes()
     if settings != plan.settings_after:
         raise MoveError("The settings file does not read back as written.")
     parsed = reader.parse_settings(settings)
@@ -582,6 +649,7 @@ def move_slot(
     now: datetime | None = None,
     expected: tuple | None = None,
     _fail_after: int | None = None,
+    recycle=None,
 ) -> MoveResult:
     """Move the family in ``source`` and everything tied to that slot into ``target``.
 
@@ -589,7 +657,8 @@ def move_slot(
     would go is taken by something that is not the target's. Otherwise the folder is backed up first, the
     target's files are set aside, and every file is moved; on any failure everything is put back. ``expected`` is
     the plan the player was shown (Plan.signature): a different plan now refuses the move. ``_fail_after`` (tests
-    only) makes the move fail after that many files."""
+    only) makes the move fail after that many files. ``recycle`` replaces the Recycle Bin call in tests (a list of
+    paths; raises OSError when they cannot all go)."""
     folder = Path(folder)
     controller = processes if processes is not None else save_backup.WindowsProcesses()
     when = now or datetime.now()
@@ -631,6 +700,41 @@ def move_slot(
         raise MoveError(
             f"The move failed ({exc}); every file was put back and Save {source} and Save {target} are as they "
             f"were. A backup is in {backup.backup_folder}.") from exc
+    recycled, not_recycled, problem = _recycle_old_report(plan, recycle or _shell)
     return MoveResult(folder, source, target, plan.shown_name, backup,
                       [(m.source, m.target) for m in plan.moves], [m.target for m in plan.moves if m.data is not None],
-                      list(plan.removals), aside, plan.overwritten)
+                      list(plan.removals), aside, plan.overwritten, list(plan.left_out), recycled, not_recycled,
+                      problem, cs.merged_links(plan.links, backup.links))
+
+
+def _shell(paths: list[Path]) -> None:
+    import vf2_translations
+    vf2_translations.recycle(paths)
+
+
+def too_long_for_the_recycle_bin(path: Path) -> bool:
+    """Windows' shell takes no path of 260 characters or more (vf2_delete_slot's own rule): such a file stays."""
+    return lp.too_long(path)
+
+
+def _recycle_old_report(plan: Plan, send) -> tuple[list[Path], list[Path], str | None]:
+    """The source's old reconciliation report (plan.left_out), sent to the Recycle Bin once the move is done: never
+    deleted for good. A path the Recycle Bin cannot take (260 characters or more) stays, as Delete Player Slot
+    leaves one; so does everything when Windows refuses. Then the folders it leaves empty go. (recycled, still
+    there, why)."""
+    files = [p for p in plan.left_out if os.path.lexists(lp.long_path(p))]
+    sendable = [p for p in files if not too_long_for_the_recycle_bin(p)]
+    problem = None
+    if len(sendable) < len(files):
+        problem = "a path of 260 characters or more, which the Recycle Bin cannot take"
+    if sendable:
+        try:
+            send(sendable)
+        except OSError as exc:
+            problem = lp.shown_path(exc)
+    recycled = [p for p in files if not os.path.lexists(lp.long_path(p))]
+    left = [p for p in files if os.path.lexists(lp.long_path(p))]
+    if left and problem is None:
+        problem = "still there afterwards"
+    _remove_empty(cs.slot_root(plan.folder, plan.source), [])
+    return recycled, left, problem

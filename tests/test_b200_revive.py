@@ -112,6 +112,30 @@ def test_the_generator_wires_the_row_the_byte_the_loader_and_the_death_capture()
     assert norm(host) == norm(dll)
 
 
+def revival_code() -> tuple[str, str]:
+    text = GEN.read_text(encoding="utf-8")
+    apply = re.search(r"static void VF2ReviveApplySnapshot\(.*?\n\}\n", text, re.S).group(0)
+    bring = re.search(r"static bool VF2ReviveBringBack\(.*?\n\}\n", text, re.S).group(0)
+    return apply, bring
+
+
+def test_a_revived_mother_comes_back_not_expecting_as_in_virtual_villagers():
+    """The Virtual Villagers patcher never brings a pregnancy back (native/shared/revive_snapshot.h: "a pregnancy and
+    everything it copies onto the mother" is state, never restored; story_revive.inc). Here the same: a revival is
+    the game's own creator (SpawnSpecificPeep -> CVillager::Init -> CVillagerState::Reset(age), which clears the
+    pregnancy +24h and the babies expected +28h, villager +6B18h / +6B1Ch), and then only the person is copied: of
+    the state, fertility +4Ch and "Wants kids?" +50h, never the pregnancy. The DLL writes nothing into a villager."""
+    apply, bring = revival_code()
+    assert re.findall(r"\*\(int \*\)\(state \+ (0x[0-9A-Fa-f]+)\)", apply) == ["0x4C", "0x50"]
+    assert not re.search(r"0x6B18|0x6B1C|state \+ 0x2[48]\b", apply, re.I)
+    # every copy from the record kept at the death comes from past its state (record +A8h .. +140h)
+    starts = re.findall(r"memcpy\([^,]+, r \+ (0x[0-9A-Fa-f]+), ", apply)
+    assert starts and all(int(s, 16) >= 0x140 for s in starts), starts
+    assert "memcpy(v + 0x6AF4" not in apply and "memcpy(state" not in apply
+    assert bring.index("VillagerManager.SpawnSpecificPeep(") < bring.index("VF2ReviveApplySnapshot(v, c);")
+    assert not re.search(r"0x6B18|0x6B1C|0xCC\b|0xD0\b|PREGNAN", code_only(source()), re.I)
+
+
 def test_the_price_the_patcher_and_the_executable_agree():
     text = GEN.read_text(encoding="utf-8")
     price = int(re.search(r"^REVIVE_PRICE = (\d+)", text, re.M).group(1))
@@ -131,11 +155,20 @@ def built():
 
 
 class Game:
-    def __init__(self, built: Path, tmp: Path, setting: bool = True):
+    def __init__(self, built: Path, tmp: Path, setting: bool = True, deep: bool = False):
+        """`deep`: a save folder so deep that the game's save path stays under MAX_PATH but the Revive file, its
+        temporary file, its backup's and its set-aside name are past it (260), each read and written by its long form
+        (runtime/native/common/long_path.h). Before it the ANSI calls failed there (ERROR_FILENAME_EXCED_RANGE): no
+        death was ever kept for a revival. `files` is the folder as the test reads it: by its long form when deep."""
         self.bin = tmp / "bin"
         self.saves = tmp / "saves"
+        if deep:
+            from b200_time_emu import deep_folder
+            self.saves = Path(deep_folder(str(self.saves)))
+            assert len(str(self.saves / "Virtual Families 221.ldw")) < 260 < len(str(rv.sidecar_path(self.saves, 1)))
+        self.files = Path("\\\\?\\" + str(self.saves)) if deep else self.saves
         self.bin.mkdir(parents=True)
-        self.saves.mkdir(parents=True)
+        self.files.mkdir(parents=True)
         for name in ("vf2revive_b200.dll", "vf2revive_harness.exe"):
             shutil.copy2(built / name, self.bin / name)
         shutil.copy2(built / "vf2skin_standin.dll", self.bin / "vf2skin_b200.dll")    # loaded only by "skin"
@@ -149,21 +182,25 @@ class Game:
         return out.stdout.splitlines()
 
     def snapshots(self, number: int = 1):
-        f = rv.read_file(rv.sidecar_path(self.saves, number).read_bytes())
+        f = rv.read_file(rv.sidecar_path(self.files, number).read_bytes())
         assert f is not None
         return f
 
     def describes(self, number: int) -> bool:
-        return rv.describes(rv.sidecar_path(self.saves, number).read_bytes(),
-                            (self.saves / f"Virtual Families 2{number}.ldw").read_bytes())
+        return rv.describes(rv.sidecar_path(self.files, number).read_bytes(),
+                            (self.files / f"Virtual Families 2{number}.ldw").read_bytes())
 
 
 def cands(lines):
     return [line.split()[1:] for line in lines if line.startswith("cand ")]
 
 
-def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path):
-    g = Game(built, tmp_path)
+DEEP = pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+
+
+@DEEP
+def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     out = g.run("family", "save", "1", "load", "1", "age", "3", "120", "kill", "1", "2", "kill", "3", "0", "save", "1",
                 "status")
     assert "installed 1" in out
@@ -181,23 +218,230 @@ def test_a_death_is_captured_exactly_and_kept_beside_the_save(built, tmp_path):
     assert fay.role == rv.ROLE_CHILD + 1
 
 
-def test_the_file_goes_with_the_save_the_game_moves_to_n_plus_20(built, tmp_path):
-    g = Game(built, tmp_path)
+@DEEP
+def test_the_file_goes_with_the_save_the_game_moves_to_n_plus_20(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
     assert g.describes(1) and g.describes(21)
     assert {s.name_text for s in g.snapshots(21).entries} == {"Bob"}
 
 
-def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path):
-    g = Game(built, tmp_path)
+@DEEP
+def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path, deep):
+    g = Game(built, tmp_path, deep=deep)
     g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
     out = g.run("load", "1", "cands")
     assert "cands 1" in out and cands(out)[0][1] == "Bob"
-    path = rv.sidecar_path(g.saves, 1)
+    path = rv.sidecar_path(g.files, 1)
     path.write_bytes(b"VF2REVIV broken")
     out = g.run("load", "1", "status")
     assert (path.parent / "Virtual Families 21.ldw.unreadable-1.dat").read_bytes() == b"VF2REVIV broken"
     assert any("load 3" in line for line in out)
+
+
+# ---- a set-aside that fails is never silent (the main PC's ruling): REAL failing renames on the real file system
+ASIDE_WORDS = {32: "The process cannot access the file because it is being used by another process",
+               183: "Cannot create a file when that file already exists"}
+
+
+def aside_note(path: Path, error: int) -> str:
+    return (f"The unreadable file {path} could not be set aside (Windows error {error}: {ASIDE_WORDS[error]}), "
+            "so it was kept where it is.")
+
+
+def aside_name(path: Path, k: int) -> Path:
+    return path.with_name(path.name[:-len(".dat")] + f".unreadable-{k}.dat")
+
+
+def take_every_aside_name(path: Path, outside: Path) -> Path:
+    """"<name>.unreadable-1.dat" a junction to the folder `outside`, 2 to 999 files: no name is left. The junction."""
+    outside.mkdir()
+    link = aside_name(path, 1)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    for k in range(2, 1000):
+        aside_name(path, k).write_bytes(b"taken")
+    return link
+
+
+def test_a_damaged_file_another_program_holds_is_logged_and_kept(built, tmp_path):
+    """Another program holds the damaged file open (it can be read, not renamed): the load's set-aside fails,
+    vf2revive.log names the file, Windows' error and its words, and says it was kept where it is; the file is left
+    byte for byte and nothing is made beside it."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    path = rv.sidecar_path(g.saves, 1)
+    path.write_bytes(b"VF2REVIV broken")
+    with open(path, "rb"):
+        out = g.run("load", "1", "status")
+    assert any("load 3" in line for line in out)
+    assert path.read_bytes() == b"VF2REVIV broken" and not aside_name(path, 1).exists()
+    log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+    assert log.count(aside_note(path, 32) + "\n") == 1, log
+
+
+def test_an_unreadable_older_copy_that_cannot_be_set_aside_is_never_replaced(built, tmp_path):
+    """The file of save N+20 is unreadable and every "<name>.unreadable-<k>.dat" is taken (the first a junction): the
+    save's rotation logs that it could not be set aside and does not move file N over it; nothing goes through the
+    junction."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    older = rv.sidecar_path(g.saves, 21)
+    older.write_bytes(b"VF2REVIV broken older copy")
+    outside = tmp_path / "outside"
+    link = take_every_aside_name(older, outside)
+    try:
+        g.run("load", "1", "save", "1")
+        assert older.read_bytes() == b"VF2REVIV broken older copy"
+        assert not any(outside.iterdir()) and aside_name(older, 2).read_bytes() == b"taken"
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert log.count(aside_note(older, 183) + "\n") == 1, log
+    finally:
+        os.rmdir(link)
+
+
+def test_an_unreadable_file_that_cannot_be_set_aside_is_never_replaced_by_the_save(built, tmp_path):
+    """The save's own file is unreadable and every "<name>.unreadable-<k>.dat" is taken: the load and the save each
+    log that it could not be set aside, and the save does not write the new file over it."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    path = rv.sidecar_path(g.saves, 1)
+    path.write_bytes(b"VF2REVIV broken")
+    outside = tmp_path / "outside"
+    link = take_every_aside_name(path, outside)
+    try:
+        g.run("load", "1", "kill", "3", "0", "save", "1")
+        assert path.read_bytes() == b"VF2REVIV broken" and not any(outside.iterdir())
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert log.count(aside_note(path, 183) + "\n") == 2, log
+    finally:
+        os.rmdir(link)
+
+
+# ---- one folder per save (owner #38): the DLL asks the one native router (runtime/native/common/save_layout.h)
+OLDER = "Virtual Families 2 Patcher Data"
+
+
+def _move_in(g: Game, number: int) -> Path:
+    """What "Move Files to Save Folders" will do for one Revive file: into the save's own folder, nothing left."""
+    old = g.saves / OLDER / "Revive" / f"Virtual Families 2{number}.ldw.dat"
+    new = g.saves / "Virtual Families 2 Patcher" / f"Save {number % 20}" / "Data" / "Revive" / old.name
+    new.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(old, new)
+    return new
+
+
+def test_a_moved_file_is_read_and_written_in_the_saves_own_folder(built, tmp_path):
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"             # read where it was moved
+    g.run("load", "1", "kill", "3", "0", "save", "1")                  # written there, and rotated there
+    assert not any((g.saves / OLDER / "Revive").iterdir())             # nothing in the older place
+    assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21   # the patcher agrees
+    assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}
+    assert {s.name_text for s in g.snapshots(21).entries} == {"Bob"}
+    assert g.describes(1) and g.describes(21)
+
+
+def test_a_rotated_file_never_brings_back_the_other_places_copy(built, tmp_path):
+    """Codex, #775: the file is in both places (an earlier copy left in the older one). The game saves: the router's
+    copy goes to the backup with its save, so the other place's earlier copy must go too: were no new file written in
+    its place (nobody left to offer), the next load would read it back as this save's. (The harness's dead record stays
+    in the house, so the save captures it again and writes a new file; the earlier copy must be gone all the same.)"""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    earlier = g.saves / OLDER / "Revive" / new1.name
+    shutil.copy2(new1, earlier)
+    before = new1.read_bytes()
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"
+    out = g.run("load", "1", "done", "0", "5", "Parent (married in)", "cands", "save", "1")
+    assert "cands 0" in out
+    assert not earlier.exists()                                        # the earlier copy is gone
+    assert new21.read_bytes() == before                               # the router's copy went with its save
+    assert rv.sidecar_path(g.saves, 1) == new1 and g.describes(1)     # this save's file is the one just written
+    out = g.run("load", "1", "cands")
+    assert "cands 0" in out, out
+
+
+def test_a_new_file_starts_in_the_saves_own_folder_once_it_is_there(built, tmp_path):
+    g = Game(built, tmp_path)
+    own = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    own.mkdir(parents=True)                                            # the move made it (empty)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == own / "Virtual Families 21.ldw.dat" and g.describes(1)
+    assert not (g.saves / OLDER).exists()                              # the older place is never made
+
+
+def test_without_the_saves_own_folder_the_file_stays_in_the_older_place(built, tmp_path):
+    g = Game(built, tmp_path)
+    (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Last Names").mkdir(parents=True)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+    assert rv.sidecar_path(g.saves, 1) == g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+    assert g.describes(1)
+    assert not (g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive").exists()
+
+
+def test_a_link_keeps_the_file_in_the_older_place_and_the_log_says_so(built, tmp_path):
+    """A junction at Save 1\\Data\\Revive: nothing is written through it; the file goes to the older place, and the
+    DLL's log says where, in the patcher's words (vf2_save_layout.log_written)."""
+    g = Game(built, tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Data" / "Revive"
+    link.parent.mkdir(parents=True)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1")
+        older = g.saves / OLDER / "Revive" / "Virtual Families 21.ldw.dat"
+        assert older.is_file() and not any(outside.iterdir())
+        assert rv.sidecar_path(g.saves, 1) == older and g.describes(1)
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        assert ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\Revive, "
+                "so Virtual Families 21.ldw.dat was written in the older place, Virtual Families 2 Patcher Data\\Revive, "
+                "instead.") in log, log
+        assert rv.layout.log_written(older) in log                     # the patcher's own words
+    finally:
+        os.rmdir(link)
+
+
+def test_a_temporary_file_that_is_a_link_is_never_written_through(built, tmp_path):
+    """The file is in the save's own folder, but its temporary file's own place there (".revive-tmp") is a junction:
+    the DLL writes the temporary file in the older place (vf2_layout_temp), moves it over the file in the save's own
+    folder, opens nothing through the junction, leaves no temporary file, and its log has log_written's line for the
+    temporary file, word for word."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1", "save", "1")
+    new1, new21 = _move_in(g, 1), _move_in(g, 21)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = new1.with_name(new1.name + ".revive-tmp")
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"mklink /J is not available here: {made.stdout}{made.stderr}".strip())
+    try:
+        g.run("load", "1", "kill", "3", "0", "save", "1")
+        assert rv.sidecar_path(g.saves, 1) == new1 and rv.sidecar_path(g.saves, 21) == new21
+        assert {s.name_text for s in g.snapshots(1).entries} == {"Bob", "Fay"}   # written in the save's own folder
+        assert g.describes(1) and g.describes(21)
+        assert not any(outside.iterdir())                                       # nothing through the junction
+        older = g.saves / OLDER / "Revive"
+        assert not any(older.iterdir())                                         # no temporary file left
+        helper = older / "Virtual Families 21.ldw.dat.revive-tmp"
+        log = (g.bin / "vf2revive.log").read_text(encoding="mbcs")
+        line = rv.layout.log_written(helper)
+        assert line == ("A link (a junction or a symbolic link) was found at Virtual Families 2 Patcher\\Save 1\\Data\\"
+                        "Revive\\Virtual Families 21.ldw.dat.revive-tmp, so Virtual Families 21.ldw.dat.revive-tmp was "
+                        "written in the older place, Virtual Families 2 Patcher Data\\Revive, instead.")
+        assert line in log, log
+    finally:
+        os.rmdir(link)
 
 
 def test_only_the_dead_of_this_generation_are_offered_with_the_age_rule(built, tmp_path):
@@ -409,6 +653,55 @@ def test_the_capture_helper_does_nothing_while_the_byte_is_0(built):
     helper = (cave + 5 + 5 + e.r32(cave + 6)) & 0xFFFFFFFF
     state = e.alloc(0x100)
     e.call(helper, (state,), limit=200)          # returns at once: no DLL, nothing read or written outside
+
+
+# CVillagerState::Reset(int age)'s last stores: health 90 (+0Ch), no cause of death (+10h = -1), then +30h = 30.
+# The retail executable stores them back to back; the patched executables are built by a newer compiler that puts
+# the zero stores of +14h..+28h (seven instructions, 25 bytes) between the cause of death and +30h, so up to 40 bytes
+# may lie between them.
+STATE_RESET_TAIL = re.compile(rb"\xC7([\x40-\x47])\x0C\x5A\x00\x00\x00\xC7\1\x10\xFF\xFF\xFF\xFF.{0,40}?"
+                              rb"\xC7\1\x30\x1E\x00\x00\x00", re.S)
+
+
+def test_the_games_own_reset_a_revival_runs_clears_the_pregnancy(built):
+    """The executable's own CVillagerState::Reset, which SpawnSpecificPeep runs for the revived villager before
+    VF2ReviveApplySnapshot, clears the pregnancy (+24h) and the babies expected (+28h) that a household slot's
+    earlier villager left: a mother revived comes back not expecting, as in the Virtual Villagers patcher."""
+    import pefile
+    from b200_time_emu import Emu
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_32
+    exe = revive_exe()
+    data = exe.read_bytes()
+    pe = pefile.PE(data=data, fast_load=True)
+    hits = [m.start() for m in STATE_RESET_TAIL.finditer(data)]
+    assert len(hits) == 1, [hex(h) for h in hits]
+    # The function: the nearest place before the tail, after int3 padding, that a direct call (E8 rel32) in the code
+    # leads to (SpawnSpecificPeep calls it). The last 0xCC byte alone is not enough: in some builds' layouts the rel32
+    # of a call inside Reset holds one, and the emulation then starts in the middle of an instruction.
+    text = next(s for s in pe.sections if s.PointerToRawData <= hits[0] < s.PointerToRawData + s.SizeOfRawData)
+    lo, hi = text.PointerToRawData, text.PointerToRawData + text.SizeOfRawData - 4
+    called = set()
+    for m in re.finditer(b"\xE8", data[lo:hi]):
+        target = lo + m.start() + 5 + struct.unpack_from("<i", data, lo + m.start() + 1)[0]
+        if hits[0] - 0x200 <= target < hits[0] and data[target - 1] == 0xCC:
+            called.add(target)
+    assert called, "no call leads to a function just before Reset's tail"
+    start = max(called)
+    ends = [i.address + i.size for i in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0]], start)]
+    assert ends and ends[-1] == hits[0], "Reset's code does not run into its tail"
+    e = Emu(exe, built / "vf2revive_b200.dll")
+    reset = file_to_va(pe, start)
+    for ins in Cs(CS_ARCH_X86, CS_MODE_32).disasm(data[start:hits[0] + 0x40], reset):
+        if ins.mnemonic == "call":                                   # theGameState::Get, GetSecondsFromGameStart
+            e.seam_live(int(ins.op_str, 16), lambda emu: (e.alloc(0x40000), 0))
+        if ins.mnemonic == "ret":
+            break
+    state = e.alloc(0x100, fill=0x77)
+    e.w32(state + 0x24, 500)                                         # the earlier villager's pregnancy
+    e.w32(state + 0x28, 2)                                           # and her babies expected
+    e.call(reset, (100,), ecx=state)
+    assert (e.rs32(state + 0x24), e.rs32(state + 0x28)) == (0, 0)
+    assert (e.rs32(state + 0x08), e.rs32(state + 0x0C), e.rs32(state + 0x10)) == (100, 90, -1)
 
 
 def test_the_rows_record_holds_its_price_and_the_other_dlls_still_resolve():
@@ -838,6 +1131,16 @@ def purchase_world(built, price, candidates, answers, clicks=None):
     e.seam_live(adjust, seam("Adjust", 8))
     e.seam_live(tail[0], seam("gamestate", 0, e.alloc(0x30000)))   # also what the price cheats read
     e.seam_live(tail[1], seam("save", 0, 1))
+
+    def module(emu):
+        # A purchase that did not happen is logged (VF2PurchaseLog) through the executable's own GetModuleHandleW
+        # import: the Family History DLL is not loaded here, so nothing is logged. Left unbound, the call would run
+        # into the import slot's file value (the name's RVA, not code).
+        name = emu.wstr(emu.arg(0)) if emu.arg(0) else ""
+        if name.lower() != "vf2history_b200.dll":
+            raise AssertionError(f"GetModuleHandleW({name!r}) during the Revive purchase")
+        return 0, 4
+    e.bind_exe_imports({"GetModuleHandleW": module})
     e.write(flag, b"\x01")
     block = e.alloc(0x40)
     e.w32(block, 0x56525632)

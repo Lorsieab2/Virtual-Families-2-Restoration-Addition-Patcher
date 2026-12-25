@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_kids_sites as S  # noqa: E402
 import gen_b200_kids_sites as G  # noqa: E402
 
-from b200_time_emu import Emu, EmuError  # noqa: E402
+from b200_time_emu import Emu, EmuError, deep_folder, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESP  # noqa: E402
 
 STRIDE = S.VILLAGER_STRIDE
@@ -75,6 +75,7 @@ class FileSystem:
         self.shut = {}           # key -> opens still refused (None: every one), as another program holding it
         self.shut_error = ERROR_SHARING_VIOLATION
         self.sleeps = []
+        self.short_write = None  # a temporary file's write is cut short to this many bytes (Windows says so, no error)
         self.max_path = None     # MoveFileExA refuses a destination longer than this
 
     def hold(self, path, opens=None, error=ERROR_SHARING_VIOLATION):
@@ -161,6 +162,8 @@ class FileSystem:
         def write_file(e):
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
@@ -219,6 +222,10 @@ class FileSystem:
             "DeleteFileA": delete, "GetLastError": lambda e: (fs.last_error, 0),
             "Sleep": lambda e: (fs.sleeps.append(e.arg(0)), 0)[1:] + (4,),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class KidsWorld:
@@ -1133,6 +1140,43 @@ def scenario_long_path_set_aside(w: KidsWorld):
     assert good != b"damaged again"
 
 
+def scenario_a_short_write_says_so(w: KidsWorld):
+    """A sidecar write Windows cuts short (it says it wrote fewer bytes, and sets no error) is logged as one, never
+    with a stale error left by an earlier call; the sidecar before it is kept and its temporary file goes. Before it
+    the line named whatever GetLastError held after CloseHandle (here an earlier call's ERROR_ACCESS_DENIED)."""
+    from b200_time_emu import last_log
+    w.start_family()
+    w.have_children(10)
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.sidecar_path(1))
+    w.fs.short_write = 40
+    w.fs.last_error = 5                                       # stale: an earlier call's
+    assert w.save(1) == 1 and w.status()["lastSave"] == 3
+    assert not w.fs.exists(w.sidecar_path(1) + ".tmp")
+    assert last_log(w.e, "B200Kids_TestLastLog") == \
+        f"slot 1: the sidecar could not be written (a short write, 40 of {len(before)} bytes)"
+    w.fs.short_write = None
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+
+
+def scenario_deep_save_folder(make):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the sidecar, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (Windows' own answer, ERROR_FILENAME_EXCED_RANGE): no sidecar was ever written and the children past the
+    stock six were lost at the next load, with nothing in the log saying why."""
+    for scenario in (scenario_sidecar_round_trip, scenario_sidecar_follows_backup,
+                     scenario_unreadable_sidecar_is_kept_aside):
+        w = make()
+        w.save_dir = deep_folder(SAVE_DIR)
+        w.fs.mkdirs(w.save_dir)
+        assert len(w.save_path(21)) < 260 < len(w.sidecar_path(1)), (len(w.save_path(21)), len(w.sidecar_path(1)))
+        scenario(w)
+        assert not w.e.too_long, w.e.too_long                 # no ANSI call was ever given a path past its limit
+        moved = [c for c in w.e.long_calls if c[0] == "MoveFileExW"]
+        assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in moved, moved
+
+
 ALL = [
     scenario_six_stock_then_extras,
     scenario_free_slots_cap,
@@ -1143,6 +1187,7 @@ ALL = [
     scenario_six_or_fewer_is_stock,
     scenario_full_house,
     scenario_sidecar_round_trip,
+    scenario_a_short_write_says_so,
     scenario_sidecar_follows_backup,
     scenario_sidecar_other_save_same_family,
     scenario_sidecar_other_family_is_ignored,
@@ -1160,6 +1205,7 @@ FACTORY = [
     scenario_stock_odds_unchanged,
     scenario_dead_babies_still_count,
     scenario_limit_counts_lifetime_births,
+    scenario_deep_save_folder,
 ]
 
 

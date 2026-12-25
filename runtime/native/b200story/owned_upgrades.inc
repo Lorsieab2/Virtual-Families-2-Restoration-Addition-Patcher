@@ -2,8 +2,10 @@
 //
 // The owner (2026-12-03, both Virtual Families patchers): "i want an option to enable and disable anti-spam in the
 // game and any other upgrades". One tick box for every one-time upgrade the family can own: ticked = owned. The
-// boxes open showing what the family owns now; Apply asks first (Yes / No, No the default), listing every change,
-// then has the executable change each one the store's own way. Turning one on here is free.
+// boxes open showing what the family owns now; Apply asks first (Yes / No, No the default), then has the executable
+// change each one the store's own way. Turning one on here is free. Each one turned off is asked about on its own (the
+// owner, Q50): "Remove X? It is not refunded, and you can buy it again later.", and once the game removed it, "X was
+// removed. No refund was issued." The ones turned on share one question listing them.
 //
 // This DLL has no game address: the executable's VF2StoryHost (version 2, work/patch_mobile_furniture_pack.py) reads
 // and changes each upgrade by its store row's item id:
@@ -23,7 +25,7 @@
 #define TRN(text) text   // a text kept in a table: the translations template reads TRN as it reads TRW
 #endif
 
-enum { ID_ST_OWNED = 830 };   // the Story / Cheat Upgrades page's button that opens this window
+enum { ID_ST_OWNED = 835 };   // the Story / Cheat Upgrades page's button that opens this window (830-833: the Looks area)
 enum { ID_OU_FIRST = 840, ID_OU_APPLY = 870, ID_OU_NOTE };
 
 struct OwnedRow {
@@ -64,63 +66,87 @@ static void OwnedAppend(wchar_t *out, int cap, const wchar_t *text) {
     out[n] = 0;
 }
 
-// The Yes / No question: every change, then what cannot be fully undone among them.
+// What cannot be fully undone by turning row i back, under its question; nothing for most rows.
+static void OwnedNote(wchar_t *out, int cap, int i) {
+    if (kOwnedRows[i].item != kOwnedBrokerageItem) return;
+    OwnedAppend(out, cap, L"\n\n");
+    OwnedAppend(out, cap, TRW(L"Not fully undone by turning it back:"));
+    OwnedAppend(out, cap, L"\n    ");
+    OwnedAppend(out, cap, TRW(L"Brokerage Account: each purchase adds 2% to the bank's interest rate, at most 11%, "
+                              L"and it counts as owned above 10%. Turning it on buys it as often as that takes; "
+                              L"turning it off drops the rate to 1%, not back to what it was."));
+}
+
+// The Yes / No question for the upgrades turned on: every one, then what cannot be fully undone among them.
 static void OwnedQuestion(wchar_t *out, int cap, const bool *want, const int *have, const bool *shown) {
     out[0] = 0;
     OwnedAppend(out, cap, TRW(L"Change the upgrades your family owns?"));
-    for (int pass = 0; pass < 2; ++pass) {
-        bool on = pass == 0, any = false;
-        for (int i = 0; i < kOwnedCount; ++i) {
-            if (!shown[i] || want[i] == (have[i] == 1) || want[i] != on) continue;
-            if (!any) {
-                OwnedAppend(out, cap, L"\n\n");
-                OwnedAppend(out, cap, on ? TRW(L"Turn on (free):") : TRW(L"Turn off:"));
-                any = true;
-            }
-            OwnedAppend(out, cap, L"\n    ");
-            OwnedAppend(out, cap, TRW(kOwnedRows[i].name));
-        }
-    }
+    OwnedAppend(out, cap, L"\n\n");
+    OwnedAppend(out, cap, TRW(L"Turn on (free):"));
     for (int i = 0; i < kOwnedCount; ++i) {
-        if (!shown[i] || want[i] == (have[i] == 1) || kOwnedRows[i].item != kOwnedBrokerageItem) continue;
-        OwnedAppend(out, cap, L"\n\n");
-        OwnedAppend(out, cap, TRW(L"Not fully undone by turning it back:"));
+        if (!shown[i] || have[i] != 0 || !want[i]) continue;
         OwnedAppend(out, cap, L"\n    ");
-        OwnedAppend(out, cap, TRW(L"Brokerage Account: each purchase adds 2% to the bank's interest rate, at most 11%, "
-                                  L"and it counts as owned above 10%. Turning it on buys it as often as that takes; "
-                                  L"turning it off drops the rate to 1%, not back to what it was."));
+        OwnedAppend(out, cap, TRW(kOwnedRows[i].name));
     }
+    for (int i = 0; i < kOwnedCount; ++i)
+        if (shown[i] && have[i] == 0 && want[i]) OwnedNote(out, cap, i);
     OwnedAppend(out, cap, L"\n\n");
     OwnedAppend(out, cap, TRW(L"Yes changes them now. No changes nothing."));
+}
+
+// The Yes / No question for row i turned off (the owner, Q50), its name as the window shows it; its note under it.
+static void OwnedRemoveQuestion(wchar_t *out, int cap, int i) {
+    const wchar_t *args[1] = { TRW(kOwnedRows[i].name) };
+    FormatW(out, cap, TRW(L"Remove %s? It is not refunded, and you can buy it again later."), args, 1);
+    OwnedNote(out, cap, i);
 }
 
 static int OwnedAskBox(HWND owner, const wchar_t *text) {
     return MessageBoxW(owner, text, TRW(L"Owned Upgrades"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
 }
 
-// Apply: nothing is changed unless the player answers Yes. Answers the number of upgrades changed.
+// Apply: nothing is changed unless the player answers Yes. Each upgrade turned off first, one question each, and
+// after the game removed it, its result; then one question for those turned on. Answers the number of upgrades changed.
 static int OwnedApply(HWND dlg, const bool *want, const bool *shown, int (*ask)(HWND, const wchar_t *)) {
     int have[sizeof kOwnedRows / sizeof kOwnedRows[0]];
-    bool any = false;
+    bool any = false, anyOn = false;
     for (int i = 0; i < kOwnedCount; ++i) {
         have[i] = shown[i] ? gHost->owned(kOwnedRows[i].item) : -1;
         if (shown[i] && have[i] >= 0 && want[i] != (have[i] == 1)) any = true;
+        if (shown[i] && have[i] == 0 && want[i]) anyOn = true;
     }
     if (!any) { Message(dlg, TRW(L"Nothing to change: every box already shows what your family owns.")); return 0; }
     static wchar_t text[8192];
-    OwnedQuestion(text, 8192, want, have, shown);
-    if (ask(dlg, text) != IDYES) return 0;
     int changed = 0;
     static wchar_t failed[2048];
     failed[0] = 0;
     for (int i = 0; i < kOwnedCount; ++i) {
-        if (!shown[i] || have[i] < 0 || want[i] == (have[i] == 1)) continue;
-        int now = gHost->setOwned(kOwnedRows[i].item, want[i] ? 1 : 0);
-        if (now >= 0 && (now == 1) == want[i]) {
+        if (!shown[i] || have[i] != 1 || want[i]) continue;
+        OwnedRemoveQuestion(text, 8192, i);
+        if (ask(dlg, text) != IDYES) continue;
+        int now = gHost->setOwned(kOwnedRows[i].item, 0);
+        if (now == 0) {
             ++changed;
+            const wchar_t *args[1] = { TRW(kOwnedRows[i].name) };
+            FormatW(text, 8192, TRW(L"%s was removed. No refund was issued."), args, 1);
+            Message(dlg, text);
         } else {
             OwnedAppend(failed, 2048, L"\n    ");
             OwnedAppend(failed, 2048, TRW(kOwnedRows[i].name));
+        }
+    }
+    if (anyOn) {
+        OwnedQuestion(text, 8192, want, have, shown);
+        if (ask(dlg, text) == IDYES) {
+            for (int i = 0; i < kOwnedCount; ++i) {
+                if (!shown[i] || have[i] != 0 || !want[i]) continue;
+                if (gHost->setOwned(kOwnedRows[i].item, 1) == 1) {
+                    ++changed;
+                } else {
+                    OwnedAppend(failed, 2048, L"\n    ");
+                    OwnedAppend(failed, 2048, TRW(kOwnedRows[i].name));
+                }
+            }
         }
     }
     if (failed[0]) {
@@ -151,6 +177,7 @@ static INT_PTR CALLBACK OwnedProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             ShowWindow(GetDlgItem(dlg, ID_OU_FIRST + i), gOwnedShown[i] ? SW_SHOW : SW_HIDE);
         }
         OwnedShowTicks(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_COMMAND:

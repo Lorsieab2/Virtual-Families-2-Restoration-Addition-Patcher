@@ -48,11 +48,11 @@ def test_the_patch_data_is_well_formed():
     data = ts.patch_data()
     ids = [r["id"] for r in data["table"]]
     # the B209 records (the texts the generated code used to copy or draw itself) are the last ids
-    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1017
+    assert len(ids) == len(set(ids)) and min(ids) > data["original_ids_to"] - 100 and max(ids) == 0x1041
     assert all(r["key"] and r["source"] for r in data["table"])
     assert [r["id"] for r in data["table"] if not r["english"]] == [3779, 3780]     # empty in the game: not in a template
     assert {r["id"] for r in data["changed"]} == {5, 17, 44, 45, 46, 47, 134, 401, 403, 1157}
-    assert len(data["table"]) == 1455
+    assert len(data["table"]) == 1497
     by_id = {r["id"]: r for r in data["table"]}
     # Story / Cheat Upgrades (after B211): its Special Upgrades row's two lines, the newest records
     assert [(by_id[i]["key"], by_id[i]["source"]) for i in (0x100F, 0x1010)] == [
@@ -88,14 +88,15 @@ def test_the_patch_data_is_well_formed():
     # the Time Controls dialog's texts, the Custom Events list and popups' (customevents.: its "Close" is shared with
     # Time Controls, and the tool names a shared text by the first DLL folder it reads), the Story / Cheat Upgrades
     # page's (story.: its "Close" and its message boxes' title are Custom Events'), and (B209) the original game's own
-    # words its code hands over itself, and (picture kit 7.1) the patcher's own Upscaling tab preview
+    # words its code hands over itself, and (picture kit 7.1) the patcher's own Upscaling tab preview, and the Save
+    # Folder window's Copy Everything Here Now (save_folder.)
     assert data["literals"] and all(r["name"].startswith(("time.", "customevents.", "story.", "game.", "ball.", "upgrades.",
-                                                     "layers.", "preview."))
+                                                     "layers.", "preview.", "save_folder."))
                                     for r in data["literals"])
     assert {r["name"] for r in data["literals"] if r["name"].startswith("customevents.")} >= {
         "customevents.close", "customevents.play_this_event", "customevents.someone"}
     story = {r["name"]: r for r in data["literals"] if r["name"].startswith("story.")}
-    assert {"story.set_these_values_for_s", "story.recommended_to_make_a_backup_of_the_save",
+    assert {"story.set_these_values_for_s",
             "story.story_cheat_upgrades_do_at_your_own_risk", "story.pick_an_event_free"} <= set(story)
     assert all(r["wide"] for r in story.values())
     assert story["story.set_these_values_for_s"]["is_format"] is True
@@ -167,21 +168,24 @@ ALLOWED_FILE_TEXT = (
     r"^slot %u: ",                                               # the rest of a Log() call on a later line
     r"^en-us$",                                                  # DirectWrite's locale name (colour emoji), never shown
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
-    r"^VF2CE$", r"^\{(name|family|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
+    r"^VF2CE$", r"^\{(name|family|spouse|chosen|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
+    r"^([A-Z][a-z]+,)+$",                                        # {chosen}'s lists: the game's own first names
     r"^\{(DESTINATION|SOUVENIR)\}$", r"^ \{name\}$",            # More Events 2's mixers: the places filled in
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^Sharp Picture$",                                          # "Sharp Picture.ini"'s section (the picture kit's)
+    r"^Virtual Families 2 Patcher Data$",                        # the patcher's data folder (the time skip's file)
+    r"^, then $",                          # a Custom Event record's "Choice:" between two pages (the log is English)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
 # (CeLogAdd, HistoryLogValues, SkipHistory...: lines for the Family History log, which stays English: never shown in
 # the game)
 # (LogPurchase / LogAscii / LOG_TEXT: the Family History log's purchase records, English by design)
-LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|HistoryLogValues|SkipHistory\w*|"
+LOG_LINE = re.compile(r"\b(Log|log_add|log_refused|TR_CHECK|LogLine|CeLogAdd|CeLogPrepend|CeChoiceAdd|HistoryLogValues|SkipHistory\w*|"
                       r"LogPurchase|LogAscii|LOG_TEXT)\s*\(")
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"
-                       r"MeHistory|StoryHistory|Export)\s*\(")   # the last three: a companion DLL export, by name
+                       r"MeHistory|StoryHistory|Export|CeGenderProc|gCeLook)\s*\(")   # the last five: a companion DLL export, by name
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family
@@ -192,6 +196,9 @@ NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\
 # English (as the original writer's); its harness is a test stand-in, never shipped.
 ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b200lastnames.cpp", "b200gamelog.cpp",
                  "game_log_harness.cpp",
+                 # Custom Save Folder: the Virtual Villagers patcher's companion, copied byte for byte (it is never
+                 # edited here); its words are its own log and its one notice, as in that patcher
+                 "vvfp_save_folder.c",
                  "family_stats_harness.cpp",
                  # the Revive harness's stand-in Skin Tones DLL (never shipped): its tone names are the test's own
                  "skin_standin.cpp",
@@ -211,7 +218,13 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "b200gender.cpp", "b200origlook.cpp", "b200headlook.cpp",
                  # Free Placement shows no text: its literals are its log file's name, its log lines and the
                  # companions' export names
-                 "b200freeplace.cpp"}
+                 "b200freeplace.cpp",
+                 # Number Duplicate Names Automatically shows no text: its literal is its file's header; its harness
+                 # (never shipped) prints its checks' own lines and the names it numbers
+                 "b200numbers.cpp", "numbers_harness.cpp",
+                 # HD Graphics' unit harness (the Virtual Villagers patcher's, byte for byte; never shipped): its
+                 # checks' own lines
+                 "hd_unit_harness.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
@@ -314,8 +327,9 @@ def test_the_reader_finds_the_table_in_a_patched_game():
     # Pick an Event: to 0x100B; Custom Events: to 0x100E; Story / Cheat Upgrades: to 0x1010; Set Age to 18 (B212): to 0x1013;
     # the in-game event popup (#611): its writable title and words rows 0x1014 and 0x1015 (never translated, so they are
     # not in vf2_patch_strings.json); Pick an Event's Windows dialog (after B212): its Cancel and notes 0x1014..0x1017,
-    # the popup's rows then 0x1018 and 0x1019
-    assert len(table) >= 3557 and max(table) <= 0x1019
+    # the popup's rows then 0x1018 and 0x1019; Pick an Event's override, questions and needs sentences (area 1, after
+    # B212): 0x1018..0x1041, the popup's rows then 0x1042 and 0x1043
+    assert len(table) >= 3557 and max(table) <= 0x1043
     assert table[113][1] == b"Try Again" and table[5][1] == b"{name} sees their adorable pet."
 
 

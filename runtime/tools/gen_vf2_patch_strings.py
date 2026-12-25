@@ -14,7 +14,8 @@ the ones a companion DLL uses as printf formats.
   executable code (LITERALS below). The DLL asks vf2tr_b200.dll for each by its English (B200Tr_TextW / B200Tr_TextA).
   And the original game's own words its code hands over itself, not as table records (GAME_WORDS below): vf2tr_b200.dll
   points the game's code at their translation (runtime/native/b200tr/b200tr_game_words.h). And the patcher window's
-  own words a translation can give: the picture kit's preview (preview_word_rows below).
+  own words a translation can give: the picture kit's preview (preview_word_rows below) and the Save Folder window's
+  Copy Everything Here Now (save_folder_word_rows below).
 
 The tool reads the tables with src/vf2_translation_strings.read_table, the very reader the Translations window uses.
 It also writes runtime/native/b200tr/b200tr_patch_formats.h: the hashes of the texts a DLL fills with %s places (the DLL
@@ -133,11 +134,30 @@ def preview_word_rows() -> list[dict]:
     return out
 
 
+# The Save Folder window's words a translation can give (src/vf2_save_folder_window.py label(), through
+# vf2_translations.patcher_text): its Copy Everything Here Now button (the owner, 2026-12-12).
+SAVE_FOLDER_WHERE = ("the patcher's Tools tab: the Save Folder window (a button: copy every file this copy keeps from "
+                     "its earlier save folder into the one in use, again)")
+
+
+def save_folder_word_rows() -> list[dict]:
+    """The Save Folder window's translatable words (vf2_save_folder_window.COPY_NOW) as `literals` rows."""
+    import vf2_save_folder_window as window
+    out = []
+    for name, english in ((window.COPY_NOW_NAME, window.COPY_NOW),):
+        room = min(WIDE_MAX, max(WIDE_MIN, 3 * len(english.encode("utf-8"))))
+        out.append({"name": name, "english": english, "wide": True, "where": SAVE_FOLDER_WHERE,
+                    "note": f"the patcher's own window, at most {room} letters", "max_length": room,
+                    "is_format": None})
+    return out
+
+
 def literal_rows() -> list[dict]:
-    """Every `literals` row, sorted by name: the DLLs' marked texts, LITERALS, GAME_WORDS and the preview's words."""
+    """Every `literals` row, sorted by name: the DLLs' marked texts, LITERALS, GAME_WORDS, the preview's words and the
+    Save Folder window's."""
     literals = marked_texts() + [
         {"name": n, "english": e, "wide": False, "where": w, "note": note, "max_length": m, "is_format": None}
-        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows() + preview_word_rows()
+        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows() + preview_word_rows() + save_folder_word_rows()
     return sorted(literals, key=lambda r: r["name"])
 
 
@@ -159,7 +179,7 @@ SOURCES = (
     (r"OutfitBody", "Outfits"), (r"Hairstyle", "Hairstyles"), (r"CheatUpgrade", "Cheat Upgrades"),
     (r"CustomAchievement", "Patcher Achievements"), (r"MobileRenovation", "Mobile Renovations"),
     (r"^eEvent", "Island Events"), (r"Removable", "Special Upgrades"), (r"VF2|Lounger", "Behavior Patches"),
-    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
+    (r"^eString_Revive", "Revive"), (r"^eString_PickEvent|^eString_PickNeeds", "Pick an Event"), (r"^eString_CustomEvents", "Custom Events"),
     (r"^eString_Story", "Story / Cheat Upgrades"),
     (r"^eString_SetAge18", "Cheat Upgrades"),
     (r"Gnome|Ornament|Wreath|Christmas|Candle|Candy|Dreidel|Eggnog|Angel|Poster|Painting|Menorah|Snow|Santa|Stocking",

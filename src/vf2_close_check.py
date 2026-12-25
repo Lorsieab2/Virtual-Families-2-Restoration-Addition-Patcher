@@ -38,7 +38,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import vf2_log_tools as log_tools  # noqa: E402
+import vf2_long_paths as lp  # noqa: E402
 import vf2_save_backup as save_backup  # noqa: E402
+import vf2_save_folder as save_folder_resolver  # noqa: E402
 
 TITLE = "Virtual Families 2 Restoration/Addition Patcher"
 SETTING = "Check logs automatically"
@@ -50,12 +52,12 @@ SLACK_SECONDS = 5.0
 
 
 def save_folder_for(exe: Path, documents: Path | None = None) -> Path | None:
-    """Where the game at ``exe`` saves: Documents\\LDW\\<its file name cut at the first dot> (the game's MakePath)."""
-    documents = documents if documents is not None else save_backup.documents_folder()
-    if documents is None:
+    """Where the game at ``exe`` saves: <Documents, or the save root picked for this copy>\\LDW\\<its file name cut at
+    the first dot> (the game's MakePath; vf2_save_folder)."""
+    if not save_folder_resolver.exe_stem(exe):
         return None
-    name = save_backup.exe_save_folder_name(Path(exe).name)
-    return documents / "LDW" / name if name else None
+    documents = documents if documents is not None else save_backup.documents_folder()
+    return save_folder_resolver.save_folder_for(exe, documents)
 
 
 def wait_for_exit(pid: int) -> None:
@@ -85,7 +87,7 @@ def played_slots(folder: Path, since: float) -> list[int]:
     out = []
     for slot in log_tools.SLOTS:
         try:
-            changed = log_tools.save_path(folder, slot).stat().st_mtime
+            changed = lp.long_path(log_tools.save_path(folder, slot)).stat().st_mtime
         except OSError:
             continue
         if changed >= since - SLACK_SECONDS:
@@ -99,9 +101,10 @@ def family_label(result: log_tools.CheckResult) -> str:
 
 def fixes(result: log_tools.CheckResult) -> list:
     """What the close-time check asks about: the repairs of something wrong. The additions of what older records lack
-    (Give last names to everyone in the family tree) are never asked about here: they are offered only in Repair Saves
-    & Logs, where the player ticks them."""
-    return [fix for fix in result.repairs if not fix.addition]
+    (Give last names to everyone in the family tree) and the renames (Restore names the Details screen cut short, Number
+    duplicate names) are never asked about here: they are offered only in Repair Saves & Logs, where the player sees
+    the list and ticks them."""
+    return [fix for fix in result.repairs if not fix.addition and not fix.renames]
 
 
 def prompt_text(result: log_tools.CheckResult) -> str:
@@ -143,22 +146,20 @@ def build_prompt(root, text: str):
     is "repair" or "not now"; closing the window is Not now."""
     import tkinter as tk
     from tkinter import ttk
+
+    import scroll_both
+    from vf2_scrollbars import open_page_window, window_page
     window = tk.Toplevel(root)
     window.title(TITLE)
     apply_window_icon(window)
     window.attributes("-topmost", True)
-    window.resizable(False, True)
     answer = tk.StringVar(master=window, value="")
-    frame = ttk.Frame(window, padding=12)
-    frame.pack(fill="both", expand=True)
-    body = ttk.Frame(frame)
-    body.pack(fill="both", expand=True)
+    # The window's page, both scroll bars always shown, and resizable (the owner, 2026-12-12); the text has its own.
+    frame = window_page(window, padding=12)
     rows = min(24, max(8, text.count("\n") + 4))
-    box = tk.Text(body, wrap="word", width=80, height=rows, relief="flat", background=window.cget("background"))
-    scrollbar = ttk.Scrollbar(body, orient="vertical", command=box.yview)
-    box.configure(yscrollcommand=scrollbar.set)
-    scrollbar.pack(side="right", fill="y")
-    box.pack(side="left", fill="both", expand=True)
+    body, box = scroll_both.scrolled(frame, tk.Text, wrap="word", width=80, height=rows, relief="flat",
+                                     background=window.cget("background"))
+    body.pack(fill="both", expand=True)
     box.insert("1.0", text)
     box.configure(state="disabled")
     buttons = ttk.Frame(frame)
@@ -175,6 +176,7 @@ def build_prompt(root, text: str):
     window.protocol("WM_DELETE_WINDOW", lambda: choose("not now"))
     window.bind("<Escape>", lambda _e: choose("not now"))
     window._vf2_text = box  # type: ignore[attr-defined]
+    open_page_window(window, frame)
     return window, answer, repair, later
 
 
@@ -247,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     since = time.time()
     folder = save_folder_for(Path(args.exe))
     wait_for_exit(args.pid)
-    if folder is None or not folder.is_dir():
+    if folder is None or not lp.long_path(folder).is_dir():
         return 0
     check_after_close(folder, since)
     return 0

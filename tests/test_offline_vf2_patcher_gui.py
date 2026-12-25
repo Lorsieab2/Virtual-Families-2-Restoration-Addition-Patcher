@@ -664,34 +664,32 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
         self.assertNotIn("Please wait", self.app.status_var.get())
 
     def _capture_after(self):
-        """Collect what the worker hands back via root.after().
+        """Watch for the run's end.
 
-        _run_worker finishes by posting _finish_worker with root.after(0),
-        which only runs inside a live mainloop. These tests never call
-        mainloop() -- doing so would block the runner -- so the callback is
-        captured and invoked directly. That still exercises the real
-        _finish_worker; only Tk's delivery is stood in for.
+        _run_worker's worker never calls Tk: it puts its lines and its end in
+        the app's queue (_worker_inbox), and the main thread empties it every
+        WORKER_POLL_MS from a root.after() timer (_drain_worker_inbox). These
+        tests never call mainloop() -- doing so would block the runner -- so
+        _drain runs Tk's timers with root.update(). That still exercises the
+        real _drain_worker_inbox and _finish_worker.
         """
-        posted = []
-        original = self.root.after
+        finished = []
+        original = self.app._finish_worker
 
-        def spy(delay, callback=None, *args):
-            if callback is not None and delay == 0:
-                posted.append(lambda: callback(*args))
-                return "after#test"
-            return original(delay, callback, *args)
+        def spy(*args, **kwargs):
+            finished.append(args)
+            return original(*args, **kwargs)
 
-        self.root.after = spy
-        return posted
+        self.app._finish_worker = spy
+        return finished
 
-    def _drain(self, posted, timeout=5.0):
-        """Run whatever the worker posted, once it has posted it."""
+    def _drain(self, finished, timeout=5.0):
+        """Run the main thread's side until the worker's end was handled."""
         deadline = time.monotonic() + timeout
-        while not posted and time.monotonic() < deadline:
+        while not finished and time.monotonic() < deadline:
+            self.root.update()
             time.sleep(0.01)
-        self.assertTrue(posted, "the worker never posted its completion")
-        while posted:
-            posted.pop(0)()
+        self.assertTrue(finished, "the worker never handed back its end")
 
     def test_patching_shows_the_wait_popup_too_not_only_loading(self):
         """The owner asked for the popup while PATCHING, not only loading.
@@ -868,8 +866,9 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
             # an unbound protocol would close the window on the X.
             self.assertTrue(wait.protocol("WM_DELETE_WINDOW"),
                             "no close handler bound, so the X would destroy it")
-            self.assertFalse(wait.resizable()[0])
-            self.assertFalse(wait.resizable()[1])
+            # Resizable, with both scroll bars (the owner, 2026-12-12: every window).
+            self.assertTrue(wait.resizable()[0])
+            self.assertTrue(wait.resizable()[1])
         finally:
             wait.close()
 
@@ -1548,16 +1547,49 @@ class ExperimentalSectionAndPageHeightTests(unittest.TestCase):
             if has_button:
                 line = ("IMPORTANT: Before patching, please check Settings beside this patch's name to "
                         f"{gui.SETTINGS_IMPORTANT_ENDINGS[setting_id]}.")
-                self.assertTrue(description.startswith(f"{line} {setting_id} - "), description)
+                warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+                after = f"{warning} " if warning else ""
+                self.assertTrue(description.startswith(f"{line} {after}{setting_id} - "), description)
                 self.assertEqual(texts[0].tag_names("1.0"), ("important",))
                 self.assertEqual(str(texts[0].tag_cget("important", "foreground")), "#c00000")
-                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1} chars"), ("normal",))
+                self.assertEqual(texts[0].tag_names(f"1.0 + {len(line) + 1 + len(after)} chars"), ("normal",))
             else:
                 self.assertFalse(description.startswith("IMPORTANT:"), description)
         # (this table has no slider records, so its slider rows have no Settings... button here)
         self.assertEqual(with_button, {gui.CONTENT_FILTERS_SETTING_ID, gui.CUSTOM_EVENTS_SETTING_ID,
                                        gui.SKIN_TONES_SETTING_ID,
                                        gui.MORE_EVENTS_SETTING_ID})
+
+    def test_picked_and_custom_event_rows_start_with_the_red_warning(self):
+        """The Virtual Villagers Fun Patcher's red warnings on its Pick Island Event / Custom Island Events row
+        (src/vv_fun_patcher_gui.py, the owner's words of 2026-11-15), adapted (the area 1 spec, 2026-12-11): Pick an
+        Event's row says what the override can do, Custom Events' row that player-made events may hold sensitive
+        subjects. Bold and red, before the row's own words; no other row has one."""
+        import tkinter as tk
+
+        self.assertEqual(set(gui.SETTINGS_ROW_WARNINGS), {"pick_an_event", gui.CUSTOM_EVENTS_SETTING_ID})
+        self.assertEqual(gui.setting_warning_line("prices_slider"), "")
+        found = set()
+        for item in self.app.settings_inner.winfo_children():
+            checks = [c.cget("text") for c in item.winfo_children() if c.winfo_class() == "TCheckbutton"]
+            texts = [c for c in item.winfo_children() if isinstance(c, tk.Text)]
+            if not checks or not texts:
+                continue
+            setting_id = next(row["id"] for row in self.rows if row["label"] == checks[0])
+            description = texts[0].get("1.0", "end-1c")
+            warning = gui.SETTINGS_ROW_WARNINGS.get(setting_id)
+            if not warning:
+                for other in gui.SETTINGS_ROW_WARNINGS.values():
+                    self.assertNotIn(other, description)
+                continue
+            found.add(setting_id)
+            at = description.index(warning)
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at} chars"), ("important",))
+            self.assertEqual(texts[0].tag_names(f"1.0 + {at + len(warning) - 1} chars"), ("important",))
+            self.assertTrue(description[at + len(warning):].startswith(f" {setting_id} - "), description)
+        self.assertEqual(found, set(gui.SETTINGS_ROW_WARNINGS) & {row["id"] for row in self.rows})
+        self.assertIn("pick_an_event", found)
+        self.assertIn("override", gui.SETTINGS_ROW_WARNINGS["pick_an_event"])
 
     def _show_offscreen(self, size="1000x1400"):
         # Mapped far off every screen and see-through: the test never takes the player's screen.
@@ -1675,6 +1707,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
             "no_ai_icons": ("core_executable", "cheat_upgrades"),
             "ai_generated_bathroom2_renovations": ("core_executable", "mobile_renovations"),
             "invisible_furniture_transparent_graphics": ("invisible_furniture_visible_graphics",),
+            # Random Events Scale With Money: the Family History DLL loads its DLL (the exporter's own requires)
+            "events_scale_with_money": tuple(r for r in exporter.MONEY_EVENTS_REQUIRES if r != "events_scale_with_money"),
         }
         records = [asset("Virtual Families 2.exe", "core_executable")]
         for row in cls.rows:
@@ -1720,10 +1754,15 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
                                              "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
-                                             "more_events", "every_event_can_happen",
+                                             "more_events", "every_event_can_happen", "family_event_packs",
+                                             # off by default and in Owner's Defaults, as VV's STORED row (Q55)
+                                             "events_scale_with_money",
                                              "learning_skills_never_fails",
                                              # off by default, on in Owner's Defaults, as the Virtual Villagers patcher's Revive
-                                             "revive"} - self.SLIDERS
+                                             "revive",
+                                             # off by default, on in Owner's Defaults and Select All (the owner,
+                                             # 2026-12-17: "Off by default")
+                                             "number_names_automatically"} - self.SLIDERS
         self.assertEqual(self.ticked(), expected)
         # No AI Icons only reskins Cheat Upgrades rows: it waits for Cheat Upgrades and comes back with it.
         self.app.setting_vars["cheat_upgrades"].set(True)
@@ -1742,7 +1781,9 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         # Learning Skills Never Fails is off there too, as in the Virtual Villagers patcher (owner, 2026-12-03)
         # Sharp Full Screen Picture (AI 4K Filter) is on there (owner, 2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter."); Big Game
         # Window (Fix Vanilla Game Bugs) too
-        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails"}
+        # Random Events Scale With Money is off there too, as VV's STORED row (the main PC, 2026-12-15, Q55)
+        owners = self.ids - {"up_to_28_children", "use_unicode_font", "content_filters", "learning_skills_never_fails",
+                             "events_scale_with_money"}
         self.assertEqual(self.ticked(), owners)
         self.assertIn("sharp_picture", self.ticked())
         self.assertIn("fix_vanilla_game_bugs", self.ticked())
@@ -1751,6 +1792,20 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                          "render_unicode_in_game_fonts"}:
             self.assertIn(setting_id, self.ticked())
         self.assertEqual(gui.owners_default_selection(self.app.settings), owners)
+        self.assertIn("number_names_automatically", self.ticked())   # off by default, on here (owner, 2026-12-17)
+
+    def test_random_events_scale_with_money_needs_the_family_history_log(self):
+        # the same both-ways closure as every row whose records require another (No AI Icons and Cheat Upgrades)
+        self.app.clear_all_settings()
+        self.root.update()
+        self.app.setting_vars["events_scale_with_money"].set(True)
+        self.root.update()
+        self.assertTrue(self.app.setting_vars["family_history"].get())
+        self.app.setting_vars["family_history"].set(False)
+        self.root.update()
+        self.assertFalse(self.app.setting_vars["events_scale_with_money"].get())
+        self.app.select_default_settings()
+        self.root.update()
 
     def test_select_all_leaves_experimental_off_and_deselect_all_clears(self):
         self.app.select_all_settings()
@@ -1764,6 +1819,8 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
                                                                    "content_notes", "content_filters"}
                          - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
         self.assertIn("learning_skills_never_fails", self.ticked())
+        self.assertIn("events_scale_with_money", self.ticked())   # off in both defaults, ticked by Select All (Q55)
+        self.assertIn("number_names_automatically", self.ticked())   # off by default, ticked by Select All (2026-12-17)
         self.app.clear_all_settings()
         self.root.update()
         self.assertEqual(self.ticked(), set())
@@ -1771,6 +1828,50 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.setting_vars["cheat_upgrades"].set(True)
         self.root.update()
         self.assertEqual(self.ticked(), {"cheat_upgrades"})
+
+    def test_enable_all_main_patches_never_ticks_cheat_upgrades(self):
+        # A Main row that needs an Optional row: Change Sex and Gender Presentation's shape when the owner put it
+        # under Main Patches (2026-12-13, #29), before #28 made it need only Fix Vanilla Game Bugs. Enable All Main
+        # Patches leaves such a row off, with a Run Log line, rather than turning a cheat on; with Cheat Upgrades
+        # ticked it ticks it. Ticking the row itself still ticks Cheat Upgrades.
+        exporter_rows = {row["id"]: row for row in self.rows}
+        self.assertEqual(exporter_rows["change_sex_and_gender"]["category"], "main")
+        self.assertEqual(exporter_rows["cheat_upgrades"]["category"], "optional")
+        before = self.app.setting_prerequisites.get("change_sex_and_gender", frozenset())
+        # its records' shape before #28: core_executable and cheat_upgrades
+        self.app.setting_prerequisites["change_sex_and_gender"] = frozenset({"core_executable", "cheat_upgrades"})
+        try:
+            main = set(gui.setting_ids_for_category(self.app.settings, "main"))
+            self.assertIn("change_sex_and_gender", main)
+            self.app.clear_all_settings()
+            self.app.log_text.configure(state="normal")
+            self.app.log_text.delete("1.0", "end")
+            self.app.select_category_settings("main")
+            self.root.update()
+            self.assertNotIn("cheat_upgrades", self.ticked())
+            self.assertNotIn("change_sex_and_gender", self.ticked())
+            self.assertEqual(self.ticked(), main - {"change_sex_and_gender"})
+            self.assertIn("Enable All Main Patches: left Change Sex and Gender Presentation off; it needs Cheat "
+                          "Upgrades (Optional Patches), which this button does not tick.",
+                          self.app.log_text.get("1.0", "end"))
+            self.app.setting_vars["cheat_upgrades"].set(True)
+            self.root.update()
+            self.app.select_category_settings("main")
+            self.root.update()
+            self.assertIn("change_sex_and_gender", self.ticked())
+            # Enable all Optional Content is unchanged: it ticks what its rows need, from any section.
+            self.app.clear_all_settings()
+            self.app.select_category_settings("optional")
+            self.root.update()
+            self.assertTrue({"no_ai_icons", "cheat_upgrades", "core_executable"} <= self.ticked())
+            # The row's own tick ticks what it needs.
+            self.app.clear_all_settings()
+            self.app.setting_vars["change_sex_and_gender"].set(True)
+            self.root.update()
+            self.assertTrue({"change_sex_and_gender", "cheat_upgrades"} <= self.ticked())
+        finally:
+            self.app.setting_prerequisites["change_sex_and_gender"] = before
+            self.app.clear_all_settings()
 
     def test_the_selection_window_searches_ticks_and_unticks(self):
         self.app.clear_all_settings()

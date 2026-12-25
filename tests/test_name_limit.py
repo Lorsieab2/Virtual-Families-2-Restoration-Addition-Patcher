@@ -366,6 +366,16 @@ class NamesWorld(DrawWorld):
             "MoveFileExA": self._move, "DeleteFileA": self._delete, "CreateDirectoryA": lambda em: (1, 8),
             "CloseHandle": self._close,
         })
+        # CreateFileW is the glyph files' (DrawWorld); a long form ("\\?\", long_path.h: a Names file past MAX_PATH)
+        # is the folder's, answered by the ANSI seam above as the emulator's other wide twins are
+        glyphs = e.imports["CreateFileW"]
+        e.imports["CreateFileW"] = lambda em: (em._wide_to_ansi("CreateFileW") if em.wstr(em.arg(0)).startswith("\\\\?\\")
+                                               else glyphs(em))
+        # the one native router's questions (runtime/native/common/save_layout.h) over the same folder
+        from b200_time_emu import find_first_file_seams
+        e.imports.update(find_first_file_seams(
+            lambda p: "file" if p in self.fs else "folder" if any(k.startswith(p + "\\") for k in self.fs) else None,
+            lambda code: setattr(e, "last_error", code)))
         # SetCanEdit's allocator and free: the game's operator new[] (with guard bytes after) and delete
         _va, targets = _locate(exe_path, "ldwTextControl", S.SET_CAN_EDIT)
         self.buffers = []
@@ -708,6 +718,52 @@ def test_a_short_form_opens_as_the_whole_name_and_survives_a_restart(world):
     assert w.text(impl) == short                                   # a damaged file: the short form shows
 
 
+def test_a_deep_save_folder_keeps_the_names_file(world):
+    """A save folder (with a cp1252 letter in it, as the game's ANSI path has it) so deep that the game's save path
+    stays under MAX_PATH but the slot's Names file and its temporary file are past it (260): the file is written whole
+    (its temporary file moved over it with REPLACE_EXISTING | WRITE_THROUGH) and read again after a restart by its
+    long form (runtime/native/common/long_path.h), the folder converted from the ANSI code page. Before it the ANSI
+    calls failed past MAX_PATH: the whole name was never kept, and only its short form showed after a restart."""
+    from b200_time_emu import deep_folder
+    w, _fonts = world
+    e = w.e
+    folder = deep_folder("C:\\Saves\\Familles r\u00e9unies", 210)
+    names = f"{folder}\\Virtual Families 2 Patcher Data\\Names\\Virtual Families 21.ldw.txt"
+    assert len(folder + "\\Virtual Families 21.ldw") < 260 < len(names)
+    saved = w.paths[1]
+    p = e.alloc(512)
+    e.write(p, f"{folder}\\Virtual Families 21.ldw".encode("cp1252") + b"\0")
+    w.paths[1] = p
+    try:
+        w.forget()
+        w.fs.clear()
+        e.long_calls.clear()
+        e.too_long.clear()
+        flags = []
+        move = e.imports["MoveFileExA"]
+        e.imports["MoveFileExA"] = lambda em: (flags.append(em.arg(2)), move(em))[1]
+        whole = "Maximilianus Fitzgerald the Third"
+        ctl, _impl = _typed_box(w, 8, whole)
+        out = e.alloc(0x20, fill=0)
+        e.call(w.s["GET_TEXT"], (out, 0x13), ecx=ctl)
+        short = e.read(out, 0x13).split(b"\0")[0]
+        assert list(w.fs) == [names], list(w.fs)
+        assert N.parse(w.fs[names])[0].full == whole
+        moves = [c for c in e.long_calls if c[0] == "MoveFileExW"]
+        assert moves == [("MoveFileExW", names + ".tmp", names)], e.long_calls
+        assert flags == [0x9], "REPLACE_EXISTING | WRITE_THROUGH"
+        w.forget()                                                     # the game started again: the file is read
+        ctl, impl = w.box(w.returns[7], 0x12)
+        w.set_text(impl, short)
+        assert w.text(impl) == T.encode(whole)
+        assert ("CreateFileW", names) in e.long_calls and not e.too_long, e.too_long
+    finally:
+        w.paths[1] = saved
+        e.imports["MoveFileExA"] = w._move
+        w.forget()
+        w.fs.clear()
+
+
 def _file(w, slot=1):
     return w.fs.get(f"{SAVES}Virtual Families 2 Patcher Data\\Names\\Virtual Families 2{slot}.ldw.txt")
 
@@ -975,7 +1031,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     w.forget()
     widest = max(font.stock_rect(b)[2] - font.stock_rect(b)[0] for b in range(0x20, 0x7F))
     room = 18 * (widest + font.kerning) - font.kerning
-    for text in (short, f"{short} and Zoë", f"Baby of {short}"):
+    # an added event's words hold the stored name ({name}, {spouse}): its whole name is drawn there once
+    for text in (short, f"{short} and Zoë", f"Baby of {short}", f"Ann and {short} renew their vows."):
         drawn = text.replace(short, _fit(font, whole, room))
         game = w.draw(fname, T.encode(text))
         mine = []
@@ -990,6 +1047,8 @@ def test_short_forms_draw_as_whole_names(world, fname):
     got = e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 1))
     assert e.cstr(got).encode("latin-1") == T.encode(_fit(font, whole, T.get_width(font, T.encode(short))))
     e.write(raw, b"No name here...\0")
+    assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
+    e.write(raw, T.encode(f"{whole} smiles.") + b"\0")    # a whole name already in the text: never expanded again
     assert e.call(e.dll_export("B200Unicode_TestExpand"), (font_obj, raw, 0)) == 0
 
 

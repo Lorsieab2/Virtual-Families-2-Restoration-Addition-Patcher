@@ -79,26 +79,25 @@ static unsigned CurrentSlot() {
 
 typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
 
-// <save folder>\Virtual Families 2 Patcher Data\Names\<save file>.txt; folder (optional) gets the Names folder.
-static bool NamesPath(unsigned slot, char *out, unsigned cap, char *folder) {
+// The slot's Names file, where the router says it is read and written (../common/save_layout.h): <save folder>\Virtual
+// Families 2 Patcher Data\Names\<save file>.txt, or the same name in the save's own Virtual Families 2 Patcher\Save
+// <S>\Data\Names. folder (optional) gets the folder it is in; link (optional, cap too) the link that kept it out of
+// the save's own folder ("" none).
+static bool NamesPath(unsigned slot, char *out, unsigned cap, char *folder, char *link = 0) {
     unsigned gs = GameStateNow();
     if (!gs || slot < 1 || slot > 5) return false;
     const unsigned *vtable = *(const unsigned *const *)gs;
     if (!vtable) return false;
     const char *save = ((MakePathFn)vtable[UNI_GS_PATH_VSLOT / 4])((void *)gs, (int)slot);
     if (!save) return false;
-    unsigned n = ut::Length((const unsigned char *)save);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Names\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n == 0 || cut == 0 || cut == n || n + m + 5 >= cap) return false;
-    unsigned k = 0;
-    for (unsigned i = 0; i < cut; ++i) out[k++] = save[i];
-    for (unsigned i = 0; i < m; ++i) out[k++] = middle[i];
-    if (folder) { for (unsigned i = 0; i < k - 1; ++i) folder[i] = out[i]; folder[k - 1] = 0; }
-    for (unsigned i = cut; i < n; ++i) out[k++] = save[i];
-    out[k++] = '.'; out[k++] = 't'; out[k++] = 'x'; out[k++] = 't'; out[k] = 0;
+    if (!vf2_layout_place(save, VF2_KIND_NAMES, out, cap, 0, link, link ? cap : 0)) return false;
+    if (folder) {
+        unsigned k = ut::Length((const unsigned char *)out);
+        while (k > 0 && out[k - 1] != '\\') --k;
+        if (k < 2) return false;
+        for (unsigned i = 0; i < k - 1; ++i) folder[i] = out[i];
+        folder[k - 1] = 0;
+    }
     return true;
 }
 
@@ -212,11 +211,13 @@ static bool AddEntry(unsigned slot, unsigned room, const unsigned char *s, unsig
     return true;
 }
 
+// Every file call on the slot's Names file goes by ../common/long_path.h: a path past MAX_PATH (a deep save folder)
+// by its long form, a shorter one as it always did; its buffers hold any path the router makes (VF2_LAYOUT_CAP).
 static void LoadSlot(unsigned slot) {
-    char path[MAX_PATH + 64];
+    char path[VF2_LAYOUT_CAP];
     if (!NamesPath(slot, path, sizeof(path), 0)) return;
     SlotLoaded[slot] = true;
-    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return;
     DWORD size = GetFileSize(h, 0), got = 0;
     unsigned char *text = size && size < (4u << 20) ? (unsigned char *)Alloc(size + 1) : 0;
@@ -252,19 +253,20 @@ static void EnsureNames() {
 }
 
 static void MakeFolders(const char *names) {
-    char path[MAX_PATH + 64];
+    char path[VF2_LAYOUT_CAP];
     unsigned n = ut::Length((const unsigned char *)names);
     if (n + 1 >= sizeof(path)) return;
     for (unsigned i = 0; i <= n; ++i) path[i] = names[i];
     unsigned cut = n;
     while (cut > 0 && path[cut - 1] != '\\') --cut;
-    if (cut > 0) { path[cut - 1] = 0; CreateDirectoryA(path, 0); path[cut - 1] = '\\'; }
-    CreateDirectoryA(path, 0);
+    if (cut > 0) { path[cut - 1] = 0; vf2_long_CreateDirectory(path, 0); path[cut - 1] = '\\'; }
+    vf2_long_CreateDirectory(path, 0);
 }
 
 static bool SaveSlot(unsigned slot) {
-    char path[MAX_PATH + 64], folder[MAX_PATH + 64], temp[MAX_PATH + 72];
-    if (!NamesPath(slot, path, sizeof(path), folder)) return false;
+    char path[VF2_LAYOUT_CAP], folder[VF2_LAYOUT_CAP], temp[VF2_LAYOUT_CAP + 8], link[VF2_LAYOUT_CAP];
+    char helperLink[VF2_LAYOUT_CAP + 8];
+    if (!NamesPath(slot, path, sizeof(path), folder, link)) return false;
     unsigned size = 16;
     for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) size += 4 * (Names[i].shortLen + Names[i].wholeLen) + 32;
     unsigned char *buf = (unsigned char *)Alloc(size);
@@ -289,23 +291,32 @@ static bool SaveSlot(unsigned slot) {
         buf[k++] = '\n';
     }
     MakeFolders(folder);
-    unsigned n = ut::Length((const unsigned char *)path);
-    for (unsigned i = 0; i < n; ++i) temp[i] = path[i];
-    temp[n] = '.'; temp[n + 1] = 't'; temp[n + 2] = 'm'; temp[n + 3] = 'p'; temp[n + 4] = 0;
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    HANDLE h = vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))
+        ? vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
     bool ok = h != INVALID_HANDLE_VALUE;
     if (ok) {
         DWORD wrote = 0;
         ok = WriteFile(h, buf, k, &wrote, 0) && wrote == k;
         if (ok) ok = FlushFileBuffers(h) != FALSE;
         CloseHandle(h);
-        if (ok) ok = MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
-        if (!ok) DeleteFileA(temp);
+        if (ok) ok = vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+        if (!ok) vf2_long_DeleteFile(temp);
     }
     Release(buf);
     if (ok) {
         ++B200Unicode_Status.namesWritten;
         for (unsigned i = 0; i < NameCount; ++i) if (Names[i].slot == slot) Names[i].pending = false;
+        if (link[0]) {
+            // a link kept the file out of the save's own folder: the writer says where it went (save_layout.h)
+            char note[2 * VF2_LAYOUT_CAP + 64];
+            Log(vf2_layout_link_note(link, path, note, sizeof(note)));
+        }
+        if (helperLink[0]) {
+            // its temporary file was written in the older place because of a link: the writer says so too
+            char note[2 * (VF2_LAYOUT_CAP + 8) + 64];
+            Log(vf2_layout_link_note(helperLink, temp, note, sizeof(note)));
+        }
     } else {
         Log("a Names file could not be written");
     }

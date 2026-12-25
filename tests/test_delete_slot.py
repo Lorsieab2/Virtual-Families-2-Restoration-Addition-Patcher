@@ -109,6 +109,43 @@ class DeleteTests(Base):
         self.assertEqual(result.backups_touched, 1)
         self.assertEqual(result.asides, [self.aside])
 
+    def test_a_last_names_record_waiting_to_be_set_aside_goes_with_its_waiting_files(self):
+        """vf2lastnames_b200.dll's waiting file and numbered "(earlier family)" files go to the Recycle Bin with the
+        slot's record; another slot's stay."""
+        names = ("Virtual Families 2 Last Names - Save {n}.dat",
+                 "Virtual Families 2 Last Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Last Names - Save {n} (earlier family) 2.dat")
+        mine = [self.put(f"{PATCHER}/Save 1/Data/Last Names/{name.format(n=1)}", b"VF2 LAST NAMES v1\n")
+                for name in names]
+        other = self.put(f"{PATCHER}/Save 2/Data/Last Names/{names[1].format(n=2)}", b"VF2 LAST NAMES v1\n")
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for path in mine:
+            with self.subTest(path=path.name):
+                self.assertFalse(path.exists())
+                self.assertIn(path, fake.kept)
+        self.assertTrue(other.exists())
+
+    def test_a_number_names_file_waiting_to_be_set_aside_goes_with_its_waiting_files(self):
+        """The Number Names file's waiting file and numbered "(earlier family)" files go to the Recycle Bin with the
+        slot's file, as the Last Names ones do; another slot's stay."""
+        names = ("Virtual Families 2 Number Names - Save {n}.dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family).dat",
+                 "Virtual Families 2 Number Names - Save {n} (waiting to be set aside).dat",
+                 "Virtual Families 2 Number Names - Save {n} (earlier family) 2.dat")
+        mine = [self.put(f"{PATCHER}/Save 1/Data/Number Names/{name.format(n=1)}", b"VF2 NUMBER NAMES v1\n")
+                for name in names]
+        other = self.put(f"{PATCHER}/Save 2/Data/Number Names/{names[2].format(n=2)}", b"VF2 NUMBER NAMES v1\n")
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for path in mine:
+            with self.subTest(path=path.name):
+                self.assertFalse(path.exists())
+                self.assertIn(path, fake.kept)
+        self.assertTrue(other.exists())
+
     def test_a_recycle_bin_restore_brings_every_file_back(self):
         before = self.snapshot(backups=True)
         fake = FakeBin(self.folder)
@@ -302,6 +339,30 @@ class ConfirmationTests(Base):
     def test_the_question_names_the_revive_and_skin_tones_files(self):
         text = ds.delete_text(ds.plan_delete(self.folder, 1))
         self.assertIn("the Revive snapshots, the skin tones,", text)
+
+
+class TimeSkipTests(Base):
+    def test_the_time_skip_files_go_to_the_recycle_bin_with_the_slot(self):
+        """b200time's Time Skip files of N and N+20, in the save folder and in a whole-folder backup, go to the
+        Recycle Bin as the sidecars do; another slot's stays."""
+        ours = [Path(f"{tc.TIME_SKIP}/Virtual Families 21.ldw.dat"), Path(f"{tc.TIME_SKIP}/Virtual Families 221.ldw.dat")]
+        for relative in ours:
+            self.put(str(relative), tc.time_skip_file())
+        other = self.put(f"{tc.TIME_SKIP}/Virtual Families 22.ldw.dat", tc.time_skip_file(5, 1))
+        backup = sb.copy_save_folder(self.folder, tc.datetime(2026, 11, 1, 9, 0, 0)).backup_folder
+        inside = {relative: path for relative, path in sb.backup_contents(backup).items()}
+        plan = ds.plan_delete(self.folder, 1)
+        listed = set(plan.files)
+        self.assertTrue({self.folder / p for p in ours} <= listed and {inside[p] for p in ours} <= listed)
+        self.assertNotIn(other, listed)
+        fake = FakeBin(self.folder)
+        result = self.delete(recycle=fake)
+        self.assertIsNone(result.problem)
+        for relative in ours:
+            self.assertFalse((self.folder / relative).exists())
+            self.assertFalse(inside[relative].exists())
+            self.assertIn(self.folder / relative, fake.files)
+        self.assertEqual(other.read_bytes(), tc.time_skip_file(5, 1))
 
 
 if __name__ == "__main__":

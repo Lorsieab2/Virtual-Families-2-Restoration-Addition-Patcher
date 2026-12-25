@@ -48,6 +48,8 @@ from datetime import datetime
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 # ---------------------------------------------------------------- the rules
@@ -60,8 +62,7 @@ UNITS_PER_YEAR = reader.AGE_UNITS_PER_YEAR
 
 # ---------------------------------------------------------------- the file
 
-FOLDER = "Revive"
-DATA_FOLDER = "Virtual Families 2 Patcher Data"
+FOLDER = "Revive"                       # b200revive.cpp Paths: a kind of vf2_save_layout
 MAGIC = b"VF2REVIV"
 TAG = b"VF2B200\0"
 VERSION = 1
@@ -119,7 +120,9 @@ def fnv1a64(data: bytes) -> int:
 
 
 def sidecar_path(folder: Path, number: int) -> Path:
-    return Path(folder) / DATA_FOLDER / FOLDER / (reader.save_file_name(number) + ".dat")
+    """Where save ``number``'s Revive file is read and written: the older layout's Revive folder or the save's own
+    (vf2_save_layout.place)."""
+    return layout.place(folder, FOLDER, reader.save_file_name(number) + ".dat")
 
 
 def revival_age_units(age_at_death: int | None) -> int:
@@ -397,7 +400,7 @@ class SaveFile:
 
 def _load(path: Path, source: int) -> SaveFile | None:
     try:
-        data = path.read_bytes()
+        data = lp.long_path(path).read_bytes()
         return SaveFile(path, data, reader.parse_family_save(data), source)
     except (OSError, reader.SaveFormatError, ValueError, IndexError, struct.error):
         return None
@@ -452,10 +455,10 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
         if p.present and p.slot == -1:           # CFamilyTree::ReportDeath is the only writer of -1
             out.append(_tree_snapshot(f.data, f.save, record, place))
     heir = out[0] if out and out[0].role == ROLE_PARENT else _tree_snapshot(f.data, f.save, record, 0)
-    # children 7..28: the Up to 28 Children file of this very save
+    # children 7..28: the Up to 28 Children file of this very save (a backup's long one in its Long Paths folder)
     try:
-        kids = vf2_genealogy.read_children_sidecar(
-            (Path(folder) / DATA_FOLDER / "Children" / (reader.save_file_name(number) + ".dat")).read_bytes())
+        kids = vf2_genealogy.read_children_sidecar(lp.long_path(
+            _data_at(folder, vf2_genealogy.CHILDREN_KIND, reader.save_file_name(number) + ".dat")).read_bytes())
     except OSError:
         kids = None
     if kids is not None and kids.save_hash == fnv1a64(f.data) and kids.save_size == len(f.data):
@@ -548,13 +551,36 @@ class Target:
     new: bytes | None = None
 
 
+def _at(folder: Path, relative: Path) -> Path:
+    """Where ``relative`` is in ``folder``: its own place, or for a backup's long file its short name in the backup's
+    Long Paths folder (vf2_save_backup.long_places; a save folder keeps none)."""
+    import vf2_save_backup
+    try:
+        return vf2_save_backup.long_places(Path(folder)).get(Path(relative), Path(folder) / relative)
+    except OSError:
+        return Path(folder) / relative
+
+
+def _data_at(folder: Path, kind: str, name: str) -> Path:
+    """Where save file ``name``'s file of ``kind`` is in ``folder`` (a save folder or a backup): where the router
+    reads it (vf2_save_layout.place), a backup's long one at its short name in the backup's Long Paths folder."""
+    import vf2_save_backup
+    if not vf2_save_backup.is_backup_folder(Path(folder)):
+        return layout.place(folder, kind, name)                 # the live save folder: the router's own rule
+    try:
+        stored = vf2_save_backup.long_places(Path(folder))
+    except OSError:
+        stored = {}
+    return layout.place(folder, kind, name, stored)
+
+
 def _sources(folder: Path, number: int, slot: int, target: SaveFile, live: Path) -> list:
     """Their records, in the owner's order: this save, the slot's other save here, the live folder's saves, then
-    every backup (newest first)."""
+    every backup (newest first), each backup's read where it is (a long one in its Long Paths folder, _at)."""
     import vf2_save_backup
     files = [target]
     other = number + reader.PREVIOUS_SAVE_OFFSET if number == slot else slot
-    f = _load(Path(folder) / reader.save_file_name(other), OTHER_SAVE if Path(folder) == live else BACKUP)
+    f = _load(_at(folder, Path(reader.save_file_name(other))), OTHER_SAVE if Path(folder) == live else BACKUP)
     if f is not None:
         files.append(f)
     if Path(folder) != live:
@@ -566,7 +592,7 @@ def _sources(folder: Path, number: int, slot: int, target: SaveFile, live: Path)
         if Path(info.path) == Path(folder):
             continue
         for n in (slot, slot + reader.PREVIOUS_SAVE_OFFSET):
-            f = _load(Path(info.path) / reader.save_file_name(n), BACKUP)
+            f = _load(_at(Path(info.path), Path(reader.save_file_name(n))), BACKUP)
             if f is not None:
                 files.append(f)
     return files
@@ -577,7 +603,7 @@ def _existing(folder: Path, number: int, slot: int) -> list:
     out = []
     for n in {number, slot, slot + reader.PREVIOUS_SAVE_OFFSET}:
         try:
-            f = read_file(sidecar_path(folder, n).read_bytes())
+            f = read_file(lp.long_path(_data_at(folder, FOLDER, reader.save_file_name(n) + ".dat")).read_bytes())
         except OSError:
             continue
         if f is not None:
@@ -586,16 +612,20 @@ def _existing(folder: Path, number: int, slot: int) -> list:
 
 
 def plan(folder: Path, live: Path, number: int, slot: int, in_backup: bool) -> Target | None:
-    """The snapshot file for one save, without writing anything (None when there is no readable save)."""
-    path = Path(folder) / reader.save_file_name(number)
+    """The snapshot file for one save, without writing anything (None when there is no readable save). In a backup,
+    the save and its snapshot file are where they are (a long one in the backup's Long Paths folder, _at): the file
+    is written there, never beside it at its own place."""
+    path = _at(folder, Path(reader.save_file_name(number))) if in_backup else Path(folder) / reader.save_file_name(number)
     target = _load(path, THIS_SAVE)
     if target is None:
         return None
     if in_backup:
         target = SaveFile(target.path, target.data, target.save, THIS_SAVE)
-    t = Target(Path(folder), number, slot, sidecar_path(folder, number), target, in_backup)
+    file = (_data_at(folder, FOLDER, reader.save_file_name(number) + ".dat") if in_backup
+            else sidecar_path(folder, number))
+    t = Target(Path(folder), number, slot, file, target, in_backup)
     try:
-        t.old = t.path.read_bytes()
+        t.old = lp.long_path(t.path).read_bytes()
     except OSError:
         t.old = None
     sources = _sources(folder, number, slot, target, live)
@@ -656,25 +686,26 @@ def _aside(path: Path) -> Path:
     stem = path.name[:-len(".dat")]
     for k in range(1, 1000):
         candidate = path.with_name(f"{stem}.unreadable-{k}.dat")
-        if not candidate.exists():
+        if not lp.long_path(candidate).exists():
             return candidate
     raise OSError(f"no free name to set {path.name} aside")
 
 
 def _swap_in(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.vf2-revive-tmp")
     try:
-        with temporary.open("xb") as handle:
+        with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        os.replace(lp.long_path(temporary), lp.long_path(path))
     finally:
-        if temporary.exists():
-            temporary.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(temporary).exists():
+            lp.long_path(temporary).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise OSError(f"{path} did not read back as written")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 def backfill(live: Path, processes=None, now: datetime | None = None) -> BackfillResult:
@@ -713,19 +744,24 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
             aside = copy = None
             if t.status == "set aside":
                 aside = _aside(t.path)
-                os.replace(t.path, aside)
+                os.replace(lp.long_path(t.path), lp.long_path(aside))
                 done.append((t, aside, None))
                 t.old = None
             elif t.old is not None:
-                copy = t.path.parent / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
-                copy.parent.mkdir(parents=True, exist_ok=True)
-                copy.write_bytes(t.old)
-                if copy.read_bytes() != t.old:
+                # beside the file; one in the save's own folder is copied to the older layout's Revive folder all
+                # the same: the backfill's copies never move (vf2_save_layout)
+                relative = t.path.relative_to(t.folder)
+                moved = layout.data_kind(relative) is not None and not layout.is_older_layout(relative)
+                base = layout.older_place(t.folder, FOLDER) if moved else t.path.parent
+                copy = base / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
+                lp.long_path(copy.parent).mkdir(parents=True, exist_ok=True)
+                lp.long_path(copy).write_bytes(t.old)
+                if lp.long_path(copy).read_bytes() != t.old:
                     raise OSError(f"the copy of {t.path.name} did not read back")
             if aside is None:
                 done.append((t, None, copy))
             _swap_in(t.path, t.new)
-            if not describes(t.path.read_bytes(), t.save.data):
+            if not describes(lp.long_path(t.path).read_bytes(), t.save.data):
                 raise OSError(f"{t.path.name} does not describe its save after writing")
             t.status = "set aside and written" if aside is not None else "written"
     except OSError as exc:
@@ -734,10 +770,10 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
             try:
                 if t.old is not None:
                     _swap_in(t.path, t.old)
-                elif t.path.exists():
-                    t.path.unlink()
-                if aside is not None and aside.exists():
-                    os.replace(aside, t.path)
+                elif lp.long_path(t.path).exists():
+                    lp.long_path(t.path).unlink()
+                if aside is not None and lp.long_path(aside).exists():
+                    os.replace(lp.long_path(aside), lp.long_path(t.path))
                 t.status = "rolled back"
             except OSError as again:
                 t.status = f"failed: could not be put back ({again})"

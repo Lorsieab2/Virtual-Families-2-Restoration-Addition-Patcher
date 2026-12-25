@@ -66,11 +66,69 @@ The Maid's and Gardener's names go with the family: a new family's record starts
 new ones. A **new family** in the slot (a new game, Start Over, after Evict Family) moves
 the earlier family's record aside to `... - Save <N> (earlier family).dat` (never deleted; the DLL does it at the new
 family's StartFamilyTree call, so it does not rely on the Family History DLL), and the new family starts with the
-defaults. A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
+defaults. An earlier family's file is never replaced by a newer one (the owner, 2026-12-17): when an
+`(earlier family)` file is already there, the record goes to the first free numbered `... - Save <N> (earlier
+family) <k>.dat` (k = 2, 3, ...) instead, and the move never replaces anything (b200lastnames.cpp AsideTarget).
+(Before 2026-12-17 the record replaced the older `(earlier family)` file, and that older family's record was lost.) A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
 parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
-Delete, and the Family History DLL's new-family / Start Over wipe of that folder removes it with the old family's
-log (as the Virtual Villagers patcher's record goes with Start Over).
+Delete. The Family History DLL's wipe of that folder for a new game in a used slot removes it with the old family's
+log; Start Over moves it aside before its wipe (or, when it cannot, the wipe keeps it), and the next family's wipe
+after a Start Over keeps the slot's record (below). (Written before 2026-12-15, and wrong since: "the Family History
+DLL's new-family / Start Over wipe of that folder removes it with the old family's log (as the Virtual Villagers
+patcher's record goes with Start Over)".)
+Every wipe keeps the `(earlier family)` file, byte for byte (b200history.cpp DeleteTree, EarlierLastNames), and its
+record's `Kept:` line says so. Start Over sets the record aside first, by the same rule (b200history.cpp
+StartOverHook, SetAsideLastNames: the record goes to `(earlier family)`, or to the first free numbered
+`(earlier family) <k>.dat` when one is there, never over it; with no record nothing is moved), so the family that
+was started over is kept as an earlier family, as after a new family in a used slot; the new family's StartFamilyTree call then finds no record to move. (Written before
+2026-12-15, and wrong since: "On Start Over the wipe comes first, so the family that was started over leaves no new
+`(earlier family)` file: an earlier one stays." Start Over now sets the record aside before it wipes.)
+A record Start Over cannot move (open in another program, its folder read-only) stays where it is, and
+the wipe keeps it too (LiveLastNamesKept; the `Kept:` line counts it with the `(earlier family)` file); so does the
+next family's wipe when its founder is adopted (b200history.cpp WipeForNewFamily: after a Start Over, read from the
+slot's log, so also when the game was closed in between, the slot's own record is kept as it is). As
+the wipe, the set-aside never goes through a link or junction: with `Data` or `Data\Last Names` one, nothing is moved.
+The set-aside reaches the record by the wipe's own long-path form (`\\?\`, b200history.cpp LongPath), so a record
+past MAX_PATH (260 characters) in a deep save folder is set aside like any other. Whenever the record cannot be looked
+at or moved for any reason but "not there", it is kept where it is, and the Start Over record says so: "Last Names:
+the family's record could not be set aside (in use by another program, Windows error 32); it was kept where it is". (Before
+2026-12-17 the set-aside used the plain path: past MAX_PATH it found no record, and the long-path wipe deleted it.)
+
+When the DLL's own set-aside at a new family's StartFamilyTree call fails (the record open in another program, or its
+folder read-only; an older `(earlier family)` file no longer stops it), the earlier family's record stays where it is, byte for byte: nothing of the new family is
+ever added to it and no record is started over it (b200lastnames.cpp SetAside, Waiting). The new family's
+record is the waiting file beside it instead, `... - Save <N> (waiting to be set aside).dat` (the record's format,
+started with just its header): its rules are the defaults, and every line of its own (the last names it uses, the
+Maid's and Gardener's, a sex or look change) is written there, each one logged. The waiting file outlives the game
+being closed, and the Family History DLL's wipes keep it and the record. The set-aside is tried again whenever the
+record is wanted (a new family member, the Maid or the Gardener, a sex or look change) and after each load and save
+(the Family History DLL calls `B200LastNames_Retry`); once the record is moved, the waiting file is moved into its
+place and is the family's record. A second new family while the record still waits: the waiting lines of the family
+before it are kept, never dropped, in the first free numbered file `... - Save <N> (earlier family) <k>.dat` (k = 2,
+3, ...), which every wipe keeps too, and the new family starts a fresh waiting file. Only when the waiting file
+itself cannot be written does the slot wait in memory alone, for as long as the game stays open, and each line that
+could not be kept is logged. All of it is logged, with the file, the Windows error and what was kept, in
+`vf2lastnames.log` beside the DLL. The patcher reads and writes the waiting file as the family's record while it is
+there (src/vf2_last_names.py kept_path): the Last Names window says plainly that the record is waiting to be set
+aside, names the files and lists the waiting lines, and Apply writes the waiting file, never the earlier family's
+record. Copy, Move Player Slot and Delete take the waiting and numbered files with the slot's record (their names
+say the target's number).
+
+The same SetAside sets the earlier family's Number Names file aside while Number Duplicate Names Automatically is on
+(docs/NUMBER_NAMES.md), and a failure there is handled the same way: the earlier family's file stays byte for byte and
+no number of the new family is ever added to it (that would keep the new family from numbers the earlier one gave).
+The new family's numbers are kept in `... Number Names - Save <N> (waiting to be set aside).dat` instead (started with
+its header; vf2numbers_b200.dll is given that file, b200lastnames.cpp NumbersFile), a second new family's in a
+numbered `(earlier family) <k>.dat` file, all tried again and logged as above. The slot waits from the failed
+set-aside until the file is moved or gone. The Family History DLL's wipes keep the earlier family's
+Number Names file, the waiting file and every numbered file (b200history.cpp KeptNumberNames; Codex on #777), and a waiting file removed by hand is written again at the
+next load, save or number, never the earlier family's file. The patcher's
+"Number family members who share a name automatically" reads and writes the waiting file while it is there
+(src/vf2_number_names.py kept_path), as does its numbering: Repair Saves & Logs says plainly, in a "Waiting to be set
+aside" box above its numbering rows, that the earlier family's Number Names file waits, names the files and lists the
+waiting lines (vf2_number_names.waiting_state). Copy, Move Player Slot and Delete take the Number Names waiting and
+numbered files with the slot's file, as the Last Names ones.
 
 ## The Last Names window (Tools tab)
 
@@ -121,7 +179,8 @@ whose name changes, through `vf2_tree_last_names.give_everyone` (Repair Saves & 
   villager record that name them by name and looks (the game's own "Joey" stand-in for every born child's father is
   left alone);
 - every sidecar describing the save is re-keyed to it (`vf2_copy_slot.sidecar_rekeys`); the Children, Revive and Skin
-  Tones files follow; the Original Looks and Gender Presentation files follow;
+  Tones files follow; the Original Looks, Gender Presentation and Head Look files follow, and so do the Sex Changes
+  file's lines (each only when its new name is certain);
 - every Family History record of them: a line naming them with their sex, head and body (one step in, or beside the
   name in a record about them alone), and a line that names them by name alone (`Current spouse of`, `Earlier
   spouse`, `Family members`) only when nobody else the family knows has that name; the earlier name of a `Renamed`

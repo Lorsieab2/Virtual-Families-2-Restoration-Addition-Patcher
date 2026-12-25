@@ -12,7 +12,8 @@
 // size of one generation record): a 7th written there would overwrite the next generation's record,
 // and the save file has no room for more (the 30 records fill the save block exactly). So the stock
 // record keeps the first 6 untouched, and children 7..28 are kept by this DLL in a sidecar .dat
-// file beside each save file ("Virtual Families 2 Patcher Data\Children\<save file>.dat"). The save
+// file beside each save file ("Virtual Families 2 Patcher Data\Children\<save file>.dat", or the save's own
+// "Virtual Families 2 Patcher\Save <S>\Data\Children" once the player moved it there). The save
 // format is not changed: the extra children are ordinary villagers the stock save already stores
 // (all 30 slots are saved); the sidecar only remembers that they are children of this generation.
 //
@@ -71,6 +72,7 @@
 #include <windows.h>
 
 #include "b200kids_sites.h"
+#include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
 
 // ---------------------------------------------------------------- the sites
 static unsigned Sites[KIDS_SITE_COUNT];
@@ -116,7 +118,15 @@ static void Zero(void *dst, unsigned n) {
 static bool LogStarted;
 
 #ifdef B200KIDS_TEST
-static void Log(const char *, unsigned = 0, unsigned = 0, const char * = 0) {}
+// the last log line asked for (B200Kids_TestLastLog): the emulator test build writes no file
+static const char *TestLogFormat, *TestLogText;
+static unsigned TestLogA, TestLogB;
+static void Log(const char *fmt, unsigned a = 0, unsigned b = 0, const char *text = 0) {
+    TestLogFormat = fmt;
+    TestLogA = a;
+    TestLogB = b;
+    TestLogText = text;
+}
 #else
 static unsigned Append(char *out, unsigned n, unsigned cap, const char *s) {
     while (s && *s && n + 1 < cap) out[n++] = *s++;
@@ -139,7 +149,7 @@ static void Log(const char *fmt, unsigned a = 0, unsigned b = 0, const char *tex
     const wchar_t *name = L"vf2kids.log";
     for (unsigned i = 0; name[i]; ++i) path[n++] = name[i];
     path[n] = 0;
-    char line[600];
+    char line[800];
     unsigned len = 0;
     unsigned which = 0;
     for (const char *f = fmt; *f && len + 2 < sizeof(line); ++f) {
@@ -693,7 +703,8 @@ static bool Transient(DWORD e) {
 // Opens for reading, trying a file another program holds open again a few times.
 static HANDLE OpenForRead(const char *path, DWORD *error) {
     for (unsigned k = 0;; ++k) {
-        HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                                       0);
         if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
         DWORD e = GetLastError();
         if (!Transient(e) || k + 1 >= kOpenTries) { *error = e; return h; }
@@ -725,14 +736,21 @@ static int HashFile(const char *path, unsigned long long *hash, unsigned *size) 
     return r;
 }
 
-// Every sidecar path buffer: SidecarPath refuses a path that does not fit.
-static const unsigned kSidecarPathCap = MAX_PATH + 64;
+// Every path buffer of the file: the router's own (../common/save_layout.h), so its deepest place fits; a path
+// past MAX_PATH (a deep save folder) is read and written by its long form (../common/long_path.h).
+static const unsigned kSidecarPathCap = VF2_LAYOUT_CAP;
+
+// The Windows error of the last write or set-aside that failed (logged with it: nothing fails silently).
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD WriteError, WriteDone, WriteSize, AsideError;
 
 static unsigned Length(const char *s) { unsigned n = 0; while (s[n]) ++n; return n; }
 
-// The sidecar of the save file the game uses for `slot`: <save folder>\Virtual Families 2 Patcher
-// Data\Children\<save file name>.dat. `folder` (optional) receives the Children folder.
-static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder) {
+// The sidecar of the save file the game uses for `slot`, where the router says it is read and written
+// (../common/save_layout.h): <save folder>\Virtual Families 2 Patcher Data\Children\<save file name>.dat, or the
+// same name in the save's own Virtual Families 2 Patcher\Save <S>\Data\Children. `folder` (optional) receives the
+// folder it is in; `link` (optional, kSidecarPathCap) the link that kept it out of the save's own folder ("" none).
+static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder, char *link = 0) {
     if (!state) return false;
     void **vtable = *(void ***)state;
     const char *save = ((MakePathFn)vtable[KIDS_LDW_PATH_VSLOT / 4])(state, slot);
@@ -740,36 +758,43 @@ static bool SidecarPath(void *state, int slot, char *out, unsigned cap, char *sa
     unsigned n = Length(save);
     if (n == 0 || n + 1 >= MAX_PATH) return false;
     if (saveOut) Copy(saveOut, save, n + 1);
-    unsigned cut = n;
-    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
-    if (cut == 0 || cut == n) return false;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Children\\";
-    unsigned m = sizeof(middle) - 1;
-    if (n + m + 5 >= cap) return false;
-    Copy(out, save, cut);
-    Copy(out + cut, middle, m);
+    if (!vf2_layout_place(save, VF2_KIND_CHILDREN, out, cap, 0, link, link ? kSidecarPathCap : 0)) return false;
     if (folder) {
-        Copy(folder, out, cut + m - 1);
-        folder[cut + m - 1] = 0;
+        unsigned cut = Length(out);
+        while (cut > 0 && out[cut - 1] != '\\') --cut;
+        if (cut < 2) return false;
+        Copy(folder, out, cut - 1);
+        folder[cut - 1] = 0;
     }
-    Copy(out + cut + m, save + cut, n - cut);
-    Copy(out + cut + m + (n - cut), ".dat", 5);
     return true;
 }
 
+// A link kept the sidecar out of the save's own folder: the writer says where it went (save_layout.h).
+static void LogLink(const char *link, const char *written) {
+    char note[2 * kSidecarPathCap + 64];
+    Log("%s", 0, 0, vf2_layout_link_note(link, written, note, sizeof(note)));
+}
+
+// An unreadable file that could not be set aside: the file, Windows' error, and that it was kept where it is
+// (save_layout.h). Never silent.
+static void LogAside(const char *path, DWORD error) {
+    char note[VF2_LAYOUT_ASIDE_NOTE];
+    Log("%s", 0, 0, vf2_layout_aside_note(path, error, note, sizeof(note)));
+}
+
 static void EnsureFolders(const char *children) {
-    char path[MAX_PATH];
+    char path[kSidecarPathCap];
     unsigned n = Length(children);
-    if (n + 1 >= MAX_PATH) return;
+    if (n + 1 >= kSidecarPathCap) return;
     Copy(path, children, n + 1);
     unsigned cut = n;
     while (cut > 0 && path[cut - 1] != '\\') --cut;
     if (cut > 1) {
         path[cut - 1] = 0;
-        CreateDirectoryA(path, 0);       // the Patcher Data folder (an existing one is fine)
+        vf2_long_CreateDirectory(path, 0);   // the Patcher Data folder, or the save's own Data (an existing one is fine)
         path[cut - 1] = '\\';
     }
-    CreateDirectoryA(path, 0);
+    vf2_long_CreateDirectory(path, 0);
 }
 
 // FILE_OK (read and valid), FILE_MISSING, FILE_DAMAGED (opened, failed validation) or FILE_SHUT.
@@ -819,7 +844,8 @@ static int ReadSidecar(const char *path, Sidecar *out) {
     return 1;
 }
 
-static bool WriteSidecar(const char *path, const char *folder, unsigned long long saveHash, unsigned saveSize) {
+static bool WriteSidecar(const char *path, const char *folder, const char *link, unsigned long long saveHash,
+                         unsigned saveSize) {
     unsigned char *rec = CurrentFamily();
     unsigned size = kHeader + ExtraCount * kEntry + 8;
     Zero(FileBuffer, size);
@@ -849,19 +875,22 @@ static bool WriteSidecar(const char *path, const char *folder, unsigned long lon
     Put32(FileBuffer + size - 8, (unsigned)sum);
     Put32(FileBuffer + size - 4, (unsigned)(sum >> 32));
     EnsureFolders(folder);
-    char temp[kSidecarPathCap + 8];
-    unsigned n = Length(path);
-    if (n + 5 > sizeof(temp)) return false;
-    Copy(temp, path, n);
-    Copy(temp + n, ".tmp", 5);
-    HANDLE h = CreateFileA(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, FileBuffer, size, &written, 0) && written == size;
-    if (ok) ok = FlushFileBuffers(h);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    WriteError = ERROR_FILENAME_EXCED_RANGE;
+    if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { WriteError = GetLastError(); return false; }
+    WriteSize = size;
+    BOOL ok = vf2_long_write_all(h, FileBuffer, size, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (!ok) { DeleteFileA(temp); return false; }
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(temp); return false; }
+    if (!ok) { vf2_long_DeleteFile(temp); return false; }
+    if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING)) {
+        WriteError = GetLastError();               // the file itself is kept as it was; the temporary file goes
+        vf2_long_DeleteFile(temp);
+        return false;
+    }
+    if (helperLink[0]) LogLink(helperLink, temp);   // its temporary file was written in the older place (a link)
     return true;
 }
 
@@ -871,21 +900,26 @@ static bool MoveAside(const char *path) {
     // "<path less .dat>.unreadable-NNN.dat": the path plus 16 characters at most, and the nul.
     char aside[kSidecarPathCap + 32];
     unsigned n = Length(path);
-    if (n < 4 || n + 17 > sizeof(aside)) return false;
-    Copy(aside, path, n - 4);
-    for (unsigned k = 1; k < 1000; ++k) {
-        unsigned m = n - 4;
-        static const char mid[] = ".unreadable-";
-        Copy(aside + m, mid, sizeof(mid) - 1);
-        m += sizeof(mid) - 1;
-        char digits[4];
-        unsigned d = 0, v = k;
-        do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
-        while (d) aside[m++] = digits[--d];
-        Copy(aside + m, ".dat", 5);
-        if (MoveFileExA(path, aside, 0)) return true;
-        if (GetLastError() != ERROR_ALREADY_EXISTS && GetLastError() != ERROR_FILE_EXISTS) return false;
+    DWORD error = ERROR_FILENAME_EXCED_RANGE;
+    if (n >= 4 && n + 17 <= sizeof(aside)) {
+        Copy(aside, path, n - 4);
+        for (unsigned k = 1; k < 1000; ++k) {
+            unsigned m = n - 4;
+            static const char mid[] = ".unreadable-";
+            Copy(aside + m, mid, sizeof(mid) - 1);
+            m += sizeof(mid) - 1;
+            char digits[4];
+            unsigned d = 0, v = k;
+            do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
+            while (d) aside[m++] = digits[--d];
+            Copy(aside + m, ".dat", 5);
+            if (vf2_long_MoveFileEx(path, aside, 0)) return true;
+            error = GetLastError();
+            if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) break;
+        }
     }
+    AsideError = error;
+    LogAside(path, error);
     return false;
 }
 
@@ -965,7 +999,8 @@ static void AfterLoad(void *state, int slot) {
         bool moved = MoveAside(path);
         B200Kids_Status.lastLoad = moved ? 5 : 7;
         Log(moved ? "slot %u: an unreadable sidecar was moved aside"
-                  : "slot %u: an unreadable sidecar could not be moved aside; it is left as it is", (unsigned)slot);
+                  : "slot %u: an unreadable sidecar could not be moved aside (Windows error %u); it is left as it is",
+                      (unsigned)slot, AsideError);
     }
     if (r == FILE_OK && hashed && Loaded.saveHash == hash && Loaded.saveSize == size && SameFamily(Loaded)) {
         Adopt(Loaded, true);
@@ -1019,28 +1054,31 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     }
     int old = Classify(backup, backupSave, &oldFile);
     bool clear = old == FILE_MISSING;
-    if (old == FILE_OK) clear = DeleteFileA(backup) != 0;       // its save is the one the game removes now
+    if (old == FILE_OK) clear = vf2_long_DeleteFile(backup) != 0;       // its save is the one the game removes now
     else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
     // old == FILE_SHUT: the backup's sidecar is left as it is
+    vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
     if (mine == FILE_OK) {
-        if (clear) MoveFileExA(path, backup, 0);
+        if (clear) vf2_long_MoveFileEx(path, backup, 0);
     } else if (backups) {
-        DeleteFileA(path);                                       // validated, and its save is removed now
+        vf2_long_DeleteFile(path);                                       // validated, and its save is removed now
     } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
         if (!MoveAside(path)) {
-            Log("slot %u: a sidecar could not be moved aside; it is left as it is", (unsigned)slot);
+            Log("slot %u: a sidecar could not be moved aside (Windows error %u); it is left as it is",
+                (unsigned)slot, AsideError);
             return false;
         }
     }
+    vf2_layout_moved(path);         // rotated or set aside, maybe none written now: no earlier copy takes its place
     return true;
 }
 
 static bool __fastcall GameStateSave(void *state, void *, int slot) {
     if (slot <= 0) return OrigSave(state, slot);
     Sweep();
-    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap];
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], link[kSidecarPathCap];
     char backup[kSidecarPathCap], backupSave[MAX_PATH];
-    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder)
+    bool named = SidecarPath(state, slot, path, sizeof(path), save, folder, link)
         && SidecarPath(state, slot + (int)KIDS_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
     bool writable = named && RotateSidecars(slot, path, save, backup, backupSave);
     // The adult on show in a child's own slot is not saved: the child is.
@@ -1057,11 +1095,14 @@ static bool __fastcall GameStateSave(void *state, void *, int slot) {
     if (!ExtraCount) { B200Kids_Status.lastSave = 2; return saved; }
     unsigned long long hash = 0;
     unsigned size = 0;
-    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, hash, size)) {
+    if (HashFile(save, &hash, &size) == FILE_OK && WriteSidecar(path, folder, link, hash, size)) {
         B200Kids_Status.lastSave = 1;
+        if (link[0]) LogLink(link, path);
     } else {
         B200Kids_Status.lastSave = 3;
-        Log("slot %u: the sidecar could not be written", (unsigned)slot);
+        static char why[64];                        // static: the test build keeps the line's text
+        Log("slot %u: the sidecar could not be written (%s)", (unsigned)slot, 0,
+            vf2_long_write_why(why, sizeof(why), WriteError, WriteDone, WriteSize));
     }
     return saved;
 }
@@ -1264,6 +1305,12 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 // ---------------------------------------------------------------- test builds only
 #ifdef B200KIDS_TEST
 extern "C" __declspec(dllexport) unsigned __cdecl B200Kids_TestScanAddress() { return (unsigned)&ScanPattern; }
+extern "C" __declspec(dllexport) void __cdecl B200Kids_TestLastLog(unsigned *out) {
+    out[0] = (unsigned)TestLogFormat;
+    out[1] = TestLogA;
+    out[2] = TestLogB;
+    out[3] = (unsigned)TestLogText;
+}
 extern "C" __declspec(dllexport) void __cdecl B200Kids_TestSetModule(unsigned module) { ThisModule = (HMODULE)module; }
 extern "C" __declspec(dllexport) void __cdecl B200Kids_TestSites(unsigned *out) {
     for (unsigned i = 0; i < KIDS_SITE_COUNT; ++i) out[i] = Sites[i];

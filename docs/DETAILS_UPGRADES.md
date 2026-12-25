@@ -59,9 +59,10 @@ is stock and required.
 | Change Appearance | $5,000 | The chooser (below). |
 | Upgrade Me! (the store) | - | The game's own Upgrade Me! page, exactly as before. |
 
-Every row asks VV's question first ("Do you want to buy %s for %s? Press OK to confirm, or Cancel.") and shows
-VV's result ("%s completed.", "Not enough money.", ...). The price is paid only on OK, and only when something
-changes. Only a living member of the household (in the house, health above 0) can be upgraded, and a record whose
+Every row asks VV's question first ("Do you want to buy %s for %s? Press OK to confirm, or Cancel."; Change
+Appearance too, before its chooser opens, as VV's ConfirmVV2Upgrade) and shows VV's result ("%s completed.", "Not enough money.", ...). The price is paid only on OK, and only when something
+changes. After a row the Upgrades window opens again (VV's detail loop), until Cancel, Esc, the window's X or the
+store row; a time skip on its way goes back to the game, which runs it. Only a living member of the household (in the house, health above 0) can be upgraded, and a record whose
 Likes or age do not look right is left untouched.
 
 **Life stages:** Virtual Families 2 takes every life stage from the age at every draw (smaller below 280 units,
@@ -83,19 +84,24 @@ VV's dialog 218, without what Virtual Families 2 does not have (masks, hair-colo
   With Skin Tones on, the head and body pictures are shown in the chosen tone (it starts as the person's
   current tone) through Skin Tones' own recolor (`B200Skin_TonePicture`, the same masks and rows as in the game;
   the masks are never changed). The Holiday bodies are shown untoned.
-- **Head look**: Auto (old from 45), Young, Old (below).
-- Random head, Random body, Random.
+- **Head look**: Auto (old from 45), Young, Old (below), and VV's **Random** (id 3505, as VV's
+  `VVFP_AX_RANDOM_LOOK`): Young or Old, the other one when it is already one of them.
+- Random head, Random body. (Before VV parity area 4, 2026-12-12, id 3505 was a "Random" that rolled the head and
+  body together; VV's 3505 is the head look's Random, and no help text promised the other, so it was replaced.)
 - **Gender presentation** and **Change sex...** through Change Sex and Gender Presentation
   (`vf2gender_b200.dll`: `B200Gender_SetPresentation`, `B200Gender_ChangeSex`, each writing its own record);
-  greyed out without it.
+  not shown at all without it (as VV's `sex_change_ui.h`), never greyed out. Change sex... asks VV's Yes / No question (No the default; the Story / Cheat Upgrades
+  page's words with VV's "not by OK or Cancel, and Undo changes does not undo it") and is made at once.
 - **Skin tone** and **Reset to birth tone** through Skin Tones (`vf2skin_b200.dll`: `B200Skin_ToneOf`,
   `B200Skin_ToneGive`, `B200Skin_ToneReset`; the masks are never changed); greyed out without it.
 - **Undo changes**, **Reset to original** (Original Looks: `B200OrigLook_Get`; greyed out without it), OK, Cancel.
+  Reset to original with no original known says VV's "Original look not known. Nothing was changed."; an original
+  of the other sex asks the Change sex question first (No: nothing changes) and changes the sex at once.
 
-Nothing is written while the chooser is open, so Cancel (or Esc, or the close box) changes nothing. On OK,
-VV's order: nothing changed: "The appearance is unchanged", nothing paid; a new head: "Warning: This will change
+Nothing is written while the chooser is open, except a Change sex answered Yes (made at once), so Cancel (or Esc,
+or the close box) changes nothing else. On OK, VV's order: nothing changed: "The appearance is unchanged", nothing paid; a new head: "Warning: This will change
 the family member's head genetics." (Cancel: nothing written or paid); a new head or body and not $5,000: "Not
-enough money", nothing written. Otherwise the sex and gender presentation (free), then the $5,000 and the head
+enough money", nothing written. Otherwise the gender presentation (free), then the $5,000 and the head
 and body (Original Looks is told first, `B200OrigLook_PatcherChange`, so it is not folded into the original; the
 current generation's own Family Tree entries follow; Revive and Last Names are told), then the skin tone (free).
 A head look change is priced like a head or body change (as VV and VF1 do).
@@ -138,10 +144,13 @@ written.
    best-effort (if another DLL holds them, a renamed person's look is matched again by the roster).
 4. **A grown-up made younger than 18** by Grant Youth (any adult under 54) is asked at their own risk first
    (Story / Cheat Upgrades' words): VV has no such question; the game never makes a grown-up a child.
-5. **Wording:** "family member" and "money" where VV says "villager" and "tech points"; the window's title is
-   "Upgrades for <name>".
+5. **Wording:** "family member" and "money" where VV says "villager" and "tech points". The window and its message
+   boxes are titled "Villager Upgrades", as VV's and Virtual Families 1's (the owner, 2026-12-13; it was "Upgrades for
+   <name>", and its boxes "Upgrades").
 6. **No VV icons** beside the rows.
-7. **Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.
+7. ~~**Change sex... is part of OK** (Cancel undoes it too), free, like gender presentation and the skin tone.~~
+   Superseded 2026-12-12 (VV parity, area 4 A3): Change sex... asks Yes / No and is done at once, as VV and
+   Virtual Families 1; still free.
 
 ## Evidence and checks
 

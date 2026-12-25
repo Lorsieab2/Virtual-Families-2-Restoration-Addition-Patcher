@@ -16,6 +16,7 @@ Layers (nothing here starts the game; there is no live test):
 from __future__ import annotations
 
 import concurrent.futures
+import gc
 import hashlib
 import os
 import re
@@ -259,7 +260,9 @@ def test_the_dll_builds_clean_with_w4_wx(built):
     import pefile
     pe = pefile.PE(str(built["release"]))
     exports = {e.name.decode() for e in pe.DIRECTORY_ENTRY_EXPORT.symbols}
-    assert exports == {"B200Time_Startup", "B200Time_Status"}, "no test entry point may ship"
+    # the Story / Cheat Upgrades page's Choose Time Skip Amount button (area 1 spec) calls the last two
+    assert exports == {"B200Time_Startup", "B200Time_Status", "B200Time_TimeSkipPrice", "B200Time_ChooseTimeSkip"}, \
+        "no test entry point may ship"
     imports = {d.dll.decode().lower() for d in pe.DIRECTORY_ENTRY_IMPORT}
     assert imports == {"kernel32.dll", "user32.dll"}
     assert pe.OPTIONAL_HEADER.DllCharacteristics & 0x40, "ASLR"
@@ -277,10 +280,46 @@ def _scen():
 
 
 def _run(scen, dll, delta, fn, installed):
-    w = scen.World(CORE_EXE, str(dll), delta, install=installed)
-    if not installed:
-        w.test_plan(False)
-    fn(w)
+    import b200_time_emu as E
+    before = set(E.LIVE)
+    try:
+        w = scen.World(CORE_EXE, str(dll), delta, install=installed)
+        if not installed:
+            w.test_plan(False)
+        fn(w)
+    finally:
+        # free every emulator the scenario made (its World, and any second World it built) now, not at some
+        # later garbage collection: see b200_time_emu.LIVE
+        E.close_since(before)
+        before.clear()
+
+
+MEMORY_CAP = 4 << 30      # the mutation test fails, rather than starve the PC, past 4 GB of private memory
+
+
+def _private_bytes() -> int:
+    """This process's private (committed) bytes: GetProcessMemoryInfo's PrivateUsage (no psutil needed)."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes
+    from ctypes import wintypes
+
+    class PMC(ctypes.Structure):     # PROCESS_MEMORY_COUNTERS_EX
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + \
+                   [(n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                                   "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                                   "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage",
+                                                   "PrivateUsage")]
+    pmc = PMC()
+    pmc.cb = ctypes.sizeof(PMC)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+    psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+    if not psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return pmc.PrivateUsage
 
 
 def _names(group):
@@ -448,8 +487,8 @@ MUTATIONS = [
      "B200TC_VILLAGER_ARRAY_OFFSET + B200TC_VILLAGER_AGE_OFFSET + 4;"),
     ("warp: aging wrapper ignores the warp", "b200time_time.inc", "NativeIncrementAge(age, WarpTicksFor(age, ticks));",
      "NativeIncrementAge(age, ticks);"),
-    ("warp: load keeps the queue", "b200time_time.inc", "    WarpPending = 0;\n    WarpTicks = 0;\n    int *field = (int *)",
-     "    int *field = (int *)"),
+    ("warp: load keeps the queue", "b200time_time.inc", "    WarpPending = 0;\n    WarpTicks = 0;\n    SkipLoaded(state, slot);",
+     "    SkipLoaded(state, slot);"),
     ("pause: does not pause the clock", "b200time_time.inc", "    SetSpeed(GameTime, B200TC_PAUSED_OFFSET);\n    *field +=",
      "    *field +="),
     ("pause: wrong offset", "b200time_time.inc", "    *field += B200TC_PAUSED_OFFSET;", "    *field += B200TC_PAUSED_OFFSET - 1;"),
@@ -484,7 +523,8 @@ MUTATIONS = [
      "    MoneySpend(Money, -(float)price, false);\n"
      "    if (MessageBoxW(dlg, text, title, MB_YESNO | MB_ICONQUESTION) != IDYES) {\n"),
     ("short: not refused", "b200time_time.inc", "if (!free && *Money < (double)price) {", "if (false) {"),
-    ("short: exactly enough refused", "b200time_time.inc", "*Money < (double)price", "*Money <= (double)price"),
+    ("short: exactly enough refused", "b200time_time.inc", "if (!free && *Money < (double)price)",
+     "if (!free && *Money <= (double)price)"),       # the Time Warp's (Choose Time Skip Amount has its own check)
     ("short: refused but still warps", "b200time_time.inc",
      "is not enough. Nothing was changed.\"), cost, have);\n        MessageBoxW(dlg, text, title, MB_OK | MB_ICONINFORMATION);"
      "\n        char how[80];",
@@ -507,11 +547,12 @@ MUTATIONS = [
     ("dialog: status shows the wrong speed", "b200time_time.inc", 'speed == (int)B200TC_SPEED_FAST ? TRW(L"fast")',
      'speed == (int)B200TC_SPEED_FAST ? TRW(L"slow")'),
     ("save: clock not rebased", "b200time_time.inc", "    if (running) SetSpeed(GameTime, B200TC_SPEED_NORMAL);\n", ""),
-    ("save: speed not put back", "b200time_time.inc", "    *field = live;\n    return ok;", "    return ok;"),
+    ("save: speed not put back", "b200time_time.inc", "    *field = live;\n    if (ok) SkipSaved(state, slot);",
+     "    if (ok) SkipSaved(state, slot);"),
     ("save: clock not put back", "b200time_time.inc", "    if (running) SetSpeed(GameTime, live);\n", ""),
     ("save: slot 0 touched", "b200time_time.inc", "int *field = state && slot ?", "int *field = state ?"),
-    ("save: stock speed rewritten", "b200time_time.inc", "if (!field || StockSpeedValue(live)) return",
-     "if (!field) return"),
+    ("save: stock speed rewritten", "b200time_time.inc", "if (!field || StockSpeedValue(live)) {",
+     "if (!field) {"),
     ("save: paused saved running", "b200time_time.inc",
      "*field = paused ? (int)(B200TC_PAUSED_OFFSET + B200TC_SPEED_NORMAL) : (int)B200TC_SPEED_NORMAL;",
      "*field = B200TC_SPEED_NORMAL;"),
@@ -567,24 +608,30 @@ MUTATIONS = [
     ("skip: paid twice", "b200time_time.inc", "MoneySpend(Money, -(float)cost, false);",
      "MoneySpend(Money, -2 * (float)cost, false);"),
     ("skip: a load keeps it", "b200time_time.inc", "    TimeSkipDrop();\n    WarpPending = 0;", "    WarpPending = 0;"),
-    ("skip: another family goes on", "b200time_time.inc", "if (AnyoneCanAge()) TimeSkipDrop();",
+    ("skip: another family goes on", "b200time_time.inc",
+     "if (AnyoneCanAge()) TimeSkipStop(LOG_TEXT(\"stopped early. Another family is at home.\"), 0);",
      "if (AnyoneCanAge()) return;"),
     ("skip: no closing notice", "b200time_time.inc",
      "    MessageBoxW(GetActiveWindow(), text, title, MB_OK | MB_ICONINFORMATION);", ""),
     ("skip: 73 years accepted", "b200time_time.inc", "years > (UINT)kSkipMaxYears", "years > (UINT)kSkipMaxYears + 1"),
     ("skip: Time Warp not refused while it runs", "b200time_time.inc",
-     "    if (TimeSkipBusy(dlg, title)) {\n"
-     "        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), \"a time skip is under way\");\n"
+     "    if (TimeSkipBusy(dlg)) {\n"
+     "        LogPurchase(kPurchaseRefused, item, 0, PurchasePriceNow(), LOG_TEXT(\"A time skip is under way.\"));\n"
      "        return;\n    }\n    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already",
      "    if (WarpUnderWay()) {\n        MessageBoxW(dlg, TRW(L\"A time warp is already"),
     ("skip: steps not logged", "b200time_time.inc",
-     "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free);\n", ""),
+     "    LogTimeWarp(WarpPending, Skip.stepYears * kSkipTicksPerYear, cost, Skip.free, by);\n", ""),
 ]
 
 
 def _mutant_dll(work: Path, name: str, rel: str, old: str, new: str) -> Path:
     src = work / "src"
     shutil.copytree(SRC, src)
+    # b200time.cpp includes "../shared/scroll_both.h" (dialog scroll bars) and "../common/save_layout.h" (the one
+    # native router), so the copy needs runtime\native\shared and runtime\native\common beside it, or every mutant
+    # fails to compile for a reason that has nothing to do with the mutation.
+    for beside in ("shared", "common"):
+        shutil.copytree(NATIVE / beside, work / beside)
     path = src / rel
     text = path.read_text()
     assert text.count(old) == 1, f"mutation {name!r}: the original text matches {text.count(old)} times"
@@ -610,6 +657,8 @@ def _scenarios_fail(dll: Path) -> str | None:
                 return f"{fn.__name__} @ {delta:#x}: {type(e).__name__}"
     # The scenarios replace the DLL's byte-by-byte ScanPattern by a native one (too slow to emulate
     # for every scenario); the real one is judged here, once, so a mutation of it is caught too.
+    import b200_time_emu as E
+    before = set(E.LIVE)
     try:
         w = scen.World(CORE_EXE, str(dll), 0x1A0000, install=False, native_scan=False)
         status, writes = w.test_plan(True)
@@ -620,6 +669,9 @@ def _scenarios_fail(dll: Path) -> str | None:
             assert w.e.r32(out + 4 * i) == w.s(name), name
     except BaseException as e:  # noqa: BLE001
         return f"the real scan: {type(e).__name__}"
+    finally:
+        E.close_since(before)
+        before.clear()
     return None
 
 
@@ -642,4 +694,9 @@ def test_every_mutation_is_caught(built, tmp_path):
         verdict = _scenarios_fail(dll)
         if verdict is None:
             survivors.append(name)
+        gc.collect()
+        used = _private_bytes()
+        assert used <= MEMORY_CAP, (
+            f"after mutation {name!r} this process holds {used / (1 << 30):.1f} GB of private memory (cap "
+            f"{MEMORY_CAP >> 30} GB): the emulators are no longer freed per mutation (b200_time_emu.LIVE)")
     assert not survivors, "mutations the scenarios did not catch: " + ", ".join(survivors)

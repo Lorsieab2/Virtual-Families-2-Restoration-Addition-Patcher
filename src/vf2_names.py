@@ -35,11 +35,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import vf2_game_text as game_text
+import vf2_long_paths as lp
+import vf2_save_layout as layout
 
 NAME_BOX_BYTES = game_text.NAME_BOX_BYTES
 MARK = game_text.NAME_MARK
-PATCHER_DATA = "Virtual Families 2 Patcher Data"
-FOLDER = "Names"
+FOLDER = "Names"                # b200names.inc NamesPath: a kind of vf2_save_layout
 HEADER = "VF2 Names 2"          # written; the B207 header below is still read (no CRC column)
 HEADER_V1 = "VF2 Names 1"
 SLOTS = (1, 2, 3, 4, 5)
@@ -55,8 +56,16 @@ class Entry:
     full: str
 
 
-def names_path(folder: Path, slot: int) -> Path:
-    return Path(folder) / PATCHER_DATA / FOLDER / f"Virtual Families 2{slot}.ldw.txt"
+def file_name(slot: int) -> str:
+    """The Names file's name: its save file's, ".txt" added."""
+    return f"Virtual Families 2{slot}.ldw.txt"
+
+
+def names_path(folder: Path, slot: int, stored: dict[Path, Path] | None = None) -> Path:
+    """Where the slot's Names file is read and written: the older layout's Names folder or the save's own
+    (vf2_save_layout.place). `stored`: for a backup, where it keeps a long file under a short name
+    (vf2_save_backup.long_places)."""
+    return layout.place(folder, FOLDER, file_name(slot), stored)
 
 
 def size(text: str) -> int:
@@ -135,13 +144,13 @@ def render(entries: list[Entry]) -> bytes:
 
 def read(path: Path) -> list[Entry]:
     try:
-        return parse(Path(path).read_bytes())
+        return parse(lp.long_path(Path(path)).read_bytes())
     except OSError:
         return []
 
 
-def read_slot(folder: Path, slot: int) -> list[Entry]:
-    return read(names_path(folder, slot))
+def read_slot(folder: Path, slot: int, stored: dict[Path, Path] | None = None) -> list[Entry]:
+    return read(names_path(folder, slot, stored))
 
 
 def merged(old: list[Entry], new: list[Entry]) -> list[Entry]:
@@ -166,30 +175,31 @@ def write(path: Path, entries: list[Entry]) -> None:
     and is left exactly as it is: it is never replaced by fewer records."""
     path = Path(path)
     try:
-        old = parse(path.read_bytes())
+        old = parse(lp.long_path(path).read_bytes())
     except FileNotFoundError:
         old = []
     data = render(merged(old, list(entries)))
-    path.parent.mkdir(parents=True, exist_ok=True)
+    lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        with open(tmp, "xb") as handle:
+        with open(lp.long_path(tmp), "xb") as handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         try:
-            os.replace(tmp, path)
+            os.replace(lp.long_path(tmp), lp.long_path(path))
         except OSError:
-            with open(path, "r+b" if path.exists() else "wb") as handle:    # refused: in place, never emptied first
+            with open(lp.long_path(path), "r+b" if lp.long_path(path).exists() else "wb") as handle:    # refused: in place, never emptied first
                 handle.write(data)
                 handle.truncate()
                 handle.flush()
                 os.fsync(handle.fileno())
     finally:
-        if tmp.exists():
-            tmp.unlink()
-    if path.read_bytes() != data:
+        if lp.long_path(tmp).exists():
+            lp.long_path(tmp).unlink()
+    if lp.long_path(path).read_bytes() != data:
         raise OSError(f"{path} did not read back as written")
+    layout.log_written(path)              # a link on the way to the save's own place: logged (vf2_save_layout)
 
 
 def short_form(full: str, room: int, taken: dict[str, str]) -> str:
@@ -228,9 +238,11 @@ def full_name(stored: str, entries) -> str:
 class Book:
     """Every slot's Names file in one save folder: what the readers show, and what the tools write."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, stored: dict[Path, Path] | None = None):
+        """`stored`: for a backup's Book, where the backup keeps a long file under a short name
+        (vf2_save_backup.long_places)."""
         self.folder = Path(folder)
-        self.slots: dict[int, list[Entry]] = {s: read_slot(self.folder, s) for s in SLOTS}
+        self.slots: dict[int, list[Entry]] = {s: read_slot(self.folder, s, stored) for s in SLOTS}
 
     def taken(self) -> dict[str, str]:
         """Every short form of every slot (a family name's short form shows in the slot menu beside the others')."""

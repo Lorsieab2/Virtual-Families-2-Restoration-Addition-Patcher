@@ -14,7 +14,8 @@
 //   Grant Running                        $40,000   "running" (like 1Dh) added to the Likes, a Running dislike removed
 //   Set Age to 18                        $50,000   the age exactly 18 (360 age units, as the game's own row writes it)
 //   Change Appearance                    $5,000    the chooser: head and body with live pictures (the game's own),
-//                                                  sex, gender presentation and skin tone (free)
+//                                                  gender presentation and skin tone (free); Change sex asks Yes / No
+//                                                  and is done at once (free), as VV's and Virtual Families 1's
 //   Upgrade Me! (the store)              the game's own Upgrade Me! page, exactly as before
 // The price is paid only when the player says OK and something changes, the way the store pays
 // (CScrollingStoreScene::HandlePurchaseItem's money call). Every change goes to the Family History log.
@@ -33,6 +34,10 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+// Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
+// Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
+// scroll_both_attach at WM_INITDIALOG.
+#include "../shared/scroll_both.h"
 #include <new>
 #include <objidl.h>
 #pragma warning(push, 3)
@@ -341,14 +346,18 @@ static void NameW(const unsigned char *v, wchar_t *out, int cap) {
 typedef int (__cdecl *TestBoxFn)(const wchar_t *title, const wchar_t *text, unsigned flags);
 static TestBoxFn gTestBox;
 #endif
-static int Box(HWND owner, const wchar_t *text, unsigned flags) {
-    const wchar_t *title = TRW(L"Upgrades");
+static int BoxTitled(HWND owner, const wchar_t *title, const wchar_t *text, unsigned flags) {
 #ifdef B200UPGRADES_TEST
     (void)owner;
     return gTestBox ? gTestBox(title, text, flags) : IDCANCEL;
 #else
     return MessageBoxW(owner, text, title, flags | MB_TOPMOST | MB_SETFOREGROUND);
 #endif
+}
+// Every box of the Upgrades window is titled as the window is: "Villager Upgrades" (VV's, and Virtual Families 1's;
+// the owner, 2026-12-13).
+static int Box(HWND owner, const wchar_t *text, unsigned flags) {
+    return BoxTitled(owner, TRW(L"Villager Upgrades"), text, flags);
 }
 
 // ---------------------------------------------------------------- the rows
@@ -389,29 +398,29 @@ static void ShowResult(HWND owner, int row, int result) {
     switch (result) {
     case RES_SUCCESS: FormatW(text, 640, TRW(L"%s completed."), &name, 1); break;
     case RES_NO_CHANGE:
-        lstrcpynW(text, row == ROW_YOUTH ? TRW(L"This family member is already full of youth. No money has been spent.")
-                        : row == ROW_RUNNING ? TRW(L"This family member already likes Running. No money has been spent.")
-                        : row == ROW_AGE18 ? TRW(L"No changes were needed. No money has been spent.")
-                        : TRW(L"The appearance is unchanged. No money has been spent."), 640);
+        lstrcpynW(text, row == ROW_YOUTH ? TRW(L"This family member is already full of youth. No money has been deducted.")
+                        : row == ROW_RUNNING ? TRW(L"This family member already likes Running. No money has been deducted.")
+                        : row == ROW_AGE18 ? TRW(L"No changes were needed. No money has been deducted.")
+                        : TRW(L"The appearance is unchanged. No money has been deducted."), 640);
         break;
     case RES_INSUFFICIENT: lstrcpynW(text, TRW(L"Not enough money."), 640); break;
     case RES_INVALID:
-        lstrcpynW(text, TRW(L"No valid living family member is selected. No money has been spent."), 640);
+        lstrcpynW(text, TRW(L"No valid living family member is selected. No money has been deducted."), 640);
         break;
     case RES_NO_SLOT:
         lstrcpynW(text, TRW(L"This family member already has full Likes slots. Running can not be added."), 640);
         break;
     case RES_DISLIKE_ONLY:
         lstrcpynW(text, TRW(L"This family member's Likes are full, so Running could not be added, but its Running "
-                            L"dislike was removed. No money has been spent."), 640);
+                            L"dislike was removed. No money has been deducted."), 640);
         break;
     case RES_RUNNING_DISLIKE_REMOVED:
         lstrcpynW(text, TRW(L"This family member already likes Running, but its Running dislike was removed. No money "
-                            L"has been spent."), 640);
+                            L"has been deducted."), 640);
         break;
     case RES_BAD_RECORD:
         lstrcpynW(text, TRW(L"This family member's record does not look right, so nothing was changed. No money has "
-                            L"been spent."), 640);
+                            L"been deducted."), 640);
         break;
     default: return;                                     // Cancel: nothing to say
     }
@@ -673,20 +682,20 @@ static void LogChooserCancelled() {
 
 // OK in the chooser: VV's ShowVV2AppearanceChooser. Nothing changed: "unchanged", nothing written or paid. A new
 // head: the genetics warning first (Cancel: nothing written or paid). The price is paid once for a new head, body or
-// head look (VV and Virtual Families 1: the head look is part of the looks; the sex, the gender presentation and the
-// skin tone are free, the owner 2026-12-04); not enough money: nothing is written. Only free changes: they are made
-// with no message (as VV). The chooser closes whatever OK did.
+// head look (VV and Virtual Families 1: the head look is part of the looks; the gender presentation and the skin tone
+// are free, the owner 2026-12-04); not enough money: nothing is written. Only free changes: they are made with no
+// message (as VV). The chooser closes whatever OK did. The sex is not OK's: Change sex... makes it at once
+// (ChangeSexNow).
 static int CommitLook(HWND owner, int slot, const Look &want) {
     unsigned char *v = Villager(slot);
     if (!Living(v)) return RefuseLook(owner, RES_INVALID);
     const Look was = Current(slot);
-    const bool sex = want.sex != was.sex, head = want.head != was.head, body = want.body != was.body;
+    const bool head = want.head != was.head, body = want.body != was.body;
     const bool pres = want.presentation >= 0 && was.presentation >= 0 && want.presentation != was.presentation;
     const bool tone = want.tone > 0 && was.tone > 0 && want.tone != was.tone;
     bool look = want.headLook >= 0 && was.headLook >= 0 && want.headLook != was.headLook;
-    if (!sex && !head && !body && !pres && !tone && !look) return RefuseLook(owner, RES_NO_CHANGE);
-    if ((want.head < 0 || want.head >= UP_HEAD_COUNT) || !BodyValid(want.body) || (want.sex != 0 && want.sex != 1)
-        || (look && want.headLook > LOOK_OLD))
+    if (!head && !body && !pres && !tone && !look) return RefuseLook(owner, RES_NO_CHANGE);
+    if ((want.head < 0 || want.head >= UP_HEAD_COUNT) || !BodyValid(want.body) || (look && want.headLook > LOOK_OLD))
         return RefuseLook(owner, RES_BAD_RECORD);
     if (head && Box(owner, TRW(L"Warning: This will change the family member's head genetics."),
                     MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
@@ -699,11 +708,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         ShowResult(owner, ROW_APPEARANCE, RES_INSUFFICIENT);
         return RES_INSUFFICIENT;
     }
-    // Change sex and gender presentation through their own DLL (each writes its own record).
-    if (sex) {
-        SlotFn change = (SlotFn)Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex");
-        if (!change || change(slot) != 1) return RefuseLook(owner, RES_BAD_RECORD);
-    }
+    // Gender presentation through its own DLL (it writes its own record).
     if (pres) {
         if (SlotIntFn set = (SlotIntFn)Export(L"vf2gender_b200.dll", "B200Gender_SetPresentation"))
             set(slot, want.presentation);
@@ -714,7 +719,7 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
         SlotIntFn setLook = (SlotIntFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Set");
         if (!setLook || setLook(slot, want.headLook) != 1) {
             look = false;
-            if (!sex && !head && !body && !pres && !tone) return RefuseLook(owner, RES_BAD_RECORD);
+            if (!head && !body && !pres && !tone) return RefuseLook(owner, RES_BAD_RECORD);
         }
     }
     const bool paid = head || body || look;
@@ -770,6 +775,21 @@ static int CommitLook(HWND owner, int slot, const Look &want) {
     return RES_SUCCESS;
 }
 
+// Change Appearance's Buy: VV's price question first (ConfirmVV2Upgrade before the chooser,
+// build_vv2_origins_feature.py), as the other rows ask; true when the chooser opens. OK in the chooser is still the
+// purchase (CommitLook): the money is checked and paid there. Cancel is logged "Purchase cancelled".
+static bool AppearanceAsked(HWND owner, int slot) {
+    if (!Living(Villager(slot))) {
+        RefuseLook(owner, RES_INVALID);
+        return false;
+    }
+    if (!ConfirmBuy(owner, ROW_APPEARANCE)) {
+        LogNotBought(PURCHASE_CANCELLED, ROW_APPEARANCE, LogLine("Cancel on the price question"));
+        return false;
+    }
+    return true;
+}
+
 // The chooser's state: what is picked (nothing is written until OK) and what Undo goes back to.
 struct Picker {
     int slot;
@@ -778,20 +798,29 @@ struct Picker {
     void Head(int step) { now.head = StepHead(now.head, step); }
     void Body(int step) { now.body = StepBody(now.body, step, DrawnSex()); }
     void Undo() { now = start; }
-    void ToggleSex() { now.sex = now.sex ? 0 : 1; }
+    // Change sex was made (at once, by its own DLL): the window shows the new sex, and Undo changes keeps it.
+    void SexChanged(int sex) { now.sex = start.sex = sex; }
     void HeadLook(int look) { if (now.headLook >= 0 && look >= LOOK_AUTO && look <= LOOK_OLD) now.headLook = look; }
+    // VV's Random in the Head look group (appearance_extras.h vvfp_ax_random_look): Young or Old, the other one when
+    // it is already one of them; from Auto, `roll` picks.
+    void RandomLook(unsigned roll) {
+        if (now.headLook < 0) return;
+        now.headLook = now.headLook == LOOK_YOUNG ? LOOK_OLD : now.headLook == LOOK_OLD ? LOOK_YOUNG
+                     : (roll & 1) ? LOOK_OLD : LOOK_YOUNG;
+    }
     // The head the pictures show: Old, or Auto from 45 (900 age units); without Head Look the game's own rule.
     bool ShowsOld(int ageUnits) const {
         return now.headLook == LOOK_OLD || (now.headLook != LOOK_YOUNG && ageUnits >= UP_OLD_HEAD_AGE);
     }
-    // Reset to original: Original Looks' look (sex, head, body), the Auto head look, gender presentation off, the birth
-    // tone.
-    bool Original() {
+    // Original Looks' look (sex, head, body): true when it is known.
+    bool OriginalKnown(int *sex, int *head, int *body) const {
         OrigGetFn get = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
-        int sex = 0, head = 0, body = 0;
-        if (!get || get(slot, &sex, &head, &body) != 1) return false;
-        if ((sex == 0 || sex == 1) && head >= 0 && head < UP_HEAD_COUNT && BodyValid(body)) {
-            now.sex = sex;
+        return get && get(slot, sex, head, body) == 1;
+    }
+    // Reset to original, but the sex (ResetToOriginal changes it at once): the head and body, the Auto head look,
+    // gender presentation off, the birth tone.
+    void Original(int head, int body) {
+        if (head >= 0 && head < UP_HEAD_COUNT && BodyValid(body)) {
             now.head = head;
             now.body = body;
         }
@@ -799,11 +828,117 @@ struct Picker {
         if (now.headLook >= 0) now.headLook = LOOK_AUTO;
         int birth = BirthTone(slot);
         if (now.tone > 0 && birth > 0) now.tone = birth;
-        return true;
     }
     // The sex whose pictures show: the other one while gender presentation is on (Change Sex's own rule).
     int DrawnSex() const { return now.presentation == 1 ? 1 - now.sex : now.sex; }
 };
+
+// ---------------------------------------------------------------- Change Appearance: Change sex
+// VV's sex_change_ui.h (and Virtual Families 1's Change Appearance): Change sex... asks Yes / No (No the default) and
+// is then made AT ONCE through Change Sex's own B200Gender_ChangeSex (the field, the Family Tree, the Sex Changes log,
+// the companions, its own "Appearance changed" record) -- not by OK or Cancel, and Undo changes does not undo it:
+// pressing it again changes it back. The words are the Story / Cheat Upgrades page's (story_looks.inc), with VV's
+// "not by OK or Cancel" paragraph.
+
+// `s` added to the end of `out` (`cap` letters in all), cut only when it does not fit.
+static void Cat(wchar_t *out, int cap, const wchar_t *s) {
+    const int n = lstrlenW(out);
+    if (n < cap - 1) lstrcpynW(out + n, s, cap - n);
+}
+
+// The question's paragraphs from "This changes the sex" on, for `name`, `to` the new sex's word.
+static void SexQuestionRest(wchar_t *out, int cap, const wchar_t *name, const wchar_t *to, bool pregnant) {
+    wchar_t part[1200];
+    const wchar_t *three[3] = { name, name, to };
+    FormatW(out, cap, TRW(L"This changes the sex the game keeps for %s. The game then draws %s with the %s "
+                          L"hairstyles and outfits (the same head and body numbers)."), three, 3);
+    Cat(out, cap, L"\n\n");
+    if (pregnant) {
+        const wchar_t *two[2] = { name, name };
+        FormatW(part, 1200, TRW(L"%s is pregnant. %s stays pregnant, and the baby is born as before."), two, 2);
+        Cat(out, cap, part);
+        Cat(out, cap, L"\n\n");
+    }
+    Cat(out, cap, TRW(L"Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby "
+                      L"only when one of them is female and the other male. Nothing else changes with the sex."));
+    Cat(out, cap, L"\n\n");
+    Cat(out, cap, TRW(L"It is done at once, not by OK or Cancel, and Undo changes does not undo it. Press Change sex "
+                      L"again to change it back."));
+    Cat(out, cap, L"\n\n");
+    const wchar_t *one[1] = { name };
+    FormatW(part, 1200, TRW(L"These stay as they are: the name, the head and body numbers, the skills, the career, the "
+                            L"marriage and every parent record. Children keep %s as the parent recorded at their "
+                            L"birth."), one, 1);
+    Cat(out, cap, part);
+    Cat(out, cap, L"\n\n");
+    FormatW(part, 1200, TRW(L"The patcher's own records follow %s: the Family Tree, the logs, the skin tone and the "
+                            L"original look."), one, 1);
+    Cat(out, cap, part);
+}
+
+static const wchar_t *SexWord(int sex) { return sex == 1 ? TRW(L"female") : TRW(L"male"); }
+
+// The sex changed to the other one, at once, after `text` was answered Yes (`title` the box's). True when it was made
+// (the picker then shows the new sex); No, a person no longer there or a file that could not be written: nothing.
+static bool ChangeSexAsked(HWND owner, Picker &p, const wchar_t *text, const wchar_t *title) {
+    SlotFn change = (SlotFn)Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex");
+    if (!change || BoxTitled(owner, title, text, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return false;
+    const unsigned char *v = Villager(p.slot);
+    if (!Living(v)) {
+        ShowResult(owner, ROW_APPEARANCE, RES_INVALID);
+        return false;
+    }
+    if (change(p.slot) != 1) {
+        BoxTitled(owner, title, TRW(L"The look could not be kept: the patcher's file for this save could not be "
+                                    L"written. Nothing was changed."), MB_OK | MB_ICONWARNING);
+        return false;
+    }
+    p.SexChanged(I32(v, LOOKS_VILLAGER_GENDER));
+    return true;
+}
+
+// The Change sex... button.
+static bool ChangeSexNow(HWND owner, Picker &p) {
+    const unsigned char *v = Villager(p.slot);
+    if (!Living(v) || !Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex")) return false;
+    wchar_t name[128], text[6000], rest[5000];
+    NameW(v, name, 128);
+    const wchar_t *first[2] = { name, SexWord(p.now.sex ? 0 : 1) };
+    FormatW(text, 6000, TRW(L"Change %s's sex to %s?"), first, 2);
+    Cat(text, 6000, L"\n\n");
+    SexQuestionRest(rest, 5000, name, first[1], I32(v, UP_VILLAGER_STATE + UP_STATE_PREGNANT) != 0);
+    Cat(text, 6000, rest);
+    return ChangeSexAsked(owner, p, text, TRW(L"Change sex"));
+}
+
+// The Reset to original button: VV's wording when the original look is not known. A known original of the other sex
+// (with Change Sex and Gender Presentation) asks first, as Change sex does, and the sex is changed at once; No changes
+// nothing. The rest of the original look shows in the window and OK keeps it, as any change.
+static void ResetToOriginal(HWND owner, Picker &p) {
+    int sex = -1, head = -1, body = -1;
+    if (!p.OriginalKnown(&sex, &head, &body)) {
+        Box(owner, TRW(L"Original look not known. Nothing was changed."), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    const unsigned char *v = Villager(p.slot);
+    if ((sex == 0 || sex == 1) && sex != p.now.sex && Living(v)
+        && Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex")) {
+        wchar_t name[128], text[6000], part[1200], rest[5000];
+        NameW(v, name, 128);
+        const wchar_t *who = name;
+        FormatW(text, 6000, TRW(L"Reset %s to their original look?"), &who, 1);
+        Cat(text, 6000, L"\n\n");
+        const wchar_t *to = SexWord(sex);
+        FormatW(part, 1200, TRW(L"Their original sex is %s, so the sex is changed back at once. The rest of the "
+                                L"original look shows here, and OK keeps it."), &to, 1);
+        Cat(text, 6000, part);
+        Cat(text, 6000, L"\n\n");
+        SexQuestionRest(rest, 5000, name, to, I32(v, UP_VILLAGER_STATE + UP_STATE_PREGNANT) != 0);
+        Cat(text, 6000, rest);
+        if (!ChangeSexAsked(owner, p, text, TRW(L"Reset to original"))) return;
+    }
+    p.Original(head, body);
+}
 
 // ---------------------------------------------------------------- the windows
 class Template {
@@ -873,18 +1008,48 @@ public:
     }
 };
 
+// ---- Choose Time Skip Amount (area 1 spec: the owner, 2026-12-11, put it in Upgrade Me!, priced in money; it stays on
+// Time Controls too). It is Time Controls' purchase (vf2time_b200.dll): B200Time_TimeSkipPrice for the label (-2 Time
+// Controls is not installed, -1 the price cannot be read, 0 free, else the store's Time Warp price) and
+// B200Time_ChooseTimeSkip for the click (its years box, price question, refusals and log records). The row is grayed
+// out without Time Controls. Nothing is bought or logged here.
+typedef int (__cdecl *TimeSkipPriceFn)();
+typedef int (__cdecl *ChooseTimeSkipFn)(HWND owner);
+static int TimeSkipPrice() {
+    TimeSkipPriceFn price = (TimeSkipPriceFn)Export(L"vf2time_b200.dll", "B200Time_TimeSkipPrice");
+    return price ? price() : -2;
+}
+// "Choose Time Skip Amount ($N)...", "(free)...", "(unavailable)..." (the price cannot be read), or
+// "Choose Time Skip Amount..." without Time Controls; the same words as Time Controls' own button.
+static void TimeSkipLabel(wchar_t *out, int cap, int price) {
+    wchar_t cost[32];
+    const wchar_t *arg = cost;
+    if (price == 0) { lstrcpynW(out, TRW(L"Choose Time Skip Amount (free)..."), cap); return; }
+    if (price < -1) { lstrcpynW(out, TRW(L"Choose Time Skip Amount..."), cap); return; }
+    if (price > 0) PutDollars(cost, price);
+    else lstrcpynW(cost, TRW(L"unavailable"), 32);
+    FormatW(out, cap, TRW(L"Choose Time Skip Amount (%s)..."), &arg, 1);
+}
+static int BuyTimeSkip(HWND owner) {
+    ChooseTimeSkipFn choose = (ChooseTimeSkipFn)Export(L"vf2time_b200.dll", "B200Time_ChooseTimeSkip");
+    return choose ? choose(owner) : 0;
+}
+
 // ---- the Upgrades window (VV's dialog 212)
-enum { ID_UP_NAME = 1100 };
+enum { ID_UP_NAME = 1100, ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006 };
 static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE };
 
-static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
+// lp: Time Controls' time skip price (-2: not installed, the row is grayed out).
+static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
+        EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);
         SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     if (msg == WM_COMMAND && HIWORD(wp) == BN_CLICKED) {
         int id = LOWORD(wp);
-        if (id == IDCANCEL || id == ROW_STORE) { EndDialog(dlg, id); return TRUE; }
+        if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }
         for (int row : kRows)
             if (id == row) { EndDialog(dlg, id); return TRUE; }
     }
@@ -892,13 +1057,13 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
     return FALSE;
 }
 
-static int ShowUpgrades(HWND owner, int slot) {
+// VV's caption, "Villager Upgrades" (vv2_origins_icons.rc dialog 212; the owner, 2026-12-13: it was "Upgrades for <name>").
+static int ShowUpgrades(HWND owner) {
     static Template t;
-    wchar_t name[128], caption[256];
-    NameW(Villager(slot), name, 128);
-    const wchar_t *who = name;
-    FormatW(caption, 256, TRW(L"Upgrades for %s"), &who, 1);
-    t.Begin(caption, 310, 204);
+    const int skipPrice = TimeSkipPrice();
+    wchar_t skipLabel[160];
+    TimeSkipLabel(skipLabel, 160, skipPrice);
+    t.Begin(TRW(L"Villager Upgrades"), 310, 236);
     wchar_t price[4][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
@@ -909,12 +1074,17 @@ static int ShowUpgrades(HWND owner, int slot) {
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, price[i]);
         t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L"Buy"));
     }
-    t.Item(STATIC, SS_LEFT, 40, 138, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
-    t.Item(STATIC, SS_LEFT, 40, 150, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 139, 55, 18, ROW_STORE, TRW(L"Open"));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 170, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 190, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
-    return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, 0);
+    // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 138, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 156, 255, 9, ID_UP_SKIP_NOTE,
+           skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
+                          : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
+    t.Item(STATIC, SS_LEFT, 40, 170, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
+    t.Item(STATIC, SS_LEFT, 40, 182, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 171, 55, 18, ROW_STORE, TRW(L"Open"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 202, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 222, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
 // ---- the Change Appearance chooser (VV's dialog 218, without what Virtual Families 2 does not have)
@@ -1113,8 +1283,11 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_INITDIALOG: {
         c = (Chooser *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)c);
+        // Change Sex and Gender Presentation off: its two controls are not shown at all (VV's sex_change_ui.h,
+        // Virtual Families 1's Change Appearance), not greyed out.
         const bool genderHere = Export(L"vf2gender_b200.dll", "B200Gender_ChangeSex") != 0;
-        EnableWindow(GetDlgItem(dlg, ID_CA_SEX), genderHere);
+        ShowWindow(GetDlgItem(dlg, ID_CA_SEX), genderHere ? SW_SHOW : SW_HIDE);
+        ShowWindow(GetDlgItem(dlg, ID_CA_PRESENTATION), genderHere ? SW_SHOW : SW_HIDE);
         EnableWindow(GetDlgItem(dlg, ID_CA_PRESENTATION), c->pick.now.presentation >= 0);
         EnableWindow(GetDlgItem(dlg, ID_CA_ORIGINAL), Export(L"vf2origlook_b200.dll", "B200OrigLook_Get") != 0);
         ToneNameFn toneName = (ToneNameFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneName");
@@ -1130,14 +1303,16 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         EnableWindow(GetDlgItem(dlg, ID_CA_BIRTH_TONE), tones && BirthTone(c->pick.slot) > 0);
         for (int look = ID_CA_LOOK_AUTO; look <= ID_CA_LOOK_OLD; ++look)
             EnableWindow(GetDlgItem(dlg, look), c->pick.now.headLook >= 0);
+        EnableWindow(GetDlgItem(dlg, ID_CA_RANDOM), c->pick.now.headLook >= 0);
         wchar_t note[320], dollars[32];
         PutDollars(dollars, RowPrice(ROW_APPEARANCE));
         const wchar_t *price = dollars;
-        FormatW(note, 320, TRW(L"OK pays %s when the head, body or head look changes. The sex, gender presentation and "
-                               L"skin tone are free. Cancel changes nothing."), &price, 1);
+        FormatW(note, 320, TRW(L"OK pays %s when the head, body or head look changes. Gender presentation and skin "
+                               L"tone are free. Cancel changes nothing."), &price, 1);
         SetDlgItemTextW(dlg, ID_CA_PRICE_NOTE, note);
         ShowChoice(dlg, *c);
         SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
     }
     case WM_DRAWITEM:
@@ -1163,16 +1338,10 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_CA_HEAD_NEXT: c->pick.Head(1); break;
         case ID_CA_RANDOM_HEAD: c->pick.Head(1 + (int)(GetTickCount() % (UP_HEAD_COUNT - 1))); break;
         case ID_CA_RANDOM_BODY: c->pick.Body(1 + (int)(GetTickCount() % (UP_BODY_COUNT - 1))); break;
-        case ID_CA_RANDOM:
-            c->pick.Head(1 + (int)(GetTickCount() % (UP_HEAD_COUNT - 1)));
-            c->pick.Body(1 + (int)((GetTickCount() / 7) % (UP_BODY_COUNT - 1)));
-            break;
+        case ID_CA_RANDOM: c->pick.RandomLook(GetTickCount()); break;
         case ID_CA_UNDO: c->pick.Undo(); break;
-        case ID_CA_ORIGINAL:
-            if (!c->pick.Original())
-                Box(dlg, TRW(L"No original look is kept for this family member yet."), MB_OK | MB_ICONINFORMATION);
-            break;
-        case ID_CA_SEX: c->pick.ToggleSex(); break;
+        case ID_CA_ORIGINAL: ResetToOriginal(dlg, c->pick); break;
+        case ID_CA_SEX: ChangeSexNow(dlg, c->pick); break;
         case ID_CA_PRESENTATION:
             if (c->pick.now.presentation >= 0)
                 c->pick.now.presentation = IsDlgButtonChecked(dlg, ID_CA_PRESENTATION) == BST_CHECKED ? 1 : 0;
@@ -1227,14 +1396,15 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 175, 72, 16, 16, ID_CA_HEAD_PREV, L"<");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 269, 72, 16, 16, ID_CA_HEAD_NEXT, L">");
     t.Item(BUTTON, BS_GROUPBOX, 16, 140, 298, 26, -1, TRW(L"Head look"));
-    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 26, 151, 110, 10, ID_CA_LOOK_AUTO,
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 26, 151, 104, 10, ID_CA_LOOK_AUTO,
            TRW(L"Auto (old from 45)"));
-    t.Item(BUTTON, BS_AUTORADIOBUTTON, 146, 151, 70, 10, ID_CA_LOOK_YOUNG, TRW(L"Young"));
-    t.Item(BUTTON, BS_AUTORADIOBUTTON, 226, 151, 70, 10, ID_CA_LOOK_OLD, TRW(L"Old"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 134, 151, 56, 10, ID_CA_LOOK_YOUNG, TRW(L"Young"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 194, 151, 50, 10, ID_CA_LOOK_OLD, TRW(L"Old"));
+    // VV's Random (Young or Old), in the Head look group as in VV (its control id, 3505)
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 248, 149, 58, 13, ID_CA_RANDOM, TRW(L"Random"));
     t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 28, -1, TRW(L"Randomize"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 183, 80, 13, ID_CA_RANDOM_HEAD, TRW(L"Random head"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 114, 183, 80, 13, ID_CA_RANDOM_BODY, TRW(L"Random body"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 202, 183, 80, 13, ID_CA_RANDOM, TRW(L"Random"));
     t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 206, 290, 10, ID_CA_PRESENTATION,
            TRW(L"Gender presentation: use the other sex's look"));
     t.Item(STATIC, SS_LEFT, 20, 223, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
@@ -1263,14 +1433,23 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
     ++B200Upgrades_Status.opened;
     LeaveFullscreen windowed;
     HWND owner = GetActiveWindow();
-    const int row = ShowUpgrades(owner, slot);
-    if (row == ROW_STORE) return 1;
-    if (row == ROW_APPEARANCE) {
-        ShowChooser(owner, slot);                        // VV opens the chooser at once: OK is the purchase
-    } else if (row == ROW_YOUTH || row == ROW_RUNNING || row == ROW_AGE18) {
-        BuyRow(owner, slot, row);
+    // VV's Villager Upgrades loop (build_vv2_origins_feature.py: jmp detail_loop): after a row the Upgrades window opens
+    // again, until Cancel, Esc, the window's X or the store row. A time skip on its way goes back to the game, which
+    // runs it.
+    for (;;) {
+        const int row = ShowUpgrades(owner);
+        if (row == ROW_STORE) return 1;
+        if (row == ROW_TIME_SKIP) {
+            if (BuyTimeSkip(owner)) return 0;            // Time Controls asks, refuses, logs and starts it
+        } else if (row == ROW_APPEARANCE) {
+            if (AppearanceAsked(owner, slot)) ShowChooser(owner, slot);   // VV's price question, then the chooser
+        } else if (row == ROW_YOUTH || row == ROW_RUNNING || row == ROW_AGE18) {
+            BuyRow(owner, slot, row);
+        } else {
+            return 0;                                    // Cancel, Esc or the window's X
+        }
+        if (!Living(Villager(slot))) return 0;
     }
-    return 0;
 }
 
 // Retargets HandleMouse's CSound::Play(5Bh) of the Upgrade Me! button. On entry: the return address (+63h) and the
@@ -1369,9 +1548,20 @@ extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *mult
     gFreeCheats = freeCheats != 0;
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestPrice(int row) { return RowPrice(row); }
-// The chooser, by its buttons: h / H next / previous head, b / B body, s change sex, p gender presentation,
-// a / y / O the head look Auto / Young / Old, u Undo changes, o OK (the chooser stays open unless OK closes it),
-// c Cancel. The result of the last OK, or -1.
+// The Choose Time Skip Amount row: its label (from Time Controls' price) and its Buy (Time Controls' purchase).
+extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Upgrades_TestTimeSkipLabel() {
+    static wchar_t label[160];
+    TimeSkipLabel(label, 160, TimeSkipPrice());
+    return label;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestTimeSkip() { return BuyTimeSkip(0); }
+// Change Appearance's Buy in the Upgrades window: 1 when the chooser would open (after the price question).
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int slot) {
+    return AppearanceAsked(0, slot) ? 1 : 0;
+}
+// The chooser, by its buttons: h / H next / previous head, b / B body, s Change sex..., p gender presentation,
+// a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), r Reset to original,
+// u Undo changes, o OK (the chooser stays open unless OK closes it), c Cancel. The result of the last OK, or -1.
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, const char *keys) {
     if (!Living(Villager(slot))) return RES_INVALID;
     Picker p;
@@ -1382,11 +1572,13 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, 
         case 'H': p.Head(-1); break;
         case 'b': p.Body(1); break;
         case 'B': p.Body(-1); break;
-        case 's': p.ToggleSex(); break;
+        case 's': ChangeSexNow(0, p); break;
         case 'p': if (p.now.presentation >= 0) p.now.presentation = 1 - p.now.presentation; break;
         case 'a': p.HeadLook(LOOK_AUTO); break;
         case 'y': p.HeadLook(LOOK_YOUNG); break;
         case 'O': p.HeadLook(LOOK_OLD); break;
+        case 'R': p.RandomLook(0); break;
+        case 'r': ResetToOriginal(0, p); break;
         case 'u': p.Undo(); break;
         case 'o': return CommitLook(0, slot, p.now);    // OK closes the chooser, whatever it did
         case 'c': LogChooserCancelled(); return RES_CANCELLED;

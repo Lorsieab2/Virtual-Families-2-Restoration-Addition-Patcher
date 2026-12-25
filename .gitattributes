@@ -8,3 +8,24 @@ runtime/fonts/** -text
 # its line endings
 src/picture_kit/** -text
 work/picture_kit/** -text
+# the Virtual Villagers patcher's two-way scroll bars for Win32 dialogs, byte for byte: its SHA-256 is checked against
+# data/scroll_both_native_source.json (tests/test_dialog_scroll_bars.py)
+runtime/native/shared/scroll_both.h -text
+# The shared both-scroll-bars helper (src/scroll_both.py, work/scroll_both.py), copied byte for byte from the Virtual
+# Villagers patcher: its SHA-256s are checked against data/scroll_both_source.json (tests/test_scroll_both_source.py)
+src/scroll_both.py -text
+work/scroll_both.py -text
+# The Virtual Villagers patcher's save folder companion (runtime/native/vvfp_save_folder), byte for byte: its SHA-256s are
+# checked against data/save_folder_source.json (tests/test_save_folder_companion.py)
+runtime/native/vvfp_save_folder/** -text
+# The Virtual Villagers Fun Patcher's HD renderer (runtime/native/b200sharp/hd) and its art packager, byte for byte:
+# their SHA-256s and git blobs are checked against data/hd_renderer_source.json (tests/test_b200_hd_renderer.py)
+runtime/native/b200sharp/hd/** -text
+src/package_hd_art.py -text
+tests/test_package_hd_art.py -text
+assets/hd_art/** -text
+work/package_hd_art.py -text
+data/hd_renderer_source.json -text
+# Shared translations are listed in translations/manifest.json by exact-byte SHA-256, and Download from
+# GitHub... refuses a file whose hash differs; never let autocrlf rewrite their line endings.
+translations/**/*.tsv -text

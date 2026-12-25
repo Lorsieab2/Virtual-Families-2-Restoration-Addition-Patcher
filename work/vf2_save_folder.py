@@ -1,0 +1,666 @@
+"""Where a copy of Virtual Families 2 saves: the player's save root, the LDW folder and the executable's stem.
+
+The owner, 2026-12-11: "Custom Save Folder Location for each of the games or all of them.  The default location =
+Documents\\LDW\\(Game Name) but I would like players to have the ability to select their own locations."  And: "all
+patchers MUST use the SAME APPROACH!"  This is the Virtual Villagers Fun Patcher's src/vv_save_folder.py (its branch
+laptop/custom-save-folder, 5f102974e), through the Virtual Families 1 patcher's patcher/vf1_save_folder.py, with this
+patcher's names: the player picks, per patched copy, a folder that
+stands in for Documents (the "save root"); the game keeps making LDW\\<stem> inside it.  Nothing picked = Documents,
+as the stock game.
+
+The choice is one file in the patcher's files folder beside the executable, "VF2 Save Folder.txt" (the Virtual
+Villagers companion, runtime/native/vvfp_save_folder/ byte for byte, built as "VF2 Save Folder.dll", reads the same
+format in save_root.h and applies it in the game):
+
+    version=1
+    folder=D:\\My Saves
+
+The stem is the executable's name up to its FIRST dot, as the game cuts it (ldwGameState::MakePath):
+"Virtual Families 2 - Modded B2.1.exe" saves in "...\\LDW\\Virtual Families 2 - Modded B2".
+
+A switch of folders copies every file the game and the patcher keep for the copy (inventory: the save folder with
+everything in it, and the copy's earlier Save Folder Backups) to the new root, checking every file, and only then is
+the choice file written, with previous=<the root used before> (the owner, 2026-12-11, and 2026-12-12: "how about
+existing files and backups and everythng? i want that too!").  Nothing here moves or deletes a save.
+"""
+from __future__ import annotations
+
+import ctypes
+import datetime
+import hashlib
+import os
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import vf2_long_paths as lp
+
+PATCHER_FILES_FOLDER = "Virtual Families 2 Patcher Files"
+COMPANION = "VF2 Save Folder.dll"
+CHOICE_FILE = "VF2 Save Folder.txt"
+CHOICE_VERSION = 1
+# The longest save root: room under MAX_PATH for "\LDW\<stem>\<the game's and the patcher's files>"
+# (runtime/native/vvfp_save_folder/save_root.h SAVE_ROOT_LIMIT is the same number).
+ROOT_LIMIT = 150
+LDW = "LDW"
+# The companion's own log beside it: written only when the save root could not be used (at the game's start, or
+# during play).
+LOG_FILE = "VF2 Save Folder Log.txt"
+# The patcher's log of every switch of folders, beside it too.
+SWITCH_LOG = "VF2 Save Folder Switch Log.txt"
+BACKUPS = "Save Folder Backups"
+KEEP_COPIED = "copied"          # the files being copied from the folder in use replace the target's
+KEEP_EXISTING = "existing"      # the target's own files stay; those are not copied
+CLOUD_NOTE = "Cloud syncing (OneDrive and the like) can lock a save file for a moment while it uploads."
+
+# The save roots the player picked for any copy (the patcher window remembers them), so the tools that list every
+# save folder (Back Up Saves, Restore Saves, Copy Player Slot ...) find saves kept there too.
+_remembered_roots: list[Path] = []
+
+
+class SaveRootError(ValueError):
+    """A save root the patcher will not use (the message says why, for the player)."""
+
+
+class SwitchError(SaveRootError):
+    """A switch that could not finish: the choice file must not be written, and nothing is switched."""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """A copy's choice file.  `root` None = the default (Documents); `usable` False = a file that is there but is
+    not a usable choice (the game then saves in Documents, as the stock game)."""
+
+    root: Path | None
+    usable: bool = True
+    # The save root the copy used before its last switch ("" = Documents; None = not known): where Copy Everything
+    # Here Now copies from.  The companion ignores this line.
+    previous: str | None = None
+
+
+# ``path`` made absolute, in the \\?\ form on Windows, whatever its length: a switch copies whole trees, whose files
+# can be long when the folder is not (vf2_long_paths, the patcher's and every tool's one helper).
+long_path = lp.long_path
+
+
+# A path (or an error's text) as the player reads it, without the \\\\?\\ prefix.
+shown = lp.shown_path
+
+
+def exe_stem(exe: str | os.PathLike[str]) -> str:
+    """The executable's name up to its first dot: the game's save folder name."""
+    name = Path(exe).name
+    return name.split(".", 1)[0]
+
+
+def patcher_files_folder(exe: str | os.PathLike[str]) -> Path:
+    return Path(exe).parent / PATCHER_FILES_FOLDER
+
+
+def choice_path(exe: str | os.PathLike[str]) -> Path:
+    return patcher_files_folder(exe) / CHOICE_FILE
+
+
+def ships_companion(exe: str | os.PathLike[str]) -> bool:
+    """Whether this copy was patched with the save folder companion (then a change is only the choice file)."""
+    return lp.long_path(patcher_files_folder(exe) / COMPANION).is_file()
+
+
+def parse_choice(data: bytes) -> Choice:
+    """Read the file's bytes as runtime/native/vvfp_save_folder/save_root.h does."""
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return Choice(None, usable=False)
+    version: int | None = None
+    folder: str | None = None
+    previous: str | None = None
+    for raw in text.split("\n"):
+        line = raw.rstrip("\r").lstrip(" \t")
+        if not line or line.startswith(";"):
+            continue
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        if key.casefold() == "version":
+            if not value.isascii() or not value.isdigit():
+                return Choice(None, usable=False)
+            version = int(value)
+        elif key.casefold() == "folder":
+            folder = value
+        elif key.casefold() == "previous":
+            previous = value
+    if version != CHOICE_VERSION or folder is None:
+        return Choice(None, usable=False)
+    if previous is not None:
+        previous = previous.rstrip(" \t")
+        if previous:
+            try:
+                previous = str(normalize_root(previous))
+            except SaveRootError:
+                previous = None             # not a folder: not known
+    folder = folder.rstrip(" \t")
+    if not folder:
+        return Choice(None, previous=previous)
+    try:
+        return Choice(normalize_root(folder), previous=previous)
+    except SaveRootError:
+        return Choice(None, usable=False)
+
+
+def normalize_root(folder: str | os.PathLike[str]) -> Path:
+    """An absolute save root without trailing separators ("D:" becomes "D:\\"); SaveRootError otherwise."""
+    text = str(folder).replace("/", "\\")
+    while len(text) > 3 and text.endswith("\\") and not text.endswith(":\\"):
+        text = text[:-1]
+    if len(text) == 2 and text[1] == ":":
+        text += "\\"
+    drive = len(text) >= 3 and text[0].isascii() and text[0].isalpha() and text[1:3] == ":\\"
+    share = text.startswith("\\\\") and len(text) >= 5 and text[2] not in "?."
+    if not (drive or share):
+        raise SaveRootError("Pick a whole folder path, such as D:\\My Saves.")
+    if len(text) > ROOT_LIMIT:
+        raise SaveRootError(f"That folder's path is {len(text) - ROOT_LIMIT} characters too long "
+                            f"(at most {ROOT_LIMIT}).")
+    bad = set('"<>|*?') | {chr(c) for c in range(32)}
+    if any(ch in bad for ch in text) or ":" in text[2:]:
+        raise SaveRootError("That folder's name has a character Windows does not allow in a path.")
+    return Path(text)
+
+
+def read_choice(exe: str | os.PathLike[str]) -> Choice:
+    """The copy's choice; no file = the default."""
+    try:
+        data = long_path(choice_path(exe)).read_bytes()
+    except FileNotFoundError:
+        return Choice(None)
+    except OSError:
+        return Choice(None, usable=False)
+    if len(data) >= 4096:
+        return Choice(None, usable=False)
+    return parse_choice(data)
+
+
+def choice_text(root: str | os.PathLike[str] | None, previous: str | None = None) -> str:
+    """The file's text for `root` (None or "" = the default).  `previous`: the save root used before this one
+    ("" = Documents), when known; the companion ignores that line."""
+    value = "" if root is None or str(root).strip() == "" else str(normalize_root(str(root).strip()))
+    text = ("; The folder that stands in for Documents for this copy of the game: its saves are in\n"
+            "; <folder>\\LDW\\<the game's name>.  Empty = Documents.  Set it in the Virtual Families 2 patcher.\n"
+            f"version={CHOICE_VERSION}\nfolder={value}\n")
+    if previous is not None:
+        text += f"previous={'' if not str(previous).strip() else str(normalize_root(str(previous).strip()))}\n"
+    return text
+
+
+def write_choice(folder: str | os.PathLike[str], root: str | os.PathLike[str] | None,
+                 previous: str | None = None) -> Path:
+    """Write the choice file into the patcher's files folder `folder`, atomically (a temporary file, then a
+    replace), so the game never reads half a file."""
+    target = long_path(Path(folder) / CHOICE_FILE)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_bytes(choice_text(root, previous).encode("utf-8"))
+    os.replace(temporary, target)
+    return target
+
+
+def documents_folder() -> Path | None:
+    """The real Documents folder, as Windows resolves it (it follows a Documents moved to OneDrive), or None.
+
+    SHGetKnownFolderPath(FOLDERID_Documents); no home-relative guess, which would only make a tool report "no saves
+    found" for a player whose saves are elsewhere."""
+    if sys.platform != "win32":
+        return None
+    try:
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                        ("Data4", ctypes.c_ubyte * 8)]
+
+        folder_id = GUID(0xFDD39AD0, 0x238F, 0x46AF,
+                         (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+        shell32 = ctypes.windll.shell32
+        ole32 = ctypes.windll.ole32
+        shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
+                                                 ctypes.POINTER(ctypes.c_wchar_p)]
+        shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+        ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+        ole32.CoTaskMemFree.restype = None
+        result = ctypes.c_wchar_p()
+        status = shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(result))
+        try:
+            if status == 0 and result.value:
+                return Path(result.value)
+        finally:
+            ole32.CoTaskMemFree(ctypes.cast(result, ctypes.c_void_p))
+    except (OSError, AttributeError):
+        pass
+    return None
+
+
+def save_root_for(exe: str | os.PathLike[str], documents: Path | None = None) -> Path | None:
+    """The folder that stands in for Documents for this copy: its chosen root, else Documents."""
+    choice = read_choice(exe)
+    if choice.root is not None:
+        return choice.root
+    return documents if documents is not None else documents_folder()
+
+
+def save_folder_for(exe: str | os.PathLike[str], documents: Path | None = None) -> Path | None:
+    """<save root>\\LDW\\<stem>: where this copy's game saves."""
+    root = save_root_for(exe, documents)
+    return None if root is None else root / LDW / exe_stem(exe)
+
+
+def remember_roots(roots) -> list[Path]:
+    """Set the save roots the tools also search (the patcher window's remembered list); returns them."""
+    global _remembered_roots
+    found: list[Path] = []
+    for root in roots or ():
+        try:
+            path = normalize_root(str(root))
+        except (SaveRootError, TypeError):
+            continue
+        if all(os.path.normcase(str(path)) != os.path.normcase(str(other)) for other in found):
+            found.append(path)
+    _remembered_roots = found
+    return list(found)
+
+
+def remembered_roots() -> list[Path]:
+    return list(_remembered_roots)
+
+
+def ldw_folders(documents: Path | None) -> list[Path]:
+    """Every LDW folder a game may save in: Documents' first, then each remembered save root's."""
+    folders: list[Path] = []
+    seen: set[str] = set()
+    for root in ([documents] if documents is not None else []) + _remembered_roots:
+        folder = root / LDW
+        key = os.path.normcase(str(folder))
+        if key not in seen:
+            seen.add(key)
+            folders.append(folder)
+    return folders
+
+
+def folder_label(folder: Path, folders: list[Path]) -> str:
+    """A save folder's name in a list; with the save root it is in when another listed folder has the same name."""
+    same = [f for f in folders if f.name.casefold() == Path(folder).name.casefold()]
+    return Path(folder).name if len(same) <= 1 else f"{Path(folder).name} ({Path(folder).parent.parent})"
+
+
+# ---------------------------------------------------------------------------
+# Checks made when the player picks a folder
+# ---------------------------------------------------------------------------
+
+def _ansi_spellable(path: Path) -> bool:
+    """Whether the game's ANSI API can spell the folder: exactly in the ANSI code page, or as its 8.3 short name
+    (the folder must exist for the second)."""
+    text = str(path)
+    if sys.platform != "win32":
+        return text.isascii()
+    kernel32 = ctypes.windll.kernel32
+
+    def exact(value: str) -> bool:
+        lost = ctypes.c_int(0)
+        size = kernel32.WideCharToMultiByte(0, 0x400, value, -1, None, 0, None, ctypes.byref(lost))
+        return size > 0 and not lost.value
+
+    if exact(text):
+        return True
+    buffer = ctypes.create_unicode_buffer(260)
+    n = kernel32.GetShortPathNameW(text, buffer, 260)
+    return 0 < n < 260 and exact(buffer.value)
+
+
+def _is_cloud_synced(path: Path) -> bool:
+    text = os.path.normcase(str(path))
+    for variable in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        value = os.environ.get(variable)
+        if value and (text + "\\").startswith(os.path.normcase(value.rstrip("\\")) + "\\"):
+            return True
+    return any(part.casefold().startswith("onedrive") for part in path.parts[1:])
+
+
+def last_problem(exe: str | os.PathLike[str]) -> str | None:
+    """The last line of the companion's log beside it (written only when the save root could not be used: at the
+    game's start, or during play), or None."""
+    log = long_path(patcher_files_folder(exe) / LOG_FILE)
+    try:
+        lines = [line for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+    except OSError:
+        return None
+    return lines[-1] if lines else None
+
+
+def check_root(root: str | os.PathLike[str], game_folders=()) -> tuple[Path, list[str]]:
+    """Check a folder the player picked.  Returns the normalized root and the warnings to show; raises
+    SaveRootError for a folder the patcher refuses (the message says why): one the game could not write, or one
+    whose name the game's ANSI calls cannot spell with no 8.3 short name either (the owner, 2026-12-11).  A
+    removable or network drive gets no warning when it is picked (if it is not connected when the game starts, the
+    companion uses Documents for that session and says so once); a OneDrive folder gets the owner's one-line note.
+    The folder is made when missing, the way the game would make it, and a test file is written and removed to be
+    sure it can be written."""
+    path = normalize_root(root)
+    warnings: list[str] = []
+    resolved = os.path.normcase(str(path))
+    if any(part.casefold() == LDW.casefold() for part in path.parts[1:]):
+        raise SaveRootError("Pick the folder that holds LDW, not the LDW folder or one inside it: the game makes "
+                            "LDW\\<game name> inside the folder you pick.")
+    for variable in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot"):
+        value = os.environ.get(variable)
+        protected = os.path.normcase(value.rstrip("\\")) if value else ""
+        if protected and (resolved == protected or resolved.startswith(protected + "\\")):
+            raise SaveRootError("Pick a folder outside Program Files and Windows: Windows would quietly keep the "
+                                "saves somewhere else.")
+    for folder in game_folders:
+        game = os.path.normcase(str(Path(folder)))
+        if resolved == game or resolved.startswith(game.rstrip("\\") + "\\"):
+            raise SaveRootError("Pick a folder outside the game's folder: reinstalling or re-patching the game "
+                                "could remove it.")
+    try:
+        lp.long_path(path).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SaveRootError(f"That folder cannot be made: {exc.strerror or exc}.") from exc
+    probe = path / ".vf2-save-folder-check.tmp"
+    try:
+        lp.long_path(probe).write_bytes(b"")
+        lp.long_path(probe).unlink()
+    except OSError as exc:
+        raise SaveRootError(f"The game could not save in that folder: {exc.strerror or exc}.") from exc
+    if not _ansi_spellable(path):
+        raise SaveRootError("The game cannot use that folder's name: the game spells folder names in your "
+                            "Windows language's code page, that name has letters outside it, and the drive "
+                            "keeps no short (8.3) names to use instead.  Pick another folder, or rename it.")
+    if _is_cloud_synced(path):
+        warnings.append(CLOUD_NOTE)
+    if path.parent == path:
+        warnings.append("That is the top of a drive: the game's LDW folder will be made there.")
+    return path, warnings
+
+
+# ---------------------------------------------------------------------------
+# Switching folders: everything is copied and verified (copy, never move)
+# ---------------------------------------------------------------------------
+
+def _digest(path: Path) -> tuple[int, str]:
+    h = hashlib.sha256()
+    size = 0
+    with open(lp.long_path(path), "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+            size += len(block)
+    return size, h.hexdigest()
+
+
+def files_in(folder: Path, links: list[Path] | None = None) -> list[Path]:
+    """Every file under `folder`, relative to it. No link (a junction or a symbolic link, to a folder or a file:
+    vf2_long_paths.is_link) is entered or listed; each one met is added to `links` when given."""
+    if not long_path(folder).is_dir():
+        return []
+    return sorted(lp.files_under(folder, links))
+
+
+def is_backup_folder(path: Path) -> bool:
+    """Whether `path` is (or is inside) an LDW\\Save Folder Backups folder: never a live save folder."""
+    parts = [part.casefold() for part in Path(path).parts]
+    return any(a == LDW.casefold() and b == BACKUPS.casefold() for a, b in zip(parts, parts[1:]))
+
+
+def backup_name_pattern(stem: str):
+    """The names a switch gives this game's Save Folder Backups: "<stem> <yyyy-mm-dd hh-mm>", " (n)" when taken."""
+    return re.compile(re.escape(stem) + r" \d{4}-\d{2}-\d{2} \d{2}-\d{2}(?: \(\d+\))?", re.IGNORECASE)
+
+
+def inventory(ldw: Path, stem: str, other_ldws=(), links: list[Path] | None = None) -> list[tuple[Path, Path]]:
+    r"""Everything the game and the patcher keep for one copy under a save root's LDW folder (the owner, 2026-12-12:
+    "how about existing files and backups and everythng? i want that too!"), as (path relative to LDW, the file):
+
+    * LDW\<stem>: the game's saves ("Virtual Families 2<N>.ldw") and their previous saves (<N + 20>), slot 0's
+      settings, ldwLog.txt and wc.dat; the patcher's "Virtual Families 2 Patcher Data" (the Children, Outfits, Revive,
+      Skin Tones and Names sidecars, and the Custom Events written in the game); the patcher's "Virtual Families 2
+      Patcher\Save <N>" folders (each save's Logs, Family History among them, and its Data: the Family Tree's edits);
+      Back Up Saves' Backups folder; and anything else in it;
+    * LDW\Save Folder Backups\<stem> <date time>: the backups earlier switches made, from this LDW and from
+      `other_ldws` (Documents' and every remembered root's), each name once.
+
+    The Virtual Villagers patcher also copies LDW\<the exe's name up to its LAST dot>: older companions of its own
+    wrote there.  Nothing of this patcher ever wrote there (every one cuts at the first dot, runtime/native/
+    common/save_folder.h), so there is no such folder here.  Nothing outside LDW depends on the save root: the patcher files
+    folder beside the executable (the choice, the logs, Pending Events.dat), the patcher's Custom Events folder, "My
+    Pictures" and "Picture Studio Pictures" beside the patcher, and the pictures saved wherever the player picked,
+    stay in use as they are.
+
+    A link inside (a junction or a symbolic link) is never followed: nothing in the place it names is listed; each
+    one met is added to `links` when given."""
+    ldw = Path(ldw)
+    found: list[tuple[Path, Path]] = []
+    seen: set[str] = set()
+
+    def add(relative: Path, path: Path) -> None:
+        key = os.path.normcase(str(relative))
+        if key not in seen:
+            seen.add(key)
+            found.append((relative, path))
+
+    for relative in files_in(ldw / stem, links):
+        add(Path(stem) / relative, ldw / stem / relative)
+    pattern = backup_name_pattern(stem)
+    roots: list[Path] = []
+    for candidate in (ldw, *[Path(p) for p in other_ldws]):
+        if os.path.normcase(str(candidate)) not in {os.path.normcase(str(r)) for r in roots}:
+            roots.append(candidate)
+    for root in roots:
+        if lp.is_link(root / BACKUPS):
+            if links is not None:
+                links.append(root / BACKUPS)
+            continue
+        try:
+            names = sorted(entry.name for entry in long_path(root / BACKUPS).iterdir()
+                           if entry.is_dir() and not lp.is_link(entry))
+        except OSError:
+            continue
+        for name in names:
+            if pattern.fullmatch(name):
+                for relative in files_in(root / BACKUPS / name, links):
+                    add(Path(BACKUPS) / name / relative, root / BACKUPS / name / relative)
+    return found
+
+
+@dataclass
+class SwitchPlan:
+    r"""Moving a copy from the save root in use to another one: every file the game and the patcher keep for it
+    (inventory), and which of them the target already holds.  Every path in `files`, `clashes` and `same` is relative
+    to the new LDW folder (`destination.parent`), in the same layout as under the old one."""
+    source: Path                # the folder in use: <root>\LDW\<stem>
+    destination: Path           # the new one: <new root>\LDW\<stem>
+    files: list[Path]           # what is copied (or, for a clash kept, left)
+    clashes: list[Path]         # the target already holds a different file of that name
+    backup: Path                # <new root>\LDW\Save Folder Backups\<stem> <yyyy-mm-dd hh-mm>
+    origins: dict[str, Path] = field(default_factory=dict)     # normcase(relative) -> the file copied
+    same: list[Path] = field(default_factory=list)              # the target already holds an identical copy
+    links: list[Path] = field(default_factory=list)             # links met: never followed, nothing in them copied
+
+    def origin(self, relative: Path) -> Path:
+        return self.origins[os.path.normcase(str(relative))]
+
+    @property
+    def target(self) -> Path:
+        return self.destination.parent
+
+
+@dataclass
+class SwitchResult:
+    copied: list[Path]
+    kept: list[Path]            # the target's own files, kept (KEEP_EXISTING)
+    backed_up: list[Path]       # the target's files of the same name, copied to `backup` first
+    backup: Path | None
+    same: list[Path] = field(default_factory=list)   # already there, identical: nothing to do
+
+
+def _stamp(now) -> str:
+    return now.strftime("%Y-%m-%d %H-%M")
+
+
+def plan_switch(source: Path, destination: Path, now=None, other_roots=()) -> SwitchPlan:
+    r"""Everything the copy keeps is copied to the new save root (the owner, 2026-12-11: "anything that normally goes
+    in the default saves folder gets copied to the "custom" one", and 2026-12-12: "how about existing files and
+    backups and everythng? i want that too!"): see inventory.  `source` and `destination` are <root>\LDW\<stem>;
+    `other_roots`: more save roots (Documents, the remembered ones) whose Save Folder Backups of this game come too.
+    A file the target already holds identical is left as it is (`same`); a different one is a clash."""
+    now = now or datetime.datetime.now()
+    source, destination = Path(source), Path(destination)
+    stem = destination.name
+    links: list[Path] = []
+    found = inventory(source.parent, stem, [Path(r) / LDW for r in other_roots], links)
+    target = destination.parent
+    files: list[Path] = []
+    clashes: list[Path] = []
+    same: list[Path] = []
+    origins: dict[str, Path] = {}
+    for relative, path in found:
+        origins[os.path.normcase(str(relative))] = path
+        there = long_path(target / relative)
+        if not there.exists():
+            files.append(relative)
+        elif there.is_file() and _digest(long_path(path)) == _digest(there):
+            same.append(relative)
+        else:
+            files.append(relative)
+            clashes.append(relative)
+    planned = {os.path.normcase(relative.parts[1]) for relative in files
+               if len(relative.parts) > 2 and relative.parts[0].casefold() == BACKUPS.casefold()}
+    backups = target / BACKUPS
+    backup = backups / f"{stem} {_stamp(now)}"
+    n = 2
+    while long_path(backup).exists() or os.path.normcase(backup.name) in planned:
+        backup = backups / f"{stem} {_stamp(now)} ({n})"
+        n += 1
+    return SwitchPlan(source, destination, files, clashes, backup, origins, same, links=links)
+
+
+def _when(path: Path) -> str:
+    try:
+        return datetime.datetime.fromtimestamp(long_path(path).stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+    except (OSError, ValueError, OverflowError):
+        return "date unknown"
+
+
+def clash_lines(plan: SwitchPlan, limit: int = 12) -> list[str]:
+    """The files the target already holds that differ, grouped by what they are (a file of the save folder, or a
+    folder of files: one of the save folder's, or Save Folder Backups), with the dates of both copies where they can
+    be read."""
+    stem = plan.destination.name.casefold()
+    groups: dict[str, list[Path]] = {}
+    for relative in plan.clashes:
+        parts = relative.parts[1:] if relative.parts[0].casefold() == stem else relative.parts
+        key = parts[0] if len(parts) > 1 else str(Path(*parts))
+        groups.setdefault(key, []).append(relative)
+    lines = []
+    for key, members in groups.items():
+        shown_parts = members[0].parts[1:] if members[0].parts[0].casefold() == stem else members[0].parts
+        if len(members) == 1 and str(Path(*shown_parts)) == key:
+            lines.append(f"{key}: being copied {_when(plan.origin(members[0]))}, "
+                         f"already there {_when(plan.target / members[0])}")
+        else:
+            lines.append(f"{key}\\ ({len(members)} file{'s' if len(members) != 1 else ''})")
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"...and {len(lines) - limit} more"]
+    return lines
+
+
+def _copy_verified(source: Path, destination: Path) -> None:
+    """Copy one file through a temporary file beside the destination, then replace; the copy's size and SHA-256
+    must match the source's."""
+    source = long_path(source)
+    destination = long_path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".vf2-copy.tmp")
+    try:
+        shutil.copy2(source, temporary)
+        os.replace(temporary, destination)
+    finally:
+        if temporary.exists():
+            temporary.unlink()          # only ever our own half-written temporary file
+    if _digest(source) != _digest(destination):
+        raise OSError(f"the copy does not match the original ({destination.name})")
+
+
+def switch_log(exe: str | os.PathLike[str], lines: list[str]) -> None:
+    """Append to the copy's switch log in its patcher files folder (every switch, what was copied and kept)."""
+    log = long_path(patcher_files_folder(exe) / SWITCH_LOG)
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a", encoding="utf-8", newline="\r\n") as handle:
+            for line in lines:
+                handle.write(f"{stamp}  {line}\n")
+    except OSError:
+        pass
+
+
+def apply_switch(plan: SwitchPlan, keep: str = KEEP_COPIED, log=None) -> SwitchResult:
+    """Copy the folder in use to the new one (the owner's "Ask each time", 2026-12-11):
+
+    1. The target's files of the same name are first copied to `plan.backup` and verified (size and SHA-256).
+    2. Every file is copied and verified; a file of the same name is replaced (KEEP_COPIED) or left as it is
+       (KEEP_EXISTING).
+    3. Only when everything verified may the caller write the choice file.  Any failure raises SwitchError naming
+       what failed; the caller then writes nothing, so the game keeps the folder in use.
+
+    Nothing is ever deleted: the folder in use is only read, and a replaced file's older copy is in the backup."""
+    if keep not in (KEEP_COPIED, KEEP_EXISTING):
+        raise ValueError(keep)
+    log = log if log is not None else (lambda lines: None)
+    log([f"Copy: {plan.source.parent} -> {plan.target}: {len(plan.files)} file(s) to copy, {len(plan.same)} "
+         f"already there and identical, {len(plan.clashes)} already there and different "
+         f"({'replaced by the copied ones' if keep == KEEP_COPIED else 'kept'})."])
+    if plan.links:
+        log([f"Skipped {link}: it is a link (a junction or a symbolic link) to another place, which is never "
+             "followed or copied." for link in plan.links])
+    failed: list[str] = []
+    backed_up: list[Path] = []
+    for relative in plan.clashes:
+        try:
+            _copy_verified(plan.target / relative, plan.backup / relative)
+            backed_up.append(relative)
+        except OSError as exc:
+            failed.append(f"{relative} (backup: {shown(str(exc.strerror or exc))})")
+    if failed:
+        log([f"Switch stopped: the backup of {len(failed)} file(s) failed: " + "; ".join(failed)])
+        raise SwitchError(_failure("backing up the files already in the new folder", failed, plan))
+    if backed_up:
+        log([f"Backed up {len(backed_up)} file(s) of the new folder to {plan.backup}."])
+    clashes = {os.path.normcase(str(p)) for p in plan.clashes}
+    copied: list[Path] = []
+    kept: list[Path] = []
+    for relative in plan.files:
+        if os.path.normcase(str(relative)) in clashes and keep == KEEP_EXISTING:
+            kept.append(relative)
+            continue
+        try:
+            _copy_verified(plan.origin(relative), plan.target / relative)
+            copied.append(relative)
+        except OSError as exc:
+            failed.append(f"{relative} ({shown(str(exc.strerror or exc))})")
+    if failed:
+        log([f"Switch stopped: {len(failed)} file(s) failed to copy: " + "; ".join(failed)])
+        raise SwitchError(_failure("copying", failed, plan))
+    log([f"Copied and verified {len(copied)} file(s); kept {len(kept)} already there; {len(plan.same)} were "
+         "already there and identical."])
+    return SwitchResult(copied, kept, backed_up, plan.backup if backed_up else None, list(plan.same))
+
+
+def _failure(what: str, failed: list[str], plan: SwitchPlan) -> str:
+    listed = "\n".join(failed[:8]) + ("\n..." if len(failed) > 8 else "")
+    return (f"The switch stopped while {what}, so the save folder was NOT changed: the game keeps using "
+            f"{plan.source}.\n\n{listed}\n\nThe originals are untouched."
+            + (f" The older copies of the files already in the new folder are in {plan.backup}."
+               if long_path(plan.backup).exists() else ""))

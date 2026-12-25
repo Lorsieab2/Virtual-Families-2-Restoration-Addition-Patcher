@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "tools"
 import b200_outfits_sites as S  # noqa: E402
 import gen_b200_outfits_sites as G  # noqa: E402
 
-from b200_time_emu import DLL_BASE, Emu, EmuError  # noqa: E402
+from b200_time_emu import DLL_BASE, Emu, EmuError, deep_folder, find_first_file_seams  # noqa: E402
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI,  # noqa: E402
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
@@ -107,6 +107,7 @@ class FileSystem:
         self.log = []
         self.shut = {}           # key -> opens still refused (None: every one), as another program holding it
         self.sleeps = []
+        self.short_write = None  # a temporary file's write is cut short to this many bytes (Windows says so, no error)
 
     def hold(self, path, opens=None):
         """Another program holds the file: `opens` refused opens (None: until released)."""
@@ -192,6 +193,8 @@ class FileSystem:
             h, buf, n, got = e.arg(0), e.arg(1), e.arg(2), e.arg(3)
             st = fs.handles[h]
             assert st["write"]
+            if fs.short_write is not None and st["key"].endswith(".tmp"):
+                n = min(n, fs.short_write)                # it says it wrote fewer: no Windows error is set
             st["data"] += e.read(buf, n)
             e.w32(got, n)
             return 1, 20
@@ -253,10 +256,15 @@ class FileSystem:
             "VirtualProtect": protect, "FlushInstructionCache": lambda e: (1, 12),
             "GetCurrentProcess": lambda e: (INVALID, 0),
         })
+        # the one native router's questions (runtime/native/common/save_layout.h): what is at a path
+        emu.imports.update(find_first_file_seams(
+            lambda p: "file" if fs.key(p) in fs.files else "folder" if fs.key(p) in fs.dirs else None,
+            lambda code: setattr(fs, "last_error", code)))
 
 
 class OutfitWorld:
     """One emulated process: the B200 core executable + the test DLL."""
+    save_dir = SAVE_DIR          # the game's save folder (a deep one: scenario_deep_save_folder)
 
     @classmethod
     def bare(cls, exe, dll, delta=0, native_scan=True):
@@ -399,10 +407,10 @@ class OutfitWorld:
         self.villagers = {}
 
     def save_path(self, slot):
-        return f"{SAVE_DIR}\\Virtual Families 2{slot}.ldw"
+        return f"{self.save_dir}\\Virtual Families 2{slot}.ldw"
 
     def sidecar_path(self, slot):
-        return f"{SAVE_DIR}\\Virtual Families 2 Patcher Data\\Outfits\\Virtual Families 2{slot}.ldw.dat"
+        return f"{self.save_dir}\\Virtual Families 2 Patcher Data\\Outfits\\Virtual Families 2{slot}.ldw.dat"
 
     def sidecar(self, slot=1):
         raw = self.fs.read(self.sidecar_path(slot))
@@ -808,6 +816,21 @@ def scenario_save_and_load_keep_the_pictures(w: OutfitWorld):
     assert w.put_on(w.villager(0), MALE) == 5
 
 
+def scenario_a_short_write_says_so(w: OutfitWorld):
+    """A sidecar write Windows cuts short (fewer bytes, no error) is logged as one, never with a stale error left by an
+    earlier call; the sidecar before it is kept and its temporary file goes."""
+    from b200_time_emu import last_log
+    two_males(w)
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1
+    before = w.fs.read(w.sidecar_path(1))
+    w.fs.short_write = 40
+    w.fs.last_error = 5                                       # stale: an earlier call's
+    assert w.save(1) == 1 and w.status()["lastSave"] == 3
+    assert not w.fs.exists(w.sidecar_path(1) + ".tmp")
+    assert last_log(w.e, "B200Outfits_TestLastLog") == \
+        f"slot 1: the sidecar could not be written (a short write, 40 of {len(before)} bytes)"
+
+
 def scenario_settings_saves_and_loads_are_left_alone(w: OutfitWorld):
     two_males(w)
     assert w.save(0) == 1 and w.load(0) == 1
@@ -1024,7 +1047,23 @@ def scenario_the_save_model_is_the_games(w: OutfitWorld):
     assert real[0][3] == (0, 1) and real[0][4] == (0, 1) and real[0][2] == (MALE, 1)
 
 
-ALL = [scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_shows_and_puts_on_its_own,
+def scenario_deep_save_folder(make):
+    """A save folder so deep that the game's save path stays under MAX_PATH but the sidecar, its temporary file, its
+    backup's and its set-aside name are past it (260): each is written, read back, rotated with the save and set aside
+    by its long form (runtime/native/common/long_path.h), exactly as in a short folder. Before it the ANSI calls failed
+    there (ERROR_FILENAME_EXCED_RANGE): no sidecar was written and every outfit showed the stock picture again."""
+    for scenario in (scenario_save_and_load_keep_the_pictures, scenario_the_backup_slot_follows_its_save,
+                     scenario_a_damaged_sidecar_is_moved_aside, scenario_a_damaged_backup_sidecar_is_set_aside):
+        w = make(True)
+        w.save_dir = deep_folder(SAVE_DIR)
+        w.fs.mkdirs(w.save_dir)
+        assert len(w.save_path(21)) < 260 < len(w.sidecar_path(1)), (len(w.save_path(21)), len(w.sidecar_path(1)))
+        scenario(w)
+        assert not w.e.too_long, w.e.too_long                 # no ANSI call was ever given a path past its limit
+        assert ("MoveFileExW", w.sidecar_path(1) + ".tmp", w.sidecar_path(1)) in w.e.long_calls, scenario.__name__
+
+
+ALL = [scenario_a_short_write_says_so, scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_shows_and_puts_on_its_own,
        scenario_female_outfits, scenario_both_sexes_apart, scenario_a_click_swap_moves_the_pictures,
        scenario_a_drag_and_drop_moves_the_pictures, scenario_a_used_place_forgets_and_a_new_buy_remembers,
        scenario_an_outfit_the_dll_did_not_see_is_stock, scenario_a_new_family_forgets,
@@ -1036,7 +1075,7 @@ ALL = [scenario_each_outfit_keeps_its_picture, scenario_the_one_in_the_hand_show
        scenario_the_backup_slot_follows_its_save, scenario_a_third_save_drops_the_oldest,
        scenario_a_damaged_backup_sidecar_is_set_aside, scenario_a_failed_load_forgets,
        scenario_the_save_model_is_the_games]
-FACTORY = [scenario_expansion_outfits_are_unchanged]
+FACTORY = [scenario_expansion_outfits_are_unchanged, scenario_deep_save_folder]
 
 
 # ====================================================================== the setting off / on

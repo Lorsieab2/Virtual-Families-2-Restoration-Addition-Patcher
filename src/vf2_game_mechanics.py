@@ -965,8 +965,8 @@ def facts() -> list[Fact]:
                       "spouses start themselves sets 20 minutes of real time.",
            C, "theMainScene::TryToMakeBaby 0x4A23C0: ChanceOfPregnancy, Impregnate, wait = now + product x 0x708; "
               "ProcessCurrentPlan+0xA45 writes now + 0x4B0"))
-    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, on the Story / Cheat Upgrades "
-                      "page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
+    add(_f(PREGNANCY, WITH_PATCHER + "Change sex (Change Sex and Gender Presentation, in Change Appearance or on the "
+                      "Story / Cheat Upgrades page) changes the sex the game keeps. Babies still follow the game's own rule, which reads it: "
                       "a couple gets a baby only when one of them is female and the other male. A pregnant family "
                       "member who changes sex stays pregnant, and the baby is born as before: the birth reads the "
                       "mother's own pregnancy fields, never her sex. Gender presentation changes only how someone is "
@@ -1109,11 +1109,31 @@ def facts() -> list[Fact]:
             ("the Tax Audit gift: no money check;", E),
             ("the Electric Bill Correction: no money check.", C)):
         add(_f(EVENTS, text, label, "CanFire run as linked (E) or read (C)", sub=True))
+    # Random Events Scale With Money (the owner's Q55, 2026-12-15; runtime/b200_money_events_sites.py, proven on B200 and B209).
+    add(_f(EVENTS, WITH_PATCHER + "Random Events Scale With Money (off by default and in Owner's Defaults; needs the "
+                   "Family History log) makes a Random Event's money gain or loss the game's own amount plus a tenth "
+                   "of the family's money at that moment (whole dollars, rounded down; nothing added at $0 or less), "
+                   "never less than the game's own amount: with $5,000 a $50 gift is $550 and a $50 bill is $550. It "
+                   "scales the 29 events whose words show the amount (the popup shows the scaled amount) and The "
+                   "Broken Window's hidden $1 to $30; More Events the same way, but not The Family Trip's price or an "
+                   "amount their words fix (a price a button names, as The Ice Cream Truck's $15, Fix-It Afternoon's "
+                   "$20 call and The Lost Tooth's dollar, or a small amount the words name: Lost Tooth's coin under "
+                   "the pillow, Lost Cat Found's small thank-you, the Yard Sale's loose change, the library's "
+                   "forgiven late fee, The Big Game's ice cream after a loss); "
+                   "Custom Events never. Not scaled: a price the words name before you choose (the $20 lottery "
+                   "ticket, the $10 contest entries and the contests' named prizes, the cleaning and landscaping "
+                   "services, the career training, the trainer, and the sellers and the fundraiser at the door), "
+                   "and the career pay that Professional Network, Professional Association Award and Professional "
+                   "Career Training bring (the Salary Payouts slider's).", C,
+           "runtime/native/b200moneyevents/b200moneyevents.cpp: the dialog's two ComposeStringFromTemplate calls and "
+           "The Broken Window's money call retargeted; pins proven on the B200 and B209 core executables"))
     # More Events (src/vf2_more_events.py): the patcher's own events, each line as the patcher builds it.
     import vf2_more_events as more_events
     me_events, me_mixers = more_events.events_for("VF2"), more_events.mixers_for("VF2")
-    me_total = len(me_events) + len(me_mixers)
-    me_emails = sum(ev.more.kind == "email" for ev in me_events) + sum(m.kind == "email" for m in me_mixers)
+    me_own = [ev for ev in me_events if not ev.more.pack]   # the packs' events come only with Family Event Packs
+    me_packs = len(me_events) - len(me_own)
+    me_total = len(me_own) + len(me_mixers)
+    me_emails = sum(ev.more.kind == "email" for ev in me_own) + sum(m.kind == "email" for m in me_mixers)
     add(_f(EVENTS, WITH_PATCHER + "More Events (off by default; needs Custom Events) adds "
                    f"{me_total} Random Events, {me_emails} Email Events and {me_total - me_emails} Popup Events "
                    f"({len(me_mixers)} of them put together from the owner's lines each time, only from lines that "
@@ -1126,6 +1146,8 @@ def facts() -> list[Fact]:
                    "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
                    "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
                    "but a TV and a free tray slot. "
+                   f"Family Event Packs (off by default; needs More Events) adds {me_packs} more, family-friendly ones "
+                   "(marked \"only with Family Event Packs\"); with it off none of them comes or is listed. "
                    "Each one, with who it picks, what it needs and what each choice does:", C,
            "src/vf2_more_events.py; vf2customevents_b200.dll B200CustomEvents_Natural and MeCanHappen"))
     for ev in me_events:
@@ -2750,12 +2772,14 @@ def _store_lines() -> list[Fact]:
                      "one-time upgrade the family can own (the 10 Home Renovations, the Anti-spam Software, the "
                      "Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, "
                      "Health Plan and Lucky Rock; the Anti-spam Software and the Rockhound Certificate only with Free and "
-                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default), "
-                     "listing every change, then makes each one the store's own way: a Special Upgrade through its own "
+                     "Guaranteed Cheats, as their Ownership rows); ticked means owned. Apply asks first (Yes / No, No the default): "
+                     "each upgrade turned off on its own (\"Remove X? It is not refunded, and you can buy it again "
+                     "later.\", then \"X was removed. No refund was issued.\" once it is gone), then one question "
+                     "listing every upgrade turned on. It makes each one the store's own way: a Special Upgrade through its own "
                      "purchase (the Brokerage Account bought until it is owned, up to 11%, and removed to 1%), the rest "
                      "taken away as buying again takes them away, and given as the game opens an owned one when the "
                      "save loads (no builders come; the Maid or Gardener comes on the game's next daytime check). "
-                     "Turning one on is free; No changes nothing. Not listed: the career upgrades (the game cannot "
+                     "Turning one on is free, one removed is not refunded; No changes nothing. Not listed: the career upgrades (the game cannot "
                      "remove one), the renovation styles and the services.", C,
            "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
            "(generator source)", sub=True))

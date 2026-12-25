@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -227,7 +228,11 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # Owner's Defaults and Select All; its forty added events replace 30% of natural ones (the slider; 50% in Owner's
     # Defaults). Every Random Event Can
     # Happen (Virtual Families 1's #125): the same, and it only lifts More Events' age limits and needs.
-    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen"})
+    # Family Event Packs (the owner, Q62 of 2026-12-14: "the packs get their own row like VV's: off by default, and
+    # Owner's Defaults and Select All tick it", as the Virtual Villagers patcher's Isola Grand Event Collection row;
+    # tests/test_b200_more_events.py): the same again, for More Events' two packs.
+    CONTENT_EXCEPTIONS = frozenset({"content_filters", "content_notes", "more_events", "every_event_can_happen",
+                                    "family_event_packs"})
     # Learning Skills Never Fails (owner, 2026-12-03: the Virtual Villagers patcher's row, in both Virtual Families
     # patchers) is that same rule's "succeed in skills 100%, no failing": off by default and in Owner's Defaults;
     # Select All ticks it, as in the Virtual Villagers patcher (2026-12-08).
@@ -239,12 +244,20 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # defaults ..."), ticked by Owner's Defaults (2026-12-09: "ok when you do the final release and any updates in place = 50% strength 4k filter.") and Select All;
     # test_b200_sharp_picture.py).
     PICTURE_EXCEPTIONS = frozenset({"sharp_picture"})
+    # Random Events Scale With Money (the owner's decision Q55, "Scale by money only", 2026-12-15): off by default AND
+    # in Owner's Defaults, as the Virtual Villagers patcher's Island Events Scale With Stored Food row; Select All
+    # ticks it (tests/test_b200_money_events.py).
+    MONEY_EXCEPTIONS = frozenset({"events_scale_with_money"})
+    # Number Duplicate Names Automatically (the owner, 2026-12-17: "Off by default", both Virtual Families patchers):
+    # off by default, ticked by Owner's Defaults and Select All (tests/test_b200_number_names.py).
+    NUMBER_NAMES_EXCEPTIONS = frozenset({"number_names_automatically"})
 
     @property
     def EXCEPTIONS(self):
         return (set(self.SEQUENCING_EXCEPTIONS) | set(self.CHEAT_EXCEPTIONS) | self.experimental_ids()
                 | set(self.EXCLUSIVE_ALTERNATIVES) | set(self.OWNERS_DEFAULTS_ONLY) | set(self.CONTENT_EXCEPTIONS)
-                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS))
+                | set(self.NEVER_FAILS_EXCEPTIONS) | set(self.REVIVE_EXCEPTIONS) | set(self.PICTURE_EXCEPTIONS)
+                | set(self.MONEY_EXCEPTIONS) | set(self.NUMBER_NAMES_EXCEPTIONS))
 
     def test_revive_is_off_by_default_and_out_of_the_release_profile(self):
         rows = {row["id"]: row for row in exporter.SETTINGS}
@@ -3752,8 +3765,13 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_game_speed.py",
             "vf2_log_tools.py",
             "vf2_close_check.py",
+            "vf2_save_folder.py",
+            "vf2_save_folder_window.py",
+            "vf2_long_paths.py",
             "vf2_tree_last_names.py",
             "vf2_retro_renames.py",
+            "vf2_cut_names.py",
+            "vf2_number_names.py",
             "vf2_backup_details.py",
             "vf2_backup_details_window.py",
             "vf2_revive.py",
@@ -3787,6 +3805,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_genealogy.py",
             "vf2_family_history.py",
             "vf2_tree_memory.py",
+            "vf2_sex_changes.py",
             "vf2_family_tree.py",
             "vf2_family_tree_window.py",
             "vf2_member_info.py",
@@ -3794,6 +3813,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_line_colours.py",
             "vf2_tree_editor_tools.py",
             "vf2_scrollbars.py",
+            "scroll_both.py",
             "vf2_gdiplus.py",
             "vf2_picture_maker.py",
             "vf2_my_pictures.py",
@@ -3815,6 +3835,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_picture_image.py",
             "vf2_upscaled_art.py",
             "vf2_picture_preview.py",
+            "package_hd_art.py",
             "picture_kit/__init__.py",
             "picture_kit/__main__.py",
             "picture_kit/studio.py",
@@ -3900,7 +3921,9 @@ class TestBundleReadmeWarnsAboutBackupGrowth(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bundle = Path(td) / "bundle"
             bundle.mkdir()
-            exporter.write_bundle_runner_files(bundle, "B999")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(exporter, "HD_ART_SOURCE", Path(td) / "no HD art"):
+                exporter.write_bundle_runner_files(bundle, "B999")
             text = " ".join((bundle / "README-B999-PATCHER.txt").read_text(encoding="ascii").split())
         for phrase in (
             "Each such rebuild first saves a complete copy of the old modded folder (about 230 MB)",
@@ -3949,7 +3972,9 @@ class TestBundleChangelogReachesTheWrittenLog(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             bundle = Path(td) / "bundle"
             bundle.mkdir()
-            exporter.write_bundle_runner_files(bundle, "B180")
+            # no HD art (hundreds of MB): tests/test_release_files_folder.py's HdArtTests cover it
+            with mock.patch.object(exporter, "HD_ART_SOURCE", Path(td) / "no HD art"):
+                exporter.write_bundle_runner_files(bundle, "B180")
             # The changelog goes into the bundle's own patcher README, which is
             # written with encoding="ascii".
             log = (bundle / "README-B180-PATCHER.txt").read_text(encoding="utf-8")
@@ -4077,6 +4102,27 @@ class MobileFurnitureCrashWarningScopeTests(unittest.TestCase):
                     "release state belongs in the build-scoped warning, "
                     "not in the table every bundle shares",
                 )
+
+
+class TransparencyLogDescribesTheHdArtInstall(unittest.TestCase):
+    """HD Graphics' install: the HDScale line and its file, what "HD Art\\<k>x" holds (listing.json, index.txt, the
+    checked PNGs, the BC3 .dds, the stitched and tile files), where the art comes from, and what Disabled or unticking
+    removes."""
+
+    def test_the_log_names_what_the_hd_art_install_writes_and_removes(self):
+        with tempfile.TemporaryDirectory() as td:
+            bundle = Path(td)
+            exporter.write_transparency_log(bundle, {"export_summary": {}, "source_build": {}, "settings": []})
+            text = " ".join((bundle / exporter.TRANSPARENCY_LOG_NAME).read_text(encoding="utf-8").split())
+        folder = patcher.SKIN_TONES_FOLDER
+        hd_art = patcher.HD_ART_REL.replace("/", "\\")
+        for words in (f"{folder}\\{patcher.SHARP_PICTURE_INI}", "HDScale=2 or HDScale=4",
+                      "no HDScale line when HD Graphics is Disabled", f"{hd_art}\\2x or \\4x",
+                      f'"{exporter.PATCHER_FILES_FOLDER}\\hd_art\\<k>x"', "listing.json", "index.txt", ".dds",
+                      "made when the patcher was built", "<name>.tile<row>_<column>.png",
+                      f"removes {hd_art}\\2x and \\4x", "HD Art is not in the run's backup"):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
 
 
 class EverySelectableSettingGatesSomethingTests(unittest.TestCase):
