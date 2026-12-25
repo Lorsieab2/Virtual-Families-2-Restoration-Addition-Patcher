@@ -51,6 +51,7 @@ GUI_TOOL_FILES = (
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
+    "vf2_missing_joins.py",  # Repair Saves & Logs: Birth, Arrived and Marriage records with none written
     "vf2_number_names.py",   # Repair Saves & Logs and the Family Tree Maker: number duplicate names in the save
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
