@@ -649,7 +649,7 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B214 bundle offers the same 84 settings as B213's, and no default changed. The B213
+the release you downloaded. The B215 and B214 bundles offer the same 84 settings as B213's, and no default changed. The B213
 bundle offers 84 settings: B212's 81 plus **Number Duplicate Names
 Automatically**, **Family Event Packs** and **Random Events Scale With Money**, from B213's in-place update (B213's
 first upload offered 81). The B212 (PREVIEW) bundle offered 81 settings: B211's 71 plus **0.1-10x Collectible
@@ -1535,8 +1535,8 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B214's 84
-settings (the same as B213's), 53 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B215's 84
+settings (the same as B213's and B214's), 53 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
