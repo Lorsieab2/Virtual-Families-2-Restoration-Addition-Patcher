@@ -359,6 +359,7 @@ def test_check_and_repair_from_the_tools_tab(app, folder, monkeypatch):
     checklist = app._repair_logs(dialog, folder, dialog_info(dialog))
     # Give last names to everyone in the family tree is an addition, unticked (tests/test_tree_last_names.py)
     assert [(fix_id, var.get()) for fix_id, var in checklist._vf2_ticks] == [("end_cut_records", True),
+                                                                            ("missing_joins", True),
                                                                             ("tree_last_names", False)]
     checklist._vf2_start()
     assert sb.list_backups(folder)[0].before_repair and "(before repair)" in infos[-1][1]
