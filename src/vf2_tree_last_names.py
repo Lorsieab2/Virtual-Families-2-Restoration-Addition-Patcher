@@ -863,7 +863,8 @@ def wrong_last_names(tree: Tree, values: dict[int, str], record: ln.Record,
 
 def given_people(tree: Tree) -> set[int]:
     """The ids whose last name the player gave (the record's "given" lines)."""
-    return {row.id for row in tree.rows if row.key is not None and row.key in tree.record.given}
+    given = ln.given_of(tree.record, (row.key for row in tree.rows if row.key is not None))
+    return {row.id for row in tree.rows if row.key in given}
 
 
 def check_wrong(folder: Path, slot: int) -> list[tuple[str, Expected]]:

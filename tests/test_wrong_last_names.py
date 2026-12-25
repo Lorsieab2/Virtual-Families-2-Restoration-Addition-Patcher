@@ -181,3 +181,17 @@ def test_the_tick_and_a_dead_parents_rule_are_saved_and_logged(app, folder, monk
     log = "".join(p.read_text("utf-8") for p in folder.rglob("Family History*.txt"))
     assert f"One first name: {who.name} Zork" in log
     assert "WRONG" not in lt.check(folder, 1).text
+
+
+def test_a_last_name_the_player_gave_stays_theirs_when_their_look_changes():
+    """Codex, on this change: a "given" line holds the look its person had; the game's own outfits tell nobody."""
+    rec = L.Record("father", given={("Cid Wan", 3, 40, "Male")})                          # another outfit
+    assert T.given_people(family("Cid Wan", rec=rec)) == {3}
+    keys = [("Cid Wan", 3, 3, "Male"), ("Cid Wan", 9, 9, "Male"), ("Cid Wan", 9, 9, "Female"), ("Dee", 1, 1, "Female")]
+    for line, whose in ((("Cid Wan", 3, 3, "Male"), keys[0]), (("Cid Wan", 3, 40, "Male"), keys[0]),
+                        (("Cid Wan", 40, 9, "Male"), keys[1]), (("Cid Wan", 9, 40, "Female"), keys[2])):
+        assert L.given_of(L.Record(given={line}), keys) == {whose}, line
+    unknown = L.Record(given={("Cid Wan", 5, 5, "Male"), ("Eve", 1, 1, "Female")})
+    assert L.given_of(unknown, keys) == set(), "which one is not known"
+    both = L.Record(given={("Cid Wan", 9, 9, "Male"), ("Cid Wan", 5, 5, "Male")})
+    assert L.given_of(both, keys[:2]) == set(keys[:2]), "one is his exact line, so the other's is his namesake's"

@@ -246,6 +246,21 @@ def own_rule(record: "Record", key: Key | None) -> str | None:
     return None
 
 
+def given_of(record: "Record", keys) -> set[Key]:
+    """Those of ``keys`` (whole name, head, body, sex) whose last name the player gave: a "given" line of their exact
+    look; else, as own_rule finds a person whose looks changed (the game's own outfits tell nobody), a line nobody's
+    look matches is that of the only one with its name and sex, or the only one of them with its head, or its body."""
+    keys = set(keys)
+    found = keys & record.given
+    for line in sorted(record.given - keys):
+        same = [k for k in keys - found if k[0] == line[0] and k[3] == line[3]]
+        for some in (same, [k for k in same if k[1] == line[1]], [k for k in same if k[2] == line[2]]):
+            if len(some) == 1:
+                found.add(some[0])
+                break
+    return found
+
+
 def birth_last_name(rule: str, father_last: str, mother_last: str, father_known: bool, first_name: str,
                     used: set[str] | frozenset, rng: random.Random) -> str:
     """The last name a baby gets at its birth by ``rule`` (the DLL's BirthLastName, the same rule): the father's or the
