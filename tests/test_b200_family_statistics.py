@@ -634,12 +634,13 @@ def test_saves_in_one_process_write_what_a_fresh_walk_writes(tools, tmp_path):
     assert "Divorces: 7" in text and "Babies born: 1" in text
 
 
-def test_a_kept_walk_is_used_while_the_older_files_are_unchanged(tools, tmp_path):
+@pytest.mark.parametrize("deep", [False, True], ids=["short_folder", "deep_folder"])
+def test_a_kept_walk_is_used_while_the_older_files_are_unchanged(tools, tmp_path, deep):
     """Proof that the second save does not read the older files again: file 1 is overwritten with other records of the
-    same length while its size and last-write time are kept, so only a walk that reads it again would see them."""
-    root = tmp_path / "Save 1"
-    log = root / "Logs" / "Family History"
-    log.mkdir(parents=True)
+    same length while its size and last-write time are kept, so only a walk that reads it again would see them. In a folder past MAX_PATH
+    too: a stamp that could not be read there would read every file again."""
+    slot = Slot(tools, tmp_path / "Save 1", deep)
+    root, log = slot.root, slot.files / "Logs" / "Family History"
     deaths = _text(*_many("Death", 1, 9, "  Name: Gus", "  Age at death: 82", "  Cause of death: Old age"))
     births = _text(*_many("Birth", 1, 9, "  Child: Ann", "  Born as: Twin"))
     births += b" " * (len(deaths) - len(births))        # the same length: blanks at the end of the last record
@@ -653,8 +654,8 @@ def test_a_kept_walk_is_used_while_the_older_files_are_unchanged(tools, tmp_path
     save = lambda n: ["save", root, ann, 2, 1, 1, "Smith", "2026-12-11 10:00:00", out / f"s{n}"]
     assert _script(tools, tmp_path / "s.txt", [save(1), ["forge", tmp_path / "births", log / "Family History 1.txt"],
                                                 save(2)]) == ["1", "1"]
-    kept = (out / "s2.txt").read_text(encoding="utf-8")
+    kept = slot.stats.read_text(encoding="utf-8")
     assert "Deaths: 9" in kept and "Babies born: 0" in kept
     assert _script(tools, tmp_path / "t.txt", [save(3)]) == ["1"]      # a new process reads every file
-    fresh = (out / "s3.txt").read_text(encoding="utf-8")
+    fresh = slot.stats.read_text(encoding="utf-8")
     assert "Deaths: 0" in fresh and "Babies born: 9" in fresh
