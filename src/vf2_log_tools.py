@@ -1229,12 +1229,12 @@ def _kind_missing_joins(ctx: Context) -> Repair | None:
         ctx.notes[MISSING_JOINS_ID] = "there is no Family History log to add them to."
         return None
     book = names.Book(ctx.folder)
-    changed = vf2_sex_changes.changed_names(ctx.folder, ctx.slot)
+    part, whole_of = family_part(ctx.log.entries), lambda s: book.full(ctx.slot, s)
+    changed = joins.sex_changed(ctx.save, part, vf2_sex_changes.changed_names(ctx.folder, ctx.slot), whole_of)
     first = vf2_tree_memory.first_generation(ctx.folder, ctx.slot, ctx.save, changed)
     family = gen.build_family(ctx.save, ctx.slot, data=ctx.data, sidecar=gen._sidecar(ctx.folder, ctx.slot),
                               first_generation=first, sex_changed=changed)
-    found, unsaid, untold = joins.plan(ctx.save, family, family_part(ctx.log.entries), lambda s: book.full(ctx.slot, s),
-                                      changed, first)
+    found, unsaid, untold = joins.plan(ctx.save, family, part, whole_of, changed, first)
     if unsaid:
         ctx.report.add(label, "NOTE", f"{len(unsaid)} family member(s) have no record of how they joined, and the save "
                                       "does not say whether they were born, adopted or married in, so nothing is added: "
