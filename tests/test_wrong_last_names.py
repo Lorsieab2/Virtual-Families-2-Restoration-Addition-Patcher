@@ -239,3 +239,10 @@ def test_a_given_line_kept_with_an_older_look_follows_a_rename():
     assert got == {("Cid Wan II", 3, 3, "Male"), ("Dee", 1, 1, "Female"), ("Gone", 5, 5, "Male")}
     assert L.carry_given(given, {("Cid Wan", 9, 9, "Male"): "Cid Wan II"}, lambda: keys) == given, "his namesake's rename"
     assert L.carry_given(given, {}, lambda: 1 / 0) == given, "nobody renamed: the tree is not read"
+
+
+def test_from_the_mother_with_no_mother_recorded_gives_none():
+    """Codex, on this change: the father's was asked for, which no birth gives by that rule (birth_last_name)."""
+    tree = family("Cid", "Gus", rec=L.Record("mother"))
+    tree.by_id[3].mother = None
+    assert "Cid" not in wrong(tree) and T.expected(tree.by_id, tree.by_id[3], now(tree), tree.record).names == ("",)

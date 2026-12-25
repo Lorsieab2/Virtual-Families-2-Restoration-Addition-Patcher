@@ -837,7 +837,7 @@ def expected(tree_by_id: dict[int, Row], row: Row, values: dict[int, str], recor
         if rule == "father":
             found.append(dad if father is not None else mum)
         elif rule == "mother":
-            found.append(mum if mother is not None else dad)
+            found.append(mum)                                  # never the father's, as at a birth (birth_last_name)
         elif rule == "random":
             found += [n for n in (dad, mum) if n] or [""]
         else:
