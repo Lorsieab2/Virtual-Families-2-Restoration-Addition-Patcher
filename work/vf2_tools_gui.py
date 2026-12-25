@@ -147,6 +147,10 @@ def _has_save(folder: Path, info) -> bool:
 ALL_GENERATIONS = "All generations"      # the Last Names window's By generation box: everyone
 
 
+# The Last Names window's row of someone with no last name yet (the Virtual Villagers patcher's highlight).
+NO_LAST_NAME_BACKGROUND = "#fff2a8"
+
+
 class ToolsTabMixin:
     """Everything the Tools tab does.  ``self`` is the VF2PatcherGUI window."""
 
@@ -2654,7 +2658,9 @@ class ToolsTabMixin:
                 "spouse and a founder arrive with a random last name. Here you choose the rules and give everyone "
                 "your family tree knows, in the house and in earlier generations, living or dead, their last names. "
                 "Set one last name and every box the rules take from it fills in: the children, the grandchildren "
-                "and on down (a box you typed yourself is never changed). Changed names show in red bold; nothing is "
+                "and on down (a box you typed yourself is never changed). Highlighted: no last name yet. A last name "
+                "the rules do not give is marked with the one they do; Fix wrong last names puts them right, and a "
+                "name you gave someone yourself is never marked. Changed names show in red bold; nothing is "
                 "written until Apply. A living family member at home keeps the 18 bytes a name keeps; anyone else "
                 "may get a longer name, kept whole in the Names file. The game must be closed. The save folder is "
                 "backed up first, into <save folder>\\Backups\\Backup <date and time> (before last names); the "
@@ -2673,6 +2679,7 @@ class ToolsTabMixin:
         # player's own changes (Random last names and Suggest by the rules set it); typed: the boxes the player set
         state: dict = {"slots": [], "family": None, "tree": None, "rows": [], "error": None, "start": {}, "base": {},
                        "typed": {}, "filling": False, "random_used": False, "widgets": {},
+                       "given": set(), "marks": {}, "ticks": {},
                        "random": {"who": "missing", "families": False, "seed": T.random_seed()}}
 
         ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
@@ -2719,24 +2726,39 @@ class ToolsTabMixin:
                         "of their own. Set or Random above sets everyone of the generation shown, and their "
                         "descendants follow by the rules.")).grid(row=1, column=0, columnspan=6, sticky="w",
                                                                     pady=(4, 0))
+        sort_row = ttk.Frame(frame)
+        sort_row.grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(sort_row, text="Sort by:").pack(side="left")
+        sort_var = tk.StringVar(value=T.SORTS[getattr(self, "_last_names_sort", "tree")])
+        ttk.Combobox(sort_row, textvariable=sort_var, values=list(T.SORTS.values()), state="readonly",
+                     width=max(len(label) for label in T.SORTS.values()) + 2).pack(side="left", padx=(6, 0))
         people = ttk.LabelFrame(frame, text="Everyone in the family tree", padding=6)
-        people.grid(row=6, column=0, columnspan=3, sticky="we", pady=(8, 0))
-        ttk.Label(frame, textvariable=cannot_var, foreground="#a01010", wraplength=640, justify="left").grid(
-            row=7, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
+        people.grid(row=7, column=0, columnspan=3, sticky="we", pady=(8, 0))
+        wrong_var = tk.StringVar()
+        ttk.Label(frame, textvariable=wrong_var, foreground="#a01010", wraplength=640, justify="left").grid(
             row=8, column=0, columnspan=3, sticky="w", pady=(4, 0))
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=9, column=0, columnspan=3, sticky="w", pady=(12, 0))
-        suggest_button = ttk.Button(buttons, text="Suggest by the rules")
+        ttk.Label(frame, textvariable=cannot_var, foreground="#a01010", wraplength=640, justify="left").grid(
+            row=9, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=640, justify="left").grid(
+            row=10, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        tools_row = ttk.Frame(frame)                # the buttons that fill boxes; Apply and Close below them
+        tools_row.grid(row=11, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        suggest_button = ttk.Button(tools_row, text="Suggest by the rules")
         suggest_button.pack(side="left")
-        random_button = ttk.Button(buttons, text="Random last names...")
+        fix_button = ttk.Button(tools_row, text="Fix wrong last names")
+        fix_button.pack(side="left", padx=(8, 0))
+        none_button = ttk.Button(tools_row, text="None for all")
+        none_button.pack(side="left", padx=(8, 0))
+        random_button = ttk.Button(tools_row, text="Random last names...")
         random_button.pack(side="left", padx=(8, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=12, column=0, columnspan=3, sticky="w", pady=(8, 0))
         apply_button = ttk.Button(buttons, text="Apply...")
-        apply_button.pack(side="left", padx=(8, 0))
+        apply_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
         ttk.Label(frame, textvariable=reconcile_var, wraplength=640, justify="left").grid(
-            row=10, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=13, column=0, columnspan=3, sticky="w", pady=(8, 0))
         own_labels = list(L.OWN_RULES.values())
         own_keys = list(L.OWN_RULES)
         normal_font = tkfont.nametofont("TkDefaultFont")
@@ -2754,7 +2776,10 @@ class ToolsTabMixin:
         def record() -> "vf2_last_names.Record":
             tree = state["tree"]
             base = tree.record if tree is not None else L.Record()
-            own = {}
+            # A rule kept for someone with no box here (dead, or gone) was the one at their children's births: it stays.
+            boxed = {(row.key[0], row.key[3]) for row, own_var, _v in state["rows"]
+                     if own_var is not None and row.key is not None}
+            own = {key: r for key, r in base.own.items() if (key[0], key[3]) not in boxed}
             for row, own_var, _last_var in state["rows"]:
                 if own_var is None:
                     continue
@@ -2762,7 +2787,58 @@ class ToolsTabMixin:
                 key = own_keys[own_labels.index(label)] if label in own_labels else ""
                 if key:
                     own[row.key] = key
-            return L.Record(rule_var.get(), own, base.whole, base.used, base.other)
+            by_id = tree.by_id if tree is not None else {}
+            given = {by_id[i].key for i in mine() if i in by_id} - {None}
+            return L.Record(rule_var.get(), own, set(base.whole), base.used, base.other, given)
+
+        def mine() -> set:
+            """The people whose last name the player gave: typed, picked, random or set for a generation, here or in an
+            earlier visit. Theirs is never wrong."""
+            return set(state["typed"]) | state["given"]
+
+        def wrong_now() -> dict:
+            tree = state["tree"]
+            return T.wrong_last_names(tree, values(), record(), mine()) if tree is not None else {}
+
+        def fix_wrong() -> None:
+            """Every last name the rules do not give, put right; a name the player gave is kept."""
+            for row_id, (last, _want) in wrong_now().items():
+                state["base"][row_id] = last
+            refill()
+
+        def none_for_all() -> None:
+            """Nobody has a last name: every box empty, as the player's own choice."""
+            for row, _own_var, _last_var in state["rows"]:
+                if not row.problem:
+                    set_typed(row.id, "")
+            refill()
+
+        def one_name(row, var) -> None:
+            """Ticked: the second word is a last name; unticked: the words are one first name."""
+            whole = state["tree"].record.whole
+            (whole.discard if var.get() else whole.add)(T.base_of(row.name))
+            for other, _own_var, _last_var in state["rows"]:      # a namesake's name, a numeral or not, is read the same way
+                if T.base_of(other.name) != T.base_of(row.name):
+                    continue
+                if other.id in state["ticks"]:
+                    state["ticks"][other.id].set(var.get())
+                kept = state["base"][other.id] == state["start"][other.id]
+                other.last = state["start"][other.id] = L.last_of(other.name, whole)
+                if kept:
+                    state["base"][other.id] = other.last
+            refill()
+
+        def resort(*_args) -> None:
+            """Move the rows to the chosen order; their boxes, marks and ticks go with them. Nothing is written."""
+            sort = next(key for key, label in T.SORTS.items() if label == sort_var.get())
+            self._last_names_sort = sort
+            if state["tree"] is None:
+                return
+            for n, row in enumerate(T.sorted_rows(state["tree"].rows, sort), start=1):
+                for widget in state["widgets"][row.id]:
+                    if widget is not None:
+                        widget.grid_configure(row=n)
+            filter_rows()
 
         def last_in(text: str) -> str:
             text = text.strip()
@@ -2778,11 +2854,17 @@ class ToolsTabMixin:
         def restyle() -> None:
             """Red bold for each person whose last name the boxes would change (the Virtual Villagers patcher's)."""
             now = values()
+            wrong = wrong_now()
             for row, _own_var, _last_var in state["rows"]:
                 label = state["widgets"][row.id][0]
                 changing = now[row.id] != state["start"][row.id]
+                missing = not now[row.id] and not row.problem
                 label.configure(font=bold_font if changing else normal_font,
-                                foreground="#c00000" if changing else "")
+                                foreground="#c00000" if changing else "#000000" if missing else "",
+                                background=NO_LAST_NAME_BACKGROUND if missing else "")
+                state["marks"][row.id].set(wrong[row.id][1].mark() if row.id in wrong else "")
+            wrong_var.set(f"{len(wrong)} last name(s) are not what the rules give." if wrong else "")
+            fix_button.configure(state="normal" if wrong else "disabled")
 
         def refill() -> None:
             """Every box the player did not set: the rules' name from the names in the boxes (autofill)."""
@@ -2790,6 +2872,7 @@ class ToolsTabMixin:
             if tree is None:
                 return
             got = T.autofill(tree, state["base"], state["typed"], record())
+            state["given"] -= {i for i, last in got.items() if i not in state["typed"] and last != state["base"].get(i)}
             state["filling"] = True
             try:
                 for row, _own_var, last_var in state["rows"]:
@@ -2857,7 +2940,10 @@ class ToolsTabMixin:
                     problem = found[0]
             problem_var.set(problem or "")
             apply_button.configure(state="normal" if problem is None else "disabled")
-            for button in (suggest_button, random_button, set_generation_button, random_generation_button):
+            if tree is None:
+                wrong_var.set("")
+                fix_button.configure(state="disabled")
+            for button in (suggest_button, none_button, random_button, set_generation_button, random_generation_button):
                 button.configure(state="normal" if tree is not None else "disabled")
 
         def shown_generation() -> int | None:
@@ -2941,7 +3027,7 @@ class ToolsTabMixin:
             for child in people.winfo_children():
                 child.destroy()
             state.update(family=None, tree=None, rows=[], error=None, start={}, base={}, typed={}, widgets={},
-                         random_used=False)
+                         random_used=False, given=set(), marks={}, ticks={})
             cannot_var.set("")
             info, where = chosen_slot(), folder()
             if info is not None and where is not None and not info.problem:
@@ -2957,7 +3043,8 @@ class ToolsTabMixin:
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
                 rec = tree.record
-                rule_var.set(rec.family_rule)
+                rule_var.set(rec.family_rule)               # its refill, with no rows yet, would drop the given names
+                state["given"] = T.given_people(tree)
                 clash = L.indistinguishable(state["family"].members)
                 generation_box.configure(values=[ALL_GENERATIONS] + [f"Generation {g}" for g in tree.generations()])
                 for column, title in enumerate(("Person", "Their children's last name", "Last name")):
@@ -2990,13 +3077,26 @@ class ToolsTabMixin:
                         random_one.configure(state="disabled")
                     random_one.grid(row=n, column=3, sticky="w", padx=(6, 0), pady=1)
 
+                    mark = tk.StringVar()
+                    said = ttk.Frame(people)                  # why it is wrong, and the tick below it
+                    said.grid(row=n, column=4, sticky="w", padx=(8, 0))
+                    ttk.Label(said, textvariable=mark, foreground="#a01010", wraplength=240, justify="left").pack(
+                        anchor="w")
+                    guessed = T.guessed_last_name(tree, row, rec.whole)
+                    if guessed:
+                        tick = tk.BooleanVar(value=T.base_of(row.name) not in rec.whole)
+                        ttk.Checkbutton(said, text=f"'{guessed}' is a last name", variable=tick,
+                                        command=lambda r=row, v=tick: one_name(r, v)).pack(anchor="w")
+                        state["ticks"][row.id] = tick
+                    state["marks"][row.id] = mark
+
                     def custom(_event=None, var=last_var):
                         if var.get() == L.CUSTOM:
                             var.set("")
                     last_box.bind("<<ComboboxSelected>>", custom)
                     last_var.trace_add("write", lambda *_a, i=row.id: on_box(i))
                     state["rows"].append((row, own_var, last_var))
-                    state["widgets"][row.id] = (label, own_box, last_box, random_one)
+                    state["widgets"][row.id] = (label, own_box, last_box, random_one, said)
                 if not tree.rows:
                     ttk.Label(people, text="The family tree knows no one yet.").grid(row=1, column=0, sticky="w")
                 cannot = [f"{row.name} ({row.problem})" for row in tree.rows if row.problem]
@@ -3004,6 +3104,7 @@ class ToolsTabMixin:
                     cannot_var.set(f"Cannot be given a last name ({len(cannot)}): " + "; ".join(cannot) + ".")
             if generation_var.get() not in generation_box.cget("values"):
                 generation_var.set(ALL_GENERATIONS)
+            resort()
             filter_rows()
             if tree is not None:
                 restyle()
@@ -3028,6 +3129,8 @@ class ToolsTabMixin:
             if family is None:
                 return
             got = L.proposed(family, record())
+            state["given"] = {i for i in state["given"] if i in state["typed"] or got.get(state["tree"].by_id[i].key)
+                              in (None, state["base"].get(i))}
             for row, _own_var, _last_var in state["rows"]:
                 if row.member is not None and not row.problem and row.id not in state["typed"]:
                     state["base"][row.id] = got.get(row.key) or ""
@@ -3041,7 +3144,7 @@ class ToolsTabMixin:
             if tree is None:
                 return None
             snapshot = {"base": dict(state["base"]), "typed": dict(state["typed"]),
-                        "random_used": state["random_used"]}
+                        "given": set(state["given"]), "random_used": state["random_used"]}
             shown_before = values()
             settings = state["random"]
             sub = tk.Toplevel(dialog)
@@ -3081,6 +3184,7 @@ class ToolsTabMixin:
             def restore() -> None:
                 state["base"] = dict(snapshot["base"])
                 state["typed"] = dict(snapshot["typed"])
+                state["given"] = set(snapshot["given"])
                 state["random_used"] = snapshot["random_used"]
                 refill()
 
@@ -3099,6 +3203,7 @@ class ToolsTabMixin:
                 changed, unfit = T.random_last_names(tree, number, who_var.get(), families_var.get() == "family",
                                                      shown_before, record(), set(state["typed"]))
                 state["base"].update(changed)
+                state["given"] |= set(changed)
                 refill()
                 by_id = tree.by_id
                 text = f"{len(changed)} people get a new last name."
@@ -3228,6 +3333,9 @@ class ToolsTabMixin:
         suggest_button.configure(command=suggest)
         random_button.configure(command=random_dialog)
         apply_button.configure(command=start)
+        fix_button.configure(command=fix_wrong)
+        none_button.configure(command=none_for_all)
+        sort_var.trace_add("write", resort)
         set_generation_button.configure(command=set_generation)
         random_generation_button.configure(command=random_generation)
         folder_box.bind("<<ComboboxSelected>>", load_slots)
@@ -3249,6 +3357,12 @@ class ToolsTabMixin:
         dialog._vf2_cannot_var = cannot_var
         dialog._vf2_apply_button = apply_button
         dialog._vf2_suggest = suggest
+        dialog._vf2_wrong_var = wrong_var
+        dialog._vf2_sort_var = sort_var
+        dialog._vf2_fix_button = fix_button
+        dialog._vf2_fix_wrong = fix_wrong
+        dialog._vf2_none_for_all = none_for_all
+        dialog._vf2_one_name = one_name
         dialog._vf2_start = start
         dialog._vf2_choose = choose
         dialog._vf2_values = values
