@@ -89,6 +89,7 @@ class Marriage:
     earlier: str | None
     earlier_how: str | None              # "died", "divorced" or None
     backfilled: bool
+    spouse_head: str = ""               # the look they married in with
 
 
 @dataclass
@@ -259,12 +260,14 @@ def _take(h: History, e: Entry) -> None:
                                     e.sub("Family member").get("Sex", ""), e.get("Married", ""),
                                     e.sub("Married").get("Sex", ""), _years(e.sub("Married").get("Age")), g,
                                     earlier.group(1) if earlier and earlier.group(1) else None,
-                                    earlier.group(2) if earlier else None, e.backfilled))
+                                    earlier.group(2) if earlier else None, e.backfilled,
+                                    e.sub("Married").get("Head", "")))
     elif e.kind == "Family Tree":                           # the backfill: the couple the save's tree held
         if e.get("Parent") and e.get("Parent (married in)"):
             h.marriages.append(Marriage(False, e.get("Parent"), e.sub("Parent").get("Sex", ""),
                                         e.get("Parent (married in)"), e.sub("Parent (married in)").get("Sex", ""),
-                                        None, g, None, None, True))
+                                        None, g, None, None, True,
+                                        e.sub("Parent (married in)").get("Head", "")))
     elif e.kind == "Divorce":
         d = e.sub("Divorced")
         h.divorces.append((e.get("Divorced", ""), d.get("Sex", ""), _years(d.get("Age")), e.get("Family member", ""), g))
@@ -289,8 +292,10 @@ def _take(h: History, e: Entry) -> None:
         h.joined.append((e.get("Name", ""), e.get("Sex", ""), years, REVIVED_HOW, [], g, None))
     elif e.kind == "Arrived":
         parents = [v for k, v in e.sub("Parents").items() if k in ("Mother", "Father")]
-        h.joined.append((e.get("Name", ""), e.get("Sex", ""), _years(e.get("Age at arrival")), e.get("How", ""),
-                         parents, g, event))
+        # one recorded afterwards has no date: it goes first, so what the log dated (a Revived since) stands
+        h.joined.insert(0 if e.backfilled else len(h.joined),
+                        (e.get("Name", ""), e.get("Sex", ""), _years(e.get("Age at arrival")),
+                         e.get("How", ""), parents, g, event))
     elif e.kind == "Left Home":
         h.left.append((e.get("Name", ""), e.get("Sex", ""), _years(e.get("Age")), e.get("What happened", ""), g,
                        event))
@@ -327,7 +332,7 @@ def _rename(h: History, old: str, new: str, sex: str) -> None:
         not s or not sex or s == sex or old in h.sex_changed) else name
     h.marriages = [Marriage(m.again, swap(m.head, m.head_sex), m.head_sex, swap(m.spouse, m.spouse_sex), m.spouse_sex,
                             m.spouse_years, m.generation, swap(m.earlier) if m.earlier else m.earlier, m.earlier_how,
-                            m.backfilled) for m in h.marriages]
+                            m.backfilled, m.spouse_head) for m in h.marriages]
     h.divorces = [(swap(d[0], d[1]), d[1], d[2], swap(d[3]), d[4]) for d in h.divorces]
     h.deaths = [(swap(d[0], d[1]),) + d[1:] for d in h.deaths]
     for b in h.births:
@@ -530,17 +535,18 @@ def apply(village: gen.Village, h: History) -> None:
         people[pid] = q
         return q
 
-    def spouse_of(name: str, sex: str | None, g: int, partner: str) -> gen.Person:
+    def spouse_of(name: str, sex: str | None, g: int, partner: str, look: str = "") -> gen.Person:
         p = one(people, name, sex, lambda q: not q.upcoming, generation=g)
-        if p is None:                           # a child of theirs has the same name: the one who married in
-            p = one(people, name, sex, lambda q: not q.upcoming and q.seat == f"g{g}.p2", generation=g)
+        if p is None and look:                  # a child of theirs has the same name: the one who married in, when the
+            p = one(people, name, sex, lambda q: not q.upcoming and q.seat == f"g{g}.p2" and str(q.head) == look.strip(),
+                    generation=g)               # record has their look (else it can be an earlier spouse's)
         return p if p is not None else add_spouse(name, sex or "", g, partner)
 
     # Marriages: who married in, the earlier spouses the save no longer holds, and each head's order of marriages
     # (whatever the spouses' sexes: each is worded by their own).
     order: dict[tuple[int, str], list] = {}
     for w in h.marriages:
-        spouse = spouse_of(w.spouse, w.spouse_sex, w.generation, w.head)
+        spouse = spouse_of(w.spouse, w.spouse_sex, w.generation, w.head, w.spouse_head)
         head = one(people, w.head, w.head_sex or None, lambda q: not q.upcoming, generation=w.generation)
         if head is not None and head.id != spouse.id:
             spouse.partner = head.id
