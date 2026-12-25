@@ -931,10 +931,19 @@ static bool StoreRecord(const char *path, const unsigned char *out, unsigned n) 
 }
 
 // ================================================================ a sex change (Change Sex and Gender Presentation)
-// A person's own rule follows them through a sex change: each "person" line of theirs (the name, head and body, and
-// the sex they had) takes the new sex, so their rule keeps applying to their babies (a baby on the way too: the birth
-// reads the mother's sex as it is then) and in the Last Names window. Nothing else in the record changes. `text` is
-// changed in place; returns how many lines changed.
+// A line kept for one person, by their name, head, body and sex: their own rule ("person", with the rule after the sex)
+// or a last name the player gave them ("given", which Fix wrong last names never changes). `tabs`: where its `tc` tabs
+// are; `stop`: its end.
+static bool PersonLine(const unsigned char *text, unsigned at, unsigned stop, const unsigned *tabs, unsigned tc) {
+    if (tc == 5) return tabs[0] - at == 6 && Same(text + at, 6, (const unsigned char *)"person", 6)
+                     && tabs[4] == tabs[3] + 2;
+    return tc == 4 && tabs[0] - at == 5 && Same(text + at, 5, (const unsigned char *)"given", 5) && stop == tabs[3] + 2;
+}
+
+// A person's own rule, and a last name the player gave them, follow them through a sex change: each "person" and
+// "given" line of theirs (the name, head and body, and the sex they had) takes the new sex, so their rule keeps
+// applying to their babies (a baby on the way too: the birth reads the mother's sex as it is then) and in the Last
+// Names window. Nothing else in the record changes. `text` is changed in place; returns how many lines changed.
 static unsigned SexChangedText(unsigned char *text, unsigned size, const unsigned char *name, unsigned n, int head,
                                int body, int from, int to) {
     unsigned changed = 0, at = 0;
@@ -945,13 +954,13 @@ static unsigned SexChangedText(unsigned char *text, unsigned size, const unsigne
         if (stop > at && text[stop - 1] == '\r') --stop;
         unsigned tabs[8], tc = 0;
         for (unsigned i = at; i < stop && tc < 8; ++i) if (text[i] == '\t') tabs[tc++] = i;
-        if (tc == 5 && tabs[0] - at == 6 && Same(text + at, 6, (const unsigned char *)"person", 6)) {
+        if (PersonLine(text, at, stop, tabs, tc)) {
             Name p;
             int h = 0, b = 0;
             unsigned sexAt = tabs[3] + 1;
             if (tabs[1] > tabs[0] + 1 && FromUtf8(text + tabs[0] + 1, tabs[1] - tabs[0] - 1, p)
                 && ParseInt(text + tabs[1] + 1, tabs[2] - tabs[1] - 1, &h)
-                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b) && tabs[4] == sexAt + 1
+                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b)
                 && text[sexAt] == (from ? 'F' : 'M') && Same(p.b, p.n, name, n) && h == head && b == body) {
                 text[sexAt] = to ? 'F' : 'M';
                 ++changed;
@@ -963,7 +972,7 @@ static unsigned SexChangedText(unsigned char *text, unsigned size, const unsigne
 }
 
 // ================================================================ a look change (Reset to original)
-// A person's own rule follows them through a head or body change: each "person" line of theirs (the name, the old
+// The same through a head or body change: each "person" and "given" line of theirs (the name, the old
 // head and body, their sex) takes the new head and body. Nothing else in the record changes. `out` (room for `cap`
 // bytes) gets the new text; returns how many lines changed (0: `out` is not to be used).
 static unsigned PutNum(unsigned char *out, int v) {
@@ -988,13 +997,13 @@ static unsigned LookChangedText(const unsigned char *text, unsigned size, unsign
         for (unsigned i = at; i < stop && tc < 8; ++i) if (text[i] == '\t') tabs[tc++] = i;
         unsigned next = end < size ? end + 1 : end;
         bool mine = false;
-        if (tc == 5 && tabs[0] - at == 6 && Same(text + at, 6, (const unsigned char *)"person", 6)) {
+        if (PersonLine(text, at, stop, tabs, tc)) {
             Name p;
             int h = 0, b = 0;
             unsigned sexAt = tabs[3] + 1;
             mine = tabs[1] > tabs[0] + 1 && FromUtf8(text + tabs[0] + 1, tabs[1] - tabs[0] - 1, p)
                 && ParseInt(text + tabs[1] + 1, tabs[2] - tabs[1] - 1, &h)
-                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b) && tabs[4] == sexAt + 1
+                && ParseInt(text + tabs[2] + 1, tabs[3] - tabs[2] - 1, &b)
                 && text[sexAt] == (sex ? 'F' : 'M') && Same(p.b, p.n, name, n) && h == oldHead && b == oldBody;
         }
         if (mine) {

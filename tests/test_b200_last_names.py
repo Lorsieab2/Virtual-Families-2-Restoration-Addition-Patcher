@@ -395,19 +395,21 @@ def test_an_own_rule_follows_a_sex_change(world):
     line (name, head, body and the old sex) takes the new sex; nobody else's line, and nothing else, changes."""
     w, e = world, world.e
     rec = L.Record("father", {("Élodie Lee", 3, 4, "Female"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
-                              ("Bob", 7, 8, "Male"): "random"}, set(), {"Lee"}, [])
+                              ("Bob", 7, 8, "Male"): "random"}, set(), {"Lee"}, [],
+                   {("Élodie Lee", 3, 4, "Female"), ("Élodie Lee", 3, 5, "Female")})
     data = L.render_record(rec)
     buf = w.cbuf(data)
 
     def change(name, head, body, old, new):
         return e.call(w.x("B200LastNames_TestSexChanged"), [buf, w.cbuf(_stored(name)), head, body, old, new])
 
-    assert change("Élodie Lee", 3, 4, 1, 0) == 1
+    assert change("Élodie Lee", 3, 4, 1, 0) == 2                    # her own rule, and the last name given to her
     after = L.parse_record(w.text(buf, len(data) + 1).decode("utf-8"))
     assert after.own == {("Élodie Lee", 3, 4, "Male"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
                          ("Bob", 7, 8, "Male"): "random"}
+    assert after.given == {("Élodie Lee", 3, 4, "Male"), ("Élodie Lee", 3, 5, "Female")}
     assert change("Élodie Lee", 3, 4, 1, 0) == 0                    # she is not female now: nothing
-    assert change("Élodie Lee", 3, 4, 0, 1) == 1 and w.text(buf, len(data) + 1) == data
+    assert change("Élodie Lee", 3, 4, 0, 1) == 2 and w.text(buf, len(data) + 1) == data
     src = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
     assert "VvfpFamilyMemberSexChanged(int game, int slot, int oldSex, int newSex)" in src
     assert '"B200Gender_Villager"' in src
@@ -421,7 +423,7 @@ def test_an_own_rule_follows_a_reset_to_original(world):
     w, e = world, world.e
     rec = L.Record("father", {("Élodie Lee", 3, 4, "Female"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
                               ("Élodie Lee", 3, 4, "Male"): "father", ("Bob", 7, 8, "Male"): "random"},
-                   set(), {"Lee"}, [])
+                   set(), {"Lee"}, [], {("Élodie Lee", 3, 4, "Female"), ("Élodie Lee", 3, 4, "Male")})
     data = L.render_record(rec)
     src_buf = w.cbuf(data)
     room = len(data) + 64
@@ -431,10 +433,11 @@ def test_an_own_rule_follows_a_reset_to_original(world):
         return e.call(w.x("B200LastNames_TestLookChanged"),
                       [src_buf, out, room, w.cbuf(_stored(name)), sex, old_head, old_body, head, body])
 
-    assert change("Élodie Lee", 1, 3, 4, 12, 40) == 1
+    assert change("Élodie Lee", 1, 3, 4, 12, 40) == 2
     after = L.parse_record(w.text(out, room).decode("utf-8"))
     assert after.own == {("Élodie Lee", 12, 40, "Female"): "mother", ("Élodie Lee", 3, 5, "Female"): "list",
                          ("Élodie Lee", 3, 4, "Male"): "father", ("Bob", 7, 8, "Male"): "random"}
+    assert after.given == {("Élodie Lee", 12, 40, "Female"), ("Élodie Lee", 3, 4, "Male")}
     assert after.rule == rec.rule and after.used == rec.used
     assert change("Élodie Lee", 1, 9, 9, 12, 40) == 0                # no line of that look: nothing
     src = (ROOT / "runtime" / "native" / "b200lastnames" / "b200lastnames.cpp").read_text(encoding="utf-8")
