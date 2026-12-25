@@ -178,7 +178,7 @@ static bool WriteReplace(const char *path, const char *link, const unsigned char
     WriteSize = len;
     BOOL ok = vf2_long_write_all(h, data, len, &WriteDone, &WriteError);   // its error read at once
     CloseHandle(h);
-    if (ok && !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (ok && !vf2_long_MoveFileEx(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
         WriteError = GetLastError();
         ok = FALSE;
     }

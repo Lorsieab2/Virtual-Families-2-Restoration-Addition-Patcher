@@ -185,7 +185,8 @@ def test_the_preview_tones_through_skin_tones_and_never_changes_a_mask():
     chooser's copy of the pixels; the masks are read, never written."""
     body = SKIN_SOURCE[SKIN_SOURCE.index("B200Skin_TonePicture("):]
     body = body[:body.index("\n}\n")]
-    assert "MakeRow(Pictures[i]," in body and "PictureReady(i)" in body
+    # the mask a thread published once (Published, the pre-warm's sheets) is handed to MakeRow
+    assert "MakeRow(*Published(i)," in body and "PictureReady(i)" in body
     assert ".skin" not in body and "Pictures[i] =" not in body           # the mask is only handed to MakeRow
     assert '"B200Skin_TonePicture"' in SOURCE and "kYoungHeads" in SOURCE and "kBodies" in SOURCE
 

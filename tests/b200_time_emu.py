@@ -111,14 +111,18 @@ MAX_PATH = 260
 # An ANSI file call fails on a path this long or longer (MAX_PATH with its nul; CreateDirectoryA: MAX_PATH - 12), as
 # Windows' own does without long-path awareness: ERROR_FILENAME_EXCED_RANGE, nothing written.
 ANSI_PATH_LIMITS = {"CreateFileA": MAX_PATH, "MoveFileExA": MAX_PATH, "DeleteFileA": MAX_PATH,
-                    "GetFileAttributesA": MAX_PATH, "CreateDirectoryA": MAX_PATH - 12, "FindFirstFileA": MAX_PATH}
+                    "GetFileAttributesA": MAX_PATH, "GetFileAttributesExA": MAX_PATH,
+                    "CreateDirectoryA": MAX_PATH - 12, "FindFirstFileA": MAX_PATH}
 ANSI_PATH_ARGS = {"CreateFileA": (0,), "MoveFileExA": (0, 1), "DeleteFileA": (0,), "GetFileAttributesA": (0,),
+                  "GetFileAttributesExA": (0,),
                   "CreateDirectoryA": (0,), "FindFirstFileA": (0,)}
 ANSI_FAILURE = {"CreateFileA": (0xFFFFFFFF, 28), "MoveFileExA": (0, 12), "DeleteFileA": (0, 4),
-                "GetFileAttributesA": (0xFFFFFFFF, 4), "CreateDirectoryA": (0, 8), "FindFirstFileA": (0xFFFFFFFF, 8)}
+                "GetFileAttributesA": (0xFFFFFFFF, 4), "GetFileAttributesExA": (0, 12),
+                "CreateDirectoryA": (0, 8), "FindFirstFileA": (0xFFFFFFFF, 8)}
 # The wide twin of each: the ANSI seam it is answered by, and its path arguments.
 WIDE_FILE_SEAMS = {"CreateFileW": ("CreateFileA", (0,)), "MoveFileExW": ("MoveFileExA", (0, 1)),
                    "DeleteFileW": ("DeleteFileA", (0,)), "GetFileAttributesW": ("GetFileAttributesA", (0,)),
+                   "GetFileAttributesExW": ("GetFileAttributesExA", (0,)),
                    "CreateDirectoryW": ("CreateDirectoryA", (0,)), "FindFirstFileW": ("FindFirstFileA", (0,))}
 
 
@@ -381,6 +385,8 @@ class Emu:
             return 0x7FFF0000, 4
         if emu.wstr(name).lower() == "vf2tr_b200.dll":
             return 0, 4                     # the Translations DLL is not loaded here: the English comes back
+        if emu.wstr(name).lower() == "ntdll.dll":
+            return 0, 4                     # no loader notifications here: the Unicode DLL looks for vf2tr at each draw
         if emu.wstr(name).lower() in emu.modules:
             return emu.modules[emu.wstr(name).lower()], 4   # a companion a test stands in for (its exports: dyn_procs)
         if emu.wstr(name).lower() == "vf2skin_b200.dll":
@@ -681,8 +687,8 @@ class Emu:
         return fn(self)
 
     def _wide_to_ansi(self, name):
-        """The wide twin (CreateFileW, MoveFileExW, DeleteFileW, GetFileAttributesW, CreateDirectoryW, FindFirstFileW)
-        of the world's ANSI seam: each path is the "\\\\?\\" long form (long_path.h never sends a shorter path to it),
+        """The wide twin (CreateFileW, MoveFileExW, DeleteFileW, GetFileAttributesW, GetFileAttributesExW, CreateDirectoryW,
+        FindFirstFileW) of the world's ANSI seam: each path is the "\\\\?\\" long form (long_path.h never sends a shorter path to it),
         given to the ANSI seam as the plain path the world's file system holds. Recorded in long_calls."""
         ansi, paths = WIDE_FILE_SEAMS[name]
         esp = self.reg(UC_X86_REG_ESP)

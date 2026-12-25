@@ -15,9 +15,71 @@
 
 static const unsigned char kEllipsis[] = { 0xE2, 0x80, 0xA6, 0 };             // "…" (U+2026, UTF-8)
 
+// vf2tr_b200.dll loads after this DLL, so it is looked for until found: once when first asked, then only once the
+// loader has said that vf2tr_b200.dll itself loaded (LdrRegisterDllNotification's callback compares the name and raises
+// a flag; it stays raised until a look finds the DLL, since the loader may tell before the DLL can be found by name).
+// Where that cannot be asked (or Windows says no), it is looked for at every draw, as before.
+struct DllNoticeName { unsigned short length, maximumLength; const wchar_t *buffer; };   // UNICODE_STRING
+struct DllNotice { unsigned long flags; const DllNoticeName *fullName, *baseName; void *base; unsigned long size; };
+typedef long (__stdcall *DllNotifyRegisterFn)(unsigned long flags, void *callback, void *context, void **cookie);
+typedef long (__stdcall *DllNotifyUnregisterFn)(void *cookie);
+static volatile LONG TranslationsLoaded;                   // the loader said vf2tr_b200.dll loaded (0 again: unloaded)
+static int DllWatch;                                       // 0: not asked yet, 1: watching, -1: cannot
+static bool LookedOnce;                                    // the look made right after the watch began
+static void *DllWatchCookie;
+static DllNotifyUnregisterFn DllWatchStop;
+
+static bool IsTranslationsDll(const DllNoticeName *name) {
+    static const char kName[] = "vf2tr_b200.dll";
+    const unsigned n = (unsigned)sizeof(kName) - 1;
+    if (!name || !name->buffer || (unsigned)name->length != n * 2u) return false;
+    for (unsigned i = 0; i < n; ++i) {
+        wchar_t ch = name->buffer[i];
+        if (ch >= L'A' && ch <= L'Z') ch = (wchar_t)(ch - L'A' + L'a');
+        if (ch != (wchar_t)kName[i]) return false;
+    }
+    return true;
+}
+
+// The loader's thread, under its lock: only a flag is set.
+static void __stdcall OnDllNotification(unsigned long reason, const DllNotice *data, void *) {
+    if (!data || !IsTranslationsDll(data->baseName)) return;
+    if (reason == 1) InterlockedExchange(&TranslationsLoaded, 1);                 // LDR_DLL_NOTIFICATION_REASON_LOADED
+    else if (reason == 2) InterlockedExchange(&TranslationsLoaded, 0);            // ..._UNLOADED (a load that failed)
+}
+
+// Whether a look now could find vf2tr_b200.dll where the last one did not.
+static bool TranslationsMayBeFound() {
+    if (!DllWatch) {
+        DllWatch = -1;
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        DllNotifyRegisterFn reg = nt ? (DllNotifyRegisterFn)GetProcAddress(nt, "LdrRegisterDllNotification") : 0;
+        DllNotifyUnregisterFn unreg =
+            nt ? (DllNotifyUnregisterFn)GetProcAddress(nt, "LdrUnregisterDllNotification") : 0;
+        void *cookie = 0;
+        if (reg && unreg && reg(0, (void *)&OnDllNotification, 0, &cookie) >= 0 && cookie) {
+            DllWatchCookie = cookie;
+            DllWatchStop = unreg;
+            DllWatch = 1;
+        }
+    }
+    if (DllWatch < 0) return true;
+    if (!LookedOnce) { LookedOnce = true; return true; }      // loaded before the watch began
+    return TranslationsLoaded != 0;
+}
+
+// DllMain, when this DLL is unloaded while the process goes on: the loader no longer calls into it.
+static void StopDllWatch() {
+    if (DllWatch != 1) return;
+    DllWatchStop(DllWatchCookie);
+    DllWatch = 0;
+    DllWatchCookie = 0;
+    LookedOnce = false;
+}
+
 static bool TranslationChosen() {
-    static const volatile unsigned *status;                // vf2tr_b200.dll loads after this DLL: looked for until found
-    if (!status) {
+    static const volatile unsigned *status;
+    if (!status && TranslationsMayBeFound()) {
         HMODULE tr = GetModuleHandleW(L"vf2tr_b200.dll");
         status = tr ? (const volatile unsigned *)GetProcAddress(tr, "B200Tr_Status") : 0;
     }

@@ -191,6 +191,15 @@ static __inline DWORD vf2_long_GetFileAttributes(const char *path) {
     return GetFileAttributesW(wide);
 }
 
+/* A file's attributes, size and times in one call; nothing is opened. */
+static __inline BOOL vf2_long_GetFileAttributesEx(const char *path, GET_FILEEX_INFO_LEVELS level,
+                                                  void *data) {
+    wchar_t wide[VF2_LONG_ROOM];
+    if (vf2_long_short(path)) return GetFileAttributesExA(path, level, data);
+    if (!vf2_long_wide(path, wide)) return FALSE;
+    return GetFileAttributesExW(wide, level, data);
+}
+
 static __inline BOOL vf2_long_CreateDirectory(const char *path, LPSECURITY_ATTRIBUTES sa) {
     wchar_t wide[VF2_LONG_ROOM];
     if (vf2_long_short(path)) return CreateDirectoryA(path, sa);
