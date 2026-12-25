@@ -2807,8 +2807,8 @@ class ToolsTabMixin:
             """Ticked: the second word is a last name; unticked: the words are one first name."""
             whole = state["tree"].record.whole
             (whole.discard if var.get() else whole.add)(T.base_of(row.name))
-            for other, _own_var, _last_var in state["rows"]:      # a namesake's name is read the same way
-                if other.name != row.name:
+            for other, _own_var, _last_var in state["rows"]:      # a namesake's name, a numeral or not, is read the same way
+                if T.base_of(other.name) != T.base_of(row.name):
                     continue
                 if other.id in state["ticks"]:
                     state["ticks"][other.id].set(var.get())
@@ -3033,8 +3033,8 @@ class ToolsTabMixin:
             generation_box.configure(values=[ALL_GENERATIONS])
             if tree is not None:
                 rec = tree.record
+                rule_var.set(rec.family_rule)               # its refill, with no rows yet, would drop the given names
                 state["given"] = T.given_people(tree)
-                rule_var.set(rec.family_rule)
                 clash = L.indistinguishable(state["family"].members)
                 generation_box.configure(values=[ALL_GENERATIONS] + [f"Generation {g}" for g in tree.generations()])
                 for column, title in enumerate(("Person", "Their children's last name", "Last name")):

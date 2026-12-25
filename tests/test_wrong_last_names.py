@@ -195,3 +195,29 @@ def test_a_last_name_the_player_gave_stays_theirs_when_their_look_changes():
     assert L.given_of(unknown, keys) == set(), "which one is not known"
     both = L.Record(given={("Cid Wan", 9, 9, "Male"), ("Cid Wan", 5, 5, "Male")})
     assert L.given_of(both, keys[:2]) == set(keys[:2]), "one is his exact line, so the other's is his namesake's"
+
+
+def test_names_the_player_gave_are_still_theirs_when_the_window_opens_again(app, folder):  # noqa: F811
+    """Codex, on this change: setting the rule while the window filled dropped every one of them."""
+    tree = T.read_tree(folder, 1)
+    who = next(r for r in tree.rows if r.how == "born" and r.member is not None and not r.problem)
+    key = (f"{who.name} Wan", *who.key[1:])
+    give(folder, {who.key: "Wan"}, L.Record(rule="mother", given={key}))
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    person = named(state["tree"], f"{who.name} Wan")
+    assert person.id in state["given"] and state["marks"][person.id].get() == ""
+
+
+def test_the_tick_reads_a_namesake_with_a_numeral_the_same_way(app, folder):  # noqa: F811
+    tree = T.read_tree(folder, 1)
+    one, two = [r for r in tree.rows if r.member is not None and not r.problem][:2]
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    rows = {r.id: r for r, _o, _v in state["rows"]}
+    for i, name in ((one.id, "Mary Zork"), (two.id, "Mary Zork II")):
+        rows[i].name = name
+        rows[i].last = state["start"][i] = state["base"][i] = "Zork"
+    import tkinter as tk
+    dialog._vf2_one_name(rows[one.id], tk.BooleanVar(dialog, value=False))
+    assert rows[one.id].last == rows[two.id].last == ""
