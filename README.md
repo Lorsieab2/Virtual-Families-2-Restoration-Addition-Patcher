@@ -180,7 +180,7 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   rule is the one name limit (`docs/UNICODE_TEXT.md`): up to 1,200 bytes as stored (no separate character cap), never empty or
   only spaces, never `NEW PLAYER` (the game's text for an empty slot). A name longer than the save's 19 bytes is
   written as its short form (its start + `...`) and the whole name goes into the slot's Names file
-  (`Virtual Families 2 Patcher Data\Names`), which the game shows with either Unicode setting on. It refuses while the game runs, backs up first as
+  (`Virtual Families 2 Patcher Data\Names`), which the game shows with either Unicode setting on; the window says so. It refuses while the game runs, backs up first as
   `Backup <date> (before rename)`, reads every file back and puts everything back if one fails. The slot's
   Children and Outfits files that matched the renamed saves are re-keyed to them (as Copy Player Slot re-keys a
   copy's), so the game keeps every extra child (7 to 28) and the outfit pictures on the next load; one that did
@@ -1322,7 +1322,7 @@ release bundle, like almost everything else)
   filter off + Off installs nothing; filter off + Stretch to Screen installs the DLL with `Style=pixel-sharp`,
   `Stretch=1` (it needs Fix Vanilla Game Bugs; a patch without it says so and writes nothing); filter on + Off writes
   `Stretch=0` (black bars); filter on + Stretch to Screen writes `Stretch=1` (`Sharp Picture.ini`, the Fish and Plant
-  Tycoon Fix Patcher's picture kit's format). The tab keeps an empty place for HD art. The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  Tycoon Fix Patcher's picture kit's format). The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
   the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in
