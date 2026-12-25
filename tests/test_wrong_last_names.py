@@ -1,0 +1,183 @@
+"""The Last Names window's checks and helpers (src/vf2_tree_last_names.py ``expected``, ``wrong_last_names``,
+``guessed_last_name``, ``sorted_rows``), the record's "given" lines, and Check Saves & Logs' wrong last names: the
+Virtual Villagers patcher's last-names window. Families built in memory, or a temp copy of a real save.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_random_last_names import (L, NOW, Processes, T, a_log, app, folder, lt, named, rows_by_name,  # noqa: E402,F401
+                                    snapshot)
+
+
+def row(i, name, how="born", father=None, mother=None, sex="Male", generation=2, **kw):
+    return T.Row(i, (name, i, i, sex), name, sex, True, how, father, mother, last=L.last_of(name), generation=generation,
+                 **kw)
+
+
+def family(kid="Cid Hopkins", grandkid="Gus Hopkins", dad="Bob Hopkins", mum="Ann Ali", rec=None) -> T.Tree:
+    rows = [row(1, mum, "married in", sex="Female", generation=1), row(2, dad, "founder", generation=1),
+            row(3, kid, "born", 2, 1), row(4, "Eve Qin", "married in", sex="Female"),
+            row(5, grandkid, "born", 3, 4, generation=3)]
+    return T.Tree(Path("."), 1, rows, rec or L.Record(), None)
+
+
+def now(tree):
+    return {r.id: r.last for r in tree.rows}
+
+
+def wrong(tree, mine=frozenset()):
+    return {tree.by_id[i].name: last for i, (last, _w) in T.wrong_last_names(tree, now(tree), tree.record, mine).items()}
+
+
+def mark(tree, i):
+    return T.expected(tree.by_id, tree.by_id[i], now(tree), tree.record).mark()
+
+
+def test_a_right_family_has_nothing_wrong_and_a_wrong_one_is_put_right_from_the_top():
+    assert wrong(family()) == {}
+    tree = family("Cid Ali", "Gus Ali")
+    assert wrong(tree) == {"Cid Ali": "Hopkins", "Gus Ali": "Hopkins"}, "Gus follows his father once he is right"
+    right = {**now(tree), **{i: last for i, (last, _w) in T.wrong_last_names(tree, now(tree), tree.record).items()}}
+    assert T.wrong_last_names(tree, right, tree.record) == {}
+    assert wrong(tree, {3}) == {}, "a name the player gave is right, and his son has it from him"
+    assert mark(tree, 3) == "the rule gives Hopkins"
+
+
+def test_never_the_other_parents():
+    tree = family(dad="Bob", kid="Cid Ali", grandkid="Gus")
+    assert wrong(tree) == {"Cid Ali": ""} and mark(tree, 3) == "the rule gives none"
+
+
+def test_fifty_fifty_own_rules_and_drawn_names():
+    rec = L.Record(rule="random")
+    assert wrong(family(rec=rec)) == {} and wrong(family("Cid Ali", "Gus Qin", rec=rec)) == {}
+    tree = family("Cid Wan", "Gus Qin", rec=rec)
+    assert wrong(tree)["Cid Wan"] in ("Hopkins", "Ali") and mark(tree, 3) == "the rule gives Hopkins or Ali"
+    ann, bob = ("Ann Ali", 1, 1, "Female"), ("Bob Hopkins", 2, 2, "Male")
+    tree = family(rec=L.Record(own={ann: "mother"}))
+    assert wrong(tree) == {"Cid Hopkins": "Ali", "Gus Hopkins": "Ali"}
+    assert mark(tree, 3) == "should be Ali: a parent's own rule, From the mother, applies"
+    both = L.Record(own={ann: "mother", bob: "father"})
+    assert wrong(family(rec=both)) == {} and wrong(family("Cid Ali", "Gus Ali", rec=both)) == {}
+    for drawn in (L.Record(rule="village"), L.Record(own={bob: "list"})):
+        assert "Cid Wan" not in wrong(family("Cid Wan", "Gus Wan", rec=drawn))
+
+
+def test_who_is_never_judged(monkeypatch):
+    tree = T.Tree(Path("."), 1, [row(1, "Ann Ali", "founder"), row(2, "Hal Wan", "adopted", family=(1,))], L.Record(),
+                  None)
+    assert wrong(tree) == {}, "an adopted child whose couple is not recorded"
+    monkeypatch.setattr(T, "last_problem", lambda r, last, whole: "too long" if r.id == 3 else None)
+    assert "Cid" not in wrong(family("Cid")), "a name that does not fit is never given"
+
+
+def test_the_tick_and_the_orders():
+    tree = T.Tree(Path("."), 1, [
+        row(1, "Mary Ann", "founder", years=20), row(2, "ann IX", years=70), row(3, "Ann II"),
+        row(4, "Ann Zork", "adopted", age="died at 70 years old"), row(5, "Eli Zork")], L.Record(), None)
+    assert {r.name for r in tree.rows if T.guessed_last_name(tree, r)} == {"Mary Ann"}, "nobody else's, not listed"
+    assert T.guessed_last_name(tree, tree.rows[0], {"Mary Ann"}) == "Ann", "still offered, to tick it again"
+    order = {sort: [r.id for r in T.sorted_rows(tree.rows, sort)] for sort in T.SORTS}
+    assert order["tree"] == [1, 2, 3, 4, 5]
+    assert order["name"] == [3, 2, 4, 5, 1], "II before IX"
+    assert order["arrived"] == [1, 4, 2, 3, 5]
+    assert order["age"] == [2, 4, 1, 3, 5], "unknown ages last"
+
+
+def test_the_record_keeps_given_lines():
+    rec = L.Record("mother", used={"Ali"}, other=["staff\tmaid\tLee"], whole={"Mary Ann"},
+                   given={("Cid Wan", 3, -4, "Male")})
+    text = L.render_record(rec).decode()
+    assert "given\tCid Wan\t3\t-4\tM\n" in text and L.parse_record(text) == rec
+
+
+def give(folder, chosen, record):
+    return T.give_everyone(folder, 1, chosen, record, processes=Processes(), now=NOW)
+
+
+def test_check_saves_and_logs_and_the_given_lines_follow_a_rename(folder):
+    assert T.check_wrong(folder, 1) == [], "no Last Names file: the family does not use last names"
+    tree = T.read_tree(folder, 1)
+    kid = next(r for r in tree.rows if r.how == "born" and not r.problem and r.father is not None
+               and tree.by_id[r.father].key and not tree.by_id[r.father].problem)
+    dad = tree.by_id[kid.father]
+    give(folder, {dad.key: "Qin", kid.key: "Wan"}, L.Record(rule="father"))
+    found = dict(T.check_wrong(folder, 1))
+    assert found[f"{kid.name} Wan"].names == ("Qin",)
+    assert f"{kid.name} Wan (the rule gives Qin)" in lt.check(folder, 1).text
+    key = (f"{kid.name} Wan", *kid.key[1:])
+    give(folder, {}, L.Record(rule="father", given={key}, used={"Qin", "Wan"}))
+    assert f"{kid.name} Wan" not in dict(T.check_wrong(folder, 1)), "the player gave it"
+    give(folder, {key: "Zork"}, L.read_record(folder, 1))
+    assert (f"{kid.name} Zork", *kid.key[1:]) in L.read_record(folder, 1).given
+
+
+# ---------------------------------------------------------------------------
+# The window
+# ---------------------------------------------------------------------------
+
+def test_the_window_highlights_marks_fixes_and_empties(app, folder):  # noqa: F811
+    import vf2_tools_gui as tools
+    dialog = app.last_names()
+    state, before = dialog._vf2_state, snapshot(folder)
+    ids = {r.id: r for r, _o, _v in state["rows"]}
+    label = lambda i: state["widgets"][i][0]  # noqa: E731
+    kid = next(r for r in ids.values() if r.how == "born" and not r.problem and r.father is not None
+               and not ids[r.father].problem)
+    assert str(label(kid.id).cget("background")) == tools.NO_LAST_NAME_BACKGROUND, "no last name yet"
+    assert dialog._vf2_wrong_var.get() == "" and str(dialog._vf2_fix_button.cget("state")) == "disabled"
+    # the state a save opened with a wrong name has: a last name nobody typed
+    state["base"][kid.id] = "Wan"
+    dialog._vf2_rule_var.set("father")
+    assert "the rule gives" in state["marks"][kid.id].get() and "not what the rules give" in dialog._vf2_wrong_var.get()
+    assert str(label(kid.id).cget("background")) != tools.NO_LAST_NAME_BACKGROUND
+    dialog._vf2_fix_wrong()
+    assert dialog._vf2_wrong_var.get() == "" and dialog._vf2_values()[kid.id] == ""
+    rows_by_name(dialog)[kid.name][1].set("Zork")
+    assert state["marks"][kid.id].get() == "", "typed: the player's own"
+    dialog._vf2_none_for_all()
+    assert not any(dialog._vf2_values().values()) and dialog._vf2_wrong_var.get() == ""
+    assert snapshot(folder) == before, "nothing is written until Apply"
+
+
+def test_sort_by_moves_the_rows_with_the_generation_shown(app, folder):  # noqa: F811
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    dialog._vf2_generation_var.set("Generation 2")
+    shown = {r.id for r in dialog._vf2_rows_shown()}
+    dialog._vf2_sort_var.set(T.SORTS["name"])
+    assert {r.id for r in dialog._vf2_rows_shown()} == shown, "the others stay hidden"
+    dialog._vf2_generation_var.set("All generations")
+    at = {r.id: int(state["widgets"][r.id][0].grid_info()["row"]) for r, _o, _v in state["rows"]}
+    assert sorted(at, key=at.get) == [r.id for r in T.sorted_rows(state["tree"].rows, "name")]
+    dialog.destroy()
+    assert app.last_names()._vf2_sort_var.get() == T.SORTS["name"], "remembered until the patcher closes"
+
+
+def test_the_tick_and_a_dead_parents_rule_are_saved_and_logged(app, folder, monkeypatch):  # noqa: F811
+    import vf2_tools_gui as tools
+    monkeypatch.setattr(tools.messagebox, "askyesno", lambda *a, **k: True)
+    a_log(folder)
+    tree = T.read_tree(folder, 1)
+    dead = next(r for r in tree.rows if not r.alive and r.key and not r.problem)
+    who = next(r for r in tree.rows if r.member is not None and not r.problem)
+    give(folder, {who.key: "Zork"}, L.Record(rule="father", own={dead.key: "mother"}))
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    person = named(state["tree"], f"{who.name} Zork")
+    tick = state["ticks"][person.id]
+    tick.set(False)
+    dialog._vf2_one_name(person, tick)
+    assert dialog._vf2_values()[person.id] == "" and dialog._vf2_problem_var.get() == ""
+    dialog._vf2_start()
+    rec = L.read_record(folder, 1)
+    assert rec.whole == {f"{who.name} Zork"}
+    assert rec.own == {dead.key: "mother"}, "it was the rule at their children's births"
+    log = "".join(p.read_text("utf-8") for p in folder.rglob("Family History*.txt"))
+    assert f"One first name: {who.name} Zork" in log
+    assert "WRONG" not in lt.check(folder, 1).text

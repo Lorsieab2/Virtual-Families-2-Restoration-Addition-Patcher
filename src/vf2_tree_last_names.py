@@ -504,7 +504,8 @@ def plan_everyone(folder: Path, slot: int, renamed: dict[tuple, str]) -> Plan:
             out.changes.append(rename.FileChange(path, raw, new_text.encode("utf-8")))
     # the Last Names record: own rules follow the person; the new last names join the used ones
     record = ln.read_record(folder, slot)
-    new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other))
+    new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other),
+                           {(renamed.get(key, key[0]), *key[1:]) for key in record.given})
     for key, new in renamed.items():
         if key in new_record.own:
             new_record.own[(new, *key[1:])] = new_record.own.pop(key)
@@ -522,6 +523,7 @@ RANDOM_WHO = ("missing", "everyone")
 WINDOW_HOW = "Last Names window"
 RANDOM_HOW = "Random last names"
 GIVEN_KIND = "Last names given"
+RULES_KIND = "Last name rules changed"
 
 
 def random_seed() -> int:
@@ -790,6 +792,151 @@ def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln
     return values
 
 
+# The last names the rules give: the Virtual Villagers patcher's wrong last names (its expected_last_names,
+# wrong_last_name, wrong_last_name_mark), read by the window's marks, its Fix wrong last names and Check Saves & Logs.
+
+@dataclass(frozen=True)
+class Expected:
+    """The last names the rules allow a child: ``names`` ("" none; two under 50:50, or when the parents' own rules
+    disagree), and the parent's own rule that decided it ("" the family's rule)."""
+    names: tuple[str, ...]
+    own_rule: str = ""
+
+    def words(self) -> str:
+        return " or ".join(n or "none" for n in self.names)
+
+    def mark(self) -> str:
+        """The window's mark beside a wrong last name."""
+        if self.own_rule:
+            return f"should be {self.words()}: a parent's own rule, {ln.OWN_RULES[self.own_rule]}, applies"
+        return f"the rule gives {self.words()}"
+
+
+def expected(tree_by_id: dict[int, Row], row: Row, values: dict[int, str], record: ln.Record) -> Expected | None:
+    """What the rules give ``row`` from the last names of their parents in ``values``. None when they decide nothing: a
+    founder, a spouse, an adopted child whose couple is not recorded, a rule that draws a name at random, or someone
+    who cannot be renamed. A name that does not fit is never given: "" (none) then."""
+    father, mother = tree_by_id.get(row.father), tree_by_id.get(row.mother)
+    if row.problem or row.how not in ("born", "adopted") or (father is None and mother is None):
+        return None
+    dad = values.get(father.id, father.last) if father is not None else ""
+    mum = values.get(mother.id, mother.last) if mother is not None else ""
+    fr = ln.own_rule(record, father.key) if father is not None else None
+    mr = ln.own_rule(record, mother.key) if mother is not None else None
+    rules = (fr, mr) if fr and mr and fr != mr else (ln.decide(fr, mr, record.family_rule, True),)
+    found: list[str] = []
+    for rule in rules:
+        if rule == "father":
+            found.append(dad if father is not None else mum)
+        elif rule == "mother":
+            found.append(mum if mother is not None else dad)
+        elif rule == "random":
+            found += [n for n in (dad, mum) if n] or [""]
+        else:
+            return None                                       # drawn at random: any last name can be right
+    if row.how == "adopted":
+        family = next((n for n in (values.get(h, "") for h in row.family) if n), "")
+        found = [n or family for n in found]
+    names = tuple(dict.fromkeys(n if not n or last_problem(row, n, record.whole) is None else "" for n in found))
+    return Expected(names, next((r for r in (fr, mr) if r and r != record.family_rule), ""))
+
+
+def wrong_last_names(tree: Tree, values: dict[int, str], record: ln.Record,
+                     mine=frozenset()) -> dict[int, tuple[str, Expected]]:
+    """id -> (the last name the rules give, what they allow) for everyone whose last name in ``values`` is another,
+    oldest generation first: a child is measured against its parents' names once those are put right, so putting every
+    one of these right leaves none. ``mine``: people whose last name the player gave, never wrong."""
+    by_id = tree.by_id
+    right = dict(values)
+    out: dict[int, tuple[str, Expected]] = {}
+    for row in tree.rows:
+        if row.id in mine:
+            continue
+        want = expected(by_id, row, right, record)
+        if want is None or right.get(row.id, row.last) in want.names:
+            continue
+        pick = want.names[0] if len(want.names) == 1 else _rng("coin", row.key, row.id).choice(want.names)
+        out[row.id] = (pick, want)
+        right[row.id] = pick
+    return out
+
+
+def given_people(tree: Tree) -> set[int]:
+    """The ids whose last name the player gave (the record's "given" lines)."""
+    return {row.id for row in tree.rows if row.key is not None and row.key in tree.record.given}
+
+
+def check_wrong(folder: Path, slot: int) -> list[tuple[str, Expected]]:
+    """Check Saves & Logs: (whole name, what the rules allow) of everyone whose last name is not the one the rules give.
+    Nothing without a Last Names file: that family does not use last names."""
+    if not lp.long_path(ln.kept_path(Path(folder), slot)).is_file():
+        return []
+    tree = read_tree(folder, slot)
+    skip = given_people(tree)
+    if tree.record.rule is None:                    # no rule kept yet: only names that carry a last name are checked
+        skip |= {row.id for row in tree.rows if not row.last}
+    by_id = tree.by_id
+    values = {row.id: row.last for row in tree.rows}
+    return [(by_id[i].name, want) for i, (_right, want) in wrong_last_names(tree, values, tree.record, skip).items()]
+
+
+def guessed_last_name(tree: Tree, row: Row, whole: set[str] | frozenset = frozenset()) -> str:
+    """The second word of a name when it may be part of the first name ("Mary Ann"), "" when it is surely a last name
+    (one of the list, or one somebody else carries): the window then asks with a tick."""
+    if row.problem:
+        return ""
+    last = ln.last_of(row.name)
+    if not last:
+        return ""
+    if last != ln.last_of(row.name, whole):
+        return last                                           # one first name now: still offered, to tick it again
+    if last in ln.POOL or any(q is not row and ln.last_of(q.name, whole) == last for q in tree.rows):
+        return ""
+    return last
+
+
+def base_of(name: str) -> str:
+    """The name's words without a numeral after them: how a "whole" line keeps a name that is one first name."""
+    words = name.split(" ")
+    while len(words) > 1 and ln.NUMERAL.match(words[-1]):
+        words.pop()
+    return " ".join(words)
+
+
+# The Last Names window's Sort by (the Virtual Villagers patcher's): the rows move, nothing else changes.
+SORTS = {
+    "tree": "As in the family tree",
+    "name": "Alphabetical (first name, then last name)",
+    "arrived": "Arrived at top",
+    "age": "Age (oldest to youngest)",
+}
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+
+def _name_key(name: str) -> tuple:
+    """First name, then the rest, then a Roman numeral by its value ("Ann II" before "Ann IX")."""
+    words = base_of(name).split(" ")
+    values = [_ROMAN[c] for word in name.split(" ")[len(words):] for c in word]
+    number = sum(-v if v < max(values[n + 1:], default=0) else v for n, v in enumerate(values))
+    folded = [word.casefold() for word in words]
+    return folded[0], folded[1:], number, name
+
+
+def sorted_rows(rows: list[Row], sort: str) -> list[Row]:
+    """The rows in the order ``sort`` (a key of SORTS) shows them; ties keep the family tree's order. Arrived: founders,
+    spouses and adopted children first. Age: the oldest first (the age they died at, for the dead), unknown last."""
+    if sort == "name":
+        return sorted(rows, key=lambda r: _name_key(r.name))
+    if sort == "arrived":
+        return sorted(rows, key=lambda r: r.how not in ("founder", "married in", "adopted"))
+    if sort == "age":
+        def years(r: Row) -> int | None:
+            found = re.search(r"\d+", r.age or "")
+            return r.years if r.years is not None else int(found.group()) if found else None
+        return sorted(rows, key=lambda r: (years(r) is None, -(years(r) or 0), _name_key(r.name)))
+    return list(rows)
+
+
 def random_last_names(tree: Tree, seed: int, who: str = "missing", families: bool = False,
                       current: dict[int, str] | None = None, record: ln.Record | None = None,
                       keep: set[int] | frozenset = frozenset()) -> tuple[dict[int, str], list[int]]:
@@ -924,7 +1071,8 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
     if work.entries:
         changes.append(_names_change(folder, slot, work.entries))
     # the record: the window's rules; own rules follow the renamed; every last name used joins the used ones
-    new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other))
+    new_record = ln.Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other),
+                           {(renamed.get(key, key[0]), *key[1:]) for key in record.given})
     for key, new in renamed.items():
         if key in new_record.own:
             new_record.own[(new, *key[1:])] = new_record.own.pop(key)
@@ -946,6 +1094,16 @@ def give_everyone(folder: Path, slot: int, chosen: dict[tuple, str], record: ln.
         if add is not None:
             path, before, after = add
             changes = [c for c in changes if c.path != path] + [rename.FileChange(path, before, after)]
+    # the names now read as one first name, or no longer (the window's "is a last name" ticks), are logged too
+    before = ln.read_record(folder, slot).whole
+    ticks = ([("One first name", name) for name in sorted(whole - before)]
+             + [("A first and a last name", name) for name in sorted(before - whole)])
+    if ticks:
+        planned = {c.path: c.updated for c in changes}
+        add = family_history.appended_records(folder, slot, [(RULES_KIND, ticks + [("How", WINDOW_HOW)])], when, planned)
+        if add is not None:
+            path, earlier, after = add
+            changes = [c for c in changes if c.path != path] + [rename.FileChange(path, earlier, after)]
     record_change = ln.write_record(folder, slot, new_record)
     if record_change.updated != record_change.original or record_change.created:
         changes.append(record_change)

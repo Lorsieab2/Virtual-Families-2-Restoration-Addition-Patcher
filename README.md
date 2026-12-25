@@ -349,7 +349,10 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   **Random last names...** draws from the pool of 151 names for those with none or for everyone, per person or one
   per family (children follow their parents' new names by the rules; adopted children the family's), with a seed
   and Reroll; an earlier record's last name for a living person is asked about, never overridden. **Suggest by the
-  rules** fills in the living members' names. Changed names show in red bold; nothing is written until **Apply**,
+  rules** fills in the living members' names. A last name the rules do not give is marked with the one they do (never one
+  you gave yourself), and **Fix wrong last names** puts them right; **None for all** empties every box; a row with no
+  last name is highlighted; **Sort by** orders the list; a tick says whether the second word of a name such as "Mary
+  Ann" is a last name. Changed names show in red bold; nothing is written until **Apply**,
   which refuses while the game runs, backs up first as `Backup <date> (before last names)` and renames everyone
   whose name changes through Repair Saves & Logs' machinery (the save's records, the Children, Revive and Skin
   Tones files, every Family History record of them, the Family Tree Maker's files, the Names file and the Last
