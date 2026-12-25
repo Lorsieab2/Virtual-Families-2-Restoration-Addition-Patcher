@@ -3771,6 +3771,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_tree_last_names.py",
             "vf2_retro_renames.py",
             "vf2_cut_names.py",
+            "vf2_missing_joins.py",
             "vf2_number_names.py",
             "vf2_backup_details.py",
             "vf2_backup_details_window.py",

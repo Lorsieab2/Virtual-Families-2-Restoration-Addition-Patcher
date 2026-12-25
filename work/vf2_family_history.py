@@ -98,6 +98,7 @@ class Birth:
     generation: int
     babies: list[tuple[str, str]]       # (name, sex), born together
     size: int = 1                       # 1, 2 twins, 3 triplets ("Born as")
+    backfilled: bool = False            # recorded afterwards (Repair Saves & Logs): the father is never known
 
 
 @dataclass
@@ -251,6 +252,7 @@ def _take(h: History, e: Entry) -> None:
     event, h.last_event = h.last_event, None              # a Random Event's own Arrived / Left Home follow it
     if e.backfilled:
         h.backfilled = True
+        event = None                                       # recorded afterwards: no event before it brought them
     if e.kind == "Marriage":
         earlier = _EARLIER.match(e.get("Earlier spouse") or "")
         h.marriages.append(Marriage(e.get("Remarried") == "yes", e.get("Family member", ""),
@@ -279,7 +281,7 @@ def _take(h: History, e: Entry) -> None:
                 and len(last.babies) < size:
             last.babies.append(baby)
         else:
-            h.births.append(Birth(e.get("Mother", ""), father, g, [baby], size))
+            h.births.append(Birth(e.get("Mother", ""), father, g, [baby], size, e.backfilled))
     elif e.kind == "Revived" or (e.kind == "Arrived" and (e.get("How") or "").startswith("Revived")):
         # Revive a Family Member: a "Revived" record (Virtual Families 1's layout), or before 2026-12-03 an "Arrived"
         # record with "How: Revived (Revive a Family Member)". Both read the same; never a Random Event's doing.
@@ -599,7 +601,7 @@ def apply(village: gen.Village, h: History) -> None:
             for parent, label in ((mother, "mother"), (father, "father")):
                 if parent is not None and parent.id != c.id:
                     setattr(c, label, parent.id)
-            if b.father is None:
+            if b.father is None and not b.backfilled:
                 c.unknowns.append("Father: the Family History log has the birth, but the game kept no father it "
                                   "could name.")
             c.sources.append(SOURCE)
@@ -623,7 +625,8 @@ def apply(village: gen.Village, h: History) -> None:
             p.how = p.event = how
         if title:
             _set_event(p, title)
-        _drop(p, "Adopted:")
+        if how != "Adopted" or title:           # recorded afterwards: which event it was is still not known
+            _drop(p, "Adopted:")
         p.sources.append(SOURCE)
 
     # Who left home, and how ("Eve is going to college!", "Left home with The Talent Scout (Popup Event)",
