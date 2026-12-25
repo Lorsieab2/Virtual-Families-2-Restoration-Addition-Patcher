@@ -36,6 +36,7 @@ UTF-8 lines: RECORD_HEADER, then any of
     rule<TAB>father|mother|random|village                      the family rule (none: From the father)
     person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB><rule>   one person's own rule (father|mother|random|list|village)
     whole<TAB><name>                                           a name that is one first name (its words are no last name)
+    given<TAB><name><TAB><head><TAB><body><TAB><M|F>           the player gave this person's last name (never "wrong")
     used<TAB><last name>                                       a last name the family has used: only ever added
 A line that is not one of these is kept as it is (a later build's); two "person" lines for one person that disagree
 give none. Being in "Virtual Families 2 Patcher\\Save <N>", the record goes wherever the slot's files go: Back Up and
@@ -245,6 +246,40 @@ def own_rule(record: "Record", key: Key | None) -> str | None:
     return None
 
 
+def given_who(given, keys) -> dict[tuple, tuple]:
+    """Whose each "given" line is among ``keys`` (whole name, head, body, sex): the person of its exact look; else, as
+    own_rule finds a person whose looks changed (the game's own outfits tell nobody), a line nobody's look matches is
+    that of the only one with its name and sex, or the only one of them with its head, or its body. A line that could be
+    more than one person's is left out."""
+    keys = set(keys)
+    out = {line: line for line in given if line in keys}
+    for line in sorted(set(given) - keys):
+        same = [k for k in keys - set(out.values()) if k[0] == line[0] and k[3] == line[3]]
+        for some in (same, [k for k in same if k[1] == line[1]], [k for k in same if k[2] == line[2]]):
+            if len(some) == 1:
+                out[line] = some[0]
+                break
+    return out
+
+
+def carry_given(given, renamed: dict[tuple, str], everyone) -> set[tuple]:
+    """The "given" lines after ``renamed`` (key -> new whole name): each follows its person, with the look they have now
+    when it was kept with an older one. ``everyone()``: the keys of everyone the family tree knows, as they are named
+    before the renames; asked for only when a line's look is not a renamed person's."""
+    older = any(line not in renamed and any(k[0] == line[0] and k[3] == line[3] for k in renamed) for line in given)
+    who = given_who(given, everyone()) if older else {}
+    out = set()
+    for line in given:
+        key = who.get(line, line)
+        out.add((renamed[key], *key[1:]) if key in renamed else line)
+    return out
+
+
+def given_of(record: "Record", keys) -> set[Key]:
+    """Those of ``keys`` whose last name the player gave (given_who)."""
+    return set(given_who(record.given, keys).values())
+
+
 def birth_last_name(rule: str, father_last: str, mother_last: str, father_known: bool, first_name: str,
                     used: set[str] | frozenset, rng: random.Random) -> str:
     """The last name a baby gets at its birth by ``rule`` (the DLL's BirthLastName, the same rule): the father's or the
@@ -301,6 +336,7 @@ class Record:
     whole: set[str] = field(default_factory=set)            # names that are one first name
     used: set[str] = field(default_factory=set)             # every last name the family has used
     other: list[str] = field(default_factory=list)          # lines this build does not know: kept as they are
+    given: set[Key] = field(default_factory=set)            # people whose last name the player gave: never "wrong"
 
     @property
     def family_rule(self) -> str:
@@ -395,9 +431,12 @@ def parse_record(text: str) -> Record:
             out.own[key] = parts[5]
         elif parts[0] == "whole" and len(parts) == 2 and parts[1]:
             out.whole.add(parts[1])
+        elif (parts[0] == "given" and len(parts) == 5 and parts[1] and re.fullmatch(r"-?\d+", parts[2])
+              and re.fullmatch(r"-?\d+", parts[3]) and parts[4] in _LETTER_SEX):
+            out.given.add((parts[1], int(parts[2]), int(parts[3]), _LETTER_SEX[parts[4]]))
         elif parts[0] == "used" and len(parts) == 2 and usable_last_name(parts[1]) is None:
             out.used.add(parts[1])
-        elif parts[0] in ("rule", "person", "whole", "used"):
+        elif parts[0] in ("rule", "person", "whole", "given", "used"):
             continue                                        # a damaged line of a kind this build knows: left out
         else:
             out.other.append(line)
@@ -410,6 +449,8 @@ def render_record(record: Record) -> bytes:
     lines = [RECORD_HEADER] + ([f"rule\t{record.rule}"] if record.rule else [])
     lines += [own_line(key, r) for key, r in sorted(record.own.items(), key=lambda kv: repr(kv[0])) if r in OWN_RULES and r]
     lines += [f"whole\t{name}" for name in sorted(record.whole)]
+    lines += ["\t".join(("given", name, str(head), str(body), _SEX_LETTER[sex]))
+              for name, head, body, sex in sorted(record.given) if sex in _SEX_LETTER]
     lines += [f"used\t{name}" for name in sorted(record.used) if usable_last_name(name) is None]
     lines += record.other
     return ("\n".join(lines) + "\n").encode("utf-8")
@@ -821,7 +862,8 @@ def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:
     if clash:
         result.notes.append("Family members who share a name and looks get the same last name.")
     # the record: the rules, own-rule lines following the renamed, the new last names "used"
-    new_record = Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other))
+    new_record = Record(record.rule, dict(record.own), set(record.whole), set(record.used), list(record.other),
+                        set(record.given))
     for key, new in result.renames.items():
         if key in new_record.own:
             new_record.own[(new, *key[1:])] = new_record.own.pop(key)
@@ -934,7 +976,7 @@ def write_record(folder: Path, slot: int, record: Record) -> rename.FileChange:
         before = None
     on_disk = parse_record(before.decode("utf-8", "replace")) if before else Record()
     record = Record(record.rule, dict(record.own), set(record.whole), set(record.used) | on_disk.used,
-                    record.other or on_disk.other)
+                    record.other or on_disk.other, set(record.given))
     return rename.FileChange(path, before or b"", render_record(record), created=before is None)
 
 

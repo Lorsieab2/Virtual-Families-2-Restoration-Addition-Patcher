@@ -59,6 +59,7 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 UTF-8 lines: `VF2 LAST NAMES v1`, then `rule<TAB>father|mother|random|village`,
 `person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB>father|mother|random|list|village` (one person's own rule; their
 key is name, head, body and sex: identity keys, not slots), `whole<TAB><name>` (a name that is one first name),
+`given<TAB><name><TAB><head><TAB><body><TAB>M|F` (the player gave this person's last name, so it is never marked wrong),
 `used<TAB><last name>` (only ever added: the window adds every last name of the family, the DLL each one it gives),
 `staff<TAB>maid|gardener<TAB><last name>` (the visiting Maid's and Gardener's last name, added by the DLL the first
 time each visits; the first line of a role counts; the window keeps it as it is). Any other line is kept as it is.
@@ -167,6 +168,20 @@ as a short form) is greyed out and listed under the rows, never skipped silently
   the same first name and looks) gives a living person with no last name one, the player is asked (Yes: the random
   name; No: left as they are), never overridden. **Cancel** puts every box back.
 - **Suggest by the rules** fills in the living members' last names by the rules (`vf2_last_names.proposed`).
+- **Wrong last names** (the Virtual Villagers patcher's): a last name in a box that is not the one the rules give is
+  marked beside it, with the one they do ("the rule gives Hopkins", "the rule gives Hopkins or Ali" under 50:50, or
+  "should be Ali: a parent's own rule, From the mother, applies"), and counted under the list. **Fix wrong last names**
+  puts them right, parents before children. Never marked: a name the player gave (typed, picked, random or set for a
+  generation, now or in an earlier visit: the record's `given` lines), a child of a rule that draws names at random, a
+  founder, a spouse, an adopted child whose couple is not recorded, and a name that does not fit. Check Saves & Logs
+  lists the same people in a note, once the family has a Last Names file (`vf2_tree_last_names.wrong_last_names`,
+  `check_wrong`). A rule kept for someone who has died stays in the record: it was the rule at their children's births.
+- **None for all** empties every box. A row with no last name is highlighted.
+- **Sort by**: as in the family tree, alphabetical (first name, then last name; II before IX), arrived at top, or age
+  (oldest to youngest). Only the rows move; the choice is remembered until the patcher closes.
+- **"'Ann' is a last name"**: a tick beside a name whose second word is no name of the list and nobody else's.
+  Unticked, the words are one first name (a `whole` line), for the window and for vf2lastnames_b200.dll's births; the
+  Family History log says so (`Last name rules changed`: `One first name: Mary Ann`).
 
 Changed names show in **red bold** and stay editable; **nothing is written until Apply**. A living member at home is
 limited to the 18 bytes a name keeps (the game's own boxes); anyone else may have a longer name, kept whole in the

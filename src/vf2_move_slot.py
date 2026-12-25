@@ -318,7 +318,7 @@ def _with_menu(settings: bytes, slot: int, raw: bytes, used: bool) -> bytes:
 def _read_only(path: Path) -> bool:
     """``path`` is marked read-only (Windows' Read-only box), so it can be renamed but not rewritten."""
     try:
-        return not os.access(path, os.W_OK)
+        return not os.access(lp.long_path(path), os.W_OK)      # past MAX_PATH too, where Windows' answer is "no"
     except OSError:
         return False
 

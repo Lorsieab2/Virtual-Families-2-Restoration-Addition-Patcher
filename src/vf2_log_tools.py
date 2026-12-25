@@ -799,6 +799,17 @@ def _check_last_names(report: Report, folder: Path, slot: int) -> None:
     if not clash and not record.other:
         report.add(label, "OK", f"the family's rule ({last_names.RULES[record.family_rule]}), "
                                 f"{len(record.own)} own rule(s) and {len(record.used)} last name(s) used.")
+    # Wrong last names (the Virtual Villagers patcher's check): the ones the family's rules do not give.
+    import vf2_tree_last_names as tree_names
+    try:
+        wrong = tree_names.check_wrong(folder, slot)
+    except (last_names.LastNamesError, gen.GenealogyError, OSError, ValueError) as exc:
+        report.add(label, "UNCHECKED", f"the last names could not be checked against the rules ({exc})")
+        return
+    if wrong:
+        report.add(label, "NOTE", f"{len(wrong)} last name(s) are not what the rules give: "
+                                  f"{_names([f'{name} ({want.mark()})' for name, want in wrong])}. The Tools tab's Last "
+                                  "Names... window, Fix wrong last names, puts them right.")
 
 
 def _check_statistics(report: Report, folder: Path, slot: int) -> None:

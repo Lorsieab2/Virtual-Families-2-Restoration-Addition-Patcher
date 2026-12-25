@@ -134,6 +134,17 @@ def name_counter(name: str) -> tuple[str, bool]:
     return text, too_long
 
 
+# The note under the name box when the save will keep a short form (the Virtual Villagers patcher's LONG_NAME_NOTE).
+LONG_NAME_NOTE = ("Allowed. This name is longer than the game keeps in its save, so the save keeps a short form of it. "
+                  "The game shows the whole name only with \"Render Unicode with In-Game Fonts\" or \"Use Unicode Font\" "
+                  "patched in; otherwise it shows the short form (for example \"Alexandria Montg...\").")
+
+
+def long_name_note(name: str) -> str:
+    """LONG_NAME_NOTE for a name the save keeps as a short form, else ""."""
+    return LONG_NAME_NOTE if name_size(name) > MAX_BYTES else ""
+
+
 def name_problem(name: str) -> str | None:
     """Why ``name`` cannot be a family's name, or None if it can."""
     if not name:
