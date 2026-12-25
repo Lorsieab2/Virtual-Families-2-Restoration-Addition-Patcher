@@ -1158,14 +1158,17 @@ class ToolsTabMixin:
         counter.grid(row=5, column=2, sticky="w", padx=(8, 0), pady=(8, 0))
         ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
             row=6, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        note_var = tk.StringVar()           # a name the save keeps as a short form: allowed, and what the game shows
+        ttk.Label(frame, textvariable=note_var, wraplength=560, justify="left").grid(
+            row=7, column=0, columnspan=3, sticky="w")
         buttons = ttk.Frame(frame)
-        buttons.grid(row=7, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons.grid(row=8, column=0, columnspan=3, sticky="w", pady=(12, 0))
         copy_button = ttk.Button(buttons, text="Copy")
         copy_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
         ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
-            row=8, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1217,6 +1220,7 @@ class ToolsTabMixin:
             elif name and verb == "copy":
                 problem = vf2_rename_family.name_problem(name)
             problem_var.set(problem or "")
+            note_var.set(vf2_rename_family.long_name_note(name) if problem is None and verb == "copy" else "")
             copy_button.configure(state="normal" if problem is None and (bool(name) or verb != "copy") else "disabled")
 
         def load_slots(*_args) -> None:
@@ -1404,6 +1408,7 @@ class ToolsTabMixin:
         dialog._vf2_target_box = target_box
         dialog._vf2_slot_list = slot_list
         dialog._vf2_name_var = name_var
+        dialog._vf2_note_var = note_var
         dialog._vf2_mode_var = mode_var
         dialog._vf2_counter_var = counter_var
         dialog._vf2_problem_var = problem_var
@@ -1467,14 +1472,17 @@ class ToolsTabMixin:
         counter.grid(row=3, column=2, sticky="w", padx=(8, 0), pady=(8, 0))
         ttk.Label(frame, textvariable=problem_var, foreground="#a01010", wraplength=560, justify="left").grid(
             row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        note_var = tk.StringVar()           # a name the save keeps as a short form: allowed, and what the game shows
+        ttk.Label(frame, textvariable=note_var, wraplength=560, justify="left").grid(
+            row=5, column=0, columnspan=3, sticky="w")
         buttons = ttk.Frame(frame)
-        buttons.grid(row=5, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        buttons.grid(row=6, column=0, columnspan=3, sticky="w", pady=(12, 0))
         rename_button = ttk.Button(buttons, text="Rename")
         rename_button.pack(side="left")
         ttk.Button(buttons, text="Close", command=dialog.destroy).pack(side="left", padx=(8, 0))
         reconcile_var = tk.StringVar()      # the read-only reconciliation's one line (vf2_reconcile_view)
         ttk.Label(frame, textvariable=reconcile_var, wraplength=560, justify="left").grid(
-            row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+            row=7, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         def folder() -> Path | None:
             index = folder_box.current()
@@ -1503,6 +1511,7 @@ class ToolsTabMixin:
                 if problem is None and name == vf2_rename_family.shown(info.name):
                     problem = "That is already this family's name."
             problem_var.set(problem or "")
+            note_var.set(vf2_rename_family.long_name_note(name) if problem is None else "")
             ok = problem is None and bool(name)
             rename_button.configure(state="normal" if ok else "disabled")
 
@@ -1575,6 +1584,7 @@ class ToolsTabMixin:
         dialog._vf2_folder_var = folder_var        # kept: a dropped StringVar empties its box
         dialog._vf2_slot_list = slot_list
         dialog._vf2_name_var = name_var
+        dialog._vf2_note_var = note_var
         dialog._vf2_counter_var = counter_var
         dialog._vf2_problem_var = problem_var
         dialog._vf2_rename_button = rename_button

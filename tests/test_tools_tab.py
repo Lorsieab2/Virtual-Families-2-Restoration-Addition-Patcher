@@ -274,6 +274,26 @@ class ToolsTabTests(unittest.TestCase):
         finally:
             window.destroy()
 
+    def test_a_name_kept_as_a_short_form_is_noted_in_both_windows(self):
+        """The Virtual Villagers patcher's note: a name past the save's 19 bytes is allowed, and what the game shows."""
+        import vf2_names
+        self._real_saves()
+        self.assertEqual(vf2_names.short_form("Alexandria Montgomery", vf2_names.FAMILY_ROOM, {}), "Alexandria Montg...")
+        for show in (self.app._show_rename_dialog, self.app._show_copy_dialog):
+            dialog = show([self.folder])
+            try:
+                for name, noted in (("Alexandria Montgome", False), ("Alexandria Montgomer", True),
+                                    ("\u6f22" * 7, True), ("x" * 1201, False), ("", False), ("Alexandria Montgomery", True)):
+                    dialog._vf2_name_var.set(name)
+                    note = dialog._vf2_note_var.get()
+                    self.assertEqual(note.startswith("Allowed. This name is longer"), noted, name)
+                    self.assertFalse(note and dialog._vf2_problem_var.get())
+                if show == self.app._show_copy_dialog:
+                    dialog._vf2_mode_var.set("move")
+                    self.assertEqual(dialog._vf2_note_var.get(), "", "a moved family keeps its name")
+            finally:
+                dialog.destroy()
+
     def test_the_tool_windows_lists_have_scroll_bars(self):
         """The owner, 2026-11-11: scroll bars everywhere (the Virtual Villagers patcher's scrolled_listbox)."""
         import tkinter as tk
