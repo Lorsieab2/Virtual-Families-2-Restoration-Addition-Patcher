@@ -1322,7 +1322,8 @@ release bundle, like almost everything else)
   filter off + Off installs nothing; filter off + Stretch to Screen installs the DLL with `Style=pixel-sharp`,
   `Stretch=1` (it needs Fix Vanilla Game Bugs; a patch without it says so and writes nothing); filter on + Off writes
   `Stretch=0` (black bars); filter on + Stretch to Screen writes `Stretch=1` (`Sharp Picture.ini`, the Fish and Plant
-  Tycoon Fix Patcher's picture kit's format). The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
+  Tycoon Fix Patcher's picture kit's format). (This said the tab keeps an empty place for HD art; that is
+  superseded: HD Art shipped.) The Upscaling tab (the owner, 2026-12-08: "I'd like options: Pixel-sharp /
   the 4k filter (rename to AI 4k filter) / the graphics replacement") picks the look: AI 4K Filter (the default)
   or Pixel-Sharp (each game pixel a crisp block, only the seams softened; the Fish and Plant Tycoon Fix Patcher's
   shader), and the AI 4K Filter's **Strength** slider (picture kit v5: 0 to 100 in steps of 5, 50 by default and in
