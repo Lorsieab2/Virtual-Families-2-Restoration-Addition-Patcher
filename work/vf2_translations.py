@@ -444,6 +444,12 @@ def relative_name(path: Path, folder: Path | None = None) -> str:
         return str(path.resolve())
 
 
+def _refresh_save_folder_notice(game_copy: Path) -> None:
+    """The copy's Save Folder choice (when it has one) carries the companion's start notice in the copy's language."""
+    import vf2_save_folder
+    vf2_save_folder.refresh_notice(game_copy)
+
+
 def write_choice(game_copy: Path, game: str, translation: Path | None, language: str = "") -> bool:
     """Tell one copy of the game which translation to use (None: English). Returns False when the
     copy has no vf2tr_b200.dll (patched without the Translations setting) or cannot be written."""
@@ -457,12 +463,14 @@ def write_choice(game_copy: Path, game: str, translation: Path | None, language:
             for path in (ini, copy):
                 if path.exists():
                     path.unlink()
+            _refresh_save_folder_notice(game_copy)
             return True
         text = ("; Written by the Virtual Families 2 patcher's Translations window. vf2tr_b200.dll reads\r\n"
                 "; it when the game starts. Change it there (Tools tab, Translations...).\r\n"
                 f"language={language}\r\nfile={Path(translation).resolve()}\r\n")
         ini.write_bytes(b"\xef\xbb\xbf" + text.encode("utf-8"))
         shutil.copyfile(translation, copy)
+        _refresh_save_folder_notice(game_copy)
         return True
     except OSError:
         return False

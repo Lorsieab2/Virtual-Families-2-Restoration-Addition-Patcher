@@ -17500,6 +17500,24 @@
    "is_format": null
   },
   {
+   "name": "save_folder.notice_text",
+   "english": "Your chosen save folder couldn't be used; this session saves to %s.",
+   "wide": true,
+   "where": "a message when the game starts and the save folder picked for this copy cannot be used (VF2 Save Folder.dll)",
+   "note": "a Windows message box, at most 201 letters; keep %s: the folder this session saves in is put there",
+   "max_length": 201,
+   "is_format": null
+  },
+  {
+   "name": "save_folder.notice_title",
+   "english": "Save Folder",
+   "wide": true,
+   "where": "a message when the game starts and the save folder picked for this copy cannot be used (VF2 Save Folder.dll)",
+   "note": "a Windows message box, at most 64 letters",
+   "max_length": 64,
+   "is_format": null
+  },
+  {
    "name": "story.2nd_bathroom",
    "english": "2nd Bathroom",
    "wide": true,

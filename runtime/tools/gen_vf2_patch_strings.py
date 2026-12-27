@@ -140,6 +140,10 @@ SAVE_FOLDER_WHERE = ("the patcher's Tools tab: the Save Folder window (a button:
                      "its earlier save folder into the one in use, again)")
 
 
+SAVE_NOTICE_WHERE = ("a message when the game starts and the save folder picked for this copy cannot be used "
+                     "(VF2 Save Folder.dll)")
+
+
 def save_folder_word_rows() -> list[dict]:
     """The Save Folder window's translatable words (vf2_save_folder_window.COPY_NOW) as `literals` rows."""
     import vf2_save_folder_window as window
@@ -152,12 +156,29 @@ def save_folder_word_rows() -> list[dict]:
     return out
 
 
+def save_notice_rows() -> list[dict]:
+    """The save folder companion's start notice (vf2_save_folder.NOTICE_TITLE / NOTICE_TEXT) as `literals` rows: the
+    patcher writes its translation into the copy's choice file."""
+    import vf2_save_folder as sf
+    out = []
+    for name, english, cap, more in (
+            (sf.NOTICE_TITLE_NAME, sf.NOTICE_TITLE, sf.NOTICE_TITLE_CAP, ""),
+            (sf.NOTICE_TEXT_NAME, sf.NOTICE_TEXT, sf.NOTICE_TEXT_CAP,
+             "; keep %s: the folder this session saves in is put there")):
+        room = min(WIDE_MAX, cap, max(WIDE_MIN, 3 * len(english.encode("utf-8"))))
+        out.append({"name": name, "english": english, "wide": True, "where": SAVE_NOTICE_WHERE,
+                    "note": f"a Windows message box, at most {room} letters{more}", "max_length": room,
+                    "is_format": None})
+    return out
+
+
 def literal_rows() -> list[dict]:
     """Every `literals` row, sorted by name: the DLLs' marked texts, LITERALS, GAME_WORDS, the preview's words and the
     Save Folder window's."""
     literals = marked_texts() + [
         {"name": n, "english": e, "wide": False, "where": w, "note": note, "max_length": m, "is_format": None}
-        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows() + preview_word_rows() + save_folder_word_rows()
+        for n, (e, w, note, m) in LITERALS.items()] + game_word_rows() + preview_word_rows() + save_folder_word_rows() \
+        + save_notice_rows()
     return sorted(literals, key=lambda r: r["name"])
 
 
