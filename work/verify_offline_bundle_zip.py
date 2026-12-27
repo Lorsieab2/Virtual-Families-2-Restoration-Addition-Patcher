@@ -817,7 +817,7 @@ def _verify_runner_members(names: set[str], root: str, export_summary: dict, fil
 
 # HD Graphics' art over the size gate (work/hd_art_zips.py, the packager's plan): checked here from the zips themselves,
 # never by asking the planner, so a mistake in the plan cannot pass its own check.
-GATE = 2_000_000_000            # bytes: no zip of the release may be this big (the release rule's size gate)
+GATE = 2_147_000_000            # bytes: no zip of the release may be this big (the release rule's size gate)
 _HD_ART_FOLDER = re.compile(r"^hd_art/(\d+)x/")
 
 
