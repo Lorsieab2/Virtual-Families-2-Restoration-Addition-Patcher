@@ -507,6 +507,19 @@ def _digest(path: Path) -> tuple[int, str]:
     return size, h.hexdigest()
 
 
+def _same_content(one: Path, other: Path) -> bool:
+    """Whether two files hold the same bytes, before anything is copied. One that cannot be read (locked by another
+    program, or not allowed) raises SwitchError naming it, so the player is told what stopped the switch."""
+    digests = []
+    for path in (one, other):
+        try:
+            digests.append(_digest(path))
+        except OSError as exc:
+            path = lp.plain_path(path)
+            raise SwitchError(f"{path} could not be read ({exc.strerror or exc}), so nothing was copied or switched.") from exc
+    return digests[0] == digests[1]
+
+
 def files_in(folder: Path, links: list[Path] | None = None) -> list[Path]:
     """Every file under `folder`, relative to it. No link (a junction or a symbolic link, to a folder or a file:
     vf2_long_paths.is_link) is entered or listed; each one met is added to `links` when given. A folder
@@ -561,7 +574,7 @@ def newer_fallback_saves(in_use: Path, documents_folder: Path) -> NewerSaves | N
         used, current = here[key]
         if abs(info.st_mtime - current.st_mtime) <= TIME_SLACK:
             continue
-        if info.st_size == current.st_size and _digest(documents_folder / relative) == _digest(in_use / used):
+        if info.st_size == current.st_size and _same_content(documents_folder / relative, in_use / used):
             continue
         if info.st_mtime > current.st_mtime:
             newer.append((info.st_mtime, relative))
@@ -700,7 +713,7 @@ def plan_switch(source: Path, destination: Path, now=None, other_roots=()) -> Sw
         there = long_path(target / relative)
         if not there.exists():
             files.append(relative)
-        elif there.is_file() and _digest(long_path(path)) == _digest(there):
+        elif there.is_file() and _same_content(path, there):
             same.append(relative)
         else:
             files.append(relative)
