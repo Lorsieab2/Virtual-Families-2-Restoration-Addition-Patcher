@@ -199,7 +199,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   makes the folder stand in for Documents in every Documents lookup of the process. Switching copies everything and
   checks every file; the originals stay. A folder the game cannot use or write to when it starts means Documents for
   that session, with one notice in the copy's language; a later switch to another folder is refused while those saves
-  in Documents are newer, so none is left behind, and a folder that cannot be read stops the switch. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
+  in Documents are newer (compared file by file; when each folder holds something newer, the window lists the files and
+  asks), so none is left behind unseen, and a folder that cannot be read stops the switch. Code: `src/vf2_save_folder.py`, `src/vf2_save_folder_window.py`,
   `runtime/native/common/save_folder.h`. **Needs the executables rebuilt.** Tests: `tests/test_vf2_save_folder.py`,
   `tests/test_save_folder_companion.py`, `tests/test_save_folder_catch_up.py`.
 - **Write Family Roster...** (Tools tab, beside Save Folder...; also the Family Tree Maker's Tools > Write Family

@@ -566,8 +566,8 @@ there, you are asked once, after a backup of them. The patcher refuses a
 folder the game could not write, or one whose name the game cannot spell. If
 the folder cannot be used when the game starts (a drive not plugged in, or one
 that is read-only), that session saves in Documents and tells you once; the
-Save Folder window shows the last problem, and the patcher does not let you
-leave those newer saves behind when you switch folders later. A OneDrive folder works, but cloud syncing can lock a save
+Save Folder window shows the last problem, and the patcher warns you about
+those newer saves before you switch folders later. A OneDrive folder works, but cloud syncing can lock a save
 file for a moment while it uploads.
 Write Family Roster (on the Tools tab, beside Save Folder, and in the Family
 Tree Maker's Tools menu) writes one text file listing the family members
