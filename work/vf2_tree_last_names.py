@@ -899,7 +899,7 @@ def guessed_last_name(tree: Tree, row: Row, whole: set[str] | frozenset = frozen
         return ""
     if last != ln.last_of(row.name, whole):
         return last                                           # one first name now: still offered, to tick it again
-    if last in ln.POOL or any(q is not row and ln.last_of(q.name, whole) == last for q in tree.rows):
+    if last in ln.pool() or any(q is not row and ln.last_of(q.name, whole) == last for q in tree.rows):
         return ""
     return last
 
@@ -969,7 +969,7 @@ def random_last_names(tree: Tree, seed: int, who: str = "missing", families: boo
     by_key: dict[tuple, str] = {}
 
     def draw(r: Row) -> str:
-        fits = [n for n in ln.POOL if last_problem(r, n, whole) is None]
+        fits = [n for n in ln.pool() if last_problem(r, n, whole) is None]
         options = [n for n in fits if ln.fits(r.name, n, whole)] or fits
         if not options:
             return ""

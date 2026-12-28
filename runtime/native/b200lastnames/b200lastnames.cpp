@@ -330,16 +330,34 @@ static bool Usable(const Name &last) {
     return !EndsWithMark(last.b, last.n);
 }
 
-static void PoolName(unsigned i, Name &out) { SetName(out, (const unsigned char *)kPool[i], Len(kPool[i], 40)); }
+// The pool a random last name is drawn from: the patcher's own, then the player's (Custom Stuff: vf2custom_b200.dll,
+// asked when a name is needed, so it does not matter which DLL started first; not there: the patcher's own only).
+typedef int (__cdecl *CustomCountFn)();
+typedef const char *(__cdecl *CustomNameFn)(int i);
+static unsigned PoolCount() {
+    HMODULE m = GetModuleHandleW(L"vf2custom_b200.dll");
+    CustomCountFn count = m ? (CustomCountFn)GetProcAddress(m, "CustomNames_LastCount") : 0;
+    int n = count ? count() : 0;
+    return kPoolCount + (n > 0 ? (unsigned)n : 0);
+}
+static void PoolName(unsigned i, Name &out) {
+    static CustomNameFn name = 0;
+    const char *s = i < kPoolCount ? kPool[i] : 0;
+    if (!s && !name) name = (CustomNameFn)GetProcAddress(GetModuleHandleW(L"vf2custom_b200.dll"), "CustomNames_LastName");
+    if (!s && name) s = name((int)(i - kPoolCount));
+    if (!s) s = "";
+    SetName(out, (const unsigned char *)s, Len(s, 40));
+}
 
 // A draw from the pool among the names that fit after `first`; false when none fits.
 static bool DrawPool(const unsigned char *first, unsigned fn, Name &out) {
+    const unsigned count = PoolCount();
     unsigned fit = 0;
     Name n;
-    for (unsigned i = 0; i < kPoolCount; ++i) { PoolName(i, n); if (Fits(first, fn, n)) ++fit; }
+    for (unsigned i = 0; i < count; ++i) { PoolName(i, n); if (Fits(first, fn, n)) ++fit; }
     if (!fit) return false;
     unsigned pick = Below(fit);
-    for (unsigned i = 0; i < kPoolCount; ++i) {
+    for (unsigned i = 0; i < count; ++i) {
         PoolName(i, n);
         if (Fits(first, fn, n) && pick-- == 0) { out = n; return true; }
     }
@@ -1123,12 +1141,13 @@ static bool UsedNowHas(const Name &n) {
 // their own, as the Virtual Villagers patcher's unique last names.
 static bool DrawFresh(const unsigned char *first, unsigned fn, Name &out) {
     CollectUsed();
+    const unsigned count = PoolCount();
     unsigned fit = 0;
     Name n;
-    for (unsigned i = 0; i < kPoolCount; ++i) { PoolName(i, n); if (Fits(first, fn, n) && !UsedNowHas(n)) ++fit; }
+    for (unsigned i = 0; i < count; ++i) { PoolName(i, n); if (Fits(first, fn, n) && !UsedNowHas(n)) ++fit; }
     if (!fit) return DrawPool(first, fn, out);
     unsigned pick = Below(fit);
-    for (unsigned i = 0; i < kPoolCount; ++i) {
+    for (unsigned i = 0; i < count; ++i) {
         PoolName(i, n);
         if (Fits(first, fn, n) && !UsedNowHas(n) && pick-- == 0) { out = n; return true; }
     }

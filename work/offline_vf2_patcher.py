@@ -67,6 +67,7 @@ try:
 except ImportError:  # pragma: no cover - the module ships beside this one
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import vf2_difficulty_sliders as difficulty_sliders
+import vf2_custom_stuff  # noqa: E402 -- Custom Stuff: the player's own names
 import vf2_save_folder as save_folder_resolver  # noqa: E402 -- Custom Save Folder: the one Python resolver
 
 
@@ -2049,6 +2050,7 @@ def keep_save_folder_logs(output_dir: Path, kept: dict[str, bytes], process_log:
 # 2026-12-05: a slider, 0 to 100% in steps of 5, 30 by default and 50 in Owner's Defaults). --more-events-replace-percent
 # sets it; when it is not given the folder's own choice is kept (else 30).
 CUSTOM_EVENTS_SETTING = "custom_events"
+CUSTOM_NAMES_SETTING = "custom_names"
 CONTENT_FILTERS_SETTING = "content_filters"
 CONTENT_NOTES_SETTING = "content_notes"
 MORE_EVENTS_SETTING = "more_events"
@@ -5406,6 +5408,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         kept_replace_percent = read_more_events_replace_percent(output_dir)
         more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
+        kept_names = vf2_custom_stuff.planned_files(output_dir) if CUSTOM_NAMES_SETTING in enabled_settings else {}
         kept_save_folder = read_save_folder_choice(output_dir)
         kept_save_folder_logs = read_save_folder_logs(output_dir)
         if not args.dry_run:
@@ -5459,8 +5462,10 @@ def apply_manifest(args: argparse.Namespace) -> int:
                                     *_sharp_picture_backup_paths(output_dir, enabled_settings),
                                     *_check_logs_backup_paths(output_dir, enabled_settings),
                                     *_custom_events_backup_paths(output_dir, enabled_settings),
+                                    *kept_names,
                                     save_folder_choice_path()),
             )
+            vf2_custom_stuff.adopt_names([output_dir])      # before a rebuild clears the folder
             if not reconfigure_output:
                 prepare_output_dir(game_dir, output_dir, skip_copy_paths, args)
             total_byte_patches = sum(len(patches_for_file) for patches_for_file in grouped.values())
@@ -5554,6 +5559,12 @@ def apply_manifest(args: argparse.Namespace) -> int:
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
                                 kept_replace_percent)
+            for rel_path, data in kept_names.items():           # the player's own names (Custom Stuff)
+                target = resolve_under_game_dir(output_dir, rel_path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(target, data)
+                log_process_event(process_log, phase="apply", kind="custom_names", status="success",
+                                  output_file_path=rel_path)
         else:
             enforced_exe_name = manifest_output_exe_name(manifest)
 
