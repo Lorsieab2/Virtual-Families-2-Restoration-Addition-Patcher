@@ -5733,3 +5733,27 @@ After B216: Custom Stuff: Your Own Names
   own random last names.
 - Tests: tests/test_custom_stuff.py (the rules, the window, the DLL run
   against a stand-in game holding the game's own routine).
+
+After B217: Custom Stuff: Your Own Likes and Dislikes
+-----------------------------------------------------
+- New setting custom_likes (on by default) and a Likes and Dislikes tab in the
+  Custom Stuff... window: the player's own likes and dislikes join the game's
+  own. None of the game's is replaced; with an empty list nothing is changed.
+- The list is "Custom Stuff\Likes and Dislikes.txt", kept and copied as the
+  name lists are. In the game's copy, after =, stands the number of the game's
+  own like whose effect the word has.
+- vf2likes_b200.dll (runtime/native/b200likes, runtime/native/shared/
+  custom_likes.h), started by vf2outfits_b200.dll with Fix Vanilla Game Bugs
+  on. No executable byte in the file changes. In memory it hooks the two
+  routines that write a person's likes and dislikes as text, and the call in
+  CVillager::Init that picks the dislikes, right after the likes; each is
+  found once by its own bytes, or nothing is done. With S likes on the game's
+  list and C of the player's, each picked is one of the player's with chance
+  C / (S + C). The game's own random numbers are not used.
+- The save holds only the game's own numbers: a stand-in with the word's
+  effect, or, for a word with none, one no code of the game asks about. Who
+  has which word is in Virtual Families 2 Patcher\Save N\Data\Custom Likes,
+  a file like the looks files' that follows renames, Next Generation and
+  Revive. The Game Mechanics window's family pages show the words.
+- Tests: tests/test_custom_likes.py (the rules, the window, the DLL run
+  against a stand-in game, every supported executable's bytes).

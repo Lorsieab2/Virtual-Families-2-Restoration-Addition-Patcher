@@ -227,7 +227,9 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "hd_unit_harness.c",
                  # Custom Stuff: Your Own Names shows no text: its literals are the byte patterns it looks for and its
                  # files' names; its harness (never shipped) prints its checks' own lines
-                 "b200custom.c", "custom_names_harness.c"}
+                 "b200custom.c", "custom_names_harness.c",
+                 # Custom Stuff: Your Own Likes and Dislikes: the same
+                 "b200likes.cpp", "custom_likes.h", "custom_likes_harness.cpp"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 
