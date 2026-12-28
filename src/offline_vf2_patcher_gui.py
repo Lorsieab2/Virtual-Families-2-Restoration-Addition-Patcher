@@ -3878,8 +3878,6 @@ class VF2PatcherGUI(ToolsTabMixin):
             self._save_current_paths()
             if not dry_run and hasattr(self, "_apply_translation_choice"):
                 self._apply_translation_choice()
-            if not dry_run and hasattr(self, "_apply_custom_stuff"):
-                self._apply_custom_stuff()
             if summary and not dry_run:
                 self._show_apply_success(summary)
         else:

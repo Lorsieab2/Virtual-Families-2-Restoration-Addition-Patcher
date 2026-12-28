@@ -488,14 +488,6 @@ class ToolsTabMixin:
         self._custom_stuff = vf2_custom_stuff_window.open_custom_stuff(self.root, self._known_game_folders)
         return self._custom_stuff
 
-    def _apply_custom_stuff(self) -> None:
-        """After a patch: the player's own names go into the modded copy (a copy patched without the row has no
-        vf2custom_b200.dll and is left alone). A failure never stops the patch: the next Save or patch copies them."""
-        with contextlib.suppress(Exception):
-            import vf2_custom_stuff
-            for folder in vf2_custom_stuff.patched_copies(self._known_game_folders()):
-                vf2_custom_stuff.apply_library(folder)
-
     # -- How to Use ---------------------------------------------------------
 
     def _show_how_to_use(self, key: str) -> tk.Toplevel:

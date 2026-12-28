@@ -5716,8 +5716,10 @@ After B216: Custom Stuff: Your Own Names
   first names and last names join the game's own. None of the game's names is
   replaced; with empty lists nothing is changed.
 - The lists are the patcher's "Custom Stuff" folder's three text files, copied
-  beside the DLL as "Custom Stuff" when the window saves and after a patch, and
-  read once as the game starts.
+  beside the DLL as "Custom Stuff" when the window saves and by a patch (whose
+  backup keeps the old ones), and read once as the game starts. A list the
+  patcher has no file for, as in a newly unzipped one, is left as the game has
+  it, and the patcher's own folder then starts with those names.
 - vf2custom_b200.dll (runtime/native/b200custom, runtime/native/shared/
   custom_names.h), started by vf2outfits_b200.dll with Fix Vanilla Game Bugs
   on. No executable byte in the file changes. In memory, six bytes of
