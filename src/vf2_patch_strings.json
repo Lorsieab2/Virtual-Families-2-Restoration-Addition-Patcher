@@ -17491,6 +17491,15 @@
    "is_format": null
   },
   {
+   "name": "preview.zoom_label",
+   "english": "Preview size:",
+   "wide": true,
+   "where": "the patcher's Upscaling tab: the live preview of the picture (the patcher's window, not the game)",
+   "note": "the patcher's own window, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "save_folder.copy_now",
    "english": "Copy Everything Here Now",
    "wide": true,

@@ -140,6 +140,7 @@ GUI_TOOL_FILES = (
     "picture_kit/upscaled_art.py",
     "picture_kit/waifu2x.py",
     "picture_kit/filter_preview.py",
+    "picture_kit/hd_art.py",
     "picture_kit/SHA256SUMS",
 ) + tuple(f"family_tree_backgrounds/{name}" for name in (
     "blue-board-on-wood.png",

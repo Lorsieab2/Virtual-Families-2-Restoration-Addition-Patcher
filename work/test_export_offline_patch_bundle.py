@@ -3844,6 +3844,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "picture_kit/upscaled_art.py",
             "picture_kit/waifu2x.py",
             "picture_kit/filter_preview.py",
+            "picture_kit/hd_art.py",
             "picture_kit/SHA256SUMS",
             "family_tree_backgrounds/blue-board-on-wood.png",
             "family_tree_backgrounds/blue-island.png",
