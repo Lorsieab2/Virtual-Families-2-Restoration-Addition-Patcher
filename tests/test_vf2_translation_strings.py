@@ -241,6 +241,8 @@ def test_no_companion_dll_shows_an_unmarked_text():
     for src in sorted(NATIVE.rglob("*")):
         if src.suffix not in (".cpp", ".inc", ".c") or src.name in ENGLISH_FILES or src.parent.name == "b200tr":
             continue
+        if "third_party" in src.relative_to(NATIVE).parts:
+            continue   # libwebp as Google publishes it, in the patcher's own hdart DLLs (never in the game): shows nothing
         text = gen._blank_comments(src.read_text(encoding="utf-8-sig"))
         text = gen.MARK.sub(lambda m: " " * len(m.group(0)), text)             # the marked texts
         for number, line in enumerate(text.split("\n"), 1):

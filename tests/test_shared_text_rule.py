@@ -337,6 +337,7 @@ ALLOWED = {
     ("offline_vf2_patcher.py", "utf-16-le"): "vf2checklogs.ini with a non-ASCII path: Windows' Unicode ini form, which the Family History DLL reads with GetPrivateProfileStringW",
     ("vf2_save_layout.py", "mbcs"): "counting a path's bytes in the ANSI code page, as the DLLs build it (not save text)",
     ("package_hd_art.py", "ascii"): "the HD art's own index.txt and its tile files' names (VV's file, byte for byte)",
+    ("hd_art_pack.py", "ascii"): "the HD art's own index.txt, as package_hd_art.py writes it",
     ("vf2_custom_stuff.py", "cp1252"): "which letters the game's own fonts have, for the player's own name lists (not save text)",
     ("vf2_art_fonts.py", "cp1252"):"naming a game font's glyphs and sample text (the Picture Maker's, not save text)",
 }
