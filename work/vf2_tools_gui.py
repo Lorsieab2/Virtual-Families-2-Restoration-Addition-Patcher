@@ -309,6 +309,9 @@ class ToolsTabMixin:
         # as in the Virtual Families 1 patcher: the rows above are full.
         self._link(save_folder_row, "Write Family Roster...", self.write_family_roster).pack(side="left", padx=(18, 0))
         self._help_button(save_folder_row, "family_roster").pack(side="left", padx=(3, 0))
+        # The Virtual Villagers patcher's Custom Stuff...: the player's own names.
+        self._link(save_folder_row, "Custom Stuff...", self.custom_stuff).pack(side="left", padx=(18, 0))
+        self._help_button(save_folder_row, "custom_stuff").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
         check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
@@ -470,6 +473,28 @@ class ToolsTabMixin:
             import vf2_translations
             for folder in self._known_game_folders():
                 vf2_translations.write_choice_into(Path(folder), "vf2")
+
+    # -- Custom Stuff -------------------------------------------------------
+
+    def custom_stuff(self) -> tk.Toplevel:
+        """The Custom Stuff window (vf2_custom_stuff_window): the player's own names. One at a time."""
+        import vf2_custom_stuff_window
+        existing = getattr(self, "_custom_stuff", None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_set()
+            return existing
+        self._custom_stuff = vf2_custom_stuff_window.open_custom_stuff(self.root, self._known_game_folders)
+        return self._custom_stuff
+
+    def _apply_custom_stuff(self) -> None:
+        """After a patch: the player's own names go into the modded copy (a copy patched without the row has no
+        vf2custom_b200.dll and is left alone). A failure never stops the patch: the next Save or patch copies them."""
+        with contextlib.suppress(Exception):
+            import vf2_custom_stuff
+            for folder in vf2_custom_stuff.patched_copies(self._known_game_folders()):
+                vf2_custom_stuff.apply_library(folder)
 
     # -- How to Use ---------------------------------------------------------
 
@@ -2713,7 +2738,7 @@ class ToolsTabMixin:
         generation_box.grid(row=0, column=1, sticky="w", padx=(6, 0))
         ttk.Label(by_generation, text="Set for the whole generation:").grid(row=0, column=2, sticky="w", padx=(18, 0))
         generation_last_box = ttk.Combobox(by_generation, textvariable=generation_last_var, width=22,
-                                           values=[L.NO_LAST_NAME, *L.POOL])
+                                           values=[L.NO_LAST_NAME, *L.pool()])
         generation_last_box.grid(row=0, column=3, sticky="w", padx=(6, 0))
         set_generation_button = ttk.Button(by_generation, text="Set")
         set_generation_button.grid(row=0, column=4, sticky="w", padx=(6, 0))
@@ -2979,7 +3004,7 @@ class ToolsTabMixin:
 
         def draw_for(rows_now: list, avoid: set) -> str:
             whole = record().whole
-            fitting = [n for n in L.POOL if all(T.last_problem(r, n, whole) is None for r in rows_now)]
+            fitting = [n for n in L.pool() if all(T.last_problem(r, n, whole) is None for r in rows_now)]
             options = [n for n in fitting if n not in avoid] or fitting
             return random.SystemRandom().choice(options) if options else ""
 
@@ -3068,7 +3093,7 @@ class ToolsTabMixin:
                     state["start"][row.id] = state["base"][row.id] = row.last
                     last_var = tk.StringVar(value=show(row.last))
                     last_box = ttk.Combobox(people, textvariable=last_var, width=22,
-                                            values=[L.NO_LAST_NAME, L.CUSTOM, *L.POOL])
+                                            values=[L.NO_LAST_NAME, L.CUSTOM, *L.pool()])
                     if row.problem:
                         last_box.configure(state="disabled")
                     last_box.grid(row=n, column=2, sticky="w", padx=(10, 0), pady=1)

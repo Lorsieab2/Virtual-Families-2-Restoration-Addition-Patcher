@@ -5708,3 +5708,26 @@ After B212: the gender presentation effect, after its review
   other outcome's share when it cannot be made.
 - Tests: tests/test_vf2_presentation_effect.py. The DLL needs rebuilding. Not
   live tested.
+
+After B216: Custom Stuff: Your Own Names
+----------------------------------------
+- New setting custom_names (on by default) and the Tools tab's Custom
+  Stuff... window, as the Virtual Villagers Fun Patcher's: the player's own
+  first names and last names join the game's own. None of the game's names is
+  replaced; with empty lists nothing is changed.
+- The lists are the patcher's "Custom Stuff" folder's three text files, copied
+  beside the DLL as "Custom Stuff" when the window saves and after a patch, and
+  read once as the game starts.
+- vf2custom_b200.dll (runtime/native/b200custom, runtime/native/shared/
+  custom_names.h), started by vf2outfits_b200.dll with Fix Vanilla Game Bugs
+  on. No executable byte in the file changes. In memory, six bytes of
+  CVillagerBio::SetRandomName (the start of the copy from the game's name
+  list) become a jump; the routine is found once by its own bytes, or nothing
+  is done. With S names on the game's list and C of the player's for that sex,
+  one of the player's is given with chance C / (S + C); the names the game
+  builds from syllables are untouched.
+- vf2lastnames_b200.dll asks that DLL for the player's last names and draws
+  from both lists, every name that fits equally likely; so do the patcher's
+  own random last names.
+- Tests: tests/test_custom_stuff.py (the rules, the window, the DLL run
+  against a stand-in game holding the game's own routine).

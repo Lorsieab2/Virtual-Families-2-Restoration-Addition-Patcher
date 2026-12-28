@@ -3777,6 +3777,8 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_backup_details_window.py",
             "vf2_revive.py",
             "vf2_last_names.py",
+            "vf2_custom_stuff.py",
+            "vf2_custom_stuff_window.py",
             "vf2_skin_tones.py",
             "vf2_game_mechanics.py",
             "vf2_game_mechanics_window.py",

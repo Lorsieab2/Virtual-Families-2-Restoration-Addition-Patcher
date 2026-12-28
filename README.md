@@ -652,7 +652,8 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B216, B215 and B214 bundles offer the same 84 settings as B213's, and no default changed. The B213
+the release you downloaded. The B217 bundle offers 85 settings: B216's 84 plus **Custom
+Stuff: Your Own Names**, on by default. The B216, B215 and B214 bundles offer the same 84 settings as B213's, and no default changed. The B213
 bundle offers 84 settings: B212's 81 plus **Number Duplicate Names
 Automatically**, **Family Event Packs** and **Random Events Scale With Money**, from B213's in-place update (B213's
 first upload offered 81). The B212 (PREVIEW) bundle offered 81 settings: B211's 71 plus **0.1-10x Collectible
@@ -662,11 +663,11 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-85 now (84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+86 now (85 before **Custom Stuff: Your Own Names**; 84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 85 defined, less 2
-without packaged assets, plus 1 generated, is the 84 the GUI shows now (83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 86 defined, less 2
+without packaged assets, plus 1 generated, is the 85 the GUI shows now (84 before Custom Stuff: Your Own Names; 83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -1454,6 +1455,18 @@ release bundle, like almost everything else)
   call, the worker's CVillager::Init in SpawnTempWorkersDoing, found by its function's bytes in any executable).
   Emulated with the game's own Family Tree and SpawnTempWorkersDoing code; **not live tested**. See
   `docs/LAST_NAMES.md`; tests: `tests/test_b200_last_names.py`, `tests/test_b200_staff_last_names.py`.
+- **Custom Stuff: Your Own Names** (`custom_names`, on by default) and **Custom Stuff...** (Tools tab), as the Virtual
+  Villagers Fun Patcher's: the player's own first names and last names join the game's. The window (`src/vf2_custom_stuff_window.py`)
+  keeps three lists, `First Names - Male.txt`, `First Names - Female.txt` and `Last Names.txt` (UTF-8, one name a line,
+  the Virtual Villagers patcher's format), in the patcher's `Custom Stuff` folder; Check says why a name is refused,
+  AI Help writes a prompt and a template, and Save (and every patch) copies the checked names to
+  `Virtual Families 2 Patcher Files\Custom Stuff` in the patched copy, read as the game starts. `vf2custom_b200.dll` hooks the one place where the
+  game copies a name from its list (`CVillagerBio::SetRandomName`): with the game's list of S names and C of the
+  player's for that sex, one of the player's comes with chance C / (S + C). The half of names the game builds from
+  syllables is untouched, no name of the game's is replaced, and nothing is written into the executable file or a
+  save's layout. Last names join Last Names's list wherever it draws from it. With empty lists nothing is changed.
+  Needs Fix Vanilla Game Bugs: `vf2outfits_b200.dll` starts the DLL (`runtime\native\build_b200custom.bat`), which
+  holds no game address and finds the naming routine once by its own bytes, or does nothing.
 - **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **off by default**; Owner's
   Defaults and Select All tick it (the owner, 2026-12-17: "Off by default"); the Virtual Villagers patcher's
   "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a
@@ -1538,8 +1551,8 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B216's 84
-settings (the same as B213's, B214's and B215's), 53 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B217's 85
+settings (B216's 84 plus **Custom Stuff: Your Own Names**), 54 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty

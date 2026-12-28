@@ -117,6 +117,13 @@ VV_NAMES = (
 )
 POOL = tuple(dict.fromkeys(OWNER_NAMES + VV_NAMES))      # every name once, the owner's first
 
+def pool() -> tuple[str, ...]:
+    """POOL and the player's own last names (Custom Stuff), as vf2lastnames_b200.dll draws from them."""
+    import vf2_custom_stuff
+    own = vf2_custom_stuff.last_names()
+    return tuple(dict.fromkeys(POOL + own)) if own else POOL
+
+
 ROOM = 18                 # bytes a name keeps as stored: the Details / Adoption / Dating boxes' GetText(.., 13h)
 FIELD = 25                # bio+0x10 and a Family Tree record's name: char[25]
 KIDS_FIELD = 28           # an extra child's name in the Children file
@@ -298,7 +305,7 @@ def birth_last_name(rule: str, father_last: str, mother_last: str, father_known:
         drawn = sorted(n for n in used if usable_last_name(n) is None and fits(first_name, n))
         if drawn:
             return rng.choice(drawn)
-    drawn = [n for n in POOL if fits(first_name, n)]
+    drawn = [n for n in pool() if fits(first_name, n)]
     return rng.choice(drawn) if drawn else ""
 
 
@@ -317,7 +324,7 @@ def arrival_last_name(first_name: str, rng: random.Random, used: set[str] | froz
     """A spouse's or a founder's last name (the DLL's DrawFresh): a draw from the pool, every name that fits equally
     likely, among those the family has not used (``used``) while any is left -- a newcomer brings a last name of their
     own, as the Virtual Villagers patcher's unique last names; "" when none fits."""
-    drawn = [n for n in POOL if fits(first_name, n)]
+    drawn = [n for n in pool() if fits(first_name, n)]
     fresh = [n for n in drawn if n not in used]
     return rng.choice(fresh or drawn) if drawn else ""
 
@@ -608,9 +615,9 @@ def proposed(family: Family, record: Record) -> dict[Key, str]:
                 return have
             if pick:
                 return _seeded("used", m.key).choice(pick)
-        if have and have in POOL:                       # Random from the list: the draw it carries stays
+        if have and have in pool():                       # Random from the list: the draw it carries stays
             return have
-        pick = [n for n in POOL if fits(m.name, n, whole)]
+        pick = [n for n in pool() if fits(m.name, n, whole)]
         return _seeded("list", m.key).choice(pick) if pick else have
 
     def family_name(m: Member, seen: frozenset) -> str:

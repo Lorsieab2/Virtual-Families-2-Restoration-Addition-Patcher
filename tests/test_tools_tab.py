@@ -151,7 +151,7 @@ class ToolsTabTests(unittest.TestCase):
                                                 "custom_events", "content_filters", "content_notes", "more_events", "more_events_replace_percent", "every_event_can_happen", "family_event_packs", "events_scale_with_money",
                                                 *SLIDER_GUIDES, "learning_skills_never_fails",
                                                 "title_screen_player_name_box",
-                                                "translations", "keep_game_log", "fix_vanilla_game_bugs",
+                                                "translations", "keep_game_log", "fix_vanilla_game_bugs", "custom_names",
                                                 "full_names_on_details_screen", "details_upgrades",
                                                 # the guides VF1 had and VF2 lacked (feature parity, 2026-12-03)
                                                 "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",

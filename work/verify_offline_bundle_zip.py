@@ -115,6 +115,8 @@ REQUIRED_RUNNERS = {
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
     "vf2_missing_joins.py",  # Repair Saves & Logs: Birth, Arrived and Marriage records with none written
+    "vf2_custom_stuff.py",         # Custom Stuff: the player's own names, the checks and the copies
+    "vf2_custom_stuff_window.py",  # Custom Stuff: its window (Tools tab)
     "vf2_number_names.py",   # Repair Saves & Logs and the Family Tree Maker: number duplicate names in the save
     "vf2_revive.py",        # Revive Records: the snapshots of the family members who died
     "vf2_difficulty_sliders.py",   # the eleven Difficulty Sliders (the patcher and the GUI)
