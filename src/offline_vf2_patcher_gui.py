@@ -1407,6 +1407,15 @@ def install_window_behaviour(root: tk.Misc) -> None:
         tk.Misc.grab_set, tk.Misc.grab_release = _hold_windows, _release_windows
 
 
+def with_pip_command(text: str, python: str | None = None) -> str:
+    """The preview's numpy note with a command that works here: this very Python's pip, never whichever "pip" the PATH
+    has, if any. As PowerShell (Windows' Terminal) takes it: a path with a space is quoted after "&"."""
+    python = python or sys.executable or "python"
+    if python.lower().endswith("pythonw.exe"):
+        python = python[:-len("w.exe")] + ".exe"
+    return text.replace("pip install numpy", (f'& "{python}"' if " " in python else python) + " -m pip install numpy")
+
+
 class VF2PatcherGUI(ToolsTabMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -3132,7 +3141,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.picture_preview = filter_preview.PreviewPane(
             box, vf2_picture_preview.preview_scene, self.upscaling_preview_settings,
             lambda: clean_path_text(self.game_dir_var.get()),
-            text=lambda key, english: preview_words(f"preview.{key}", english))
+            text=lambda key, english: with_pip_command(preview_words(f"preview.{key}", english)))
         self.picture_preview.frame.grid(row=5, column=0, sticky="w")
         self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")

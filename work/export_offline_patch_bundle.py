@@ -33,6 +33,8 @@ HD_ART_PACKS: Path | None = None
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
+    # Finds Python for the two launchers, and offers to install it and numpy (the Virtual Families 1 patcher's too).
+    "find_python.bat",
     "vf2_tools_gui.py",
     "vf2_save_backup.py",
     "vf2_how_to_use.py",
@@ -6782,32 +6784,10 @@ if not exist "%VF2_EXE%" (
   pause
   exit /b 1
 )
-rem py.exe existing does not mean it has a Python 3 registered, so try it and
-rem fall back on failure rather than committing to a branch up front.
-set "VF2_PY="
-where py >nul 2>nul
-if not errorlevel 1 (
-  py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
-  if not errorlevel 1 set "VF2_PY=py -3"
-)
-if not defined VF2_PY (
-  rem `where python` succeeding proves nothing: it also matches Python 2 and
-  rem the Windows Store execution alias, which exits without running anything.
-  rem Ask the interpreter itself, and hold it to the 3.9 floor the README
-  rem states -- the GUI uses str.removeprefix, which 3.8 does not have.
-  where python >nul 2>nul
-  if not errorlevel 1 (
-    python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
-    if not errorlevel 1 set "VF2_PY=python"
-  )
-)
-if not defined VF2_PY (
-  echo Could not find Python 3.9 or newer. Install it from https://www.python.org/downloads/
-  echo and keep the "tcl/tk and IDLE" component ticked.
-  pause
-  exit /b 1
-)
-%VF2_PY% "%FILES_DIR%offline_vf2_patcher.py" apply --exe "%VF2_EXE%" --manifest "%FILES_DIR%manifest.json"
+rem Finds Python, and offers to install it when there is none (VF_PY: the command that runs it).
+call "%FILES_DIR%find_python.bat" apply
+if not defined VF_PY exit /b 1
+%VF_PY% "%FILES_DIR%offline_vf2_patcher.py" apply --exe "%VF2_EXE%" --manifest "%FILES_DIR%manifest.json"
 echo.
 pause
 ''',
@@ -6825,32 +6805,27 @@ if not exist "%FILES_DIR%manifest.json" (
   pause
   exit /b 1
 )
-rem py.exe existing does not mean it has a Python 3 registered, so try it and
-rem fall back on failure rather than committing to a branch up front.
-set "VF2_PY="
-where py >nul 2>nul
-if not errorlevel 1 (
-  py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
-  if not errorlevel 1 set "VF2_PY=py -3"
-)
-if not defined VF2_PY (
-  rem `where python` succeeding proves nothing: it also matches Python 2 and
-  rem the Windows Store execution alias, which exits without running anything.
-  rem Ask the interpreter itself, and hold it to the 3.9 floor the README
-  rem states -- the GUI uses str.removeprefix, which 3.8 does not have.
-  where python >nul 2>nul
-  if not errorlevel 1 (
-    python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >nul 2>nul
-    if not errorlevel 1 set "VF2_PY=python"
-  )
-)
-if not defined VF2_PY (
-  echo Could not find Python 3.9 or newer. Install it from https://www.python.org/downloads/
-  echo and keep the "tcl/tk and IDLE" component ticked.
+rem Finds Python, and offers to install it when there is none (VF_PY: the command that runs it).
+call "%FILES_DIR%find_python.bat" gui
+if not defined VF_PY exit /b 1
+%VF_PY% "%FILES_DIR%offline_vf2_patcher_gui.py" "%FILES_DIR%manifest.json"
+''',
+        encoding="ascii",
+        newline="\r\n",
+    )
+    (bundle_dir / "Uninstall_Python.bat").write_text(
+        r'''@echo off
+setlocal
+rem Optional: uninstalls the Python and the add-on numpy that this patcher installed, asking about each. A Python or
+rem numpy that you had before is left alone.
+if not exist "%~dp0''' + PATCHER_FILES_FOLDER + r'''\find_python.bat" (
+  echo The "''' + PATCHER_FILES_FOLDER + r'''" folder is missing from beside this file.
+  echo Unzip the whole download again and keep that folder next to Uninstall_Python.bat.
   pause
   exit /b 1
 )
-%VF2_PY% "%FILES_DIR%offline_vf2_patcher_gui.py" "%FILES_DIR%manifest.json"
+echo Close the patcher before you go on.
+call "%~dp0''' + PATCHER_FILES_FOLDER + r'''\find_python.bat" remove
 ''',
         encoding="ascii",
         newline="\r\n",
@@ -6947,6 +6922,13 @@ Check for updates:
    "{PATCHER_FILES_FOLDER}" folder beside it; keep that folder
    next to the BAT files. You never need to open it.
 
+   Python 3.9 or newer is needed. If this PC has none, the BAT file says so
+   and offers to install it (it asks first). It also offers the optional
+   add-on numpy, for a bigger picture preview on the Upscaling tab; the
+   patcher works without it. To take out later what it installed, run
+   Uninstall_Python.bat: it asks about Python and numpy separately, and
+   leaves alone any that you had before.
+
 4. The patcher should auto-load manifest.json (from that folder).
 
 5. Select your vanilla Virtual Families 2 install folder. It should be the
@@ -7031,6 +7013,7 @@ Have fun! -Lorsieab2 :)
         ),
         apply_name,
         "Launch_GUI.bat",
+        "Uninstall_Python.bat",
         readme_name,
         "How to Use.txt",
     ]
@@ -7056,6 +7039,7 @@ def _clear_generated_runner_files_in(bundle_dir: Path) -> None:
         "README-*-PATCHER.txt",
         "How to Use.txt",
         "Launch_GUI.bat",
+        "Uninstall_Python.bat",
         STALE_PATCHER_SHORTCUT_NAME,
         STALE_PATCHER_SHORTCUT_STATUS_NAME,
         STALE_PATCHER_LAUNCHER_NAME,
@@ -7124,6 +7108,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         f"- Only when a release's HD art comes in zips of its own: hd_art\\ready_cache.json in \"{PATCHER_FILES_FOLDER}\", each extracted file's size, modified time and SHA-256, so each file is hashed only once. Written by the ready check when you patch with HD Graphics 2x or 4x chosen; read only by the patcher. Deleting it is safe: it is made again.",
         "- Dry Run / Validate Only validates that the patcher's working: it checks the install, EXE, patch records, and payload hashes, then stops before creating backups, creating the modded output folder, or changing/writing files. Default dry-run and pre-write failure logs are written next to manifest.json, not into the vanilla game folder.",
         f"- Launch_GUI.bat starts the GUI with the manifest.json in the \"{PATCHER_FILES_FOLDER}\" folder beside it, found relative to the .bat file's own folder. Prebuilt .lnk shortcuts are not shipped because they are path-specific and can break after ZIP extraction.",
+        f"- find_python.bat in \"{PATCHER_FILES_FOLDER}\" finds Python for the two .bat files at the top. Only after you answer Y, it runs winget install for Python 3.13 (from Windows' own package source) or pip install for numpy (from pypi.org, into the Python it found). An N for numpy writes \"numpy not wanted.txt\" beside it, so that you are not asked again; deleting that file is safe. What it installs, it writes down in %LOCALAPPDATA%\\Virtual Families Patchers (python.txt, numpy.txt). Uninstall_Python.bat uninstalls only that, with winget and pip, asking about each, and then deletes those files.",
         f"- The unzipped folder's top level holds only what the player opens or reads: the .bat launchers, the README, How to Use and this Transparency Log. The patcher's scripts, manifest.json, payload/, icons and pictures are in \"{PATCHER_FILES_FOLDER}\".",
         "- The patcher refuses, before writing anything, a modded output folder in which any game file's full path would exceed 259 characters, because the game cannot open such a file; its own reads and writes use Windows extended-length paths at every length.",
         "- The Tools tab's save tools (Back Up Saves, Restore Saves, Copy, Move and Delete Player Slot, Rename Family, Check and Repair Saves & Logs, Save Folder and the others) read, write, list, copy, move and delete every file in Windows' extended-length form, whatever its length, so a save folder or backup deeper than 260 characters still works without turning on long paths in Windows. The paths shown and logged stay the ordinary ones. Delete Player Slot hands its files to the Windows Recycle Bin by their ordinary paths; a file whose path is 260 characters or more cannot go there, so it is left where it is, never deleted for good, and listed in the message and the Run Log.",

@@ -23,6 +23,13 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    "Virtual Families 2 Fun Patcher Files" folder beside it; keep that folder
    next to the BAT files. You never need to open it.
 
+   Python 3.9 or newer is needed. If this PC has none, the BAT file says so
+   and offers to install it (it asks first). It also offers the optional
+   add-on numpy, for a bigger picture preview on the Upscaling tab; the
+   patcher works without it. To take out later what it installed, run
+   Uninstall_Python.bat: it asks about Python and numpy separately, and
+   leaves alone any that you had before.
+
 4. The patcher should auto-load manifest.json (from that folder).
 
 5. Select your vanilla Virtual Families 2 install folder. It should be the

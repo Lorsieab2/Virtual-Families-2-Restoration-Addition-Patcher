@@ -95,6 +95,7 @@ def _matrix_variant_requirements() -> frozenset[frozenset[str]]:
 EXECUTABLE_VARIANT_REQUIREMENTS = _matrix_variant_requirements()
 SOUND_ROUTE_NAMES = {"beaker", "Child3", "Child7", "Child8"}
 REQUIRED_RUNNERS = {
+    "find_python.bat",
     "offline_vf2_patcher.py",
     "offline_vf2_patcher_gui.py",
     "vf2_tools_gui.py",
@@ -220,6 +221,7 @@ REQUIRED_RUNNERS = {
     "vf2_crash_capture.py",
     "crash-capture-manifest.template.json",
     "Launch_GUI.bat",
+    "Uninstall_Python.bat",
 }
 # The apply runner is named for its release, so it is matched by shape rather
 # than pinned: pinning "Apply_B161_Patcher.bat" made every later release fail
@@ -240,8 +242,8 @@ TOP_LEVEL_PLAYER_FILE = re.compile(
 
 
 def _required_runners(files_prefix: str) -> set[str]:
-    """REQUIRED_RUNNERS as ZIP-root paths: the .bat files at the top, the rest under FILES_PREFIX."""
-    return {name if name.endswith(".bat") else files_prefix + name for name in REQUIRED_RUNNERS}
+    """REQUIRED_RUNNERS as ZIP-root paths: the .bat files a player opens at the top, the rest under FILES_PREFIX."""
+    return {name if name.endswith(".bat") and name != "find_python.bat" else files_prefix + name for name in REQUIRED_RUNNERS}
 
 
 def _bundle_layout(names: set[str], root: str, require_files_folder: bool) -> tuple[str, str]:
