@@ -5746,8 +5746,10 @@ After B217: Custom Stuff: Your Own Likes and Dislikes
   custom_likes.h), started by vf2outfits_b200.dll with Fix Vanilla Game Bugs
   on. No executable byte in the file changes. In memory it hooks the two
   routines that write a person's likes and dislikes as text, and the call in
-  CVillager::Init that picks the dislikes, right after the likes; each is
-  found once by its own bytes, or nothing is done. With S likes on the game's
+  CVillager::Init that picks the dislikes, right after the likes, and the
+  call that makes a twin or triplet (who get the first one's words, as the
+  game copies the first one's likes and dislikes); each is found once by its
+  own bytes, or nothing is done. With S likes on the game's
   list and C of the player's, each picked is one of the player's with chance
   C / (S + C). The game's own random numbers are not used.
 - The save holds only the game's own numbers: a stand-in with the word's

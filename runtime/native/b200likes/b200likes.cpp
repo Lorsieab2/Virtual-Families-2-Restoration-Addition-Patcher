@@ -37,7 +37,9 @@ static const char kDislikesPick[] =
     "8B 4D 08 57 E8 ?? ?? ?? ?? 84 C0 75 DA 8B 4D FC 57 E8 ?? ?? ?? ?? 43 3B DE 7C CC 5F 5E 5B 8B E5 5D C2 04 00";
 // CVillager::Init's calls of the two: push esi (the likes); lea ecx, [edi + 1BC40h]; call (at +Ch).
 static const char kInitCall[] = "E8 ?? ?? ?? ?? 56 8D 8F 40 BC 01 00 E8 ?? ?? ?? ?? 8D 87";
-enum { LIKES_BOUND = 0x4, DISLIKES_BOUND = 0x31, INIT_CALL = 0xC };
+// CVillager::InitTwin's copy of the first one's likes, 88h into it.
+static const char kTwinCopy[] = "F3 0F 7E 87 34 BC 01 00 8D 8B 54 6A 00 00 66 0F D6 83 34 BC 01 00";
+enum { LIKES_BOUND = 0x4, DISLIKES_BOUND = 0x31, INIT_CALL = 0xC, TWIN_COPY = 0x88 };
 
 static int Hex(char c) { return c <= '9' ? c - '0' : c - 'A' + 10; }
 
@@ -63,6 +65,19 @@ static unsigned Find(const char *pattern, unsigned chars) {
     return at;
 }
 
+// The one call of `routine` in the executable's code: 0 unless exactly one.
+static unsigned FindCall(unsigned routine) {
+    unsigned at = 0;
+    for (unsigned r = 0; r < gCodeCount; ++r)
+        for (unsigned pos = 0; pos + 5 <= gCodeSize[r]; ++pos) {
+            const unsigned char *p = (const unsigned char *)gCodeBase[r] + pos;
+            if (*p != 0xE8 || *(const unsigned *)(p + 1) != routine - ((unsigned)p + 5)) continue;
+            if (at) return 0;
+            at = (unsigned)p;
+        }
+    return at;
+}
+
 static bool FindSites(ClSites &s) {
     static const unsigned char kEntry[6] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x10 };
     s.likesText = Find(kLikesText, sizeof kLikesText);
@@ -71,7 +86,13 @@ static bool FindSites(ClSites &s) {
     memcpy(s.stock, kEntry, sizeof kEntry);
     unsigned likes = Find(kLikesPick, sizeof kLikesPick), init = Find(kInitCall, sizeof kInitCall);
     s.pickRoutine = Find(kDislikesPick, sizeof kDislikesPick);
-    if (!s.likesText || !s.dislikesText || !likes || !init || !s.pickRoutine) return false;
+    unsigned twin = Find(kTwinCopy, sizeof kTwinCopy);
+    if (!s.likesText || !s.dislikesText || !likes || !init || !s.pickRoutine || !twin) return false;
+    s.twinRoutine = twin - TWIN_COPY;
+    static const unsigned char kStart[3] = { 0x55, 0x8B, 0xEC };
+    if (memcmp((const void *)s.twinRoutine, kStart, sizeof kStart)) return false;
+    s.twinCall = FindCall(s.twinRoutine);
+    if (!s.twinCall) return false;
     s.bounds[0] = likes + LIKES_BOUND;
     s.bounds[1] = s.pickRoutine + DISLIKES_BOUND;
     s.pickCall = init + INIT_CALL;

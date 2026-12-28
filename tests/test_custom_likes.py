@@ -3,7 +3,7 @@
 * The rules: which words are kept, their effects, the game's copy, a newly unzipped patcher.
 * The window's Likes and Dislikes tab, on Tk (skipped without a screen).
 * The DLL (with Visual Studio): built with /W4 /WX, and custom_likes_harness.exe, a stand-in game over the same source:
-  the odds, no word or stand-in twice, renames, Next Generation, Revive, unborn babies, other saves, restarts.
+  the odds, no word or stand-in twice, renames, Next Generation, Revive, unborn babies, twins, other saves, restarts.
 * The executables themselves (VF2_B200_MATRIX_GLOB or VF2_B200_CORE_EXE): each place the DLL hooks is found exactly once,
   and the words that do something -- the likes and dislikes asked for by a fixed number and by the action table InitAI
   fills (run in an emulator).
@@ -35,8 +35,8 @@ STARTUP = "B200Likes_Startup"
 SOURCE = ROOT / "runtime" / "native" / "b200likes" / "b200likes.cpp"
 # Change both patchers' copies together, and this in both.
 SHARED_SHA256 = {
-    "custom_likes.h": "900ab3d2fc2b79aba269b1c8de835c8c1c971d0e29aa4a34311b68688fa97f17",
-    "custom_likes_harness.cpp": "ea709d1501f98d1fe21b01cefc235ce15e7feb7bc1307eb6e364d6911a44681f",
+    "custom_likes.h": "86df756942e7a695e00aa30b8f45086a55dde6ae1dd23d0f07342293d9d7b167",
+    "custom_likes_harness.cpp": "e741d553c5bd4871e3b5260b59e6e77a83be9af0dff4c320879d272b3cd48e4d",
 }
 
 
@@ -197,7 +197,7 @@ def test_the_places_the_dll_hooks_and_the_words_that_do_something():
             assert image[call] == 0xE8, exe.name
             return call + 5 + struct.unpack_from("<i", image, call + 1)[0]
         at = {}
-        for name in ("kLikesText", "kDislikesText", "kLikesPick", "kDislikesPick", "kInitCall"):
+        for name in ("kLikesText", "kDislikesText", "kLikesPick", "kDislikesPick", "kInitCall", "kTwinCopy"):
             found = [m.start() for m in pattern_of(name).finditer(image)]
             assert len(found) == 1, (exe.name, name, found)
             at[name] = found[0]
@@ -205,6 +205,10 @@ def test_the_places_the_dll_hooks_and_the_words_that_do_something():
         assert target(at["kInitCall"] + 0xC) == pick and target(at["kInitCall"]) < len(image)
         assert image[at["kLikesPick"] + 4:at["kLikesPick"] + 6] == image[pick + 0x31:pick + 0x33] == bytes(
             [0x6A, len(fam.LIKE_WORDS) + 1]), exe.name
+        twin = at["kTwinCopy"] - 0x88
+        assert image[twin:twin + 3] == b"\x55\x8B\xEC", exe.name
+        calls = [m.start() for m in re.finditer(rb"\xE8", image[:-4]) if target(m.start()) == twin]
+        assert len(calls) == 1 and image[calls[0] - 2:calls[0]] == b"\x03\xC8", (exe.name, calls)
         contains, random = target(pick + 0x41), target(pick + 0x18)
         asked = set()
         for m in re.finditer(rb"(?=\x6A(.).{0,8}?\xE8)", image, re.DOTALL):    # push n; ...; call Contains
