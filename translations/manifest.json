@@ -2,13 +2,13 @@
  "about": "Written by .github/workflows/translation-record.yml (scripts/translation_record.py): every translation file here that passed the VirusTotal scan and the validator. The patcher's Download from GitHub... refuses any file whose SHA-256 is not listed clean.",
  "files": {
   "fr.tsv": {
-   "changed": "2026-12-27T14:04:50-06:00",
+   "changed": "2026-12-27T22:14:29-06:00",
    "code": "fr",
    "engines": 74,
    "game": "vf2",
    "language": "(TEST) - French AI Translation",
-   "scanned": "2026-12-27T20:48:51Z",
-   "sha256": "f4febc0fc0757a58d749042e1ae88cd4ef4b4e4ba9ae8cc1aeb54d41eb6bafb1",
+   "scanned": "2026-12-28T04:50:43Z",
+   "sha256": "6581d15034d948edfcf93c611d029b40cc974cb033a5eb59454aa47f177d1c3f",
    "test": true,
    "translator": "(TEST) AI translation",
    "verdict": "clean"
