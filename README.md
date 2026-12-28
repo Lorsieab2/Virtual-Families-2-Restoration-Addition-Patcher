@@ -663,11 +663,11 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-86 now (85 before **Custom Stuff: Your Own Names**; 84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+87 now (86 before **Custom Stuff: Your Own Likes and Dislikes**; 85 before **Custom Stuff: Your Own Names**; 84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 86 defined, less 2
-without packaged assets, plus 1 generated, is the 85 the GUI shows now (84 before Custom Stuff: Your Own Names; 83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 87 defined, less 2
+without packaged assets, plus 1 generated, is the 86 the GUI shows now (85 before Custom Stuff: Your Own Likes and Dislikes; 84 before Custom Stuff: Your Own Names; 83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -1467,6 +1467,18 @@ release bundle, like almost everything else)
   save's layout. Last names join Last Names's list wherever it draws from it. With empty lists nothing is changed.
   Needs Fix Vanilla Game Bugs: `vf2outfits_b200.dll` starts the DLL (`runtime\native\build_b200custom.bat`), which
   holds no game address and finds the naming routine once by its own bytes, or does nothing.
+- **Custom Stuff: Your Own Likes and Dislikes** (`custom_likes`, on by default), the same window's Likes and Dislikes
+  tab: the player's own likes and dislikes (`Likes and Dislikes.txt`, up to 16 letters each) join the game's. Right
+  after the game picks a new person's likes and dislikes, `vf2likes_b200.dll` makes each pick one of the player's C with
+  chance C / (S + C), S the game's own list; it uses none of the game's random numbers and changes nobody who is already
+  there. A line `racing = running` gives the word the effect of the game's own "running"; a word with no effect is only
+  shown. The save only ever holds the game's own numbers: a stand-in with that effect, or one no code of the game asks
+  about. Who has which word is kept in
+  `<save folder>\Virtual Families 2 Patcher\Save N\Data\Custom Likes\Custom Likes - Save N.dat`, which follows renames,
+  Next Generation and Revive as the looks files do. Logs and other tools that read the save's numbers alone show the
+  stand-in. Needs Fix Vanilla Game Bugs: `vf2outfits_b200.dll` starts the DLL (`runtime\native\build_b200likes.bat`),
+  which holds no game address and finds its places once by their own bytes, or does nothing. See
+  `runtime/native/shared/custom_likes.h`, the same file as the Virtual Families 1 patcher's.
 - **Number Duplicate Names Automatically** (`number_names_automatically`, an Optional patch, **off by default**; Owner's
   Defaults and Select All tick it (the owner, 2026-12-17: "Off by default"); the Virtual Villagers patcher's
   "Number villagers who share a name automatically"; **needs Last Names**; DLL only) - a

@@ -1125,6 +1125,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     // Custom Stuff: Your Own Names: beside this DLL only while its own setting is on (and this one's). It reads the
     // player's lists beside it; vf2lastnames_b200.dll asks it for the last names whenever it draws one.
     StartFixCompanion(L"vf2custom_b200.dll", "B200Custom_Startup");
+    // Custom Stuff: Your Own Likes and Dislikes: the same.
+    StartFixCompanion(L"vf2likes_b200.dll", "B200Likes_Startup");
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

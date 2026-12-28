@@ -204,8 +204,9 @@ def places(raw: bytes, at: int) -> tuple[int, int, int]:
     return struct.unpack_from("<3i", raw, at)
 
 
-def like_text(where) -> str:
-    words = [LIKE_WORDS[i] if 0 <= i < len(LIKE_WORDS) else f"(item {i}, not in the game's list)"
+def like_text(where, own: dict[int, str] | None = None) -> str:
+    """The likes or dislikes in `where`, in the game's own words or, for a number in `own`, the player's (Custom Stuff)."""
+    words = [own[i] if own and i in own else LIKE_WORDS[i] if 0 <= i < len(LIKE_WORDS) else f"(item {i}, not in the game's list)"
              for i in where if i != -1]
     return ", ".join(words) if words else "none"
 
@@ -399,7 +400,7 @@ def _pregnancy_line(save, tree: Tree, p: Person) -> str | None:
             f"{father}{name}.")
 
 
-def _person(save, tree: Tree, p: Person, whole) -> list[gm.Fact]:
+def _person(save, tree: Tree, p: Person, whole, own=None) -> list[gm.Fact]:
     out: list[gm.Fact] = []
 
     def add(text: str, label: str = C, sub: bool = True, due: tuple[float, ...] = ()) -> None:
@@ -449,7 +450,8 @@ def _person(save, tree: Tree, p: Person, whole) -> list[gm.Fact]:
     progress = _progress_line(v)
     if progress:
         add(progress, U)
-    add(f"Likes: {like_text(places(raw, LIKES))}. Dislikes: {like_text(places(raw, DISLIKES))}.")
+    mine = [{word: text for (kind, word), text in (own or {}).get(p.v.slot, {}).items() if kind == k} for k in (1, 2)]
+    add(f"Likes: {like_text(places(raw, LIKES), mine[0])}. Dislikes: {like_text(places(raw, DISLIKES), mine[1])}.")
     add(f"Wants kids?: {v.procreation_desire} (\"{wants_kids(v.procreation_desire)}\", as the game words it); "
         f"fertility {v.fertility} of 100" + (f" ({v.fertility - 85} over 85, added to the twins and triplets "
                                             "chances)" if v.fertility > 85 else "") + ".")
@@ -533,8 +535,9 @@ def food_estimates(save: sr.FamilySave, home: list, unborn: int) -> list[gm.Fact
     return out
 
 
-def facts_for(data: bytes, whole=lambda name: name) -> list[gm.Fact]:
-    """The group for one save's bytes (`whole` turns a stored short form into its whole name)."""
+def facts_for(data: bytes, whole=lambda name: name, own=None) -> list[gm.Fact]:
+    """The group for one save's bytes (`whole` turns a stored short form into its whole name; `own` the player's own likes
+    and dislikes as vf2_looks_files.custom_likes gives them)."""
     save = sr.parse_family_save(data)
     tree = Tree(save)
     base = sr.gs_to_file(sr.GS_VILLAGERS)
@@ -554,7 +557,7 @@ def facts_for(data: bytes, whole=lambda name: name) -> list[gm.Fact]:
     out += food_estimates(save, [p.v for p in home], len(unborn))
     for group in (home, away, dead):
         for p in sorted(group, key=lambda q: (-q.v.age_units, q.v.slot)):
-            out += _person(save, tree, p, whole)
+            out += _person(save, tree, p, whole, own)
     if unborn:
         out.append(gm.Fact(GROUP, f"Babies on the way: {len(unborn)}, kept hidden in the house until they are born "
                                   "(see Pregnancy and babies).", C, EVIDENCE))
@@ -569,7 +572,9 @@ def facts(path) -> list[gm.Fact]:
         kind = sr.classify_save_file(path.name)
         if kind is not None and kind[0] == "family":
             book = _book(path.parent)
-            return facts_for(data, lambda name, slot=kind[1]: book.full(slot, name) if name else name)
+            import vf2_looks_files
+            return facts_for(data, lambda name, slot=kind[1]: book.full(slot, name) if name else name,
+                             vf2_looks_files.custom_likes(path.parent, kind[1], data))
         return facts_for(data)
     except (OSError, ValueError, struct.error) as exc:
         return [gm.Fact(GROUP, f"This save could not be read: {exc}.", C, EVIDENCE)]
