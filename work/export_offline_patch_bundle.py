@@ -52,6 +52,8 @@ GUI_TOOL_FILES = (
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
     "vf2_missing_joins.py",  # Repair Saves & Logs: Birth, Arrived and Marriage records with none written
+    "vf2_custom_stuff.py",         # Custom Stuff: the player's own names, the checks and the copies
+    "vf2_custom_stuff_window.py",  # Custom Stuff: its window (Tools tab)
     "vf2_number_names.py",   # Repair Saves & Logs and the Family Tree Maker: number duplicate names in the save
     "vf2_backup_details.py",         # Details... (Restore Saves, Back Up Saves): what a backup holds, read-only
     "vf2_backup_details_window.py",  # its Backups window
@@ -758,6 +760,15 @@ SETTINGS = [
         # vf2numbers_b200.dll, so no executable byte changes. Its records require last_names too (setting_dependencies).
         "default": False,
         "category": "optional",
+    },
+    {
+        "id": "custom_names",
+        "label": "Custom Stuff: Your Own Names",
+        "description": "Your own first names and last names join the game's. Write them in the Custom Stuff window (Tools tab, \"Custom Stuff...\"): each of your first names is as likely as each name on the game's own list whenever the game names someone from it, and none of the game's names is taken away. The names the game puts together from syllables (about half of them) are left as they are. Your last names join the list Last Names draws from. Nothing is written into the game's program or your saves' layout. With no names of your own, the game is exactly as before. Needs Fix Vanilla Game Bugs.",
+        # On by default, as in the Virtual Villagers and Virtual Families 1 patchers: with no names of the player's own
+        # it changes nothing. vf2custom_b200.dll, started by vf2outfits_b200.dll; no executable byte of its own.
+        "default": True,
+        "category": "main",
     },
     {
         "id": "change_sex_and_gender",
@@ -3622,6 +3633,50 @@ def details_names_asset_patches(
         "note": "Full Names on the Details Screen: the Details screen's name box no longer cuts a name just by "
                 "showing it; started by vf2outfits_b200.dll. Disabling Full Names on the Details Screen or Fix "
                 "Vanilla Game Bugs removes only this exact file.",
+    }]
+
+
+CUSTOM_NAMES_DLL_NAME = "vf2custom_b200.dll"
+
+
+def custom_names_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Custom Stuff: Your Own Names: vf2custom_b200.dll beside the game only while its own setting and Fix Vanilla
+    Game Bugs are on. No executable byte of its own: vf2outfits_b200.dll loads and starts it. The player's lists are
+    copied beside it by the window (src/vf2_custom_stuff.py). A build without the Outfit Pictures loader (no
+    OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --custom-names-dll with the built "
+            f"{CUSTOM_NAMES_DLL_NAME} (runtime\\native\\build_b200custom.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != CUSTOM_NAMES_DLL_NAME:
+        raise ValueError(f"--custom-names-dll must be an existing {CUSTOM_NAMES_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=CUSTOM_NAMES_DLL_NAME)
+    data = dll_path.read_bytes()
+    if b"B200Custom_Startup" not in data or b"CustomNames_LastName" not in data:
+        raise ValueError(f"{CUSTOM_NAMES_DLL_NAME} must be the shipped build (exports B200Custom_Startup and "
+                         "CustomNames_LastName).")
+    payload_dir = bundle_dir / "payload" / "CustomNames"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / CUSTOM_NAMES_DLL_NAME
+    staged.write_bytes(data)
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "custom_names"],
+        "note": "Custom Stuff: the player's own names join the game's lists; started by vf2outfits_b200.dll. "
+                "Disabling Custom Stuff: Your Own Names or Fix Vanilla Game Bugs removes only this exact file.",
     }]
 
 
@@ -7646,6 +7701,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.details_names_dll).resolve() if getattr(args, "details_names_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(custom_names_asset_patches(
+            bundle_dir,
+            Path(args.custom_names_dll).resolve() if getattr(args, "custom_names_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(mail_hint_asset_patches(
             bundle_dir,
             Path(args.mail_hint_dll).resolve() if getattr(args, "mail_hint_dll", None) else None,
@@ -8302,6 +8362,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--title-box-dll", help="The built vf2titlebox_b200.dll (runtime\\native\\build_b200titlebox.bat) to ship behind the title_screen_player_name_box setting. Required when the build has its loader.")
     parser.add_argument("--unicode-text-dll", help="The built vf2unicode_b200.dll (runtime\\native\\build_b200unicode.bat) to ship behind the render_unicode_in_game_fonts and use_unicode_font settings. Required when the build has the Unicode text loaders.")
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
+    parser.add_argument("--custom-names-dll", help="The built vf2custom_b200.dll (runtime\\native\\build_b200custom.bat) to ship behind the custom_names setting.")
     parser.add_argument("--number-names-dll", help="The built vf2numbers_b200.dll (runtime\\native\\build_b200numbers.bat) to ship behind the number_names_automatically setting (vf2lastnames_b200.dll loads it, so it adds no executable byte). Required when the build has the Last Names loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")

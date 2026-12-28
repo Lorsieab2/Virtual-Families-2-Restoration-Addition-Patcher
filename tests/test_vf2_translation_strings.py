@@ -224,7 +224,10 @@ ENGLISH_FILES = {"b200history.cpp", "b200revive.cpp", "revive_harness.cpp", "b20
                  "b200numbers.cpp", "numbers_harness.cpp",
                  # HD Graphics' unit harness (the Virtual Villagers patcher's, byte for byte; never shipped): its
                  # checks' own lines
-                 "hd_unit_harness.c"}
+                 "hd_unit_harness.c",
+                 # Custom Stuff: Your Own Names shows no text: its literals are the byte patterns it looks for and its
+                 # files' names; its harness (never shipped) prints its checks' own lines
+                 "b200custom.c", "custom_names_harness.c"}
 LITERAL = re.compile(r'(?<![\w])L?"((?:[^"\\\n]|\\.)*)"')
 
 

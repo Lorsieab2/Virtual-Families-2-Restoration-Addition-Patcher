@@ -164,6 +164,11 @@ def main() -> int:
     parser.add_argument("--details-names-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2details_b200.dll"),
                         help="Built vf2details_b200.dll shipped behind the full_names_on_details_screen setting")
+    # Custom Stuff: Your Own Names: vf2outfits_b200.dll starts it too when it is there (build_b200custom.bat); no
+    # executable byte of its own.
+    parser.add_argument("--custom-names-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2custom_b200.dll"),
+                        help="Built vf2custom_b200.dll shipped behind the custom_names setting")
     # Fix Vanilla Game Bugs' e-mail hint: vf2outfits_b200.dll starts it too (build_b200mailhint.bat); no executable
     # byte of its own.
     parser.add_argument("--mail-hint-dll",
@@ -298,6 +303,7 @@ def main() -> int:
                         ("--window-restore-dll", args.window_restore_dll),
                         ("--fullscreen-mouse-dll", args.fullscreen_mouse_dll),
                         ("--details-names-dll", args.details_names_dll),
+                        ("--custom-names-dll", args.custom_names_dll),
                         ("--mail-hint-dll", args.mail_hint_dll),
                         ("--red-ball-dll", args.red_ball_dll),
                         ("--details-upgrades-dll", args.details_upgrades_dll),
