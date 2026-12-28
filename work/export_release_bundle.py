@@ -91,6 +91,9 @@ def main() -> int:
     parser.add_argument("--family-history-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2history_b200.dll"),
                         help="Built vf2history_b200.dll shipped behind the family_history setting")
+    # HD Graphics' art, packed so that both scales fit inside the download (src/hd_art_pack.py build, build_hdart.bat).
+    parser.add_argument("--hd-art-packs", default=str(ROOT / "runtime" / "build" / "hd_art"),
+                        help="Folder of 2x.hdart, 4x.hdart, hdart_x64.dll and hdart_x86.dll")
     # Family Statistics: the Family History DLL loads it (build_b200stats.bat); no executable byte of its own.
     parser.add_argument("--family-statistics-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2stats_b200.dll"),
@@ -326,6 +329,7 @@ def main() -> int:
             print(f"exporter has no {flag}; the companion DLL would be absent", file=sys.stderr)
             return 1
         argv += [flag, str(Path(value).resolve())]
+    argv += ["--hd-art-packs", str(Path(args.hd_art_packs).resolve())]
     if args.money_events_dll:              # passed only when given (no default yet)
         argv += ["--money-events-dll", str(Path(args.money_events_dll).resolve())]
     unwired = []

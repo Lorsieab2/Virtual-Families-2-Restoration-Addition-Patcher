@@ -10,6 +10,8 @@ import stat
 import zipfile
 from pathlib import Path, PurePosixPath
 
+import hd_art_pack
+
 
 TARGET_SHA256 = "1582d9e84e1c32f51475be17335c5137c592cebf809748d401ccef99a32b73c3"
 TARGET_SIZE = 1_511_424
@@ -175,6 +177,7 @@ REQUIRED_RUNNERS = {
     "vf2_upscaled_art.py",
     "vf2_picture_preview.py",
     "package_hd_art.py",
+    "hd_art_pack.py",
     "picture_kit/__init__.py",
     "picture_kit/__main__.py",
     "picture_kit/studio.py",
@@ -943,6 +946,10 @@ def _verify_hd_art(zip_path: Path, root: str, base: str, manifest: dict) -> tupl
         _fail("manifest hd_art_downloads must be a list of zip records")
     try:
         summary = verify_hd_art_zips(zip_path, base + "/", records, zip_path.parent)
+        packs = hd_art_pack.check_release(zip_path, base + "/")
+        if set(packs) & set(summary):
+            raise ValueError(f"a scale ships twice: {sorted(set(packs) & set(summary))}")
+        summary |= packs
     except (KeyError, TypeError, zipfile.BadZipFile) as exc:
         _fail(f"HD art: {exc!r}")
     except ValueError as exc:
