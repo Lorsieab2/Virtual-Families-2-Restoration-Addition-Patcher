@@ -13,6 +13,7 @@ import ctypes
 import dataclasses
 import datetime as _dt
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -1550,6 +1551,20 @@ def hd_art_source(scale: int) -> Path | None:
     return None
 
 
+# HD art packs (src/hd_art_pack.py; the owner, 2026-12-28: "please include the hd art in the patcher itself"): the
+# download holds each scale as one file, "hd_art\<k>x.hdart", every pixel the same, unpacked straight into the patched
+# folder. Nothing else to download or install: no Pillow, which package_hd_art.install needs for the biggest sheets.
+def hd_art_pack_file(scale: int) -> Path | None:
+    """The download's art pack for `scale`, or None (the repository has the art's own folders instead)."""
+    path = HD_ART_FOLDERS[0] / f"{scale}x.hdart"
+    return path if path.is_file() else None
+
+
+def hd_art_problem(scale: int) -> str:
+    """Why this PC cannot unpack the download's art for `scale`, or "" (also when there is no pack)."""
+    return _hd_art_module("hd_art_pack").problem() if scale and hd_art_pack_file(scale) else ""
+
+
 # HD art over the size gate (work/hd_art_zips.py; the owner's release rule): when the art would take the release zip
 # to the gate, a scale ships in zips of its own beside it ("<release>-HD-Art-vf2-<k>x[-part-<n>-of-<m>].zip"), each
 # extracted into this folder, and the release's manifest.json lists them (hd_art_downloads: each zip's name, scale,
@@ -1657,18 +1672,17 @@ def hd_art_not_downloaded(scale: int, names: list[str]) -> str:
             + f". HD Graphics stays off until {until} extracted into the patcher folder.")
 
 
-def _package_hd_art():
-    """src/package_hd_art.py (the Virtual Villagers Fun Patcher's, byte for byte), beside this script."""
+def _hd_art_module(name: str):
+    """src/package_hd_art.py (the Virtual Villagers Fun Patcher's, byte for byte) or src/hd_art_pack.py (the Virtual
+    Families 1 Fun Patcher's too), beside this script."""
     folder = Path(__file__).resolve().parent
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
-    import package_hd_art
-    return package_hd_art
+    return importlib.import_module(name)
 
 
-def _hd_art_patcher_sources(source: Path, output_dir: Path) -> dict[str, Path]:
+def _hd_art_patcher_sources(listing: dict, output_dir: Path) -> dict[str, Path]:
     """{listing key: the patched folder's file} for the listing's pictures of this patcher's own ("vf2fp/<path>")."""
-    listing = json.loads((source / "listing.json").read_text(encoding="utf-8"))
     found = {}
     for entry in listing.get("pictures", []):
         key = entry.get("source", "")
@@ -1686,7 +1700,8 @@ def install_hd_art(output_dir: Path, hd: int) -> dict:
     art for it). Returns what was done: {"scale", "pictures", "left_out", "damaged", "no_art"} (scale 0 when nothing
     is installed; no_art: HD is on but this patcher has no art for it, so the game's own art is drawn)."""
     folder = resolve_under_game_dir(output_dir, HD_ART_REL)
-    source = hd_art_source(hd) if hd else None
+    pack = hd_art_pack_file(hd) if hd else None
+    source = pack or (hd_art_source(hd) if hd else None)
     for k in (2, 4):
         if (source is None or k != hd) and (folder / f"{k}x").is_dir():
             shutil.rmtree(long_path(folder / f"{k}x"))
@@ -1694,8 +1709,14 @@ def install_hd_art(output_dir: Path, hd: int) -> dict:
         if folder.is_dir() and not any(folder.iterdir()):
             folder.rmdir()
         return {"scale": 0, "pictures": 0, "left_out": [], "damaged": [], "no_art": bool(hd)}
-    result = _package_hd_art().install(source, output_dir, folder / f"{hd}x",
-                                       extra_sources=_hd_art_patcher_sources(source, output_dir))
+    if pack:
+        module = _hd_art_module("hd_art_pack")
+        listing = module.listing_of(pack)
+    else:
+        module = _hd_art_module("package_hd_art")
+        listing = json.loads((source / "listing.json").read_text(encoding="utf-8"))
+    result = module.install(source, output_dir, folder / f"{hd}x",
+                            extra_sources=_hd_art_patcher_sources(listing, output_dir))
     return {"scale": result["scale"], "pictures": result["pictures"], "left_out": list(result["left_out"]),
             "damaged": list(result["damaged"]), "no_art": False}
 
@@ -1801,8 +1822,17 @@ def write_sharp_picture_fit(args: argparse.Namespace, output_dir: Path, enabled_
         if emit is not None:
             emit(hd_art_not_downloaded(hd, missing))
         hd = 0
+    problem = hd_art_problem(hd) if installed else ""
+    if problem:
+        log_process_event(process_log, phase="apply", kind="hd_art_not_unpacked", status="skipped",
+                          output_file_path=HD_ART_REL, scale=hd, reason=problem)
+        if emit is not None:
+            emit(f"HD Graphics stays off: {problem}.")
+        hd = 0
     _write_sharp_picture_ini(target, old, installed, fit, style, strength, hd, process_log)
     had_art = resolve_under_game_dir(output_dir, HD_ART_REL).exists()
+    if emit is not None and hd and installed and hd_art_pack_file(hd):
+        emit(f"HD Graphics: unpacking the {hd}x art. This can take a few minutes...")
     try:
         hd_art = install_hd_art(output_dir, hd if installed else 0)
     except (OSError, ValueError, KeyError) as exc:

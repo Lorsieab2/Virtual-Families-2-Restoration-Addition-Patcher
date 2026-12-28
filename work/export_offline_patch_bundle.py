@@ -27,6 +27,9 @@ import vf2_difficulty_sliders as difficulty_sliders  # noqa: E402
 SOURCE_DIR = Path(__file__).resolve().parent
 # HD Graphics' pre-made art in the repository (assets/hd_art/vf2/<k>x), shipped beside the patcher as hd_art/<k>x.
 HD_ART_SOURCE = SOURCE_DIR.parent / "assets" / "hd_art" / "vf2"
+# --hd-art-packs: the folder of the packs made from it (src/hd_art_pack.py build) and of their decoders
+# (runtime/native/build_hdart.bat). A release ships those instead, as hd_art/<k>x.hdart. None: the art's own folders.
+HD_ART_PACKS: Path | None = None
 # The files the GUI imports beside offline_vf2_patcher_gui.py (the Tools tab, Back Up / Restore Saves and the
 # How to Use guides). Each ships in the bundle root next to the GUI; the GUI does not start without them.
 GUI_TOOL_FILES = (
@@ -133,6 +136,8 @@ GUI_TOOL_FILES = (
     # HD Graphics' art installer (the Virtual Villagers Fun Patcher's src/package_hd_art.py, byte for byte;
     # tests/test_b200_hd_renderer.py): installs the HD art for the chosen scale beside vf2sharp_b200.dll.
     "package_hd_art.py",
+    # The same for a release, whose art comes as packs (hd_art/<k>x.hdart): needs nothing but Python.
+    "hd_art_pack.py",
     # The picture kit (the Fish and Plant Tycoon Fix Patcher's, byte for byte; tests/test_picture_kit.py):
     # waifu2x, Upscaled Art, Picture Studio's Upscaled Art 4x, the Upscaling tab's styles and "Sharp Picture.ini".
     "picture_kit/__init__.py",
@@ -6719,7 +6724,17 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_d
         translation_files.append(f"word-lists/{name}")
     # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
     # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
-    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x") if (p / "listing.json").is_file()):
+    # An export into an earlier one's folder (--force) starts its art again: packs and loose files never both.
+    if (files_dir / "hd_art").is_dir():
+        shutil.rmtree(files_dir / "hd_art")
+    if HD_ART_PACKS is not None:
+        import hd_art_pack
+        for rel, source in hd_art_pack.release_files(HD_ART_SOURCE, HD_ART_PACKS).items():
+            (files_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, files_dir / rel)
+            translation_files.append(rel)
+    for scale_dir in sorted(p for p in HD_ART_SOURCE.glob("*x")
+                            if HD_ART_PACKS is None and (p / "listing.json").is_file()):
         for source in sorted(p for p in scale_dir.rglob("*") if p.is_file()):
             rel = source.relative_to(HD_ART_SOURCE.parent).as_posix()   # vf2/<k>x/... -> hd_art/<k>x/...
             rel = "hd_art/" + rel.split("/", 1)[1]
@@ -7125,7 +7140,7 @@ def write_transparency_log(bundle_dir: Path, manifest: dict[str, Any], files_dir
         "Sharp Full Screen Picture and HD Graphics (the Upscaling tab)",
         "-------------------------------------------------------------",
         f"- {TIME_CONTROLS_PATCHER_FOLDER}\\Sharp Picture.ini: only while Sharp Full Screen Picture (AI 4K Filter) is installed (its setting and Fix Vanilla Game Bugs on, {SHARP_PICTURE_DLL_NAME} beside it), the Upscaling tab's choice: section [Sharp Picture], Style=ai-4k or pixel-sharp, Stretch=1 (stretch) or 0 (black bars), Strength=0 to 100 (the AI 4K Filter's Strength, 50 by default) and, while HD Graphics is 2x or 4x, HDScale=2 or HDScale=4 (no HDScale line when HD Graphics is Disabled). Unticking the patch removes it.",
-        f"- {TIME_CONTROLS_PATCHER_FOLDER}\\HD Art\\2x or \\4x (HD Graphics): only while that file holds HDScale=2 or 4 and the patcher has art for that scale, made again by every run from the patcher's own \"{PATCHER_FILES_FOLDER}\\hd_art\\<k>x\" (only read). It holds listing.json (the art's list, copied), index.txt (one line a picture, for the HD renderer in {SHARP_PICTURE_DLL_NAME}) and the art of each picture whose file in the patched folder is the one the art was made from (its SHA-256), the patcher's own pictures included: its PNG, copied once its SHA-256 is checked; for a big picture, its .dds (a BC3 copy made when the patcher was built, not at install) when the patcher has one; a picture shipped in parts, stitched and saved whole as one PNG; and a sheet too big to load whole, cut at install into tile files, <name>.tile<row>_<column>.png. A picture the patched folder does not have, or has changed, keeps the game's own art. Whatever the folder held before is removed first.",
+        f"- {TIME_CONTROLS_PATCHER_FOLDER}\\HD Art\\2x or \\4x (HD Graphics): only while that file holds HDScale=2 or 4 and the patcher has art for that scale, made again by every run from the patcher's own \"{PATCHER_FILES_FOLDER}\\hd_art\\<k>x\" (only read). It holds listing.json (the art's list, copied), index.txt (one line a picture, for the HD renderer in {SHARP_PICTURE_DLL_NAME}) and the art of each picture whose file in the patched folder is the one the art was made from (its SHA-256), the patcher's own pictures included: its PNG, copied once its SHA-256 is checked; for a big picture, its .dds (a BC3 copy made when the patcher was built, not at install) when the patcher has one; a picture shipped in parts, stitched and saved whole as one PNG; and a sheet too big to load whole, cut at install into tile files, <name>.tile<row>_<column>.png. A release holds the art as packs, \"hd_art\\<k>x.hdart\": the same pictures as lossless WebP, every pixel the same (a picture's SHA-256 is checked as it is unpacked), the sheets too big to load whole already cut, each written as a PNG with hdart_x64.dll or hdart_x86.dll, which only the patcher's own Python loads and the game never gets. A picture the patched folder does not have, or has changed, keeps the game's own art. Whatever the folder held before is removed first.",
         f"- HD Graphics Disabled, Sharp Full Screen Picture or Fix Vanilla Game Bugs unticked, or no art for that scale: the run removes {TIME_CONTROLS_PATCHER_FOLDER}\\HD Art\\2x and \\4x, then the HD Art folder when it is empty; changing the scale removes the other scale's folder. HD Art is not in the run's backup: every run makes it again.",
         "",
         "Payload folder",
@@ -8441,6 +8456,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--free-placement-dll", help="The built vf2freeplace_b200.dll (runtime\\native\\build_b200freeplace.bat) to ship behind the free_placement setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--scrollable-slots-dll", help="The built vf2slots_b200.dll (runtime\\native\\build_b200slots.bat) to ship behind the scrollable_item_slots setting (vf2outfits_b200.dll starts it, so it also needs fix_vanilla_game_bugs). Required when the build has the Outfit Pictures loader.")
     parser.add_argument("--outfit-pictures-dll", help="The built vf2outfits_b200.dll (runtime\\native\\build_b200outfits.bat) to ship behind the fix_vanilla_game_bugs setting. Required when the build has the Outfit Pictures loader.")
+    parser.add_argument("--hd-art-packs", help="Folder of HD Graphics' art packs (<k>x.hdart, src\\hd_art_pack.py build) and their decoders (hdart_x64.dll and hdart_x86.dll, runtime\\native\\build_hdart.bat), shipped instead of the art's loose files.")
     parser.add_argument("--money-events-dll", help="The built vf2moneyevents_b200.dll (runtime\\native\\build_b200moneyevents.bat) to ship behind the events_scale_with_money setting (the Family History DLL loads it, so it also needs family_history). Its pins are proven on the B200 and B209 core executables.")
     parser.add_argument("--family-statistics-dll", help="The built vf2stats_b200.dll (runtime\\native\\build_b200stats.bat) to ship behind the family_statistics setting. Required when the build has the Family History loader.")
     parser.add_argument("--family-history-dll", help="The built vf2history_b200.dll (runtime\\native\\build_b200history.bat) to ship behind the family_history setting. Required when the build has the Family History loader.")
@@ -8466,7 +8482,9 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    global HD_ART_PACKS
     args = parse_args()
+    HD_ART_PACKS = Path(args.hd_art_packs).resolve() if args.hd_art_packs else None
     manifest = build_manifest(args)
     manifest_path = manifest_dir_for(args) / "manifest.json"
     write_json(manifest_path, manifest)

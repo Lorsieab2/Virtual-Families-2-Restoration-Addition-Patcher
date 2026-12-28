@@ -254,8 +254,9 @@ def package(source_dir: Path, archive: Path, compresslevel: int = 9) -> int:
                 relative = path.relative_to(source_dir).as_posix()
                 if path in changed:
                     output.writestr(f"{source_dir.name}/{relative}", changed[path])
-                else:
-                    output.write(path, f"{source_dir.name}/{relative}")
+                else:                                          # an art pack is compressed already: stored
+                    output.write(path, f"{source_dir.name}/{relative}",
+                                 zipfile.ZIP_STORED if path.suffix == ".hdart" else None)
         hd_art_zips.check_size(archive)
     except hd_art_zips.HdArtZipError:
         archive.unlink(missing_ok=True)

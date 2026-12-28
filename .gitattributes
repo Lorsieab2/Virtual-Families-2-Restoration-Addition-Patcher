@@ -36,3 +36,11 @@ runtime/native/shared/custom_names_harness.c -text
 # Custom Stuff: Your Own Likes and Dislikes: the same
 runtime/native/shared/custom_likes.h -text
 runtime/native/shared/custom_likes_harness.cpp -text
+# HD art packs (hd_art_pack.py) and their decoder: one source for both Virtual Families patchers, byte for byte;
+# libwebp 1.6.0 (third_party/libwebp) as Google published it
+src/hd_art_pack.py -text
+work/hd_art_pack.py -text
+runtime/native/hdart/** -text
+runtime/native/build_hdart.bat -text
+runtime/native/third_party/libwebp/** -text
+tests/test_hd_art_pack.py -text

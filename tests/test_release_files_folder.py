@@ -193,6 +193,23 @@ class HdArtTests(unittest.TestCase):
                     self.assertIn(rel, written)
                     self.assertEqual((bundle / rel).read_bytes(), source.read_bytes())
 
+    def test_an_export_over_an_earlier_one_keeps_only_its_own_form_of_the_art(self):
+        """--force into the folder of an export with loose art, then with packs, and back: never both."""
+        with tempfile.TemporaryDirectory() as tmp:
+            art = _stand_in_art(Path(tmp) / "art")
+            packs = {f"hd_art/{p.parent.name}.hdart": p for p in art.glob("*x/listing.json")}    # any files do here
+            bundle = Path(tmp) / "bundle"
+            bundle.mkdir()
+            loose = {f"hd_art/{p.relative_to(art).as_posix()}" for p in art.rglob("*") if p.is_file()}
+            for folder, expected in ((None, loose), (Path(tmp), set(packs)), (None, loose)):
+                with mock.patch.object(exporter, "HD_ART_SOURCE", art), \
+                        mock.patch.object(exporter, "HD_ART_PACKS", folder), \
+                        mock.patch("hd_art_pack.release_files", return_value=packs):
+                    exporter.write_bundle_runner_files(bundle, "B999")
+                files = bundle / FOLDER
+                self.assertEqual({p.relative_to(files).as_posix() for p in (files / "hd_art").rglob("*")
+                                  if p.is_file()}, expected)
+
     def test_the_committed_art_is_what_the_bundle_ships(self):
         """A bundle with the committed art puts in every file its listings name (package_hd_art.shipped_files)
         and nothing else, each at hd_art/<k>x. The art's copies are only recorded, never made, so this costs no
