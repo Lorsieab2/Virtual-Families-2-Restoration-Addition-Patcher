@@ -4,7 +4,7 @@
 
 **The patcher bundle.**
 - **The 32 executables are the same as B216's, byte for byte.** Only their file name says B217.
-- **One companion DLL is new** (`vf2custom_b200.dll`, your own names) and two changed (`vf2outfits_b200.dll`, which starts it, and `vf2lastnames_b200.dll`, which can draw your last names). The others are B216's own files.
+- **One companion DLL is new** (`vf2custom_b200.dll`, your own names) and three changed (`vf2outfits_b200.dll`, which starts it, `vf2lastnames_b200.dll`, which can draw your last names, and `vf2sharp_b200.dll`, the AI 4K filter below). The others are B216's own files.
 - **The HD art is the same as B216's.**
 
 **B217 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B217`, because Virtual Families 2 names its save folder after the executable. See "Keeping your B216 families" below.
