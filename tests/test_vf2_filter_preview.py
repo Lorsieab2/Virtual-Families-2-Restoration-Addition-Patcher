@@ -187,7 +187,7 @@ def test_the_picture_tab_has_the_preview(tmp_path, monkeypatch):
 
 
 # ---- kit 7.1: the pane's words are translatable (PreviewPane(..., text=...)), each a `patch/preview.<key>` line
-PREVIEW_KEYS = {"label", "zoom_1x", "zoom_2x", "note_fallback", "note_upscaled", "note_slow", "error"}
+PREVIEW_KEYS = {"label", "zoom_label", "zoom_1x", "zoom_2x", "note_fallback", "note_upscaled", "note_slow", "error"}
 
 
 def _french(entries) -> dict:
@@ -275,7 +275,7 @@ def test_the_picture_tab_preview_shows_the_chosen_translation(tmp_path, monkeypa
         labels = [w.cget("text") for w in pane.frame.winfo_children() if w.winfo_class() == "TLabel"]
         assert "<FR label>" in labels
         row = [w for w in pane.frame.winfo_children() if w.winfo_class() == "TFrame"][0]
-        assert [b.cget("text") for b in row.winfo_children()] == ["<FR zoom_1x>", "<FR zoom_2x>"]
+        assert [b.cget("text") for b in row.winfo_children()] == ["<FR zoom_label>", "<FR zoom_1x>", "<FR zoom_2x>"]
         pane.show(pane._wanted + 1, None, False, "boom")
         assert pane.note.cget("text") == "Erreur : boom"
     finally:
