@@ -36,7 +36,7 @@ import package_hd_art  # noqa: E402
 
 PATCHER = ROOT / "src" / "offline_vf2_patcher.py"
 FOLDER = "Virtual Families 2 Fun Patcher Files"
-TOP_LEVEL = {"Apply_B999_Patcher.bat", "Launch_GUI.bat", "How to Use.txt", "README-B999-PATCHER.txt"}
+TOP_LEVEL = {"Apply_B999_Patcher.bat", "Launch_GUI.bat", "Uninstall_Python.bat", "How to Use.txt", "README-B999-PATCHER.txt"}
 
 
 def sha(data: bytes) -> str:
@@ -87,9 +87,9 @@ class TopLevelLayoutTests(unittest.TestCase):
             apply = (bundle / "Apply_B999_Patcher.bat").read_text(encoding="ascii")
         for name, text, command in (
             ("Launch_GUI.bat", gui,
-             '%VF2_PY% "%FILES_DIR%offline_vf2_patcher_gui.py" "%FILES_DIR%manifest.json"'),
+             '%VF_PY% "%FILES_DIR%offline_vf2_patcher_gui.py" "%FILES_DIR%manifest.json"'),
             ("Apply", apply,
-             '%VF2_PY% "%FILES_DIR%offline_vf2_patcher.py" apply --exe "%VF2_EXE%" --manifest "%FILES_DIR%manifest.json"'),
+             '%VF_PY% "%FILES_DIR%offline_vf2_patcher.py" apply --exe "%VF2_EXE%" --manifest "%FILES_DIR%manifest.json"'),
         ):
             with self.subTest(bat=name):
                 self.assertIn(f'set "FILES_DIR=%~dp0{FOLDER}\\"', text)

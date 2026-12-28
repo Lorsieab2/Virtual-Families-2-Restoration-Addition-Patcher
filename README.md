@@ -19,12 +19,14 @@ Everything the patcher needs beyond the game itself:
 | | |
 | --- | --- |
 | **Windows** | The patcher edits a Windows executable and ships a `.bat` launcher. There is no macOS or Linux build. |
-| **Python 3.9 or newer, with `tkinter`** | Not bundled -- install it from [python.org](https://www.python.org/downloads/) if you do not have it. Keep the **tcl/tk and IDLE** component ticked in the installer (it is on by default); the GUI will not start without it. `Launch_GUI.bat` uses the `py` launcher when it is installed and `python` otherwise. Developed and tested on 3.14. |
+| **Python 3.9 or newer, with `tkinter`** | Not bundled. If this PC has none, `Launch_GUI.bat` says so and offers to install Python 3.13 with winget (it asks first). To install it yourself, get it from [python.org](https://www.python.org/downloads/) and keep the **tcl/tk and IDLE** component ticked in the installer (it is on by default); the GUI will not start without it. `Launch_GUI.bat` uses the `py` launcher when it finds a Python and `python` otherwise. Developed and tested on 3.14. |
 | **An official VF2 install** | The Windows build from Last Day of Work's own website, unmodified. See [Which copy of the game this supports](#which-copy-of-the-game-this-supports). |
 | **About 500 MB of free disk space, plus room for backups** | The patcher writes a separate modded copy rather than editing your install: a ~110 MB vanilla folder produces a ~210 MB modded folder, and the extracted patcher bundle is another ~200 MB. That figure covers the first run only. Every later **Enable/Disable Patches** run with the vanilla folder selected rebuilds the modded folder, and first saves a complete copy of the old one (about 230 MB, measured on B196) in a new timestamped folder under `.vf2_patch_backups` inside the modded folder by default; if you set the GUI's **Backup folder** field (or `--backup-dir`) to a folder that already exists -- one picked with **Browse** always does -- each run writes a new timestamped folder inside it, and a path that does not exist yet is created and used as given. (**Corrected:** an earlier revision of this change said a Backup folder that already exists stops the run. That was the old behaviour and it made **Browse** unusable; it is fixed in the same change.) The patcher never deletes these, so each such run adds about 230 MB. To reclaim the space, delete older backup folders from wherever they were written; keep the newest if you may want to restore from it. |
 
 **No extra Python packages are needed.** The patcher and its GUI use only the
-standard library, so there is nothing to `pip install`.
+standard library. `Launch_GUI.bat` offers one optional add-on, numpy, which makes
+the Upscaling tab's picture preview bigger; answer No and it does not ask again.
+`Uninstall_Python.bat` takes out the Python and numpy that the patcher installed, and only those.
 
 Administrator rights are not required, and your game install does not have to
 be writable. The patcher copies from it and writes a separate modded folder, so
@@ -652,7 +654,7 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B218 bundle offers 86 settings: B217's 85 plus **Custom
+the release you downloaded. The B219 bundle offers the same 86 settings as B218's, and no default changed. The B218 bundle offers 86 settings: B217's 85 plus **Custom
 Stuff: Your Own Likes and Dislikes**, on by default. The B217 bundle offers 85: B216's 84 plus **Custom Stuff: Your
 Own Names**, on by default. The B216, B215 and B214 bundles offer the same 84 settings as B213's, and no default changed. The B213
 bundle offers 84 settings: B212's 81 plus **Number Duplicate Names
@@ -1564,8 +1566,8 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B218's 86
-settings (B217's 85 plus **Custom Stuff: Your Own Likes and Dislikes**), 55 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B219's 86
+settings, the same as B218's (B217's 85 plus **Custom Stuff: Your Own Likes and Dislikes**), 55 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty

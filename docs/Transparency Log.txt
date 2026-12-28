@@ -870,6 +870,15 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   Patcher Files\HD Art\2x and \4x, then the HD Art folder when it is empty;
   changing the scale removes the other scale's folder. HD Art is not in the
   run's backup: every run makes it again.
+- find_python.bat in "Virtual Families 2 Fun Patcher Files" finds Python for
+  the two .bat files at the top. Only after you answer Y, it runs winget
+  install for Python 3.13 (from Windows' own package source) or pip install
+  for numpy (from pypi.org, into the Python it found). An N for numpy writes
+  "numpy not wanted.txt" beside it, so that you are not asked again; deleting
+  that file is safe. What it installs, it writes down in
+  %LOCALAPPDATA%\Virtual Families Patchers (python.txt, numpy.txt).
+  Uninstall_Python.bat uninstalls only that, with winget and pip, asking about
+  each, and then deletes those files.
 
 Scrollable Item Slots (like the Decorate tab) (companion DLL, after B211; not live tested)
 -----------------------------------------------------------------------------------------

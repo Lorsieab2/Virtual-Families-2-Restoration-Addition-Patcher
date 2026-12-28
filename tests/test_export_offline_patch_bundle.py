@@ -2680,7 +2680,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             # Only what the player opens or reads is left at the top.
             self.assertEqual(
                 {p.name for p in out.iterdir()},
-                {"Apply_B103_Patcher.bat", "Launch_GUI.bat", "How to Use.txt", "README-B103-PATCHER.txt",
+                {"Apply_B103_Patcher.bat", "Launch_GUI.bat", "Uninstall_Python.bat", "How to Use.txt", "README-B103-PATCHER.txt",
                  "Transparency Log.txt", exporter.PATCHER_FILES_FOLDER},
             )
 
@@ -3838,6 +3838,7 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_picture_image.py",
             "vf2_upscaled_art.py",
             "vf2_picture_preview.py",
+            "find_python.bat",
             "package_hd_art.py",
             "hd_art_pack.py",
             "picture_kit/__init__.py",
