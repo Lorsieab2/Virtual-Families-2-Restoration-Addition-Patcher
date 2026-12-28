@@ -6724,6 +6724,9 @@ def write_bundle_runner_files(bundle_dir: Path, build_label: str, translations_d
         translation_files.append(f"word-lists/{name}")
     # HD Graphics' pre-made art (the owner, 2026-12-11: "PACKAGE and cache 4x art"): assets/hd_art/vf2/<k>x, as
     # "hd_art/<k>x" beside the patcher (offline_vf2_patcher.HD_ART_FOLDERS); none while the repository has none.
+    # An export into an earlier one's folder (--force) starts its art again: packs and loose files never both.
+    if (files_dir / "hd_art").is_dir():
+        shutil.rmtree(files_dir / "hd_art")
     if HD_ART_PACKS is not None:
         import hd_art_pack
         for rel, source in hd_art_pack.release_files(HD_ART_SOURCE, HD_ART_PACKS).items():
