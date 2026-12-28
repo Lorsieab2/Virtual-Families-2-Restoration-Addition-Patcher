@@ -2,7 +2,7 @@
 
 * The rules: which words are kept, their effects, the game's copy, a newly unzipped patcher.
 * The window's Likes and Dislikes tab, on Tk (skipped without a screen).
-* The DLL (with Visual Studio): built with /W4 /WX, and custom_likes_harness.exe, a stand-in game over the same source:
+* The DLL (with VF2_VCVARS32 set): built with /W4 /WX, and custom_likes_harness.exe, a stand-in game over the same source:
   the odds, no word or stand-in twice, renames, Next Generation, Revive, unborn babies, twins, other saves, restarts.
 * The executables themselves (VF2_B200_MATRIX_GLOB or VF2_B200_CORE_EXE): each place the DLL hooks is found exactly once,
   and the words that do something -- the likes and dislikes asked for by a fixed number and by the action table InitAI
@@ -147,9 +147,9 @@ def test_the_window_gives_the_selected_lines_an_effect(tmp_path, root):
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    vcvars = Path(r"C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat")
-    if os.name != "nt" or not vcvars.is_file():
-        pytest.skip("needs the MSVC toolchain (vcvars32.bat) on Windows")
+    vcvars = os.environ.get("VF2_VCVARS32")
+    if os.name != "nt" or not vcvars or not Path(vcvars).is_file():
+        pytest.skip("set VF2_VCVARS32 to Visual Studio's vcvars32.bat")
     out = tmp_path_factory.mktemp("custom_likes")
     r = subprocess.run(["cmd.exe", "/c", str(ROOT / "runtime" / "native" / "build_b200likes.bat"), "harness"], capture_output=True,
                        text=True, env=dict(os.environ, VF2_CUSTOM_BUILD_DIR=str(out)))
