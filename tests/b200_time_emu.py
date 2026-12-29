@@ -395,6 +395,8 @@ class Emu:
             return 0, 4                     # the Family History DLL is not loaded here: nothing is logged
         if emu.wstr(name).lower() == "vf2lastnames_b200.dll":
             return 0, 4                     # Last Names is not loaded here: no set-aside to try again at load or save
+        if emu.wstr(name).lower() == "vf2custom_b200.dll":
+            return 0, 4                     # Custom Stuff is not loaded here: only the patcher's own names are picked
         raise EmuError("GetModuleHandleW of an unexpected module")
 
     def _imp_get_proc_address(self, emu):
