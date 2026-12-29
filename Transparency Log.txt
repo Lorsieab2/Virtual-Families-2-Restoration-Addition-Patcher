@@ -1320,6 +1320,17 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   outcomes too, as Virtual Villagers tags its own. Only the Custom Events
   DLL and the patcher change; tested with their own tests; never tested in
   a running game.
+- Next release (the game's words in the patcher's windows; as the Virtual
+  Villagers patcher and the Virtual Families 1 patcher do): with a
+  translation chosen in the Translations window, the Upscaling tab's
+  preview of the Details screen draws its words (the labels, Done, Female
+  and Yes) in that language, as the game will show them. Each word is
+  looked up by its game line's number in the chosen file, never by its
+  English, and a line the game would keep in English (not translated, a
+  mistake, longer than its space) stays English. Choosing a language in
+  the Translations window redraws the preview in it at once. The patcher's
+  log names the language and each word left in English. Only the
+  patcher's window changes; nothing is written.
 
 Have fun! -Lorsieab2 :)
 

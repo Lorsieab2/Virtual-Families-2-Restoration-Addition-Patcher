@@ -15,6 +15,10 @@ every template, whatever executable it was made from. A stock line a patch rewri
 patched game. Text a patch's DLL or executable code shows that is NOT a table record is a `patch/<name>` line (the
 same file's "literals"); the companion DLLs of this patcher show no text of their own.
 
+THE PATCHER'S OWN WINDOWS.  Last come the patcher's own windows' lines (src/vf2_window_strings.json, written by
+runtime/tools/vf2_window_strings.py; src/vf2_window_text.py): `patch/window.<name>` lines, shown by the patcher, never
+by the game (vf2tr_b200.dll passes them over).
+
 ROOM.  src/vf2_translation_limits.json (runtime/tools/gen_b200_translations_sites.py, from the code of the matrix
 executables): a line the game strncpy's into a fixed field gets that field less its NUL; a line it sprintf's,
 strncat's or copies byte by byte may not be longer than the English; every line at most MAX_LINE bytes. The numbers
@@ -35,6 +39,8 @@ import vf2_translation_format as tf
 HERE = Path(__file__).resolve().parent
 LIMITS_JSON = HERE / "vf2_translation_limits.json"
 PATCH_JSON = HERE / "vf2_patch_strings.json"
+WINDOW_JSON = HERE / "vf2_window_strings.json"
+WINDOW_PREFIX = "window."           # patch/window.<name>: the patcher's own windows (vf2_window_text)
 MAX_LINE = 1000
 MIN_TABLE = 500
 GAME_EXE_NAME = "Virtual Families 2.exe"
@@ -51,6 +57,7 @@ def _json(path: Path) -> dict:
 
 _LIMITS: dict | None = None
 _PATCH: dict | None = None
+_WINDOW: tuple | None = None
 
 
 def limits() -> dict:
@@ -188,6 +195,8 @@ def room(string_id: int, english: str) -> int:
 def is_format_key(key: str) -> bool | None:
     """Whether the program hands the line to sprintf as its FORMAT (a plain "%" is then written "%%"); None: not known
     (no table entry for it)."""
+    if is_window_key(key):
+        return False                    # the patcher's own windows: never handed to printf (vf2_window_text)
     parts = tf.split_key(key)
     if parts is None or parts[0] != "strings":
         return None
@@ -223,7 +232,8 @@ def tf_limit_cap() -> int:
 # ============================================================================ the template
 def entries_for(exe: bytes | None, *, patches: bool = True) -> list[tf.Entry]:
     """The lines of a template: the executable's own table (in id order, the never-translated line left out), then
-    the patcher's lines that are not in it (src/vf2_patch_strings.json), then the `patch/` lines."""
+    the patcher's lines that are not in it (src/vf2_patch_strings.json), then the `patch/` lines, then the patcher's
+    own windows' `patch/window.` lines (window_entries)."""
     lim = limits()
     patch = patch_data()
     changed = {int(r["id"]): r["english"] for r in patch.get("changed", [])}
@@ -250,6 +260,7 @@ def entries_for(exe: bytes | None, *, patches: bool = True) -> list[tf.Entry]:
             if r["english"].strip():
                 out.append(_entry(id_, r["key"], r["english"], why="added by " + r["source"]))
         out.extend(patch_entries())
+        out.extend(window_entries())
     return out
 
 
@@ -269,6 +280,38 @@ def patch_entries() -> list[tf.Entry]:
         out.append(tf.Entry(tf.make_key("patch", r["name"], english), english,
                             f"{r['where']}; {r['note']}", max_length=int(r["max_length"]),
                             is_format=r.get("is_format")))
+    return out
+
+
+def _window_rows() -> tuple:
+    global _WINDOW
+    if _WINDOW is None:
+        try:
+            _WINDOW = tuple(_json(WINDOW_JSON).get("strings", ()))
+        except (OSError, ValueError):
+            _WINDOW = ()
+    return _WINDOW
+
+
+def is_window_key(key: str) -> bool:
+    """Whether the line is one of the patcher's own windows' (`patch/window.<name>~...`)."""
+    parts = tf.split_key(key)
+    return parts is not None and parts[0] == "patch" and parts[1].startswith(WINDOW_PREFIX)
+
+
+def window_entries() -> list[tf.Entry]:
+    """The patcher's own windows' lines (src/vf2_window_strings.json; vf2_window_text), after the patches': shown by
+    the patcher, never by the game."""
+    out = []
+    for row in _window_rows():
+        english, room = row["english"], int(row["room"])
+        notes = ["the patcher's own window (not the game): " + ", ".join(row["where"])]
+        variables = sorted(set(tf.parse_template(english).variables))
+        if variables:
+            notes.append("keep " + ", ".join("{" + v + "}" for v in variables) + ": the patcher fills them")
+        notes.append(f"at most {room} letters")
+        out.append(tf.Entry(tf.make_key("patch", WINDOW_PREFIX + row["name"], english), english, "; ".join(notes),
+                            max_length=room, is_format=False))
     return out
 
 

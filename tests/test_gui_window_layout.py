@@ -232,23 +232,23 @@ class Patcher:
 
 
 # Each window the patcher shows: how it is opened from the patcher (its own button or link).
-def _tab(p: Patcher, text: str):
-    """The main window with its tab `text` shown (found by its name: the tabs' order may change)."""
-    notebook = p.app.notebook
-    notebook.select(next(tab for tab in notebook.tabs() if notebook.tab(tab, "text") == text))
+def _tab(p: Patcher, index: int):
+    """The main window with its tab `index` shown (by its place: its name is in the chosen translation, and
+    tests/test_window_text_fit.py opens it in a long one)."""
+    p.app.notebook.select(index)
     return p.root
 
 
 def _main_patches(p: Patcher):
-    return _tab(p, "Patches")
+    return _tab(p, 0)
 
 
 def _main_picture(p: Patcher):
-    return _tab(p, "Upscaling")
+    return _tab(p, 1)
 
 
 def _main_tools(p: Patcher):
-    return _tab(p, "Tools")
+    return _tab(p, 2)
 
 
 def _apply_complete(p: Patcher):

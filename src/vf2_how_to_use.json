@@ -332,6 +332,7 @@
         "Strength (the AI 4K Filter's): lower keeps the original pixel art; higher is smoother (more AI look). 0 to 100 in steps of 5; 50 by default.",
         "HD Graphics: Disabled (the default), 2x or 4x (Owner's Defaults): the art redrawn at 2x or 4x the detail, same sizes on screen. **Needs Fix Vanilla Game Bugs**.",
         "The preview below shows the Details screen with a family member, drawn from your vanilla game folder, as the game will look on this screen (1x or 2x).",
+        "With a translation chosen in Translations..., the preview's words are in that language, as the game will show them.",
         "Each choice is saved at once and used the next time you apply the patches. Default Patches, Select All and Owner's Defaults put back Picture size Off, the AI 4K Filter style and Strength 50."
       ]
     },

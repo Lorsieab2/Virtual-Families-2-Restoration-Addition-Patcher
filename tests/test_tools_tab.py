@@ -83,7 +83,10 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_existing_header_and_restore_controls_are_kept(self):
         source = (ROOT / "src" / "offline_vf2_patcher_gui.py").read_text(encoding="utf-8")
-        for probe in ('text="Check for updates"', "_open_updates_url", '"Restore Backup", self.start_restore', "Restore log"):
+        # the words are window lines (src/vf2_window_text.py), so they stand in the lookup's calls
+        for probe in ('text=T("gui.check_for_updates", "Check for updates")', "_open_updates_url",
+                      'T("gui.restore_backup_button", "Restore Backup"), self.start_restore',
+                      'T("gui.restore_log_label", "Restore log")'):
             self.assertIn(probe, source)
 
     def test_tools_tab_has_both_tools_and_the_guide(self):
