@@ -341,6 +341,10 @@ stands.
   folder, and the record says `The earlier family's history was not cleared.` and `Not removed: everything (...)`.
   The save folder itself may be kept elsewhere through a link; its slots still wipe. (From the offline laptop's
   `laptop2/wipeslot-refuses-junctions`, 2f7fec0f.)
+- **A log that cannot be read:** when a file of the slot's Family History cannot be read whole (another program has it
+  locked, a damaged drive), a Start Over in it could be missed, so a new family's wipe is refused: nothing is deleted,
+  the log goes on, and the new family's `Generation` record says `Not removed: everything (the slot's Family History
+  could not be read whole)`.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the

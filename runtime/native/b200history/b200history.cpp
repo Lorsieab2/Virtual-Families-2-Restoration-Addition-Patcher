@@ -638,7 +638,7 @@ static bool ReadWhole(const char *path, unsigned *got) {
     HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
     DWORD size = GetFileSize(h, 0), n = 0;
-    if (size != INVALID_FILE_SIZE && size >= ReadRoom && size < kReadMost) {
+    if (size != INVALID_FILE_SIZE && size + 1 >= ReadRoom && size < kReadMost) {
         unsigned room = size + 0x100000;                 // the file goes on growing
         if (char *more = (char *)Alloc(room)) {
             if (ReadBuffer != ReadFirst) Release(ReadBuffer);
@@ -1249,17 +1249,19 @@ static void FlushWaiting() {
 // ---- a pending Start Over, read from the slot's own log, so it belongs to that slot alone and outlives the game
 // being closed before the next adoption: the slot's last record that ends or begins a family ("Start Over",
 // "Evict Family", "Generation", "New Generation") is the Start Over. Its whole record (with its own date) is kept, to
-// open the new family's log.
+// open the new family's log. `whole`: every file was read to its end; false when not, and then nothing is known to be
+// pending (WipeSlot deletes nothing).
 static char Kept[0x1000];
 static unsigned KeptLength;
 
-static bool PendingStartOver(int slot) {
+static bool PendingStartOver(int slot, bool &whole) {
     char path[kHistPathCap];
     bool over = false;
+    whole = true;
     KeptLength = 0;
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
-        if (!ReadWhole(path, &got)) continue;
+        if (!ReadWhole(path, &got) || got + 1 >= ReadRoom) { whole = false; continue; }   // full: there may be more
         for (unsigned i = 0; i < got; ++i) {
             if ((i && ReadBuffer[i - 1] != '\n') || ReadBuffer[i] != '[') continue;
             unsigned j = i;
@@ -1283,7 +1285,7 @@ static bool PendingStartOver(int slot) {
             }
         }
     }
-    return over && KeptLength;
+    return whole && over && KeptLength;
 }
 
 // ---- remarriage: the spouse a person married before in the same generation and why they left ("died" or
@@ -1572,7 +1574,8 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 // `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
 // kept; `aside`: how many set-aside files of the other DLLs were; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
 // file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line; `refused`:
-// nothing was wiped, the slot folder or a folder above it being a link, WipeFolder).
+// nothing was wiped, the slot folder or a folder above it being a link, WipeFolder, or the slot's history not read
+// whole, WipeSlot).
 // The folder is walked by its wide "\\?\" form (the long-path form; DeleteTree's entry makes it from the slot
 // folder's path): a file whose path is past MAX_PATH (260) in a deep save folder is deleted like any other, never left
 // behind and called "in use".
@@ -1581,6 +1584,7 @@ static struct {
     unsigned removed, pictures, failed, backups, deeper, earlier, numbers, aside, root, refused;
     unsigned why[kWipeReasons], whyCount[kWipeReasons];
 } Wiped;
+enum { REFUSED_LINK = 1, REFUSED_UNREAD = 2 };      // Wiped.refused
 static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
 // What SetFileAttributes may set back on a read-only file that could not be deleted after all.
 static const DWORD kSettableAttributes = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM |
@@ -1858,12 +1862,16 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
 static const DWORD kNameSurrogate = 0x20000000u;      // IsReparseTagNameSurrogate
 
 // Whether the folder that is the first `n` characters of `path` is a link; one that cannot be asked about (its path
-// does not convert, or a reparse point whose tag cannot be read) counts as one: it is never wiped.
+// does not convert, its attributes cannot be read though it is there, or a reparse point whose tag cannot be read) counts as one: it is never wiped.
 static bool IsLinkFolder(const char *path, unsigned n) {
     const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
     if (!LongPath(path, n, WipePath, room)) return true;
     DWORD a = GetFileAttributesW(WipePath);
-    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    if (a == INVALID_FILE_ATTRIBUTES) {
+        DWORD error = GetLastError();
+        return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;   // not there: nothing to wipe through
+    }
+    if (!(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
     WIN32_FIND_DATAW found;
     HANDLE h = FindFirstFileW(WipePath, &found);       // the folder's own entry: its reparse tag in dwReserved0
     if (h == INVALID_HANDLE_VALUE) return true;
@@ -1905,7 +1913,7 @@ static bool WipeFolder(char *path, unsigned len, unsigned keep, unsigned cap) {
         unsigned n = link < sizeof(WipeRefusedAt) ? link : (unsigned)sizeof(WipeRefusedAt) - 1;
         Copy(WipeRefusedAt, path, n);
         WipeRefusedAt[n] = 0;
-        Wiped.refused = 1;
+        Wiped.refused = REFUSED_LINK;
         Log("Family History wipe refused: this folder is a link (a junction or a symbolic link) to another place, "
             "and nothing is ever deleted through a link, so nothing was changed", WipeRefusedAt);
         return false;
@@ -2441,12 +2449,18 @@ static void DailySkipSet(int slot, bool on) {
     DailyMarkFile(slot, on);
 }
 
-static void WipeSlot(int slot) {
+// `readable` false: the slot's history could not be read whole, so a Start Over in it may be missed: nothing is deleted.
+static void WipeSlot(int slot, bool readable = true) {
     char path[kHistPathCap];
     unsigned len = 0, keep = 0;
     Zero(&Wiped, sizeof(Wiped));
     if (!SlotFolder(slot, path, sizeof(path), len, keep)) return;
-    WipeFolder(path, len, keep, sizeof(path));      // never through a link: refused, nothing deleted
+    if (readable) {
+        WipeFolder(path, len, keep, sizeof(path));  // never through a link: refused, nothing deleted
+    } else {
+        Wiped.refused = REFUSED_UNREAD;
+        Log("Wipe refused (nothing deleted): the slot's Family History could not be read whole");
+    }
     LiveLastNamesKept = 0;
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
@@ -2461,7 +2475,7 @@ static void WipeSlot(int slot) {
 // file" ("files") when any (KeptNumberNames), and "<k> set-aside file(s) of other patches" when any (AsideLooks,
 // AsideStatistics, AsideUnreadable), joined with ", " and a last
 // " and ", left out when nothing was kept; "  Not removed: everything (...)" when the wipe was refused (WipeFolder: the
-// slot folder or a folder above it is a link); and
+// slot folder or a folder above it is a link; WipeSlot: a history not read whole); and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
 // Windows error 32; 1 access denied, Windows error 5".
@@ -2499,7 +2513,9 @@ static void WipedLines(Text &t) {
                                                              : " set-aside files of other patches");
         t.NL();
     }
-    if (Wiped.refused) t.S("  Not removed: everything (the slot's folder, or a folder above it, is a link to another "
+    if (Wiped.refused == REFUSED_UNREAD)
+        t.S("  Not removed: everything (the slot's Family History could not be read whole)").NL();
+    else if (Wiped.refused) t.S("  Not removed: everything (the slot's folder, or a folder above it, is a link to another "
                            "place, a junction or a symbolic link, and nothing is ever deleted through a link)").NL();
     if (!Wiped.failed) return;
     t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files").S(" (");
@@ -2945,9 +2961,10 @@ static bool LastNamesWaiting(int slot) {
     return error != 0 || at != INVALID_FILE_ATTRIBUTES;
 }
 static bool WipeForNewFamily(int slot) {
-    bool over = PendingStartOver(slot);
+    bool whole;
+    bool over = PendingStartOver(slot, whole);
     if (over || LastNamesWaiting(slot)) LiveLastNamesKept = slot;
-    WipeSlot(slot);
+    WipeSlot(slot, whole);
     return over;
 }
 
@@ -2969,9 +2986,10 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
         bool over = WipeForNewFamily(slot);
         // an earlier family's files (not after Start Over, whose own record already says what went): said
         cleared = !over && (Wiped.removed || Wiped.failed || Wiped.refused);
-        CreateLog(slot);
         char path[kHistPathCap];
-        if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))
+        bool gone = HistoryFile(slot, 1, path, sizeof(path)) && !Exists(path);   // else the record is still in it
+        CreateLog(slot);
+        if (over && gone && Append(path, Kept, KeptLength))
             ++B200History_Status.records;
         how = "Founder (adopted and started the family)";
     } else {

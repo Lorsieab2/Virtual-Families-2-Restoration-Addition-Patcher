@@ -228,3 +228,53 @@ def test_a_version_1_daily_file_goes_on(w):
     assert [lines[0] for _, lines in w.records()] == ["  Name: Ana", "  Name: Ben"]
     assert health_lines(w) == ["Health: 100 -> 80"]
     assert w.daily.read_bytes()[4:8] == struct.pack("<I", 2) and w.daily.stat().st_size == len(new)
+
+
+# ---------------------------------------------------------------- a new family's wipe
+UNREAD = "  Not removed: everything (the slot's Family History could not be read whole)"
+
+
+def old_family(w: World) -> Path:
+    """An earlier family started over in this slot, and a file of theirs the wipe would take."""
+    w.run(*ANA, "startover")
+    stays = w.slot / "Statistics" / "Family Statistics.txt"
+    stays.parent.mkdir(parents=True, exist_ok=True)
+    stays.write_bytes(b"theirs")
+    return stays
+
+
+def test_a_new_family_opens_its_log_with_the_start_over(w):
+    stays = old_family(w)
+    w.run(*ANA, "found", 0)
+    assert [k for k, _ in w.records()] == ["Start Over 1", "Generation 1"] and not stays.exists()
+    assert not any(line.startswith("  Not removed") for line in w.records()[1][1])
+
+
+def test_a_history_that_cannot_be_read_is_never_wiped(w):
+    stays = old_family(w)
+    before = w.log().read_bytes()
+    w.run(*ANA, "lock", w.log(), "found", 0)
+    assert stays.read_bytes() == b"theirs" and w.log().read_bytes().startswith(before)
+    assert [k for k, _ in w.records()] == ["Start Over 1", "Generation 1"]
+    assert UNREAD in w.records()[1][1] and "  Removed: 0 files" in "\n".join(w.records()[1][1])
+
+
+def test_a_history_too_long_to_read_whole_is_never_wiped(w):
+    stays = old_family(w)
+    with open(w.log(), "r+b") as f:
+        f.truncate(257 * MIB)                                    # past what is read at once
+    w.run(*ANA, "found", 0)
+    assert stays.read_bytes() == b"theirs" and w.log().stat().st_size > 257 * MIB
+    with open(w.log(), "rb") as f:
+        f.seek(257 * MIB)
+        assert UNREAD in f.read().decode("utf-8").replace("\r\n", "\n").split("\n")
+    w.log().unlink()
+
+
+def test_a_slot_folder_that_cannot_be_asked_about_is_never_wiped(w):
+    """Whether it is a link cannot be known: refused as a link is, and the Start Over already in the log is not written
+    a second time."""
+    stays = old_family(w)
+    w.run(*ANA, "denied", "Save 1", "found", 0)
+    assert stays.read_bytes() == b"theirs"
+    assert [k for k, _ in w.records()] == ["Start Over 1", "Generation 1"]

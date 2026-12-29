@@ -2,6 +2,19 @@
 // household, a Family Tree and a game state in memory stand in for the game's, and each step calls the function the
 // hook calls. `b200_history_harness <save folder>\ <step>...`.
 #define B200HISTORY_TEST
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <string.h>
+static const char *TestDenied;           // the end of a path whose attributes cannot be read (access denied)
+static DWORD WINAPI TestAttributes(const wchar_t *path) {
+    size_t n = wcslen(path), m = TestDenied ? strlen(TestDenied) : 0;
+    bool denied = m && n >= m;
+    for (size_t i = 0; denied && i < m; ++i) denied = path[n - m + i] == (wchar_t)TestDenied[i];
+    if (!denied) return GetFileAttributesW(path);
+    SetLastError(ERROR_ACCESS_DENIED);
+    return INVALID_FILE_ATTRIBUTES;
+}
+#define GetFileAttributesW TestAttributes
 #include "../../runtime/native/b200history/b200history.cpp"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +33,7 @@ static const char *__fastcall TestPath(void *, void *, int slot) {
 static void *TestVtable[] = { 0, 0, 0, (void *)&TestPath };
 static void *__cdecl TestStrings() { return 0; }
 static const char *__stdcall TestString(int id) { return id == (int)HIST_STR_FEMALE ? "Female" : "Male"; }
+static void __fastcall TestStartOver(void *, void *) {}
 static int __fastcall TestSeconds(void *, void *) { return TestClock; }
 
 static void Put(unsigned char *p, unsigned off, int value) { *(int *)(p + off) = value; }
@@ -77,6 +91,15 @@ int main(int argc, char **argv) {
             Write(1, kind, lines);
         } else if (!strcmp(step, "evict")) {
             OnEvict();
+        } else if (!strcmp(step, "startover")) {
+            NextStartOver = (ThisVoidFn)(void *)&TestStartOver;
+            StartOverHook(TestState, 0);
+        } else if (!strcmp(step, "found")) {                   // slot: a new family's founder
+            OnGeneration(Villager(NUMBER), true, false);
+        } else if (!strcmp(step, "lock")) {                    // path: another program lets nobody read it
+            if (CreateFileA(NEXT, GENERIC_READ, FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0) == INVALID_HANDLE_VALUE) return 4;
+        } else if (!strcmp(step, "denied")) {                  // the end of a path
+            TestDenied = NEXT;
         } else if (!strcmp(step, "health")) {                  // slot value: everyday life
             int s = NUMBER;
             Put(Villager(s), HIST_VILLAGER_HEALTH, NUMBER);
