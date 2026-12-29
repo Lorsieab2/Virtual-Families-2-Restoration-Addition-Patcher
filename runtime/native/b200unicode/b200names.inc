@@ -360,17 +360,20 @@ static bool __fastcall UniGameSave(void *state, void *, int slot) {
 }
 
 // The short form a name box gives the game for its text (stored form w, n bytes) into dst's room; records the
-// whole name in `slot`'s Names file when it is a short form (record = false: only answer).
+// whole name in `slot`'s Names file when it is a short form (record = false: only answer). 0 (the stock rule) when the
+// whole name cannot be kept: a short form that stands for no name is never given.
 static unsigned StoreName(const unsigned char *w, unsigned n, unsigned room, unsigned slot, bool record,
                           unsigned char *out) {
     EnsureNames();
     unsigned k = ShortFor(w, n, room, out);
     if (!k) return 0;
     if (SameBytes(out, k, w, n)) return k;
-    ++B200Unicode_Status.shortForms;
-    if (record && !InSlot(slot, out, k) && AddEntry(slot, room, out, k, w, n, true)) {
-        if (slot) SaveSlot(slot);                      // no slot yet: pending until there is one (FlushNames)
+    if (record && !InSlot(slot, out, k)) {
+        if (AddEntry(slot, room, out, k, w, n, true)) {
+            if (slot) SaveSlot(slot);                  // no slot yet: pending until there is one (FlushNames)
+        } else if (!Taken(out, k)) return 0;               // another slot's entry of this very name still stands
     }
+    ++B200Unicode_Status.shortForms;
     return k;
 }
 

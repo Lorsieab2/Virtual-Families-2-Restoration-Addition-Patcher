@@ -1530,19 +1530,28 @@ static int __fastcall UniDrawJustified(void *self, void *, const char *text, int
             if (Mode == 2 && !u.IsNewline()) GlyphFor(f, impl, u, raw, true, g);
             continue;
         }
-        if (Just.count < 128 && sh::Group(u.cps[0])) {
+        if (sh::Group(u.cps[0])) {
             unsigned end = sh::RunEnd(it, u), take = 0;
             // the longest start of the run, ending where a space follows, that is drawn whole and fits the width
             for (unsigned e = end; e > u.start && !take; --e) {
                 if (e != end && !(raw[e] == ' ' && raw[e - 1] != ' ')) continue;
                 if (RunGlyph(f, raw, u.start, e, true, g) && (width <= 0 || g.r - g.l <= width)) take = e;
             }
-            if (take) {
-                ut::Unit &m = Just.units[Just.count];
-                m = u;
-                m.size = take - u.start;
-                Just.run[Just.count] = true;
-                copy[k++] = (unsigned char)(0x80 + Just.count++);
+            unsigned size = take ? take - u.start : 0, at = 0;
+            for (; at < Just.count; ++at) {              // the same run before: its byte again
+                if (!Just.run[at] || Just.units[at].size != size) continue;
+                unsigned i = 0;
+                while (i < size && raw[Just.units[at].start + i] == raw[u.start + i]) ++i;
+                if (i == size) break;
+            }
+            if (take && at < 128) {
+                if (at == Just.count) {
+                    Just.units[at] = u;
+                    Just.units[at].size = size;
+                    Just.run[at] = true;
+                    ++Just.count;
+                }
+                copy[k++] = (unsigned char)(0x80 + at);
                 it.pos = take;
                 continue;
             }
@@ -1558,6 +1567,7 @@ static int __fastcall UniDrawJustified(void *self, void *, const char *text, int
         }
         if (slot == 0xFFFFFFFF && Just.count < 128) { slot = Just.count; Just.run[slot] = false; Just.units[Just.count++] = u; }
         if (slot == 0xFFFFFFFF) slot = 127;          // more than 128 different characters: the last one's glyph
+        if (Just.run[slot]) { copy[k++] = '?'; continue; }                        // never a whole run's
         GlyphFor(f, impl, Just.units[slot], raw, true, g);
         copy[k++] = (unsigned char)(0x80 + slot);
     }
