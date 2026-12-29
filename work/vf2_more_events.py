@@ -64,6 +64,9 @@ REPLACE_PERCENT_OWNERS_DEFAULT = 50
 REPLACE_PERCENT_STEP = 5
 REPLACE_PERCENT_MAX = 100
 REPLACE_KEY = "ReplacePercent"
+# Custom Events' "My custom events also come by themselves" (1; no key: no): the player's own events join the same draw,
+# each as likely as its Draw weight says, one of these weighing 1.
+CUSTOM_NATURAL_KEY = "CustomNatural"
 
 
 def replace_percent(value) -> int:

@@ -35,8 +35,9 @@
 // only on the first CIslandEvents::Get (not at startup) and never saves; the executable's loader calls Get before
 // this DLL's startup, so it is built here. The filtered objects are kept here and never freed.
 //
-// CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens only when the
-// player picks it, so it is never part of the game's random draw and the game's own events keep exactly their odds.
+// CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens when the player
+// picks it and, with More Events and CustomNatural=1, also by itself in More Events' draw (B200CustomEvents_Natural); it
+// is never part of the game's own draw, so the game's own events keep exactly their odds among themselves.
 // With host version 3 every event (custom and More Events) shows in the game's own island-event popup (or, for an
 // Email Event, the game's e-mail look once a family member reads the e-mail at the computer), drawn by the executable
 // (VF2CustomEventsHost::popup), in the game's own fonts; its text scrolls there, so no text is ever cut. No event is
@@ -1955,7 +1956,8 @@ static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {
 // it as a Random Event (vf2history_b200.dll's B200History_AddedEvent).
 //
 // "More Events.ini" beside this DLL (written by the patcher only while More Events and Custom Events are both on):
-// [MoreEvents] On=1, Notes=1 with Content Notes, FamilyEventPacks=1 with Family Event Packs, ReplacePercent=N (the
+// [MoreEvents] On=1, Notes=1 with Content Notes, FamilyEventPacks=1 with Family Event Packs, CustomNatural=1 when the
+// player's own events join the draw (each weighs its Draw weight:, an added event 1), ReplacePercent=N (the
 // replacement chance). Without it, or with a version 1 executable, nothing here happens.
 
 // A More Events text is marked TRN (above): it is translated with TRW where it is shown.
@@ -2015,6 +2017,8 @@ static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 static bool gMePacksOn;
 // The replacement chance in 100 (ReadMoreEvents reads it): 0 never replaces, 100 always tries.
 static int gMeReplacePercent = ME_REPLACE_DEFAULT;
+// "My custom events also come by themselves" (Custom Events' Settings... window; CustomNatural=1, off when missing).
+static bool gMeCustomNatural;
 
 // Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
 // Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
@@ -2026,7 +2030,7 @@ static bool MeEveryEventCanHappen(const wchar_t *ini) {
 
 static void ReadMoreEvents() {
     gMoreOn = gMoreNotes = gEveryEventCanHappen = false;
-    gMePacksOn = false;
+    gMePacksOn = gMeCustomNatural = false;
     gMeReplacePercent = ME_REPLACE_DEFAULT;
     wchar_t path[MAX_PATH];
     if (!gHost || gHost->version < 2 || !FolderFile(path, L"More Events.ini")) return;
@@ -2034,6 +2038,7 @@ static void ReadMoreEvents() {
     gMoreNotes = GetPrivateProfileIntW(L"MoreEvents", L"Notes", 0, path) == 1;
     gEveryEventCanHappen = MeEveryEventCanHappen(path);
     gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;
+    gMeCustomNatural = GetPrivateProfileIntW(L"MoreEvents", L"CustomNatural", 0, path) == 1;
     // The replacement chance (ReplacePercent), kept to 0..100.
     int percent = (int)GetPrivateProfileIntW(L"MoreEvents", L"ReplacePercent", ME_REPLACE_DEFAULT, path);
     gMeReplacePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
@@ -3253,6 +3258,34 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
 #include "b200customevents_answers.inc"
 
 // ---------------------------------------------------------------- More Events: the executable's calls
+// A custom event that comes by itself (gMeCustomNatural): only the patcher's own files' events, never one written in the
+// game, and never one with Natural: no.
+
+// Event `ev` can come by itself now about `person`: every answer of its first page has an outcome that can come.
+static bool CeCanComeNow(const CeEvent &ev, bool email, int person) {
+    if (ev.written || !ev.natural || CeIsEmail(ev) != email || person < 0 || ev.pageCount <= 0) return false;
+    for (int c = 0; c < ev.pages[0].choiceCount; ++c) {
+        const CeChoice &choice = ev.pages[0].choices[c];
+        bool comes = false;
+        for (int o = 0; o < choice.outcomeCount && !comes; ++o) comes = CeConditionHolds(choice.outcomes[o].condition, person);
+        if (!comes) return false;
+    }
+    return true;
+}
+
+// The weights of every custom event that can come by itself now, added up; or, with `at` below that sum, the place in
+// gCustomEvents of the one it falls on (*found).
+static unsigned CeNaturalWeights(bool email, int person, unsigned at = 0, int *found = 0) {
+    LoadCustomEvents();
+    unsigned sum = 0;
+    for (int i = 0; i < gCustomEventCount; ++i) {
+        if (!CeCanComeNow(gCustomEvents[i], email, person)) continue;
+        sum += (unsigned)gCustomEvents[i].drawWeight;
+        if (found && at < sum) { *found = i; return sum; }
+    }
+    return sum;
+}
+
 // A natural event is due (kind 1: the player opened an Email Event's e-mail; 2: a Popup Event). 1 when an added event
 // was played instead (the executable then skips the game's own call), 0 when the game's own event comes. An e-mail event
 // the player bought comes first, whatever More Events is (CeMailOpen).
@@ -3266,9 +3299,17 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) 
         int person = MeCanHappenAt(i);
         if (person >= 0) { which[n] = i; who[n] = person; ++n; }
     }
-    if (!n) return 0;
-    int k = (int)CeRandom((unsigned)n);
-    return MeHappen(which[k], who[k]);
+    // the player's own events in the same draw: each as likely as its Draw weight: says, an added event weighing 1
+    const int someone = gMeCustomNatural ? CePickPerson() : -1;
+    const unsigned custom = someone >= 0 ? CeNaturalWeights(kind == 1, someone) : 0;
+    if (!n && !custom) return 0;
+    const unsigned k = CeRandom((unsigned)n + custom);
+    if (k < (unsigned)n) return MeHappen(which[k], who[k]);
+    int index = -1;
+    CeNaturalWeights(kind == 1, someone, k - (unsigned)n, &index);
+    if (index < 0 || !PlayCustomEventFor(index, someone, kind == 1)) return 0;    // free: nothing is asked or charged
+    gHost->effect(ME_EVENT_DONE, 0, -1);          // the game's two event achievements, as an added event
+    return 1;
 }
 
 // Pick an Event: how many added events it lists after the game's own (0 with More Events off).

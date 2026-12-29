@@ -7,10 +7,10 @@ CUSTOM EVENTS.  A player writes events in plain text files in the patcher's "Cus
 "Virtual Families 2 Fun Patcher Files" folder; the row's Settings... window opens it).  The patcher checks them and
 compiles every enabled one into "Virtual Families 2 Patcher Files\\Custom Events.dat" in the modded game.  The store's
 Special Upgrades row "Custom Events" (vf2customevents_b200.dll, loaded by the executable) lists them and plays the
-one picked at once, in popups whose text scrolls (it is never cut).  As in the Virtual Villagers Fun Patcher's
-Custom Island Events, a custom event happens only when the player picks it: it is never part of the game's own
-random draw, so the 96 stock Random Events keep exactly their own odds (only the Event Frequency
-slider changes how often those come).
+one picked at once, in popups whose text scrolls (it is never cut).  As the Virtual Villagers Fun Patcher's Custom
+Island Events, an event of the folder can also come by itself: with More Events on and "My custom events also come by
+themselves" ticked (the default), it joins More Events' draw with its Draw weight, unless it says Natural: no.  It is
+never part of the game's own random draw, so the 96 stock Random Events keep their own odds among themselves.
 
 Every effect is one the game's own Random Events (or the patcher's proven cheats) already make, through the same
 code the executable already uses: money, food (The Trainer's "set to 0" too), happiness, health, energy and fed (the
@@ -677,6 +677,8 @@ def _check(ev: CustomEvent, most_choices: int = MAX_CHOICES) -> None:
         for c in page.choices:
             for o in c.outcomes:
                 o.result = o.result.strip("\n")
+    if not 1 <= ev.draw_weight <= MAX_DRAW_WEIGHT:           # the library's box (a file's line is checked as it is read)
+        ev.problems.append(f"Draw weight: write a whole number from 1 to {MAX_DRAW_WEIGHT:,}")
     names = {p.name.lower(): i for i, p in enumerate(ev.pages)}
     if len(ev.pages) > MAX_PAGES:
         ev.problems.append(f"more than {MAX_PAGES} pages")

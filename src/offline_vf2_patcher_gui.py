@@ -602,6 +602,28 @@ CUSTOM_EVENTS_INTRO = (
     "You can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are "
     "kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this "
     "folder, and are not listed below.")
+# Custom Events' own switch, in its Settings... window: on by default, as the Virtual Villagers patcher's "Install my
+# player events when patching"; kept in the settings file. Works while More Events is on.
+CUSTOM_EVENTS_NATURAL_KEY = "custom_events_natural"
+CUSTOM_EVENTS_NATURAL = "My custom events also come by themselves"
+CUSTOM_EVENTS_NATURAL_NOTE = (
+    "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes "
+    "more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. Patch "
+    "again after a change.")
+NEEDS_MORE_EVENTS = "Needs More Events."
+
+
+def load_saved_custom_events_natural(settings_path: Path | None = None) -> bool:
+    return _read_settings_file(settings_path or local_settings_path()).get(CUSTOM_EVENTS_NATURAL_KEY) is not False
+
+
+def save_saved_custom_events_natural(on: bool, settings_path: Path | None = None) -> None:
+    path = settings_path or local_settings_path()
+    data = _read_settings_file(path)
+    data[CUSTOM_EVENTS_NATURAL_KEY] = bool(on)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
 # The Virtual Villagers patcher's Custom Island Event Library (vf2_custom_event_library): in Custom Events' Settings
 # window and on the Tools tab, each with its "?".
 CUSTOM_EVENT_LIBRARY_BUTTON = "Custom Event Library..."
@@ -816,6 +838,7 @@ def build_apply_namespace(
     check_logs_automatically: bool | None = None,
     sharp_picture_style: str | None = None,
     more_events_replace_percent: int | None = None,
+    custom_events_natural: bool | None = None,
     sharp_picture_strength: int | None = None,
     sharp_picture_hd: int | None = None,
 ) -> Namespace:
@@ -874,6 +897,7 @@ def build_apply_namespace(
         # Events.ini only while the row is ticked.
         more_events_replace_percent=None if more_events_replace_percent is None
         else vf2_more_events.replace_percent(more_events_replace_percent),
+        custom_events_natural=None if custom_events_natural is None else "on" if custom_events_natural else "off",
     )
 
 
@@ -1486,6 +1510,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # More Events' replacement chance (0..100, steps of 5), kept in the local settings file.
         self.more_events_replace_percent: int = load_saved_more_events_replace_percent()
         self.more_events_window: tk.Toplevel | None = None
+        # Custom Events' "My custom events also come by themselves", kept in the local settings file.
+        self.custom_natural_var = tk.BooleanVar(master=self.root, value=load_saved_custom_events_natural())
+        self.custom_natural_var.trace_add("write", lambda *_args: self._save_custom_natural())
 
         self._init_tools()
         self._load_saved_paths()
@@ -2315,6 +2342,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         # as vv").
         self.set_skin_tone_twins(vf2_skin_tones.TWINS_DEFAULT)
         self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_DEFAULT)
+        self.custom_natural_var.set(True)
 
     def select_all_settings(self) -> None:
         # Select All Patches leaves Experimental settings off: the player ticks each one deliberately. It leaves
@@ -2404,6 +2432,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         self.set_skin_tone_twins(vf2_skin_tones.TWINS_OWNERS_DEFAULT)
         # More Events' replacement chance at 50 (the owner, 2026-12-05: "Slider, 50% in OD").
         self.set_more_events_replace_percent(vf2_more_events.REPLACE_PERCENT_OWNERS_DEFAULT)
+        self.custom_natural_var.set(True)
 
     def set_named_settings(self, setting_ids, tick: bool) -> list[str]:
         """Tick (or untick) these settings the way the player's own clicks do: a tick ticks what it needs,
@@ -3469,6 +3498,12 @@ class VF2PatcherGUI(ToolsTabMixin):
             "content_notes" in ticked)
         return report
 
+    def _save_custom_natural(self) -> None:
+        try:
+            save_saved_custom_events_natural(bool(self.custom_natural_var.get()))
+        except OSError as exc:
+            self._append_log(f"Could not save Custom Events' choice: {exc}\n")
+
     def open_custom_events_window(self) -> tk.Toplevel:
         """Custom Events' Settings window: the folder, every event found there and what the patcher will do with it
         (ready, off, kept out by a filter, or not used and why), with Open the Folder and Check Again."""
@@ -3505,6 +3540,13 @@ class VF2PatcherGUI(ToolsTabMixin):
             dialog.destroy()
 
         check()
+        more_on = MORE_EVENTS_SETTING_ID in self.setting_vars and bool(self.setting_vars[MORE_EVENTS_SETTING_ID].get())
+        natural = ttk.Checkbutton(frame, text=CUSTOM_EVENTS_NATURAL, variable=self.custom_natural_var,
+                                  state="normal" if more_on else "disabled")
+        natural.pack(anchor="w", pady=(10, 0))
+        ttk.Label(frame, text=CUSTOM_EVENTS_NATURAL_NOTE if more_on else NEEDS_MORE_EVENTS, wraplength=520,
+                  justify="left", foreground="#555555").pack(anchor="w", padx=(20, 0))
+        dialog._vf2_natural = natural
         # The Virtual Villagers patcher's Custom Island Event Library button, with its "?", in the patch's Settings
         # window; the list above is checked again when the library closes.
         library = ttk.Frame(frame)
@@ -3715,6 +3757,7 @@ class VF2PatcherGUI(ToolsTabMixin):
                 sharp_picture_hd=self.picture_hd(),
                 check_logs_automatically=self.check_logs_var.get(),
                 more_events_replace_percent=self.more_events_replace_percent,
+                custom_events_natural=bool(self.custom_natural_var.get()),
             )
         except patcher.PatchError as exc:
             self._set_error(str(exc))
