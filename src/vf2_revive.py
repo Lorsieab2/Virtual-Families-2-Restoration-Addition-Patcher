@@ -304,16 +304,26 @@ _GROUPS = {                      # each mark covers these attributes
 }
 
 
+def _source_of(s: Snapshot, name: str) -> int:
+    """Where one field of a snapshot came from. Its ``source`` is the best of the ones put together, but a record from
+    a save made while they lived never gives an exact career or cause of death (_from_record): with no record of their
+    death in the snapshot (``record`` not exact), an exact career is the Family Tree's, an exact cause the log's."""
+    weaker = {"career": TREE, "cause": LOG}.get(name)
+    if weaker is None or s.mark(name) != EXACT or s.mark("record") == EXACT or s.source in (CAPTURED, MEMBER):
+        return s.source
+    return max(s.source, weaker)
+
+
 def merge(a: Snapshot, b: Snapshot) -> Snapshot:
-    """The two put together field by field: the better mark wins, then the better source, then ``a``. A snapshot
-    captured at the death is never changed."""
+    """The two put together field by field: the better mark wins, then the better source (each field's own,
+    _source_of), then ``a``. A snapshot captured at the death is never changed."""
     if a.source == CAPTURED:
         return a
     if b.source == CAPTURED:
         return b
     out = replace(a, marks=dict(a.marks))
     for f, attrs in _GROUPS.items():
-        if (b.mark(f), -b.source) > (a.mark(f), -a.source):
+        if (b.mark(f), -_source_of(b, f)) > (a.mark(f), -_source_of(a, f)):
             for attr in attrs:
                 setattr(out, attr, getattr(b, attr))
             out.marks[f] = b.mark(f)
@@ -436,6 +446,43 @@ def _tree_snapshot(data: bytes, save: reader.FamilySave, record: int, place: int
     return s
 
 
+def _generation_deaths(entries: list, parent1: reader.PeepRecord, gen_number: int, newest: bool, whole) -> list:
+    """The Death records of a save's current generation (``gen_number``; ``parent1``: its first parent), from the log's
+    records in order. The family's own only (after the last Evict Family or Start Over). The number alone tells the
+    generations apart until the Family Tree is full: it keeps 30 records, so every generation from the 30th says 30
+    (b200history.cpp, EarlierSpouse). Then only the records from the "Generation" or "New Generation" record of that
+    first parent up to the next one: whoever the record names (a later Renamed record's name too), else the one they
+    married, who takes their place when they die with no children (ReportDeath). None when that is no one generation;
+    with no such record in the log at all, every one for the ``newest`` save (the one the game writes now, not an
+    older copy), which the log's end is about."""
+    import vf2_log_tools
+    part = vf2_log_tools.family_part(entries)
+    starts = [i for i, e in enumerate(part) if e.kind in ("Generation", "New Generation")]
+    if gen_number >= reader.FAMILY_RECORDS and (starts or not newest):
+        name = whole(parent1.name)
+        heirs, spouses = [], []
+        for start, stop in zip(starts, starts[1:] + [len(part)]):
+            if part[start].generation() != gen_number:
+                continue
+            heir, wed = {part[start].get("Name")}, set()
+            for e in part[start:stop]:
+                if e.kind == "Marriage" and e.get("Family member") in heir:
+                    wed.add(e.get("Married"))
+                elif e.kind == "Renamed":
+                    for known in (heir, wed):
+                        if e.get("Old name") in known:
+                            known.add(e.get("New name"))
+            if name in heir:
+                heirs.append((start, stop))
+            elif name in wed:
+                spouses.append((start, stop))
+        alike = [run for run in heirs if part[run[0]].get("Head") == str(parent1.head)] or heirs or spouses
+        if len(alike) != 1:
+            return []
+        part = part[slice(*alike[0])]
+    return [e for e in part if e.kind == "Death" and e.generation() == gen_number]
+
+
 def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     """The current generation's family members who died, as this save, its Children file and the slot's Family
     History log know them (identity only: the records are looked up afterwards). Divorced, away or evicted family
@@ -476,9 +523,8 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     history = vf2_family_history.read(folder, slot)
     book = vf2_names.Book(folder)
     if history is not None:
-        for e in history.entries:
-            if e.kind != "Death" or e.generation() != gen_number:
-                continue
+        for e in _generation_deaths(history.entries, cur.parent1, gen_number, number == slot,
+                                    lambda text: book.full(slot, text)):
             whole = e.get("Name", "")
             sex = _SEX.get(e.get("Sex", ""), -1)
             try:
