@@ -538,3 +538,41 @@ def test_the_vf2_logs_own_forms(tmp_path):
     assert zed.left_why == "Boarding School" and (visitor.event_kind, visitor.event_title) == ("Popup",
                                                                                              "The Talent Scout")
     assert any("Email Event: A Secret Admirer" in e for e in v.history_events)
+
+
+def test_a_childless_founder_given_a_new_name_or_look_is_the_same_family(tmp_path):
+    def founded(**ann) -> bytes:
+        who = {**ANN, **ann}
+        b = blank_save()
+        villager(b, 0, **who)
+        villager(b, 1, **BOB)
+        peep(b, 0, 0, who["name"], sex=1, head=who["head"], body=who["body"], slot=0)
+        peep(b, 0, 1, "Bob", sex=0, head=2, body=2, slot=1)
+        return bytes(b)
+
+    def files() -> list:
+        return [p.name for p in mem.tree_file(tmp_path, 1).parent.iterdir()]
+
+    open_tree(tmp_path, founded())
+    for change in ({"name": "Bea"}, {"name": "Bea", "head": 8, "body": 9}):         # renamed, then a new look
+        v = open_tree(tmp_path, founded(**change))
+        assert sorted(p.name for p in v.people.values()) == ["Bea", "Bob"]
+        assert not any("new family" in n for n in v.notes) and len(files()) == 1
+    # A name and a look nobody of the family had, and no child: another family, as before, whoever they married.
+    v = open_tree(tmp_path, founded(name="Zoe", head=5, body=5))
+    assert any("new family" in n for n in v.notes) and len(files()) == 2
+
+
+def test_open_in_browser_shows_the_members_the_editor_remembers(tmp_path):
+    import vf2_family_tree as ft
+    b = couple({**BOB, "slot": 1})
+    villager(b, 1, **BOB)
+    open_tree(tmp_path, bytes(b))
+    b = couple({**DAN, "slot": 3})                                                  # divorced, married again
+    villager(b, 3, **DAN)
+    shown = sorted(p.name for p in open_tree(tmp_path, bytes(b)).people.values())
+    tree = mem.tree_file(tmp_path, 1)
+    before = tree.read_bytes()
+    village, _edits, _lay = ft.build(tmp_path, gen.GAME, 1)
+    assert sorted(p.name for p in village.people.values()) == shown == ["Ann", "Bob", "Dan"]
+    assert tree.read_bytes() == before, "the output only reads the tree file"

@@ -184,6 +184,40 @@ def test_the_log_alone_keeps_a_spouse_whose_sex_changed_one_person(tmp_path):
     assert bob.sex == "Female" and bob.alive and "Bob" in v.sex_changed
 
 
+def test_a_rename_after_a_sex_change_keeps_one_person(tmp_path):
+    """Bob married, changed sex, and was renamed Bea, then Beth: the marriage's Bob is the female Beth."""
+    renames = "".join(f"[2026-12-12 11:0{n}:00] Renamed {n}\n  Old name: {old}\n  New name: {new}\n  Age: 22\n"
+                      f"  Sex: Female\n  Head: 2\n  Body: 2\n  Generation: 1\n\n"
+                      for n, (old, new) in enumerate([("Bob", "Bea"), ("Bea", "Beth")], 1))
+    log = "Family: Testfamily (Save 1)\n" + MARRIAGE + appearance(1, "Bob", "Male", "Female", "Change sex") + renames
+    assert {"Bob", "Bea", "Beth"} <= fh.parse(log).sex_changed
+    path = gen.slot_root(tmp_path, 1) / "Logs" / "Family History" / "Family History 1.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(log, encoding="utf-8")
+    b = bytearray(couple(bob_sex=1))
+    villager(b, 1, "Beth", sex=1, head=2, body=2)
+    peep(b, 0, 1, "Beth", sex=1, head=2, body=2, slot=1)
+    write_save(tmp_path, bytes(b))
+    v = gen.load_village(tmp_path, gen.GAME, 1)
+    assert sorted(p.name for p in v.people.values()) == ["Ann", "Beth"]
+
+
+def test_a_sex_change_only_the_log_has_is_known_before_the_family_is_built(tmp_path):
+    """No Sex Changes file, only the log's Appearance changed record: the heir is one person, and the tree file's
+    memory keeps one member."""
+    path = gen.slot_root(tmp_path, 1) / "Logs" / "Family History" / "Family History 1.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_save(tmp_path, two_generations())
+    gen.load_village(tmp_path, gen.GAME, 1, remember=True)
+    path.write_text("Family: Testfamily (Save 1)\n" + appearance(1, "Cal", "Male", "Female", "Change sex"),
+                    encoding="utf-8")
+    write_save(tmp_path, heir_changed_sex())
+    v = gen.load_village(tmp_path, gen.GAME, 1, remember=True)
+    cal = by_name(v, "Cal")
+    assert (cal.seat, cal.sex, cal.heir, cal.generation) == ("g1.c0", "Female", True, 2)
+    members = json.loads(mem.tree_file(tmp_path, 1).read_text("utf-8"))["members"]["list"]
+    assert sum(m["name"] == "Cal" for m in members) == 1
+
 # ===================================================================== the DLLs write the lines
 def test_the_family_history_dll_writes_vvs_gender_presentation_lines():
     history = (NATIVE / "b200history" / "b200history.cpp").read_text(encoding="utf-8")

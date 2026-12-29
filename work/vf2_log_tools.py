@@ -1571,7 +1571,8 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
     dead record of her in the save), the player is asked, as the Virtual Villagers patcher asks when its records
     cannot settle it (src/vv_log_additions.py plan_lost; the owner's answer to Q47: "Ask like VV"): her "Yes" adds
     the two, "Don't know" adds nothing and asks again. Never guessed: when namesakes share her name and looks, the
-    player is asked which Death record is hers, as VV asks ("more than one record with her name and looks says she
+    player is asked which Death record is hers (also about the only one, when the save holds a namesake of hers who
+    died not expecting and no Conception leads to that record), as VV asks ("more than one record with her name and looks says she
     died"), with one "Yes" per record; a namesake who died before her Conception is not her, and the one her "Lost
     before birth" record follows is hers."""
     answers = answers or {}
@@ -1627,6 +1628,10 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
             old = (e.get("Name") or "", e.get("Old head", "").strip(), (e.get("Old body") or "").strip())
             if old in open_:
                 open_[(old[0], e.get("New head", "").strip(), (e.get("New body") or "").strip())] = open_.pop(old)
+        elif e.kind == "Renamed" and not e.backfilled:  # one recorded afterwards does not say when it was
+            old, new = _looks_key(e.get("Old name"), e), _looks_key(e.get("New name"), e)
+            if old in open_ and new[0] and new not in open_:
+                open_[new] = open_.pop(old)
         elif e.kind == LOST_KIND:
             death = last_death.get(_looks_key(e.get("Mother"), e.sub("Mother")))
             if death is not None:
@@ -1693,6 +1698,11 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
         if not recs:
             continue
         rec = recs[0]
+        if key in not_expecting and base is None and id(rec) not in recorded:
+            # The save holds two dead of her name and looks and only one died expecting: which of them this one record
+            # is, neither the save nor the log says.
+            ask(key, recs, base, babies, LOST_NAMESAKES, every)
+            continue
         line, lost = not rec.nursing, id(rec) not in recorded
         if line or lost:
             father = conceived[id(base)][0] if base is not None else None

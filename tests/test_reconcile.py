@@ -214,6 +214,18 @@ def test_an_answer_about_several_lost_at_once_is_only_theirs(tmp_path):
     assert again.qid.startswith("lost-many|Virtual Families 221.ldw|Virtual Families 21.ldw|('Hal', 30, 50)|")
 
 
+def test_a_group_lost_at_once_hides_nobody_else_who_is_missing(tmp_path):
+    folder = make_folder(tmp_path, save({}))
+    four = {n: dict(sex=1, head=20 + k, body=40 + k) for k, n in enumerate(["Dee", "Eve", "Fay", "Gus"])}
+    (folder / r.save_file_name(21)).write_bytes(save(four, earlier=3600))
+    when = before(folder)
+    write_log(folder, person("Birth", 1, when, "Child", "Dee", "Female", 20, 7)       # Dee's body as a baby
+              + person("Birth", 2, when, "Child", "Eve", "Female", 21, 41)
+              + person("Birth", 3, when, "Child", "Zed", "Male", 33, 44))              # in neither save
+    group, other = rc.reconcile(folder, 1).questions
+    assert group.qid.startswith("lost-many|") and "Zed" not in group.text(E)
+    assert other.qid == "lost|('Zed', 33, 44)|log"
+
 def test_a_rename_with_no_record_is_a_contradiction_with_the_virtual_villagers_id(family):
     (family / r.save_file_name(1)).write_bytes(save({"Zed": dict(sex=1, head=13, body=14)}))
     [q] = rc.reconcile(family, 1).questions

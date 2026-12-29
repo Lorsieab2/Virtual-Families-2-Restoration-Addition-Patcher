@@ -27,8 +27,8 @@ What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_sl
 
 What changes inside a moved file
     A path's "Virtual Families 2<N>.ldw" / "<N+20>" and "Save <N>" become the target's. Every Family History file's
-    first line "Family: <name> (Save <N>)" says Save <T>, and a Family Tree Maker tree file records slot <T>
-    (Copy Player Slot's own changes). The newest Family History file (when the slot has a log) gets one record at
+    first line "Family: <name> (Save <N>)" says Save <T>, a Family Tree Maker tree file records slot <T>, and the
+    tree's edits name a picture pasted into the tree where it goes (Copy Player Slot's own changes). The newest Family History file (when the slot has a log) gets one record at
     its end, in the log's own layout, as Copy Player Slot adds its record (the owner, 2026-11-28: Move writes a
     "Family Moved" line with the old and new slot): "[YYYY-MM-DD HH:MM:SS] Family Moved <n>", "  Moved from: Save
     <S>", "  Moved to: Save <T>", "  Family: <name>". A slot with no log gets none. The save and the sidecars are not changed at all: a sidecar names the hash
@@ -268,6 +268,19 @@ def _new_content(relative: Path, raw: bytes, source: int, target: int) -> bytes 
 _MOVED = re.compile(r"^\[[^\]]*\] Family Moved (\d+)\r?$", re.MULTILINE)
 
 
+def with_moved_pictures(plan: "Plan") -> None:
+    """The Family Tree Maker's edits name a pasted picture by its place in the slot's Data\\Family Tree\\Pictures: each
+    one that moves is named where it goes (vf2_copy_slot.with_picture_places)."""
+    places = {cs.picture_place(m.source): m.target for m in plan.moves}
+    root = cs.slot_root(plan.folder, plan.source)
+    for m in plan.moves:
+        if m.source.is_relative_to(root) and cs.tree_edits_file(m.source.relative_to(root)):
+            before = m.data if m.data is not None else m.original
+            after = cs.with_picture_places(before, places)
+            if after != before:
+                m.data = after
+
+
 def history_record(source: int, target: int, name: str, when: datetime, number: int) -> bytes:
     """The "Family Moved" record, in the Family History log's own layout (UTF-8, as the DLL writes it)."""
     text = (f"[{when:%Y-%m-%d %H:%M:%S}] Family Moved {number}\r\n"
@@ -386,6 +399,7 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
             raise MoveError(f"Could not read {relative}: {exc}") from exc
         new_relative = moved_relative(relative, source, target)
         plan.moves.append(Move(path, folder / new_relative, raw, _new_content(relative, raw, source, target)))
+    with_moved_pictures(plan)
     with_moved_record(plan, vf2_names.Book(folder).full(source, plan.shown_name), when)
     # Nothing set aside, nor moved into, through a link (a "Save <N>" folder that is a link included).
     cs.refuse_links_in_the_way(folder, plan.removals, error=MoveError)

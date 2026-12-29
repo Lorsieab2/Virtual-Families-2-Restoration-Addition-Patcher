@@ -152,3 +152,36 @@ def test_a_retyped_title_keeps_the_words_and_refreshes_the_counts_and_date():
     # Not retyped: the tree's own line, as before.
     edits.title = edits.subtitle = ""
     assert ft.title_lines(lay, gen.GAME_TITLE) == ft.default_title_lines(lay, gen.GAME_TITLE)
+
+
+def test_a_namesakes_edits_follow_them_when_their_seat_changes(tmp_path):
+    """A father and his son, both Bob with one look: divorced and replaced by a second husband, the father's seat goes
+    from g1.p2 to g1.p2#1 (vf2_tree_memory.remember), and his label goes with him."""
+    def bobs(husband: str) -> bytes:
+        b = blank_save()
+        villager(b, 0, "Ann", sex=1, head=1, body=1, age=700)
+        villager(b, 2, "Bob", head=2, body=2, age=100)
+        peep(b, 0, 0, "Ann", sex=1, head=1, body=1, slot=0)
+        look, slot = (2, 1) if husband == "Bob" else (3, 3)
+        villager(b, slot, husband, head=look, body=look, age=720)
+        peep(b, 0, 1, husband, head=look, body=look, slot=slot)
+        peep(b, 0, 2, "Bob", head=2, body=2, slot=2)
+        return bytes(b)
+
+    def opened(husband: str) -> gen.Village:
+        (tmp_path / r.save_file_name(1)).write_bytes(bobs(husband))
+        return gen.load_village(tmp_path, gen.GAME, 1, remember=True)
+
+    v = opened("Bob")
+    edits = ft.Edits()
+    ft.arrange(v, edits)
+    edits.entries["Bob|2|2|g1.p2"] = {"lines": ["The father"]}
+    edits.entries["Bob|2|2|g1.c0"] = {"lines": ["The son"]}
+    ft.arrange(v, edits)
+    v = opened("Dan")
+    for _again in range(2):
+        ft.arrange(v, edits)
+        labels = {p.seat: edits.entries.get(ft.entry_key(v, p), {}).get("lines") for p in v.people.values()
+                  if p.name == "Bob"}
+        assert labels == {"g1.p2#1": ["The father"], "g1.c0": ["The son"]}
+        assert edits.namesakes == {"Bob|2|2": ["g1.c0", "g1.p2#1"]} and "Bob|2|2|g1.p2" not in edits.entries

@@ -1850,6 +1850,55 @@ def _keys_used(value, out: set) -> set:
     return out
 
 
+def _former_seat(p: gen.Person, seats: set) -> str:
+    """The seat in the save's Family Tree they had before (vf2_tree_memory.remember): a spouse who left, "g1.p2" before
+    "g1.p2#1"; one who took the place of a parent 1 who died with no children ("g1.p1#dead"), "g1.p2" before "g1.p1";
+    that parent, "g1.p1"; else what the tree file remembers (Person.former_seat). "" when they never moved."""
+    m = re.fullmatch(r"(g\d+)\.(p1|p2)(#dead|#\d+)?", getattr(p, "marker", "") or "")
+    if m and m[3]:
+        return f"{m[1]}.{m[2]}"
+    if m and m[2] == "p1" and f"{p.marker}#dead" in seats:
+        return f"{m[1]}.p2"
+    return getattr(p, "former_seat", "")
+
+
+def _follow_seats(village: gen.Village, data: dict, kept: dict, owners: dict) -> tuple[dict, bool]:
+    """The edits data with each namesake's edits kept under a seat they have left moved to the seat they have now
+    (`kept` and `owners`, Edits.namesakes and Edits.key_owners, changed in place); True when any moved. Left as they
+    are when two family members could be the one who had that seat."""
+    seats = {getattr(p, "marker", "") for p in village.people.values()}
+    people: dict[str, list] = {}
+    for p in village.people.values():
+        if not p.upcoming and getattr(p, "marker", ""):
+            people.setdefault(f"{p.name}|{p.head}|{p.body}", []).append(p)
+    changed = False
+    for plain, members in people.items():
+        moved: dict[str, list] = {}
+        for p in members:
+            old = _former_seat(p, seats)
+            if old and old != p.marker:
+                moved.setdefault(old, []).append(p)
+        for old, who in moved.items():
+            if len(who) != 1:
+                continue
+            new, group = who[0].marker, kept.get(plain) or []
+            # someone of the same name and look has that seat now: the edits are the one's who left it only while the
+            # group kept with them still had them there
+            if any(p.marker == old for p in members) and (old not in group or new in group):
+                continue
+            if owners.get(plain) == old:
+                owners[plain] = new
+                changed = True
+            if old in group and new not in group:
+                kept[plain] = [new if seat == old else seat for seat in group]
+                changed = True
+            used = _keys_used(data, set())
+            if f"{plain}|{old}" in used and f"{plain}|{new}" not in used:
+                data = _rekeyed(data, f"{plain}|{old}", f"{plain}|{new}")
+                changed = True
+    return data, changed
+
+
 def settle_namesakes(village: gen.Village, edits: "Edits") -> bool:
     """Keep each namesake's tree edits with that family member (the VV Fun Patcher's v1.35.85 fix, ported).
     Nothing is ever deleted or given to another member: an edit that cannot be told to be someone's is PARKED --
@@ -1864,13 +1913,16 @@ def settle_namesakes(village: gen.Village, edits: "Edits") -> bool:
         the plain key holds nothing of anyone's).
       * The plain key's edits of a family member with no namesake are recorded as theirs (`edits.key_owners`),
         so when a namesake appears they stay that member's (under their seat); unrecorded, they are parked.
+      * A member whose seat changed (a spouse divorced, or displaced by a remarriage) keeps their edits: they are
+        moved to the seat they have now first (_follow_seats).
     True when the edits changed."""
     data = edits.to_data()
     data.pop("namesakes", None)                 # this function's own records: not family member keys
     data.pop("key_owners", None)
-    used = _keys_used(data, set())
     kept = dict(edits.namesakes)
     owners = dict(edits.key_owners)
+    data, followed = _follow_seats(village, data, kept, owners)
+    used = _keys_used(data, set())
     moves: list[tuple[str, str]] = []
 
     def park(key: str) -> None:
@@ -1931,7 +1983,7 @@ def settle_namesakes(village: gen.Village, edits: "Edits") -> bool:
         if (not p.upcoming and not getattr(p, "namesake_rank", 0) and getattr(p, "marker", "")
                 and plain not in groups and (plain in used or any(new == plain for _old, new in moves))):
             owners[plain] = p.marker
-    if not moves and kept == edits.namesakes and owners == edits.key_owners:
+    if not followed and not moves and kept == edits.namesakes and owners == edits.key_owners:
         return False
     for old, new in moves:
         data = _rekeyed(data, old, new)
@@ -9220,7 +9272,8 @@ def build(folder: Path, game: int, slot: int, edits: Edits | None = None) -> tup
     folder = Path(folder)
     if edits is None:
         edits = Edits.load(Edits.path(folder, game, slot))
-    village = gen.load_village(folder, game, slot, rename_answers=edits.renames)
+    # every member the tree file remembers, as the editor shows them (the tree file itself is only read)
+    village = gen.load_village(folder, game, slot, rename_answers=edits.renames, remember=True, write_memory=False)
     edits = full_name_edits(edits, village)
     apply_auto_marks(edits, village)            # every special villager marked, as the editor shows them
     arrange(village, edits)

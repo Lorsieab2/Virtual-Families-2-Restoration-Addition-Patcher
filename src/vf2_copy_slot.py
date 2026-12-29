@@ -681,11 +681,56 @@ def history_record(old: str, new: str, source: int, when: datetime, number: int)
     return family_history.log_bytes(text)
 
 
+def tree_edits_file(relative: Path) -> bool:
+    """Whether ``relative`` (in the slot's patcher folder) holds the Family Tree Maker's edits: its edits file or a
+    tree file, in Data\\Family Tree."""
+    parts = [part.casefold() for part in relative.parts]
+    return parts[:2] == ["data", "family tree"] and len(parts) == 3 and relative.suffix.casefold() in (".json", ".tree")
+
+
+def with_picture_places(data: bytes, places: dict[str, Path]) -> bytes:
+    """A tree edits file's bytes with each picture it names by its place (a pasted picture, in the slot's own
+    Data\\Family Tree\\Pictures) named where that file goes (``places``: picture_place(the file) -> its new place). Any
+    other picture, and a file that names none of them, stays as it is."""
+    try:
+        text = data.decode("utf-8")
+        value = json.loads(text)
+    except (UnicodeDecodeError, ValueError):
+        return data
+    changed = False
+
+    def moved(item):
+        nonlocal changed
+        if isinstance(item, dict):
+            return {k: moved(v) for k, v in item.items()}
+        if isinstance(item, list):
+            return [moved(v) for v in item]
+        if isinstance(item, str) and Path(item).is_absolute():
+            new = places.get(picture_place(item))
+            if new is not None:
+                changed = True
+                return str(new)
+        return item
+    value = moved(value)
+    if not changed:
+        return data
+    if text.startswith('{\n "'):                                       # a tree file (vf2_tree_memory.write_tree_file)
+        return json.dumps(value, indent=1).encode("utf-8")
+    return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")       # Edits.save
+
+
+def picture_place(path) -> str:
+    """A file's place as with_picture_places compares it: Windows' own rule (either slash, any case)."""
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
 def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
     folder, source, target = plan.folder, plan.source, plan.target
     root = slot_root(folder, source)
     out = slot_root(folder, target)
     history: list[NewFile] = []
+    edits: list[NewFile] = []
+    places: dict[str, Path] = {}
     for relative in _patcher_files(root, plan.links):
         if layout.data_kind(root.relative_to(folder) / relative) is not None:
             continue            # a file of Save <N>\Data\<kind>: copied under the target's numbers (_plan_sidecars)
@@ -716,8 +761,13 @@ def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
                 plan.notes.append(f"{relative} is not a tree file the Family Tree Maker reads; copied as it is.")
         entry = NewFile(out / moved, data, root / relative, what)
         plan.files.append(entry)
+        places[picture_place(root / relative)] = out / moved
+        if tree_edits_file(relative):
+            edits.append(entry)
         if what == "Family History log":
             history.append(entry)
+    for entry in edits:
+        entry.data = with_picture_places(entry.data, places)            # the copy's own pictures, never the source's
     old = rename.shown(plan.old_name)
     if history and old != plan.new_name:
         number = 1
@@ -824,6 +874,9 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
                                   "the game's previous save" + (" (renamed)" if older_copy != older else "")))
     _plan_sidecars(plan, saves)
     _plan_time_skip(plan)
+    if entry is None and stored != new_name:
+        # the short form the target's own Names file already holds: that file is set aside, so the copy's holds it too
+        entry = names.Entry(stored, names.FAMILY_ROOM, new_name)
     lines = [e for e in book.slots[source] if entry is None or e.short != entry.short]
     lines += [entry] if entry is not None else []
     if lines:
@@ -865,7 +918,7 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
 
 def _write_new(path: Path, data: bytes) -> None:
     """``data`` into a temporary file beside ``path``, then moved to ``path``, which must not be there (on Windows the
-    move itself refuses an existing file). Read back."""
+    move itself refuses an existing file). Read back: a file that does not read back as written is taken away again."""
     if lp.long_path(path).exists():
         raise CopyError(f"{path.name} appeared while copying; it was not written over.")
     temporary = path.with_name(f"{path.name}.copy-{uuid.uuid4().hex[:12]}.tmp")
@@ -886,8 +939,15 @@ def _write_new(path: Path, data: bytes) -> None:
         except OSError:
             pass
         raise
-    if lp.long_path(path).read_bytes() != data:
-        raise CopyError(f"{path.name} did not read back as written.")
+    try:
+        if lp.long_path(path).read_bytes() != data:
+            raise CopyError(f"{path.name} did not read back as written.")
+    except BaseException as exc:
+        try:                                     # it is this copy's own file, which no list names yet
+            lp.long_path(path).unlink()
+        except OSError as left:
+            raise CopyError(f"{exc} {path.name} could not be taken away again: {left}") from exc
+        raise
 
 
 def _make_folders(folder: Path, path: Path, made: list[Path]) -> None:
