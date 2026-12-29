@@ -152,7 +152,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
 - **Copy Player Slot...** copies one family into an empty save slot of the same save folder under a new name
   (`src/vf2_copy_slot.py`; tests: `tests/test_copy_slot.py`). It copies every file kept for the slot: the save,
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
-  (`Patcher\Save <N>\Children.dat` and `Outfits.dat`), and
+  (`Patcher\Save <N>\Children.dat` and `Outfits.dat`; and the Revive, Skin
+  Tones, Item Slots, Furniture Layers and Doublers files the same way), and
   `Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
   not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
   when a family window shows the slot; the Run Log says it was left out). Not copied either: Choose Time Skip
@@ -702,10 +703,11 @@ described both as simply absent:
 
 - **Allow Same-Sex Marriage** **works, and always has.** It is not a packaged
   asset but compiled code, built into every patched executable and installed
-  with the rest of the executable patch. Its on/off state is a byte saved with
+  with the rest of the executable patch. Its choice is a byte saved with
   your game (inside the inventory record), not a section of the executable,
-  so it survives a relaunch. You turn it on in game with the **Enable Same-Sex
-  Marriage** Special Upgrade, which exists only when **Cheat Upgrades** is
+  so it survives a relaunch. You choose it in game with the **Marriage
+  Candidates** Special Upgrade (Opposite sex, Same sex or Either; it replaced
+  the Enable Same-Sex Marriage toggle), which exists only when **Cheat Upgrades** is
   ticked (see
   [Cheat Upgrades in detail](#cheat-upgrades-in-detail)), which is why it needs
   no checkbox of its own. **Corrected 2026-09-24:** this README previously
@@ -753,6 +755,7 @@ verified against the shipped `manifest.json`.
   - **The mouse in full screen** (after B210; the same port): in full screen and in any window bigger than the game's 1024x768 picture (maximized or dragged larger) the mouse acts where the pointer is. The game's event pump asks `SDL_GetMouseState`, which SDL 2.0.3 answers in the window's pixels, not the picture's, so the game's pointer ran ahead of the hand, the right and bottom of the picture could not be reached and clicks landed on the wrong things. `vf2fsmouse_b200.dll` replaces the game's two import table entries `SDL_GetMouseState` (converted exactly as SDL converts its own mouse events, kept inside the picture) and `SDL_WarpMouseInWindow` (the reverse); no byte of the game or of `SDL2.dll` is written. An import table entry serves every caller, so it installs only when the executable's calls are exactly the ten `SDL_GetMouseState` calls and the one warp of the engine's own functions (`runtime/b200_fsmouse_sites.py`: the pump, `GetCursorPos`, the frame's pointer picture, the four that keep the pointer for the warp, the button test); each wants the picture's pixels and none converts the answer itself, so nothing is converted twice. Proved on all 32 B210 matrix executables; `tests/test_b200_fullscreen_mouse.py` runs the core executable's own event pump and `GetCursorPos` against a real window with the game's `SDL2.dll`, stock (window pixels) and fixed (the picture's pixel every time), and a changed `SDL2.dll` or one more caller installs nothing; **not yet tested in a running game.** Both DLLs are started by `vf2outfits_b200.dll` (no executable change: the matrix needs no rebuild for them) and are shipped in the Virtual Families 2 Patcher Files folder only while Fix Vanilla Game Bugs is on.
   - **The e-mail hint names the person** (after B212; the Virtual Families 1 Fun Patcher's #165 fixes the same bug): clicking the envelope that floats at the top right when an e-mail is waiting showed "Drag {him/her} to the computer to read message!" with its braces. That click (theMainScene::HandleMouseDown, nobody under the mouse, the envelope's `CFloatingAnim::PointOnAnimation(point, 1Eh)`) shows the line `eString_DropPeepForEmail` (71Fh) through `CDealerSay::Say(StringId, int)`, which copies it as it is; the game's own `CDealerSay::Say(StringId, name, EGender, name2)` fills such a line for a person, but this call does not use it. Now it says "Drag him to the computer to read message!", or her, for the family member you had selected before the click (the click itself clears the selection, so it is kept from the start of the click), else for the only family member at home (active, not gone to college or boarding school or moved out, alive, and not kept from a click by the byte +1BB50h: exactly the people `CheckForVillagerClick` lets the player click; a selected visitor never counts); with more than one at home and nobody selected it says "him/her" without the braces. With a person the game's own `Say(id, name, EGender, "")` shows the line, so a translation's own word ("Glissez-{le/la}") is filled by the game the same way; with nobody, each "{a/b}" in the line becomes "a/b" and any other brace is kept. `vf2mailhint_b200.dll` (`runtime/native/b200mailhint`; its pins `runtime/b200_mailhint_sites.py`, proved by `runtime/tools/gen_b200_mailhint_sites.py` and resolved on all 32 matrix executables of a current build and on the B201 and B210 cores) retargets two calls of that click: the `CheckForVillagerClick` call (a two-instruction thunk keeps the selection the click is about to clear) and the hint's `Say` call. `vf2outfits_b200.dll` starts it like the two SDL fixes; it is shipped only while Fix Vanilla Game Bugs is on. `tests/test_b200_mail_hint.py` runs the game's own click code, `CheckForVillagerClick`, `SetNoFocus`, both `Say` overloads and the game's string filler with the real DLL, and the shipped DLL's own install (`B200MailHint_Startup`), its roll back when a write fails and its refusal when a pin is missing. **Not yet tested in a running game.**
   - **A pickup takes only the item under the drop** (after B212; the owner, 2026-12-07, the Virtual Villagers 5 patcher's "mushroom pixel fix" for every game): a family member dropped on a yard collectible claims the first unclaimed one within 30 pixels (`CCollectableItem::GetNearbyCollectable`, distance squared below 0x384) and bends down for it, and only then does the pickup's `CCollectableItem::Carry` remove an item: the nearest of the same kind to the same feet point, searched up to 0xF4240 (1,000 pixels). So when the item under the drop was gone by then (it had just vanished, or someone else took it), another one of the same kind up to 1,000 pixels away vanished instead. Now Carry's bound (the `mov eax, 0F4240h` at +0x08, stock exe 0x41457B) is 0x384 while the `.vf2bugs` byte is 1: only an item within the drop's own reach can go, and a normal pickup is unchanged (its item was claimed within that reach, from the same point). The game's own autonomous pickups (`CCollectableItem::Find`) take only messes, which Carry never removes. `tests/test_exact_pickups.py` runs the real `Carry` (stock and patched object) under emulation: a twin within 1,000 pixels is taken by the stock code and survives the patched one, and a single pickup removes the same slot both ways. Needs the executables rebuilt; **not yet tested in a running game.**
+  - **Three faults of the patcher's own rows** (after B220; done in memory by `vf2outfits_b200.dll`, so no new executables, and only while Fix Vanilla Game Bugs is on): **a full storage tray refuses an added outfit or hairstyle** with the game's own line, before the money is taken (the money was taken and nothing came); **a drop on the Exercise Bike, the Home Gym, yoga equipment or a ping-pong table** starts that behavior properly, so praise trains what they are doing and not what they did before; **a taken Spa Lounger, or someone interrupted while preparing a picnic or patio drinks,** no longer keeps others from what they could do. Each is all or none by itself: an executable whose code is not the known one is left as it is and `vf2outfits.log` says so (`runtime/b200_patchfix_sites.py`). Run under emulation on the published executables' own code (`tests/test_b200_patch_fixes.py`); **not yet tested in a running game.**
 - **Full Names on the Details Screen** (on; needs Fix Vanilla Game Bugs; after B210; Virtual Families 1's patcher and the Virtual Villagers patcher fix the same bug): just opening a family member's Details screen could cut their name for good. Its name box ([scene+130h], made for 21 spaces of the window's Segoe32Bold: 147 pixels) is filled with the member's name (theVillagerScene::Activate, UpdateSelection), its draw (ldwTextControlImpl::Draw) deletes bytes from the end of an editable box's own text until it fits, and the screen copies the box back into the member when it closes and before another member is picked (GetText(local, 13h): 18 bytes, then CFamilyTree::ChangeName and strncpy 19h). So "Bartholomew Christopher" (275 pixels) lost its end and any name longer than 18 bytes was cut to 18. `vf2details_b200.dll` (`runtime/native/b200details`; its pins `runtime/b200_details_sites.py`, proved by `runtime/tools/gen_b200_details_sites.py` and resolved on all 32 B207 matrix executables) retargets those four calls: the box is made 228 pixels wide (the name plate of `VD_BG_2.jpg`, x 47..286), and, with no Unicode setting installed, its draw draws the whole name (centered as before when it fits, else from the box's left edge past its right edge, never with "..."; owner, 2026-12-07: "put the whole name in the details screen. i dont care if it overflows visually"), a fill puts the typing limit back to 18 bytes, and the copy back gives "" while the box holds the name it was given (the game then skips both copies). With a Unicode setting on, the Unicode text DLL already keeps the whole name (it hooks the box draw first); the box is made wider and the Unicode DLL is told it is the Details box (`B200Unicode_DrawWholeName`), so it draws the name whole too. The same DLL also retargets the Family Tree screen's three name draws (CFamilyTreeScene::DrawFamily: both parents' DrawString, each child's DrawStringCentered; owner, 2026-12-08: the last name on a new line below the first name): the first word and the rest of the name are drawn on two lines with the game's own draw, half a line (Segoe24Bold, 19 pixels) above and below where the one line was, so a child's second line stays above the next row's portrait; a short form is drawn as its whole name (`B200Unicode_WholeName`); a name with no space stays one line. `vf2outfits_b200.dll` (Fix Vanilla Game Bugs) starts it like the two SDL fixes; the patcher ships it only with both settings on. `tests/test_b200_details_names.py` runs the game's own scene and text box code with the real DLL. **Not live tested yet.** Since B220 the same DLL
   also draws the name and age at the bottom left of the house over its box's frame (the frame hid the end of the age;
   a name too long even for that ends in "...", never the age), keeps the bank window's "Approx. daily income from ..."
@@ -834,7 +837,7 @@ zero until you enable the setting -- note the SETTINGS themselves ship enabled i
 release bundle, like almost everything else)
 
 - **Allow Older Pregnancies** (`.vf2preg`) - normal fertility below 50, then a chance that tapers from 10% at 50 to a 0.1% floor at 69+; Next Generation also unlocks at 60 with a surviving child.
-- **Allow Same-Sex Marriage** (no settings row; see [What's included](#whats-included)) - flips only the spawned candidate's gender field when the in-game **Enable Same-Sex Marriage** Special Upgrade is on; same-sex spouses keep native private romantic time and never become pregnant. **Corrected 2026-09-29:** listed here before as a `.vf2same` one-byte runtime flag. It is not one -- its state is a byte saved with the game, turned on and off by the Cheat Upgrades row.
+- **Allow Same-Sex Marriage** (no settings row; see [What's included](#whats-included)) - flips only the spawned candidate's gender field when the in-game **Marriage Candidates** Special Upgrade is Same sex (always) or Either (50% each); same-sex spouses keep native private romantic time and never become pregnant. **Corrected 2026-09-29:** listed here before as a `.vf2same` one-byte runtime flag. It is not one -- its state is a byte saved with the game, turned on and off by the Cheat Upgrades row.
 - **Older Villager Mortality Curve** (`.vf2mort`) - replaces only the annual old-age death roll with a calibrated curve that accelerates past effective age 110. Active food groups still subtract 0-4 effective years. No hard maximum age.
 - **Store Scroll Bar** (`.vf2scrl`) (on) - adds a scroll bar to the store.
 - **All 36 Flea Market goods** (`.vf2flea`, an Optional patch; on by default in B204-B205, **off by
@@ -996,6 +999,9 @@ release bundle, like almost everything else)
   error). Every other one must be listed clean in `translations/manifest.json` with exactly its SHA-256: a flagged,
   unscanned or since-changed file refuses the whole export before anything is written, naming every such file (as the
   Virtual Villagers Fun Patcher's release), and so does a missing or unreadable manifest.
+  The patcher's own windows show the game's words in the chosen language where they draw the game's screen: the
+  Upscaling tab's preview of the Details screen (`vf2_translations.game_text(id, english)`: a `strings/<id>` line by
+  its id, never by its English, under vf2tr_b200.dll's rules; as the Virtual Villagers patcher's `display_text`).
 - **Revive** (`.vf2rviv`, an Optional patch, **off by default**, ticked by Owner's Defaults and Select All, as the
   Virtual Villagers patcher's Revive Buried/Disappeared Villagers (owner 2026-12-08: "use the same defaults as vv";
   on by default until then); new after B209, **needs the
@@ -1264,13 +1270,43 @@ release bundle, like almost everything else)
   (`tests/test_b200_red_ball.py`).
 - **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
   B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
-  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5; grown-ups min 18)**
+  for $50,000 (a grown-up, 18 or older or with a career or a baby on the way, is never made younger than 18), **Grant
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
-  Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
+  Original Looks; VV's **Head by hair color** buttons, Black, Brown, Red / Ginger, Blonde and Other, pick a head
+  with that hair), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
   time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
-  (the store)**, the game's own page as before. Each row asks first and is paid
+  (the store)**, the game's own page as before. The first four rows have VV's picture beside them and VV's checkmark
+  badge, which VV shows only on an owned doubler, so it stays hidden here: the icons are VV's own, byte for byte
+  (`runtime/native/b200upgrades/origins`, built in by `b200upgrades.rc`; `data/origins_icons_source.json`). Under
+  "For the whole family:" (the owner, 2026-12-13: VV's Tech screen rows) come **Grant Running to All Family Members**
+  ($1,000,000: VV2's ApplyVV2RunningToAll, every living family member's Running dislike removed and the like given
+  where a like place is free) and **All Family Members are Exactly 18** ($1,000,000: VV2's ApplyVV2AgeToAll), paid
+  once and only when someone changed, with VV2's result words, and **Change Appearance for All** ($450,000: VV2's
+  dialog 214 without its masks: for men and for women a Body and a Head cycler, each with "No change" first, and a
+  Head look row (Leave as is / Auto / Young / Old / Random); the family-wide Heads (Off / Random / All Black / Brown /
+  Red / Ginger / Blonde / Other Hair, by Change Appearance's hair groups) and Bodies (Off / Random); the Skin tone list;
+  Undo changes and Reset to original. VV's price question first; OK plans every living family member's look, warns
+  once about head genetics and pays once, only when someone's head, body or head look changed; a skin tone alone is
+  free. It writes only through the looks writers Change Appearance uses (the record with Original Looks' patcher
+  change, the Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file), no file of its own; one
+  Family History record for each family member changed and one for the purchase). Below them come the
+  **Money Doubler** and the **Food Doubler** ($500,000 each; the owner, 2026-12-13: VV's Tech and Food Point Doublers,
+  with VV's pictures 104 and 105, VV's words and VV's checkmark while owned). The Money Doubler doubles every salary
+  payment (the hourly salary and the pay for a job done, a career event's too, after the 4 Salary Payouts slider); the
+  Food Doubler doubles the food of each grocery bag put in the kitchen and of the School Fund-raiser (before the Food
+  Gained slider). Purchases, cheats, other events, the Food Club and every loss are never doubled. Owned, the row says
+  Remove, which asks first ("Remove Food Doubler? It is not refunded, and you can buy it again later."), as in the
+  Virtual Families 1 patcher. The DLL does the doubling itself, so no new executable is needed: it takes the game's two
+  salary calls and its two food source calls, all or none, and goes on to the routine each one called. A new family or
+  Start Over owns neither (`theGameState::Init`'s reset, the fifth call). What the family owns is kept per save in
+  `Virtual Families 2 Patcher Data\Doublers\Virtual Families 2<N>.ldw.dat` (48 bytes, checksummed, tied to that save;
+  the game's backup save, slot + 20, gets the previous file; a save without a Doubler writes none), read back after
+  each load; Copy, Move, Rename and Delete Player Slot and Back Up / Restore Saves carry it as the other per-save
+  files. A game without that code refuses them ("The Doublers do not work with this version of the game."), and
+  `vf2upgrades.log` beside the DLL says so. Choose Time Skip Amount comes last. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound
@@ -1361,7 +1397,13 @@ release bundle, like almost everything else)
   preview (picture kit v7's `filter_preview.py`, a CPU copy of the shader; numpy is used when present, else a smaller
   plain-Python preview) shows the game's Details screen with one family member (the owner, 2026-12-09: "make the pic
   a screenshot of the details screen with a villager on it! for each individual games"), drawn at run time from the
-  vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Over 20 ms of GPU time per frame it steps
+  vanilla game folder by `vf2_picture_preview.py` (no game art ships; the kit's test picture without a folder). Its
+  words are the game's own lines (the labels, Done, Female and Yes, each by its string id: `vf2_translations.game_lines`,
+  never by its English), drawn in the translation chosen in the Translations window as the game will draw them (UTF-8
+  with the game's fonts and the patcher-made glyphs); a line the game would keep in English (not translated, a
+  mistake, longer than its space) stays English, and the main window's log names the language and each word left in
+  English. Choosing a language in the Translations window redraws the preview in it at once (the window's `on_choice`,
+  the main window's `_translation_chosen`). The sample career, likes, name and numbers stay as they are. Over 20 ms of GPU time per frame it steps
   down to 2x for the session. The game is not DPI aware, so above 100% Windows scaling Windows enlarges the finished
   picture. Its own DLL, `vf2sharp_b200.dll` (`runtime\native\build_b200sharp.bat`; no game address: it proves the
   frame's four SDL calls); `vf2fsmouse_b200.dll` asks it where the picture is. Not yet tested in a running game.
@@ -1604,7 +1646,7 @@ and Behavior Patches does change several stock likelihoods; see
 **Corrected 2026-09-29:** this paragraph used to say "Every optional feature
 is absent when its setting is off", which is untrue of the store rows. As of the audit date above the owner has confirmed
 in play: every added-furniture drop route, the Home Gym's caption variation,
-the Cheat Upgrades (including Same-Sex Marriage and Reroll of Marriage
+the Cheat Upgrades (including Same-Sex Marriage, now Marriage Candidates, and Reroll of Marriage
 Candidates) and the room renovations. The **Picnic Table meal prop** and B196's
 **raised ping-pong frequency** are confirmed in play as well, so of the
 features this audit examined nothing is left awaiting in-game confirmation. `docs/REQUEST_LEDGER.md`
@@ -1700,7 +1742,7 @@ The Dryer lint fire remains a legitimate native random malfunction and requires 
 | Row | Effect |
 | --- | --- |
 | Force Marriage Email | Queues a normal base-game marriage proposal with native candidate rules. |
-| Enable Same-Sex Marriage | Toggle. Enables same-sex marriage candidates. The feature is built into every patched executable; this row (and so Cheat Upgrades) is what turns it on. |
+| Marriage Candidates | Opposite sex (the default), Same sex or Either. Each purchase moves on to the next choice (Opposite sex, then Same sex, then Either, then Opposite sex again), saves the game, shows a message naming the choice and writes a Cheat record ("Marriage candidates: Opposite sex -> Same sex"). With Either, each new candidate is the same sex as the family member or the opposite sex, 50% each, rolled again for every candidate (so again on Reject with Allow Reroll). A same-sex couple from Either has the same private romantic time as any same-sex couple. Each save keeps its own choice. It replaced the Enable Same-Sex Marriage toggle: a save where that was on reads as Same sex. `vf2story_b200.dll` does it (no new executable was needed: `runtime/b200_story_sites.py`); without that DLL the row is the old toggle and Either is read as Same sex. A game whose code it does not know is left as it is, and `vf2story.log` beside the DLL says so. The feature is built into every patched executable; this row (and so Cheat Upgrades) is what turns it on. |
 | Allow Reroll of Marriage Candidates | Toggle. Lets Reject generate a new candidate until Accept is clicked. |
 | Divorce Spouse | One-shot action. **WARNING: permanently removes the spouse from the Family Tree and House.** |
 
@@ -1737,7 +1779,8 @@ holds no game address: the executable hands it `VF2StoryHost`.
 | --- | --- |
 | Story buttons | Revive a Family Member, Pick an Event and Custom Events: each buys that row exactly as the store does (its own price, $0 with Free and Guaranteed Cheats, the price cheats and the Prices slider applied, paid through the store's money call; then the row's own purchase, which gives the money back when nothing happens). Greyed out while the row's setting is off. |
 | Set exact values | One family member at home: age 0 to 100,000,000 years, health 0-100 (0 is how the game marks a death, so it asks Yes / No first: the family member may die, or the game may behave unpredictably), happiness and energy 0-100 (the game's own setters keep them at 1 or more, so 0 asks OK / Cancel first and is written into the field directly; the game raises it again at its next change, and nothing the game does divides by them), Fed 0-99 (hunger 1-100). A blank box keeps the value. |
-| Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default): each upgrade turned off on its own, "Remove X? It is not refunded, and you can buy it again later." (the Brokerage Account's adds that its rate drops to 1%), and once it is gone "X was removed. No refund was issued."; then one question listing every upgrade turned on. It makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
+| Owned Upgrades... | A tick box for every one-time upgrade the family can own: the 10 Home Renovations, the Anti-spam Software, the Rockhound Certificate, the On Call Maid and Gardening Services, the Brokerage Account, Food Club, Health Plan and Lucky Rock (ticked = owned, read when the window opens). Apply asks first (Yes / No, No the default), listing every change and that the Brokerage Account's rate drops to 1% when it is turned off, then makes each change the store's own way through the executable (`VF2StorySetOwned`: a Special Upgrade's own purchase; the store's buy-again removal; given as the game opens an owned one when the save loads, so no builders come) and saves. Turning one on is free. Not listed: the career upgrades (the game has no way to remove one), the mobile renovation styles and Bathroom 2 remodels (a look, not something owned), services and consumables. Needs host version 2 (an older executable greys the button out). |
+| Add children (age 2-13) | The Virtual Families 1 patcher's area, words and refusals: Name (optional), Age 2-13 (5 to start) and four buttons. **Spawn child in house (male / female)**: the couple's own child, made as a birth makes one (the game's twelve-argument `SpawnSpecificPeep` with the parents' names, heads and bodies; one parent in the house stands for both), its skin tone by Skin Tones' baby rule from the parents and its last name by the parents' rule (Family Members Have Last Names). **Spawn outside child in house (male / female)**: an adopted child from outside, as the Little Visitor event's "Adopt" choice makes one (the game's random look and tone, the family's last name, the two achievements' progress). Either way the child goes straight into the Family Tree (Up to 28 Children counts), free, with no event, e-mail or popup, and the Family History log writes an "Arrived" record ("How: Spawn Child" with the parents, or "How: Adopted (Adopt Outside Child)"). Refused, in Virtual Families 1's words: no family yet, no room for another child (six, or 28 with Up to 28 Children), an age outside 2-13, no parent in the house (the couple's child only), the house is full; each refusal is also logged, as a "Purchase refused" record with the button, the age typed and the refusal. A name longer than the game's 24 bytes keeps a short form and the whole name (Render Unicode), else it is cut. `vf2story_b200.dll` does it with the game's own calls (`runtime/native/b200story/story_game.inc`; no new executable was needed); in a game whose code it does not know the area is grayed out and `vf2story.log` says so. |
 | Risks | A grown-up (18 or older, or with a career or a baby on the way) made a child, a child made older than 18 (the game's step at 19, leaving for college with no career, may be skipped), an age past 70 (the game's own old age), past 150 with Older Villager Mortality Curve, or past 3,276 (the Oldest Villager record's limit) asks "Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own risk!" first (OK / Cancel, Cancel the default). |
 
 **Stock Flea Market ownership toggles**
@@ -1761,8 +1804,8 @@ the wrong question, so those rows are answered from live game state instead:
 - The three price multipliers and Reset Price Multiplier. These are mutually
   exclusive, so at most one multiplier ticks, and Reset ticks when none is in
   force.
-- Enable Same-Sex Marriage and Allow Reroll Of Marriage Candidates, both plain
-  toggles.
+- Marriage Candidates (checked while it is Same sex or Either) and Allow Reroll
+  Of Marriage Candidates (a plain toggle).
 - Force Successful Pregnancy, Next Babies Male/Female, and Next Pregnancy
   Singleton/Twins/Triplets, read from the armed-cheat mask.
 - Anti-Spam Software and Rockhound Certificate ownership, read from the game's
@@ -1777,7 +1820,7 @@ the locks, and buying a different multiplier still switches to it.
 Unlock Everything In The Store is saved with the village and re-applied when
 the save is loaded; it used to reset silently on every relaunch. Cheat state
 saved with a village -- the store unlock, the armed pregnancy rows, and the
-Same-Sex Marriage and Reroll toggles -- is acted on only by an executable built
+Marriage Candidates choice and the Reroll toggle -- is acted on only by an executable built
 with Cheat Upgrades. An executable without them keeps the base-game store locks,
 pregnancies, marriage candidates and Reject button, and the saved state comes
 back when you return to a Cheat Upgrades executable. A same-sex marriage that

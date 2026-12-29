@@ -250,12 +250,20 @@ for everything"), one record per action and none when nothing changed:
 
 - **Cheat Upgrades** (the executable's VF2ApplyVisibleSpecialUpgrade, through `B200History_Cheat`): a `Cheat <n>`
   record per store row clicked: the row's name, the family member it acted on (Add Running Like) and the value it
-  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned", the bars of
-  everyone at home whose bar changed). Divorce Spouse writes the `Divorce` record above instead. **Set Age to 18**
+  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned",
+  "Marriage candidates: Opposite sex -> Same sex", the bars of everyone at home whose bar changed). Divorce Spouse
+  writes the `Divorce` record above instead. **Set Age to 18**
   writes a Values record (`B200History_Values`: age, health, happiness, energy, fed, before and after), as the Story
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
-  Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+  Account takes to be owned. The Story page's **Add children** writes Virtual Families 1's `Arrived <n>` record for
+  each child it puts in the house (vf2story_b200.dll, through `B200History_Arrived`): `How: Spawn
+  Child` with `Parents:` (each `Father` or `Mother` by their own sex, with `Head` and `Body`; one parent in the house
+  is listed once), or `How: Adopted (Adopt Outside Child)` with no parents. A refused Add children button writes a
+  `Purchase refused <n>` record (vf2story_b200.dll, through `B200History_Purchase`): `Item:` the button's English name,
+  `Age typed:` the Age box as typed (`(blank)` when empty), `Price: $0`, `Charged: nothing` and `Reason:` the refusal
+  in English, the one the page said. With no family loaded there is no log to write ("There is no family yet." is
+  only said). Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
 - **Change Sex and Gender Presentation** and **Original Looks** (vf2gender_b200.dll, vf2origlook_b200.dll) add an
   `Appearance changed <n>` record, the Virtual Villagers patcher's: `Name`, `Old head`, `Old body`, `New head`,
   `New body`, `Old sex`, `New sex`, then -- when the gender presentation changed -- Virtual Villagers'
@@ -418,7 +426,7 @@ stands.
   age is below theirs at the marriage is a namesake child's. A short form in an older log is read as its whole name.
 
 Same-sex marriages: Virtual Families 2 has none, but the patcher's **Allow Same-Sex Marriage** (the Cheat
-Upgrades row Enable Same-Sex Marriage) marries a same-sex couple through the same accepted-marriage call of
+Upgrades row Marriage Candidates, at Same sex or Either) marries a same-sex couple through the same accepted call of
 `CFamilyTree::UpdateParents` (its only caller in every matrix variant, B200 to B203, the all-enabled one
 included). Every record names each person with their own sex; there is no husband or wife word. Emulated:
 two women marry, divorce and one remarries.

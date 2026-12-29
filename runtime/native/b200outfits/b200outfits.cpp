@@ -3,7 +3,8 @@
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
 // Full Names on the Details Screen's vf2details_b200.dll (the same way), the e-mail hint's vf2mailhint_b200.dll,
 // Sharp Full Screen Picture (AI 4K Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable
-// Item Slots' vf2slots_b200.dll when the patcher put them beside this one.
+// Item Slots' vf2slots_b200.dll when the patcher put them beside this one. patch_fixes.inc has three fixes in the
+// patcher's own code of the executable, installed by themselves.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -1080,6 +1081,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_SetPlacePicture(int pl
 }
 
 // Called once by the executable's loader, before the game loop starts.
+#include "patch_fixes.inc"        // a full tray, drops on added furniture, full spas and interrupted preparers
+
 extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     static bool started = false;
     if (started) return;
@@ -1128,6 +1131,7 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     StartFixCompanion(L"vf2custom_b200.dll", "B200Custom_Startup");
     // Custom Stuff: Your Own Likes and Dislikes: the same.
     StartFixCompanion(L"vf2likes_b200.dll", "B200Likes_Startup");
+    InstallPatchFixes();                 // after Scrollable Item Slots, whose tray it asks
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

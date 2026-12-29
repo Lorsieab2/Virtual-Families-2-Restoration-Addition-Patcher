@@ -35,6 +35,7 @@ KINDS = {
     "Skin Tones": ".dat",        # b200skin.cpp SidecarPath
     "Item Slots": ".dat",        # b200slots.cpp SidecarPath
     "Furniture Layers": ".dat",  # b200layers.cpp SidecarPath
+    "Doublers": ".dat",          # b200upgrades.cpp, the Money and Food Doublers
     "Revive": ".dat",            # b200revive.cpp Paths
     "Time Skip": ".dat",         # b200time_time.inc SkipFilePath
     "Names": ".txt",             # b200names.inc NamesPath (b200history.cpp NamesPath reads it)

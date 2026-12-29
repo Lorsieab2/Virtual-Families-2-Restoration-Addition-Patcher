@@ -726,10 +726,15 @@ class Emu:
         self.seam_live(self.a(link_va), fn)
 
     def seam_live(self, addr: int, fn):
-        """The same, at a live address (the DLL's own code, or a rebased game address)."""
+        """The same, at a live address (the DLL's own code, or a rebased game address). A second seam there takes the
+        first one's place (two hooks would both return)."""
+        seams = self.__dict__.setdefault("live_seams", {})
+        seams[addr], known = fn, addr in seams
+        if known:
+            return
 
         def cb(uc, address, size, user):
-            eax, pop = fn(self)
+            eax, pop = seams[addr](self)
             self._return_from_seam(eax, pop)
         self.uc.hook_add(UC_HOOK_CODE, cb, begin=addr, end=addr)
 

@@ -123,6 +123,11 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
      Each one unticked asks "Remove X? It is not refunded, and you can buy
      it again later." (No is the default), then says "X was removed. No
      refund was issued."
+     Its Add children (age 2-13) area puts a child straight into the
+     house and the Family Tree, free, with no event or popup: Spawn child
+     in house (male or female) is the couple's own child, with their look
+     and skin tone; Spawn outside child in house (male or female) is an
+     adopted child from outside. The name is optional; the age starts at 5.
    - Free and Guaranteed Cheats: unlocks exactly the Force Successful
      Pregnancy row, the $0 Anti-Spam Software Ownership and Rockhound
      Certificate Ownership rows (on the Special Upgrades page, with Cheat
@@ -201,7 +206,10 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    translation does not have, or that does not fit the space the game keeps for
    it, stays in English. French, German, Spanish and the other Latin-1
    languages need no other setting; Turkish, Polish, Russian, Japanese and
-   Chinese also need a Unicode text setting above.
+   Chinese also need a Unicode text setting above. The Upscaling tab's preview
+   of the Details screen shows its words (the labels, Done, Female and Yes) in
+   the chosen language too, as the game will show them, from the moment you
+   choose it.
 
    Pick an Event (on by default): adds Pick an Event to the store's Special
    Upgrades ($2,000, or free with Free and Guaranteed Cheats). Buying it opens
@@ -359,22 +367,39 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    Details screen's Upgrade Me! button opens the Villager Upgrades window for
    the family member shown, as in the Virtual Villagers patcher: Grant Youth
    (35 years younger, never under 5), Grant Running, Set Age to 18 and Change
-   Appearance. Each asks first and is paid only when OK changes something;
+   Appearance, each with the Virtual Villagers picture beside it. Each asks
+   first and is paid only when OK changes something;
    after each row the window opens again, and the last row opens the game's
-   own Upgrade Me! page. Change Appearance shows the head and body in the
-   person's skin tone (with Skin Tones on), and its head look can be Auto
-   (old from 45), Young, Old or Random for each person: only the pictures
-   change, never the age. It also has Random head, Random body, Undo
-   changes, Reset to original, the skin tone and, with Change Sex and Gender
-   Presentation, Gender presentation and Change sex... (all free). Change
-   sex asks Yes / No first and is done at once, not by OK or Cancel; Reset
-   to original asks the same before it changes the sex back. The prices
-   start at Virtual Villagers' ($50,000, $40,000, $50,000 and $5,000),
-   follow the Prices slider and the price cheats as the store does, and are
-   free with Free and Guaranteed Cheats. Every change goes to the Family
-   History log. It uses two small DLLs in the same folder
-   (vf2upgrades_b200.dll, vf2headlook_b200.dll) and is not yet tested in a
-   running game.
+   own Upgrade Me! page. For the whole family, Grant Running to All Family
+   Members and All Family Members are Exactly 18 ($1,000,000 each) change
+   every living family member, paid once and only if someone changed.
+   The Money Doubler doubles every salary payment and the Food Doubler the
+   food of each grocery bag and of the School Fund-raiser ($500,000 each,
+   with the Virtual Villagers pictures and the checkmark while owned);
+   owned, the row says Remove, which asks first and gives no refund. They
+   are kept in a small file
+   beside each save, which Copy, Move and Delete Player Slot and the backups
+   carry; a new family or Start Over owns neither.
+   Change Appearance for All ($450,000) picks a head and an outfit for the
+   men and for the women, or every head by hair color or at random, random
+   outfits, the head look and the skin tone, for every living family
+   member at once; it is paid once, only if someone's head, outfit or head
+   look changed (a skin tone alone is free).
+   Grant Youth never makes a grown-up (18 or older, a
+   career or a baby on the way) younger than 18. Change Appearance shows the
+   head and body in the person's skin tone (with Skin Tones on), and its head
+   look can be Auto (old from 45), Young, Old or Random for each person: only
+   the pictures change, never the age. It also has Random head, Random body,
+   Head by hair color (Black, Brown, Red / Ginger, Blonde or Other: a head
+   with that hair, as in Virtual Villagers), Undo changes, Reset to original, the skin tone and, with Change Sex and
+   Gender Presentation, Gender presentation and Change sex... (all free).
+   Change sex asks Yes / No first and is done at once, not by OK or Cancel;
+   Reset to original asks the same before it changes the sex back. The prices
+   start at Virtual Villagers' ($50,000, $40,000, $50,000 and $5,000), follow
+   the Prices slider and the price cheats as the store does, and are free with
+   Free and Guaranteed Cheats. Every change goes to the Family History log. It
+   uses two small DLLs in the same folder (vf2upgrades_b200.dll,
+   vf2headlook_b200.dll) and is not yet tested in a running game.
 
    Sharp Full Screen Picture (AI 4K Filter) (off by default; Owner's Defaults
    and Select All tick it) draws the game's picture sharp at your screen's
@@ -396,7 +421,8 @@ https://github.com/Lorsieab2/Virtual-Families-2-Restoration-Addition-Patcher/
    look); 0 to 100 in steps of 5, 50 by default and in Owner's Defaults. A
    live preview under those settings shows the game's Details screen with a
    family member (drawn from your vanilla game folder; a test picture without
-   one) as it will look on your screen. On
+   one) as it will look on your screen, its words in the language chosen in
+   Translations (else English). On
    slow graphics it
    switches to a lighter version by itself; if the graphics card cannot run it
    at all, the game draws as before. With Windows display scaling above 100%,

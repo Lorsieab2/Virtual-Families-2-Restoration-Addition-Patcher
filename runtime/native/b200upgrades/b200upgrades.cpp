@@ -10,15 +10,33 @@
 //
 // The Details screen's Upgrade Me! button (theVillagerScene::HandleMouse, b200upgrades_sites.h) plays its sound and
 // then opens this DLL's Upgrades window for the family member shown. Its rows:
-//   Grant Youth (-35 years, min age 5)   $50,000   35 years younger, never under 5 (VV's rule)
+//   Grant Youth (-35 years, min age 5;   $50,000   35 years younger, never under 5 (VV's rule); a grown-up never under
+//     grown-ups min 18)                            18 (Virtual Families 1's; the owner, 2026-12-13)
 //   Grant Running                        $40,000   "running" (like 1Dh) added to the Likes, a Running dislike removed
 //   Set Age to 18                        $50,000   the age exactly 18 (360 age units, as the game's own row writes it)
 //   Change Appearance                    $5,000    the chooser: head and body with live pictures (the game's own),
 //                                                  gender presentation and skin tone (free); Change sex asks Yes / No
 //                                                  and is done at once (free), as VV's and Virtual Families 1's
 //   Upgrade Me! (the store)              the game's own Upgrade Me! page, exactly as before
-// The price is paid only when the player says OK and something changes, the way the store pays
-// (CScrollingStoreScene::HandlePurchaseItem's money call). Every change goes to the Family History log.
+// and for the whole family (the owner, 2026-12-13: VV's Tech screen rows "Grant Running to All" and "Everyone Exactly
+// 18", $1,000,000 each; Virtual Families 2 has no Tech screen, so they are here, with Choose Time Skip Amount):
+//   Grant Running to All Family Members  $1,000,000  VV2's ApplyVV2RunningToAll (vv2_origins_icons.c:540-593)
+//   All Family Members are Exactly 18    $1,000,000  VV2's ApplyVV2AgeToAll (vv2_origins_icons.c:632-677)
+//   Choose Time Skip Amount              Time Controls' own purchase (vf2time_b200.dll)
+//   Money Doubler                        $500,000   VV's Tech Point Doubler, in money: every salary payment and the pay
+//                                                   for each job done doubled
+//   Food Doubler                         $500,000   VV's Food Point Doubler: the food of every grocery bag doubled
+// The two Doublers (the owner, 2026-12-13) are owned by the family, kept per save in a file beside it (the Scrollable
+// Item Slots file's rules: "the Doublers file" below). An owned one's button reads Remove, which asks first and gives no
+// refund (Virtual Families 1's words). This DLL does the doubling: it retargets the game's two salary payments and its
+// two food sources (UP_PIN_PAY_UPKEEP and the next three) to handlers that double the amount while the Doubler is owned
+// and then call what the game called; theGameState::Init (a new family, Start Over) clears both.
+// Each row has VV's picture beside it and VV's checkmark badge on the picture (the owner, 2026-12-13): the Virtual
+// Villagers patcher's own icons (assets/origins), byte for byte in b200upgrades/origins (b200upgrades.rc;
+// data/origins_icons_source.json), the same picture per row as VV2's dialog 212 (vv2_origins_icons.rc:152-176: Grant
+// Youth, Set Age to 18 and Change Appearance 106, Grant Running 108; the badge 109 on the first three rows). VV shows
+// the badge only on an owned Tech or Food Point Doubler, never on a Villager Upgrades row
+// (vv2_origins_icons.c:341-350), so here it is hidden.
 //
 // The family member's age is the only thing that sets their life stage in Virtual Families 2 (every draw reads it:
 // smaller below 14, the old head from 45), so writing the age moves the stage, as the game's own Set Age to 18 row does.
@@ -34,6 +52,7 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+#include <limits.h>
 // Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
 // Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
 // scroll_both_attach at WM_INITDIALOG.
@@ -45,6 +64,7 @@
 #pragma warning(pop)
 #include "b200upgrades_sites.h"
 #include "../shared/person_changes.h"
+#include "../common/save_layout.h"   // where the Doublers file is read and written; long paths
 #include "../b200looks/b200looks_sites.h"
 
 #pragma comment(lib, "user32.lib")
@@ -60,8 +80,38 @@ struct UpStatus {
     unsigned installed;     // the Upgrade Me! call retargeted
     unsigned opened;        // times the Upgrades window opened
     unsigned bought;        // rows that changed something
+    unsigned doublers;      // 1: the payments and the new family's reset are hooked (the Doublers can be bought)
+    unsigned chained;       // 1: theGameState's Load and Save are chained (the Doublers file is read and written)
+    unsigned lastLoad;      // the Doublers file at the last load: 0 none, 1 this save's, 2 the backup's, 4 no file,
+                            // 5 a damaged or foreign file moved aside, 6 file shut (in use), 7 one that could not be moved
+    unsigned lastSave;      // 0 none, 1 written, 2 nothing owned (no file), 3 the write failed, 4 a file was shut or
+                            // could not be moved aside: nothing written
 };
-extern "C" __declspec(dllexport) volatile UpStatus B200Upgrades_Status = { UP_STATUS_MAGIC, 1u, 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) volatile UpStatus B200Upgrades_Status = { UP_STATUS_MAGIC, 1u, 0, 0, 0, 0, 0, 0, 0, 0 };
+
+// ---------------------------------------------------------------- vf2upgrades.log, beside the DLL: only what went wrong
+static void Log(const char *line, const char *detail = 0) {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(gModule, path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    while (n && path[n - 1] != L'\\') --n;
+    static const wchar_t name[] = L"vf2upgrades.log";
+    if (!n || n + sizeof(name) / sizeof(name[0]) > MAX_PATH) return;
+    lstrcpyW(path + n, name);
+    static bool started;
+    HANDLE h = CreateFileW(path, started ? FILE_APPEND_DATA : GENERIC_WRITE, FILE_SHARE_READ, 0,
+                           started ? OPEN_ALWAYS : CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    started = true;
+    DWORD written = 0;
+    WriteFile(h, line, (DWORD)lstrlenA(line), &written, 0);
+    if (detail) {
+        WriteFile(h, ": ", 2, &written, 0);
+        WriteFile(h, detail, (DWORD)lstrlenA(detail), &written, 0);
+    }
+    WriteFile(h, "\r\n", 2, &written, 0);
+    CloseHandle(h);
+}
 
 // ---------------------------------------------------------------- the game in the live image
 static unsigned gUpPin[UP_PIN_COUNT];
@@ -77,6 +127,11 @@ static unsigned gPlay, gStoreResume, gClickTail;         // CSound::Play; Handle
 typedef int (__cdecl *PriceFn)(int price);
 static PriceFn gPriceMultiplier;                         // VF2ApplyPriceMultiplier (from CalcPrice's stub)
 static bool gFreeCheats;
+static unsigned gGsVtable;                               // theGameState's vtable (gs_ctor +3Ah)
+// The Money Doubler and the Food Doubler: this DLL's own four words (UP_DOUBLERS_BITS_WORD: the bits owned) once the
+// five hooks are in, or 0: a run they need was not found (the two rows then refuse, and say why).
+static volatile unsigned *gDoublers;
+static volatile unsigned gDoublerWords[4];
 
 // Free and Guaranteed Cheats: the running executable's own 1-byte ".vf2free" section holds 1 (Time Controls' test).
 // No such section, an empty one, or any other byte: not free.
@@ -182,6 +237,12 @@ static bool Resolve() {
     gClickTail = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_CLICK_TAIL;
     gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);
     gFreeCheats = FreeAndGuaranteedCheats();
+    // theGameState: its vtable, and the constructor's Load(0) is the pinned Load (the Doublers file's two hooks)
+    const unsigned ctor = gUpPin[UP_PIN_GS_CTOR];
+    gGsVtable = *(const unsigned *)(ctor + UP_GS_VTABLE_FIELD);
+    if (*(const unsigned char *)(ctor + UP_GS_CTOR_LOAD_CALL) != 0xE8
+        || ctor + UP_GS_CTOR_LOAD_CALL + 5 + *(const unsigned *)(ctor + UP_GS_CTOR_LOAD_CALL + 1) != gUpPin[UP_PIN_GS_LOAD]
+        || !InExe(gGsVtable)) return false;
     return gTreeBase && gManagerBase;
 }
 
@@ -464,36 +525,26 @@ static bool ConfirmBuy(HWND owner, int row) {
     return Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK;
 }
 
-// The owner's own "do this at your own risk" words (Story / Cheat Upgrades' StoryRisk): OK / Cancel, Cancel the default.
-static bool AtOwnRisk(HWND owner, const wchar_t *risk) {
-    wchar_t text[1536];
-    const wchar_t *args[2] = { risk, TRW(L"Recommended to make a backup of the save. May cause issues with gameplay. "
-                                         L"Continue at your own risk!") };
-    FormatW(text, 1536, L"%s\n\n%s", args, 2);
-    return Box(owner, text, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
-}
-
-// The age a row gives (the rules, pure): Grant Youth 35 years younger but never under 5 (and never older: someone
-// already 5 or younger is "already full of youth"); Set Age to 18 exactly 18. -1: no change is needed.
-static int NewAge(int row, int ageUnits) {
+// The age a row gives (the rules, pure): Grant Youth 35 years younger but never under the floor, 5 years for a child
+// and 18 for a grown-up (the owner, 2026-12-13, as Virtual Families 1's DuYouthTarget: the game never makes a grown-up
+// young again), and never older: someone already at the floor or under it is "already full of youth"; Set Age to 18
+// exactly 18. -1: no change is needed.
+static int NewAge(int row, int ageUnits, bool grown) {
     if (row == ROW_YOUTH) {
-        if (ageUnits <= UP_YOUTH_FLOOR_UNITS) return -1;
+        const int lowest = grown ? UP_GROWN_UP_UNITS : UP_YOUTH_FLOOR_UNITS;
+        if (ageUnits <= lowest) return -1;
         int younger = ageUnits - UP_YOUTH_UNITS;
-        return younger < UP_YOUTH_FLOOR_UNITS ? UP_YOUTH_FLOOR_UNITS : younger;
+        return younger < lowest ? lowest : younger;
     }
     return ageUnits == UP_AGE_18_UNITS ? -1 : UP_AGE_18_UNITS;
 }
 
-static int BuyAge(HWND owner, int slot, int row) {
+static int BuyAge(int slot, int row) {
     unsigned char *v = Villager(slot);
     const int age = I32(v, UP_VILLAGER_AGE);
     if (age < 0) return RES_BAD_RECORD;
-    const int want = NewAge(row, age);
+    const int want = NewAge(row, age, PersonGrown(v));
     if (want < 0) return RES_NO_CHANGE;
-    if (PersonGrown(v) && want < UP_GROWN_UP_UNITS
-        && !AtOwnRisk(owner, TRW(L"They are a grown-up (18 or older, or with a career or a baby on the way). The game "
-                                 L"never makes a grown-up young again, so a child with a career or a pregnancy is "
-                                 L"something the game itself never has."))) return RES_CANCELLED;
     const int price = RowPrice(row);
     if (Balance() < (double)price) return RES_INSUFFICIENT;
     int before[5], after[5];
@@ -544,6 +595,184 @@ static int BuyRunning(int slot) {
     return disliked ? RES_DISLIKE_ONLY : RES_NO_SLOT;
 }
 
+// ---------------------------------------------------------------- the whole family's rows
+// VV2's Tech screen rows "Grant Running to All Villagers" and "All Villagers are Exactly 18", for every living member of
+// the household (VV's vv2_record_eligible: in the game, health above 0; here Living):
+//   * Running: a Running dislike is always removed; then the like goes into the first free like place, unless they
+//     like running already or their three like places are full (VV2: "already have 3 likes").
+//   * Age: exactly 18 (360 age units), written as Set Age to 18 writes it (the game takes every life stage from it).
+// A record whose likes or age do not look right is left untouched (as the single rows). Paid once, only on OK and only
+// when it changes someone (VV2 charges when its pass returns 1: a dislike removed counts); VV2's result words, in family
+// members and money. Every family member changed has their own Family History record (as the single rows: "Values
+// changed" or "Cheat", how: the row), and the purchase one more (a "Cheat" record: the price, the money, how many).
+enum { ROW_RUNNING_ALL = 1010, ROW_AGE18_ALL = 1011 };
+struct AllCounts { int changed, dislikes, already, full, members; };   // VV2's four counts (a, b, c, d); members changed
+
+static const wchar_t *AllName(int row) {
+    return row == ROW_AGE18_ALL ? TRW(L"All Family Members are Exactly 18") : TRW(L"Grant Running to All Family Members");
+}
+static const wchar_t *AllLogName(int row) {
+    return row == ROW_AGE18_ALL ? LogLine(L"All Family Members are Exactly 18") : LogLine(L"Grant Running to All Family Members");
+}
+static int AllPrice(int) { return Priced(UP_COST_ALL); }
+// Change Appearance for All (its window is after the Change Appearance chooser's): VV2's Tech screen row, $450,000.
+enum { ROW_APPEARANCE_ALL = 1014 };
+static const wchar_t *AllAppearanceName() { return TRW(L"Change Appearance for All"); }
+static int AllAppearancePrice() { return Priced(UP_COST_APPEARANCE_ALL); }
+static bool AllChanges(const AllCounts &n) { return n.changed > 0 || n.dislikes > 0; }
+
+// One pass over the household (VV2's loop): what the row would change (apply false), or the change (apply true: each
+// family member changed logged).
+static AllCounts AllPass(int row, bool apply) {
+    AllCounts n = { 0, 0, 0, 0, 0 };
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS; ++slot) {
+        unsigned char *v = Villager(slot);
+        if (!Living(v)) continue;
+        if (row == ROW_AGE18_ALL) {
+            const int age = I32(v, UP_VILLAGER_AGE);
+            if (age < 0) continue;                                   // a record that does not look right
+            if (age == UP_AGE_18_UNITS) { ++n.already; continue; }
+            ++n.changed;
+            ++n.members;
+            if (!apply) continue;
+            int before[5], after[5];
+            PersonValues(v, before);
+            *P32(v, UP_VILLAGER_AGE) = UP_AGE_18_UNITS;
+            PersonValues(v, after);
+            if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
+                values(slot, LogLine(L"All Family Members are Exactly 18 (Upgrades)"), before, after);
+            continue;
+        }
+        int *likes = P32(v, UP_VILLAGER_LIKES), *dislikes = P32(v, UP_VILLAGER_DISLIKES);
+        if (!LikesValid(likes) || !LikesValid(dislikes)) continue;   // a record that does not look right
+        int has = 0, freePlace = -1, disliked = 0;
+        for (int i = 0; i < 3; ++i) {
+            if (likes[i] == UP_RUNNING_LIKE) has = 1;
+            if (likes[i] == -1 && freePlace < 0) freePlace = i;
+            if (dislikes[i] == UP_RUNNING_LIKE) disliked = 1;
+        }
+        const bool add = !has && freePlace >= 0;
+        if (disliked) ++n.dislikes;                                  // always, even when the like cannot be added (VV2)
+        if (has) ++n.already;
+        else if (!add) ++n.full;
+        else ++n.changed;
+        if (add || disliked) ++n.members;
+        if (!apply || !(add || disliked)) continue;
+        for (int i = 0; i < 3; ++i)
+            if (dislikes[i] == UP_RUNNING_LIKE) dislikes[i] = -1;
+        if (add) likes[freePlace] = UP_RUNNING_LIKE;
+        wchar_t detail[128];
+        detail[0] = 0;
+        if (add) lstrcatW(detail, LogLine(L"Likes Running: no -> yes"));
+        if (disliked) lstrcatW(detail, LogLine(add ? L"\nRunning dislike removed" : L"Running dislike removed"));
+        if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat"))
+            cheat(slot, LogLine(L"Grant Running to All Family Members (Upgrades)"), detail);
+    }
+    return n;
+}
+
+// "family member" or "family members", for VV2's "%u %s" (vv2_villager_word).
+static void Members(wchar_t *out, int n) {
+    wchar_t count[16];
+    PutInt(count, n);
+    const wchar_t *args[1] = { count };
+    FormatW(out, 64, n == 1 ? TRW(L"%s family member") : TRW(L"%s family members"), args, 1);
+}
+static void AllLine(wchar_t *text, int cap, const wchar_t *format, int n) {
+    wchar_t who[64], line[200];
+    Members(who, n);
+    const wchar_t *arg = who;
+    FormatW(line, 200, format, &arg, 1);
+    if (text[0]) lstrcatW(text, L"\r\n\r\n");
+    if (lstrlenW(text) + lstrlenW(line) < cap) lstrcatW(text, line);
+}
+
+// VV2's result words (ShowVV2UpgradeResult, vv2_origins_icons.c:1017-1046 and 1069-1083), in family members and money.
+static void ShowAllResult(HWND owner, int row, int result, const AllCounts &n) {
+    wchar_t text[800];
+    text[0] = 0;
+    if (result == RES_INSUFFICIENT) {
+        lstrcpynW(text, TRW(L"Not enough money."), 800);
+    } else if (result != RES_SUCCESS) {
+        lstrcpynW(text, row == ROW_AGE18_ALL ? TRW(L"Everyone is already exactly 18. No money has been deducted.")
+                        : TRW(L"Everyone already likes running, or has full Likes slots. No money has been deducted."), 800);
+    } else if (row == ROW_AGE18_ALL) {
+        AllLine(text, 800, TRW(L"Set %s to Age 18."), n.changed);
+        AllLine(text, 800, TRW(L"Skipped %s: already exactly 18."), n.already);
+    } else {
+        AllLine(text, 800, TRW(L"Granted Running to %s."), n.changed);
+        AllLine(text, 800, TRW(L"Removed a Running dislike from %s."), n.dislikes);
+        AllLine(text, 800, TRW(L"Skipped %s: already like Running."), n.already);
+        AllLine(text, 800, TRW(L"Skipped %s: already have 3 likes."), n.full);
+    }
+    Box(owner, text, MB_OK | MB_ICONINFORMATION);
+}
+
+static void LogAllNotBought(int what, int row, const char *how) {
+    HistPurchaseFn logged = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase");
+    if (!logged) return;
+    logged(what, row == ROW_AGE18_ALL ? LogLine("All Family Members are Exactly 18")
+                                      : LogLine("Grant Running to All Family Members"), 0, -1, 0, AllPrice(row), 0, how);
+}
+
+// A whole-family row, from start to finish (the single rows' order: nothing to change says so without asking; then
+// VV's price question, the money, the change, one charge, VV2's result). Returns the result shown.
+static int BuyAll(HWND owner, int row) {
+    AllCounts n = AllPass(row, false);
+    if (!AllChanges(n)) {
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("no family member to change"));
+        ShowAllResult(owner, row, RES_NO_CHANGE, n);
+        return RES_NO_CHANGE;
+    }
+    const int price = AllPrice(row);
+    wchar_t dollars[32], text[512];
+    PutDollars(dollars, price);
+    const wchar_t *args[2] = { AllName(row), dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) {
+        LogAllNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the price question"));
+        return RES_CANCELLED;
+    }
+    if (Balance() < (double)price) {
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("not enough money"));
+        ShowAllResult(owner, row, RES_INSUFFICIENT, n);
+        return RES_INSUFFICIENT;
+    }
+    if (!AllChanges(AllPass(row, false))) {            // asked again after the question: nothing written unchecked
+        LogAllNotBought(PURCHASE_REFUSED, row, LogLine("after OK it had nothing left to change"));
+        ShowAllResult(owner, row, RES_NO_CHANGE, n);
+        return RES_NO_CHANGE;
+    }
+    const double before = Balance();
+    Pay(price);
+    n = AllPass(row, true);
+    ++B200Upgrades_Status.bought;
+    if (HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat")) {
+        wchar_t detail[400], line[160], a[32], b[32], c[16];
+        PutDollars(a, (long long)before);
+        PutDollars(b, (long long)Balance());
+        PaidLine(detail, 400, price);
+        PutInt(c, n.members);
+        const wchar_t *count = c;
+        FormatW(line, 160, LogLine(L"\nFamily members changed: %s"), &count, 1);
+        lstrcatW(detail, line);
+        if (row == ROW_RUNNING_ALL) {
+            wchar_t g[16], d[16];
+            PutInt(g, n.changed);
+            PutInt(d, n.dislikes);
+            const wchar_t *gd[2] = { g, d };
+            FormatW(line, 160, LogLine(L"\nRunning granted: %s\nRunning dislikes removed: %s"), gd, 2);
+            lstrcatW(detail, line);
+        }
+        const wchar_t *ab[2] = { a, b };
+        FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+        lstrcatW(detail, line);
+        cheat(-1, AllLogName(row), detail);
+    }
+    ShowAllResult(owner, row, RES_SUCCESS, n);
+    return RES_SUCCESS;
+}
+
 // One row bought (after the window closed): the question, then the row. The result is shown.
 static int BuyRow(HWND owner, int slot, int row) {
     if (!Living(Villager(slot))) {
@@ -560,13 +789,502 @@ static int BuyRow(HWND owner, int slot, int row) {
         ShowResult(owner, row, RES_INVALID);
         return RES_INVALID;
     }
-    int result = row == ROW_RUNNING ? BuyRunning(slot) : BuyAge(owner, slot, row);
+    int result = row == ROW_RUNNING ? BuyRunning(slot) : BuyAge(slot, row);
     if (result == RES_SUCCESS) ++B200Upgrades_Status.bought;
-    else if (result == RES_CANCELLED)
-        LogNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the at-your-own-risk warning"));
     else if (const char *how = NotBoughtHow(row, result)) LogNotBought(PURCHASE_REFUSED, row, how);
     ShowResult(owner, row, result);
     return result;
+}
+
+// ---------------------------------------------------------------- the Money Doubler and the Food Doubler
+// The owner (2026-12-13): the Virtual Villagers patcher's Tech Point Doubler and Food Point Doubler, in money, $500,000
+// each (VV2's 500,000 tech points), with VV's words and behavior (vv2_origins_icons.c ShowVV2UpgradeResult and its Tech
+// menu): not owned, VV's price question, then "Not enough money." or the purchase and "<row> completed."; owned, the
+// button reads Remove, which asks first and gives no refund ("<row> was removed. No refund was issued."), as Virtual
+// Families 1. VV's scope (the owner, 2026-11-17): money only from work (the salary and each job's pay, a career event's
+// too, which is a salary), food only from a food source (a grocery bag, the School Fund-raiser): purchases, cheats, the
+// Food Club and other events are never doubled. The family owns them: kept per save in the Doublers file below; Family
+// History records each purchase and removal ("Money Doubler: off -> on").
+enum { ROW_MONEY_DOUBLER = 1012, ROW_FOOD_DOUBLER = 1013 };
+static unsigned DoublerBit(int row) { return row == ROW_FOOD_DOUBLER ? UP_DOUBLER_FOOD_BIT : UP_DOUBLER_MONEY_BIT; }
+static unsigned DoublerBits() { return gDoublers ? gDoublers[UP_DOUBLERS_BITS_WORD] : 0u; }
+static bool DoublerOwned(int row) { return (DoublerBits() & DoublerBit(row)) != 0; }
+static void SetDoublerBits(unsigned bits) {
+    if (gDoublers) gDoublers[UP_DOUBLERS_BITS_WORD] = bits & (UP_DOUBLER_MONEY_BIT | UP_DOUBLER_FOOD_BIT);
+}
+static const wchar_t *DoublerName(int row) {
+    return row == ROW_FOOD_DOUBLER ? TRW(L"Food Doubler") : TRW(L"Money Doubler");
+}
+static const wchar_t *DoublerLogName(int row) {
+    return row == ROW_FOOD_DOUBLER ? LogLine(L"Food Doubler") : LogLine(L"Money Doubler");
+}
+static int DoublerPrice(int) { return Priced(UP_COST_DOUBLER); }
+
+// ---- the doubling: a payment, never a loss
+static float DoubledPay(float amount) { return DoublerOwned(ROW_MONEY_DOUBLER) && amount > 0.0f ? amount * 2.0f : amount; }
+static int DoubledFood(int amount) {
+    if (!DoublerOwned(ROW_FOOD_DOUBLER) || amount <= 0) return amount;
+    return amount > INT_MAX / 2 ? INT_MAX : amount * 2;
+}
+typedef void (__thiscall *PayFn)(void *money, float amount, int earned);
+typedef void (__thiscall *FoodFn)(void *store, int amount);
+typedef void (__thiscall *ResetFn)(void *self);
+static PayFn gNextPay;                                   // what the four payments and the reset called before
+static FoodFn gNextFood;
+static ResetFn gNextReset;
+static void __fastcall DoublerPay(void *money, void *, float amount, int earned) { gNextPay(money, DoubledPay(amount), earned); }
+static void __fastcall DoublerFood(void *store, void *, int amount) { gNextFood(store, DoubledFood(amount)); }
+// theGameState::Init: a new family, Start Over or the start of a load owns none; a load then reads its save's file.
+static void __fastcall DoublerNewFamily(void *self, void *) {
+    SetDoublerBits(0);
+    gNextReset(self);
+}
+
+static unsigned Dword(unsigned at) { return *(const unsigned *)at; }
+static unsigned BranchTarget(unsigned at) { return at + 5 + Dword(at + 1); }
+static bool Retarget(unsigned at, unsigned to) {
+    DWORD old = 0;
+    if (!VirtualProtect((void *)(at + 1), 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+    *(volatile unsigned *)(at + 1) = to - (at + 5);
+    DWORD ignored = 0;
+    VirtualProtect((void *)(at + 1), 4, old, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), (void *)at, 5);
+    return true;
+}
+
+enum { DOUBLER_HOOKS = 5 };
+static unsigned gDoublerAt[DOUBLER_HOOKS], gDoublerWas[DOUBLER_HOOKS];
+
+static void RemoveDoublerHooks(unsigned count) { while (count--) Retarget(gDoublerAt[count], gDoublerWas[count]); }
+
+// The five branches, all or none: every run found once, one CMoney (the store's own) and one CFoodStore named, both
+// salaries paid through one routine and both food sources through one.
+static bool InstallDoublerHooks() {
+    const unsigned up = gUpPin[UP_PIN_PAY_UPKEEP], job = gUpPin[UP_PIN_PAY_CAREER], bag = gUpPin[UP_PIN_FOOD_GROCERY],
+        fund = gUpPin[UP_PIN_FOOD_FUNDRAISER], start = gUpPin[UP_PIN_GS_NEW_FAMILY];
+    if (!up || !job || !bag || !fund || !start) return false;
+    if (Dword(up + UP_PAY_UPKEEP_MONEY) != (unsigned)gMoney || Dword(job + UP_PAY_CAREER_MONEY) != (unsigned)gMoney
+        || Dword(bag + UP_FOOD_GROCERY_STORE) != Dword(fund + UP_FOOD_FUND_STORE)) return false;
+    gDoublerAt[0] = up + UP_PAY_UPKEEP_CALL;
+    gDoublerAt[1] = job + UP_PAY_CAREER_CALL;
+    gDoublerAt[2] = bag + UP_FOOD_GROCERY_CALL;
+    gDoublerAt[3] = fund + UP_FOOD_FUND_JUMP;
+    gDoublerAt[4] = start + UP_NEW_FAMILY_CALL;
+    for (unsigned k = 0; k < DOUBLER_HOOKS; ++k) {
+        gDoublerWas[k] = BranchTarget(gDoublerAt[k]);
+        if (!InExe(gDoublerWas[k])) return false;        // another DLL already took it: leave it alone
+    }
+    if (gDoublerWas[0] != gDoublerWas[1] || gDoublerWas[2] != gDoublerWas[3]) return false;
+    gNextPay = (PayFn)gDoublerWas[0];
+    gNextFood = (FoodFn)gDoublerWas[2];
+    gNextReset = (ResetFn)gDoublerWas[4];
+    const unsigned to[DOUBLER_HOOKS] = { (unsigned)&DoublerPay, (unsigned)&DoublerPay, (unsigned)&DoublerFood,
+                                         (unsigned)&DoublerFood, (unsigned)&DoublerNewFamily };
+    for (unsigned k = 0; k < DOUBLER_HOOKS; ++k)
+        if (!Retarget(gDoublerAt[k], to[k])) { RemoveDoublerHooks(k); return false; }
+    return true;
+}
+
+static void LogDoublerNotBought(int what, int row, const char *how) {
+    HistPurchaseFn logged = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase");
+    if (!logged) return;
+    logged(what, row == ROW_FOOD_DOUBLER ? LogLine("Food Doubler") : LogLine("Money Doubler"), 0, -1, 0,
+           DoublerPrice(row), 0, how);
+}
+
+// A Doubler's row, from start to finish. Returns RES_SUCCESS (bought, or removed), RES_CANCELLED, RES_INSUFFICIENT or
+// RES_INVALID (the hooks are not in).
+static int BuyDoubler(HWND owner, int row) {
+    if (!gDoublers) {
+        LogDoublerNotBought(PURCHASE_REFUSED, row, LogLine("this version of the game does not have the code the Doublers need"));
+        Box(owner, TRW(L"The Doublers do not work with this version of the game. Nothing was bought and no money "
+                       L"has been deducted."), MB_OK | MB_ICONINFORMATION);
+        return RES_INVALID;
+    }
+    const wchar_t *name = DoublerName(row);
+    HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat");
+    wchar_t text[512], detail[400], line[160];
+    const wchar_t *logName = DoublerLogName(row);
+    if (DoublerOwned(row)) {                             // asks first (Virtual Families 1's question), no refund
+        FormatW(text, 512, TRW(L"Remove %s? It is not refunded, and you can buy it again later."), &name, 1);
+        if (Box(owner, text, MB_YESNO | MB_ICONQUESTION) != IDYES) return RES_CANCELLED;
+        SetDoublerBits(DoublerBits() & ~DoublerBit(row));
+        if (cheat) {
+            FormatW(detail, 400, LogLine(L"Removed: %s"), &logName, 1);
+            FormatW(line, 160, LogLine(L"\n%s: on -> off"), &logName, 1);
+            lstrcatW(detail, line);
+            cheat(-1, logName, detail);
+        }
+        FormatW(text, 512, TRW(L"%s was removed. No refund was issued."), &name, 1);
+        Box(owner, text, MB_OK | MB_ICONINFORMATION);
+        return RES_SUCCESS;
+    }
+    const int price = DoublerPrice(row);
+    wchar_t dollars[32];
+    PutDollars(dollars, price);
+    const wchar_t *args[2] = { name, dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) != IDOK) {
+        LogDoublerNotBought(PURCHASE_CANCELLED, row, LogLine("Cancel on the price question"));
+        return RES_CANCELLED;
+    }
+    if (Balance() < (double)price) {
+        LogDoublerNotBought(PURCHASE_REFUSED, row, LogLine("not enough money"));
+        Box(owner, TRW(L"Not enough money."), MB_OK | MB_ICONINFORMATION);
+        return RES_INSUFFICIENT;
+    }
+    const double before = Balance();
+    Pay(price);
+    SetDoublerBits(DoublerBits() | DoublerBit(row));
+    ++B200Upgrades_Status.bought;
+    if (cheat) {
+        wchar_t a[32], b[32];
+        PutDollars(a, (long long)before);
+        PutDollars(b, (long long)Balance());
+        PaidLine(detail, 400, price);
+        const wchar_t *ab[2] = { a, b };
+        FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+        lstrcatW(detail, line);
+        FormatW(line, 160, LogLine(L"\n%s: off -> on"), &logName, 1);
+        lstrcatW(detail, line);
+        cheat(-1, logName, detail);
+    }
+    FormatW(text, 512, TRW(L"%s completed."), &name, 1);
+    Box(owner, text, MB_OK | MB_ICONINFORMATION);
+    return RES_SUCCESS;
+}
+
+// ---- the Doublers file
+// "<save folder>\Virtual Families 2 Patcher Data\Doublers\<save file>.dat", beside each save that owns a Doubler, never
+// in the save (it still loads in the unpatched game, which doubles nothing). Little-endian, 48 bytes:
+//   0  "VF2DBLRS"          8  version (1)       12 "VF2B200\0"        20 file size (48)
+//   24 save file FNV-1a 64 (8)                 32 save file size     36 the bits (bit 0 Money, bit 1 Food)
+//   40 the FNV-1a 64 of every byte before it (8).
+// Written after theGameState::Save (a temp file, then a replace); read after a load. The Scrollable Item Slots and
+// Furniture Layering files' rules: the game's own backup of the previous save (slot + 20) gets the previous file; a
+// damaged or foreign file is moved aside ("<name>.unreadable-N.dat"), never deleted; a file another program holds is
+// never replaced or moved; a save with no file (an old save, a new family) owns no Doubler. Copy, Move and Delete Player
+// Slot and Back Up Saves carry it (src/vf2_copy_slot.py SIDECAR_FOLDERS). Where it is read and written is the router's
+// answer (../common/save_layout.h), as every per-save file's: the older place above while the router has no other for
+// this kind. What could not be read, moved or written is said in vf2upgrades.log.
+typedef bool (__thiscall *GameStateSlotFn)(void *state, int slot);
+typedef const char *(__thiscall *MakePathFn)(void *state, int slot);
+static GameStateSlotFn gNextLoad, gNextSave;
+
+static const unsigned long long kFnvBasis = 0xCBF29CE484222325ull;
+static const unsigned long long kFnvPrime = 0x100000001B3ull;
+static unsigned long long Fnv(unsigned long long h, const unsigned char *p, unsigned n) {
+    for (unsigned i = 0; i < n; ++i) { h ^= p[i]; h *= kFnvPrime; }
+    return h;
+}
+static void Put32(unsigned char *p, unsigned v) {
+    p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
+}
+static unsigned Get32(const unsigned char *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24); }
+static unsigned LengthA(const char *s) { unsigned n = 0; while (s[n]) ++n; return n; }
+static void CopyA(char *dst, const char *src, unsigned n) { for (unsigned i = 0; i < n; ++i) dst[i] = src[i]; }
+
+enum { FILE_MISSING = 0, FILE_OK = 1, FILE_DAMAGED = -1, FILE_SHUT = -2, FILE_FOREIGN = -3 };
+struct DoublersFile { unsigned long long saveHash; unsigned saveSize, bits; };
+static const unsigned kSidecarPathCap = VF2_LAYOUT_CAP;
+// a failed write: WriteError its Windows error, read at once; 0 a short write (WriteDone of WriteSize bytes)
+static DWORD gWriteError, gWriteDone, gWriteSize;
+static unsigned char gHashBuffer[0x10000];
+
+static bool Transient(DWORD e) { return e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION || e == ERROR_ACCESS_DENIED; }
+static HANDLE OpenForRead(const char *path, DWORD *error) {
+    for (unsigned k = 0;; ++k) {
+        HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        if (h != INVALID_HANDLE_VALUE) { *error = 0; return h; }
+        DWORD e = GetLastError();
+        if (!Transient(e) || k + 1 >= 5) { *error = e; return h; }   // about a second in all
+        Sleep(250);
+    }
+}
+static int OpenFailure(DWORD e) { return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND ? FILE_MISSING : FILE_SHUT; }
+
+static int HashFile(const char *path, unsigned long long *hash, unsigned *size) {
+    DWORD error = 0;
+    HANDLE h = OpenForRead(path, &error);
+    if (h == INVALID_HANDLE_VALUE) return OpenFailure(error);
+    unsigned long long v = kFnvBasis;
+    unsigned total = 0;
+    int r = FILE_OK;
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(h, gHashBuffer, sizeof(gHashBuffer), &got, 0)) { r = FILE_SHUT; break; }
+        if (!got) break;
+        v = Fnv(v, gHashBuffer, got);
+        total += got;
+    }
+    CloseHandle(h);
+    *hash = v;
+    *size = total;
+    return r;
+}
+
+// The Doublers file of the save the game uses for `slot`, where the router says it is; `folder` (optional) receives the
+// folder it is in, `link` (optional, kSidecarPathCap) the link that kept it out of the save's own folder.
+static bool DoublersPath(void *state, int slot, char *out, unsigned cap, char *saveOut, char *folder, char *link = 0) {
+    if (!state) return false;
+    void **vtable = *(void ***)state;
+    const char *save = ((MakePathFn)vtable[UP_LDW_PATH_VSLOT / 4])(state, slot);
+    if (!save) return false;
+    unsigned n = LengthA(save);
+    if (n == 0 || n + 1 >= MAX_PATH) return false;
+    if (saveOut) CopyA(saveOut, save, n + 1);
+    unsigned cut = n;
+    while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
+    if (cut == 0 || cut == n) return false;
+    static const char middle[] = "Virtual Families 2 Patcher Data\\Doublers\\";
+    char older[kSidecarPathCap];
+    unsigned m = sizeof(middle) - 1;
+    if (n + m + 5 >= sizeof(older)) return false;
+    CopyA(older, save, cut);
+    CopyA(older + cut, middle, m);
+    CopyA(older + cut + m, save + cut, n - cut);
+    CopyA(older + cut + m + (n - cut), ".dat", 5);
+    if (vf2_layout_route(older, out, cap, link, link ? kSidecarPathCap : 0) == VF2_LAYOUT_FAILED) return false;
+    if (folder) {
+        cut = LengthA(out);
+        while (cut > 0 && out[cut - 1] != '\\') --cut;
+        if (cut < 2) return false;
+        CopyA(folder, out, cut - 1);
+        folder[cut - 1] = 0;
+    }
+    return true;
+}
+
+static void EnsureFolders(const char *doublers) {
+    char path[kSidecarPathCap];
+    unsigned n = LengthA(doublers);
+    if (n + 1 >= kSidecarPathCap) return;
+    CopyA(path, doublers, n + 1);
+    unsigned cut = n;
+    while (cut > 0 && path[cut - 1] != '\\') --cut;
+    if (cut > 1) {
+        path[cut - 1] = 0;
+        vf2_long_CreateDirectory(path, 0);   // the folder above it (an existing one is fine)
+        path[cut - 1] = '\\';
+    }
+    vf2_long_CreateDirectory(path, 0);
+}
+
+// FILE_OK (read and valid), FILE_MISSING, FILE_DAMAGED (opened, failed validation) or FILE_SHUT.
+static int ReadDoublers(const char *path, DoublersFile *out) {
+    DWORD error = 0;
+    HANDLE h = OpenForRead(path, &error);
+    if (h == INVALID_HANDLE_VALUE) return OpenFailure(error);
+    unsigned char buf[UP_DOUBLERS_FILE_SIZE + 1];
+    DWORD got = 0;
+    BOOL ok = ReadFile(h, buf, sizeof(buf), &got, 0);
+    CloseHandle(h);
+    if (!ok) return FILE_SHUT;
+    if (got != UP_DOUBLERS_FILE_SIZE) return FILE_DAMAGED;
+    static const char magic[] = UP_DOUBLERS_MAGIC;
+    static const unsigned char tag[8] = { 'V', 'F', '2', 'B', '2', '0', '0', 0 };
+    for (unsigned k = 0; k < 8; ++k) if (buf[k] != (unsigned char)magic[k] || buf[12 + k] != tag[k]) return FILE_DAMAGED;
+    if (Get32(buf + 8) != UP_DOUBLERS_FILE_VERSION || Get32(buf + 20) != UP_DOUBLERS_FILE_SIZE) return FILE_DAMAGED;
+    unsigned long long sum = Fnv(kFnvBasis, buf, UP_DOUBLERS_FILE_SIZE - 8);
+    if (Get32(buf + 40) != (unsigned)sum || Get32(buf + 44) != (unsigned)(sum >> 32)) return FILE_DAMAGED;
+    unsigned bits = Get32(buf + 36);
+    if (bits & ~(unsigned)(UP_DOUBLER_MONEY_BIT | UP_DOUBLER_FOOD_BIT)) return FILE_DAMAGED;
+    out->saveHash = Get32(buf + 24) | ((unsigned long long)Get32(buf + 28) << 32);
+    out->saveSize = Get32(buf + 32);
+    out->bits = bits;
+    return FILE_OK;
+}
+
+// A link kept the file out of the save's own folder: where it went (save_layout.h).
+static void LogLink(const char *link, const char *written) {
+    char note[2 * kSidecarPathCap + 64];
+    Log(vf2_layout_link_note(link, written, note, sizeof(note)));
+}
+
+static bool WriteDoublers(const char *path, const char *folder, const char *link, unsigned long long saveHash,
+                          unsigned saveSize, unsigned bits) {
+    unsigned char buf[UP_DOUBLERS_FILE_SIZE];
+    static const char magic[] = UP_DOUBLERS_MAGIC;
+    for (unsigned k = 0; k < sizeof(buf); ++k) buf[k] = 0;
+    CopyA((char *)buf, magic, 8);
+    Put32(buf + 8, UP_DOUBLERS_FILE_VERSION);
+    CopyA((char *)buf + 12, "VF2B200\0", 8);
+    Put32(buf + 20, UP_DOUBLERS_FILE_SIZE);
+    Put32(buf + 24, (unsigned)saveHash);
+    Put32(buf + 28, (unsigned)(saveHash >> 32));
+    Put32(buf + 32, saveSize);
+    Put32(buf + 36, bits);
+    unsigned long long sum = Fnv(kFnvBasis, buf, UP_DOUBLERS_FILE_SIZE - 8);
+    Put32(buf + 40, (unsigned)sum);
+    Put32(buf + 44, (unsigned)(sum >> 32));
+    EnsureFolders(folder);
+    // its temporary file: beside it, or in the older place when that file's own place is a link (save_layout.h)
+    char temp[kSidecarPathCap + 8], helperLink[kSidecarPathCap + 8];
+    gWriteError = ERROR_FILENAME_EXCED_RANGE;
+    if (!vf2_layout_temp(path, link, ".tmp", temp, sizeof(temp), helperLink, sizeof(helperLink))) return false;
+    HANDLE h = vf2_long_CreateFile(temp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { gWriteError = GetLastError(); return false; }
+    gWriteSize = UP_DOUBLERS_FILE_SIZE;
+    BOOL ok = vf2_long_write_all(h, buf, UP_DOUBLERS_FILE_SIZE, &gWriteDone, &gWriteError);
+    CloseHandle(h);
+    if (!ok) { vf2_long_DeleteFile(temp); return false; }
+    if (!vf2_long_MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        gWriteError = GetLastError();
+        vf2_long_DeleteFile(temp);
+        return false;
+    }
+    if (helperLink[0]) LogLink(helperLink, temp);
+    return true;
+}
+
+// A damaged or foreign file is kept, renamed beside itself: "<name>.unreadable-N.dat". False leaves it where it was.
+static bool MoveAside(const char *path) {
+    char aside[kSidecarPathCap + 32];
+    unsigned n = LengthA(path);
+    DWORD error = ERROR_FILENAME_EXCED_RANGE;
+    if (n >= 4 && n + 17 <= sizeof(aside)) {
+        CopyA(aside, path, n - 4);
+        for (unsigned k = 1; k < 1000; ++k) {
+            unsigned m = n - 4;
+            static const char mid[] = ".unreadable-";
+            CopyA(aside + m, mid, sizeof(mid) - 1);
+            m += sizeof(mid) - 1;
+            char digits[4];
+            unsigned d = 0, v = k;
+            do { digits[d++] = (char)('0' + v % 10); v /= 10; } while (v);
+            while (d) aside[m++] = digits[--d];
+            CopyA(aside + m, ".dat", 5);
+            if (vf2_long_MoveFileEx(path, aside, 0)) return true;
+            error = GetLastError();
+            if (error != ERROR_ALREADY_EXISTS && error != ERROR_FILE_EXISTS) break;
+        }
+    }
+    char note[VF2_LAYOUT_ASIDE_NOTE];
+    Log(vf2_layout_aside_note(path, error, note, sizeof(note)));
+    return false;
+}
+
+static int Describes(const DoublersFile &file, const char *save) {
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    int h = HashFile(save, &hash, &size);
+    if (h == FILE_SHUT) return FILE_SHUT;
+    return h == FILE_OK && file.saveHash == hash && file.saveSize == size ? FILE_OK : FILE_FOREIGN;
+}
+static int Classify(const char *path, const char *save, DoublersFile *out) {
+    int r = ReadDoublers(path, out);
+    return r == FILE_OK ? Describes(*out, save) : r;
+}
+
+// A load found this slot's file shut: it is unread, and no save replaces or moves it until it is read.
+static int gShutSlot = -1;
+
+// After a family's load: the bits are the save's own (its file, or the backup's file when the save is the backup's
+// save, else none). A file that describes another save is not used: it is moved aside at the next save.
+static void AfterLoad(void *state, int slot) {
+    char path[kSidecarPathCap], save[MAX_PATH], backup[kSidecarPathCap], backupSave[MAX_PATH];
+    gShutSlot = -1;
+    B200Upgrades_Status.lastLoad = 4;
+    if (!DoublersPath(state, slot, path, sizeof(path), save, 0)) return;
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    bool hashed = HashFile(save, &hash, &size) == FILE_OK;
+    DoublersFile file = { 0, 0, 0 };
+    int r = ReadDoublers(path, &file);
+    if (r == FILE_SHUT) {
+        gShutSlot = slot;
+        B200Upgrades_Status.lastLoad = 6;
+        Log("The Doublers file could not be opened (in use?); it is left as it is", path);
+    } else if (r == FILE_DAMAGED) {
+        B200Upgrades_Status.lastLoad = MoveAside(path) ? 5 : 7;
+    }
+    if (r == FILE_OK && hashed && file.saveHash == hash && file.saveSize == size) {
+        SetDoublerBits(file.bits);
+        B200Upgrades_Status.lastLoad = 1;
+        return;
+    }
+    DoublersFile older = { 0, 0, 0 };
+    if (hashed && DoublersPath(state, slot + (int)UP_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0)
+        && ReadDoublers(backup, &older) == FILE_OK && older.saveHash == hash && older.saveSize == size) {
+        SetDoublerBits(older.bits);
+        if (r != FILE_SHUT) B200Upgrades_Status.lastLoad = 2;
+    }
+}
+
+static bool __fastcall DoublersLoadHook(void *state, void *, int slot) {
+    if (slot <= 0) return gNextLoad(state, slot);       // the settings file
+    SetDoublerBits(0);                                   // whatever the load makes, the bits held now are not its
+    bool loaded = gNextLoad(state, slot);
+    if (loaded) AfterLoad(state, slot);
+    return loaded;
+}
+
+// Before the game's own save rotates its files (the save at slot + 20 removed, this slot's save renamed to it), the
+// two files are rotated with them. False: none may be written.
+static bool RotateDoublers(int slot, const char *path, const char *save, const char *backup, const char *backupSave) {
+    DoublersFile mineFile = { 0, 0, 0 }, oldFile = { 0, 0, 0 };
+    int mine = Classify(path, save, &mineFile);
+    bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
+    if (gShutSlot == slot && mine != FILE_SHUT) gShutSlot = -1;
+    if (mine == FILE_SHUT || gShutSlot == slot) return false;
+    int old = Classify(backup, backupSave, &oldFile);
+    bool clear = old == FILE_MISSING;
+    if (old == FILE_OK) clear = vf2_long_DeleteFile(backup) != 0;       // its save is the one the game removes now
+    else if (old == FILE_DAMAGED || old == FILE_FOREIGN) clear = MoveAside(backup);
+    vf2_layout_moved(backup);       // gone: the other place's earlier copy goes too, never read back (save_layout.h)
+    if (mine == FILE_OK) {
+        if (clear) vf2_long_MoveFileEx(path, backup, 0);
+    } else if (backups) {
+        vf2_long_DeleteFile(path);                                       // validated, and its save is removed now
+    } else if (mine == FILE_DAMAGED || mine == FILE_FOREIGN) {
+        if (!MoveAside(path)) return false;
+    }
+    vf2_layout_moved(path);         // rotated or set aside, maybe none written now: no earlier copy takes its place
+    return true;
+}
+
+static bool __fastcall DoublersSaveHook(void *state, void *, int slot) {
+    if (slot <= 0 || !gDoublers) return gNextSave(state, slot);   // the settings file
+    char path[kSidecarPathCap], save[MAX_PATH], folder[kSidecarPathCap], link[kSidecarPathCap];
+    char backup[kSidecarPathCap], backupSave[MAX_PATH];
+    bool named = DoublersPath(state, slot, path, sizeof(path), save, folder, link)
+        && DoublersPath(state, slot + (int)UP_SAVE_BACKUP_OFFSET, backup, sizeof(backup), backupSave, 0);
+    bool writable = named && RotateDoublers(slot, path, save, backup, backupSave);
+    bool saved = gNextSave(state, slot);
+    if (!saved || !named) return saved;
+    if (!writable) { B200Upgrades_Status.lastSave = 4; return saved; }
+    const unsigned bits = DoublerBits();
+    if (!bits) { B200Upgrades_Status.lastSave = 2; return saved; }   // no file: owns no Doubler
+    unsigned long long hash = 0;
+    unsigned size = 0;
+    if (HashFile(save, &hash, &size) == FILE_OK && WriteDoublers(path, folder, link, hash, size, bits)) {
+        B200Upgrades_Status.lastSave = 1;
+        if (link[0]) LogLink(link, path);
+    } else {
+        B200Upgrades_Status.lastSave = 3;
+        char why[64];
+        Log("The Doublers file could not be written", vf2_long_write_why(why, sizeof(why), gWriteError, gWriteDone, gWriteSize));
+    }
+    return saved;
+}
+
+// A vtable slot holds the stock function, or a handler outside the executable (another companion DLL's): either is
+// chained to. Both or neither.
+static bool ChainGameState() {
+    if (!gGsVtable) return false;
+    const unsigned loadSlot = gGsVtable + UP_GS_LOAD_VSLOT, saveSlot = gGsVtable + UP_GS_SAVE_VSLOT;
+    const unsigned load = *(const unsigned *)loadSlot, save = *(const unsigned *)saveSlot;
+    if (!(load == gUpPin[UP_PIN_GS_LOAD] || (load && !InExe(load)))) return false;
+    if (!(save == gUpPin[UP_PIN_GS_SAVE] || (save && !InExe(save)))) return false;
+    gNextLoad = (GameStateSlotFn)load;
+    gNextSave = (GameStateSlotFn)save;
+    DWORD old = 0;
+    if (!VirtualProtect((void *)loadSlot, 8, PAGE_READWRITE, &old)) return false;
+    *(volatile unsigned *)loadSlot = (unsigned)&DoublersLoadHook;
+    *(volatile unsigned *)saveSlot = (unsigned)&DoublersSaveHook;
+    DWORD ignored = 0;
+    VirtualProtect((void *)loadSlot, 8, old, &ignored);
+    return true;
 }
 
 // ---------------------------------------------------------------- Change Appearance: the choice
@@ -771,11 +1489,50 @@ static bool AppearanceAsked(HWND owner, int slot) {
 }
 
 // The chooser's state: what is picked (nothing is written until OK) and what Undo goes back to.
+// ---- Head by hair color
+// The Virtual Villagers patcher's "Head by hair colour" buttons (the owner, 2026-12-13): Black, Brown, Red / Ginger,
+// Blonde, Other (VV's appearance_extras.h VVFP_AX_HAIR_FIRST 3510..3514; vv2_origins_icons.rc:297-302,
+// vv2_origins_icons.c:3225-3261). Each picks a head of the drawn sex whose hair is that color, another one than now when
+// the group holds another (VV's vvfp_ax_pick_from). The groups: the game's 50 heads of each sex (bigheads00.png, men
+// column 0, women column 3) sorted by the hair in the game's own pictures, as VV sorted its heads ("adjust an index if
+// any head is miscategorised"). Black-and-white, purple, cyan, multicolored, bald and the mohawk are Other.
+enum { HAIR_BLACK, HAIR_BROWN, HAIR_RED, HAIR_BLONDE, HAIR_OTHER, HAIRS, HAIR_MAX = 16 };
+static const unsigned char kHair[2][HAIRS][HAIR_MAX] = {
+    {   // men
+        { 0, 1, 2, 4, 5, 6, 7, 8, 9 },                                           // Black
+        { 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25 },          // Brown
+        { 18, 31, 32, 33, 34, 35, 36, 37 },                                      // Red / Ginger
+        { 26, 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45 },                      // Blonde
+        { 3, 30, 46, 47, 48, 49 },                                               // Other
+    },
+    {   // women
+        { 0, 1, 2, 4, 5, 6, 7 },                                                 // Black
+        { 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26 },        // Brown
+        { 17, 18, 22, 31, 32, 33, 34, 35, 36, 37 },                              // Red / Ginger
+        { 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 },                  // Blonde
+        { 3, 30, 48, 49 },                                                       // Other
+    },
+};
+static const unsigned char kHairN[2][HAIRS] = { { 9, 15, 8, 12, 6 }, { 7, 16, 10, 13, 4 } };
+
+// A head of `color` for `sex` (0 men, 1 women): rows[roll % n], once more when that is the head now (VV's
+// vvfp_ax_pick_from).
+static int HairHead(int sex, int color, int now, unsigned roll, unsigned again) {
+    if (color < 0 || color >= HAIRS) return now;
+    const int s = sex == 1 ? 1 : 0;
+    const int n = kHairN[s][color];
+    int v = kHair[s][color][roll % (unsigned)n];
+    if (v == now && n > 1) v = kHair[s][color][again % (unsigned)n];
+    return v;
+}
+
 struct Picker {
     int slot;
     Look start, now;
     void Begin(int s) { slot = s; start = now = Current(s); }
     void Head(int step) { now.head = StepHead(now.head, step); }
+    // Head by hair color: a head of that color for the sex the pictures show.
+    void Hair(int color, unsigned roll, unsigned again) { now.head = HairHead(DrawnSex(), color, now.head, roll, again); }
     void Body(int step) { now.body = StepBody(now.body, step, DrawnSex()); }
     void Undo() { now = start; }
     // Change sex was made (at once, by its own DLL): the window shows the new sex, and Undo changes keeps it.
@@ -1016,13 +1773,108 @@ static int BuyTimeSkip(HWND owner) {
 }
 
 // ---- the Upgrades window (VV's dialog 212)
-enum { ID_UP_NAME = 1100, ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006 };
+// A row's picture is its row + 200, its badge VV's id, the row + 100 (ID_CHECK_FIRST + row: 1100, 1102, 1103).
+enum { ID_UP_SKIP_NOTE = 1101, ROW_TIME_SKIP = 1006, ID_UP_ICON = 200, ID_UP_CHECK = 100 };
 static const int kRows[] = { ROW_YOUTH, ROW_RUNNING, ROW_AGE18, ROW_APPEARANCE };
+// VV's icon resources (vv1_origins_icons.rc:6-9): b200upgrades.rc holds the ones used here.
+enum { ICON_YOUTH = 106, ICON_RUNNING = 108, ICON_CHECK = 109 };
+static const int kRowIcons[] = { ICON_YOUTH, ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
+static const int kBadgeRows = 3;                         // VV2's dialog 212: no badge on Change Appearance
+// The whole family's rows: VV2's Tech screen pictures and badges (vv2_origins_icons.rc:79-97: 108 and 106, each with
+// the checkmark badge 109; Change Appearance for All: 106, no badge).
+static const int kAllRows[] = { ROW_RUNNING_ALL, ROW_AGE18_ALL, ROW_APPEARANCE_ALL };
+static const int kAllIcons[] = { ICON_RUNNING, ICON_YOUTH, ICON_YOUTH };
+static const int kAllCount = 3, kAllBadgeRows = 2;
+// The Doublers: VV's pictures (vv2_origins_icons.rc:62-69: 104 the Tech Point Doubler, 105 the Food Point Doubler),
+// and VV's checkmark badge on the picture while the family owns it (vv2_origins_icons.c:345-350).
+enum { ICON_MONEY_DOUBLER = 104, ICON_FOOD_DOUBLER = 105 };
+static const int kDoublerRows[] = { ROW_MONEY_DOUBLER, ROW_FOOD_DOUBLER };
+static const int kDoublerIcons[] = { ICON_MONEY_DOUBLER, ICON_FOOD_DOUBLER };
+
+// A row's picture, as the dialog manager draws VV's ICON statement: the icon resource at the system's icon size (the
+// static control takes that size). Not in this build (built without b200upgrades.rc): no picture.
+static void SetIcon(HWND dlg, int id, int resource) {
+    HICON icon = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(resource), IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED);
+    if (icon) SendDlgItemMessageW(dlg, id, STM_SETICON, (WPARAM)icon, 0);
+}
+
+// Whether a row shows VV's checkmark badge: VV shows it only on an owned Tech or Food Point Doubler (vv2_origins_icons.c:
+// 345-350), so here only on an owned Money or Food Doubler.
+static bool RowChecked(int row) {
+    return (row == ROW_MONEY_DOUBLER || row == ROW_FOOD_DOUBLER) && DoublerOwned(row);
+}
+
+#ifdef B200UPGRADES_TEST
+// The test's look at the window as it opens (B200Upgrades_TestIcons): each row's picture and badge, then it closes.
+static bool gTestIcons;
+static char gTestIconsSeen[160];
+static void TestIconsSeen(HWND dlg) {
+    char *at = gTestIconsSeen;
+    *at = 0;
+    for (int i = 0; i < 4; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kRowIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        at += wsprintfA(at, "%s%d:%d:%c", i ? " " : "", kRowIcons[i], shown ? 1 : 0, b);
+    }
+    for (int i = 0; i < kAllCount; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kAllIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kAllRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        at += wsprintfA(at, " %d:%d:%c", kAllIcons[i], shown ? 1 : 0, b);
+    }
+    for (int i = 0; i < 2; ++i) {
+        HICON want = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(kDoublerIcons[i]), IMAGE_ICON, 0, 0,
+                                       LR_DEFAULTSIZE | LR_SHARED);
+        HICON check = (HICON)LoadImageW(gModule, MAKEINTRESOURCEW(ICON_CHECK), IMAGE_ICON, 0, 0,
+                                        LR_DEFAULTSIZE | LR_SHARED);
+        HWND pic = GetDlgItem(dlg, kDoublerRows[i] + ID_UP_ICON), badge = GetDlgItem(dlg, kDoublerRows[i] + ID_UP_CHECK);
+        const bool shown = want && (HICON)SendMessageW(pic, STM_GETICON, 0, 0) == want &&
+                           (GetWindowLongW(pic, GWL_STYLE) & WS_VISIBLE);
+        const char b = !badge ? '-' : (HICON)SendMessageW(badge, STM_GETICON, 0, 0) != check ? '?'
+                     : (GetWindowLongW(badge, GWL_STYLE) & WS_VISIBLE) ? 's' : 'h';
+        wchar_t button[32];
+        GetDlgItemTextW(dlg, kDoublerRows[i], button, 32);
+        at += wsprintfA(at, " %d:%d:%c:%S", kDoublerIcons[i], shown ? 1 : 0, b, button);
+    }
+}
+#endif
 
 // lp: Time Controls' time skip price (-2: not installed, the row is grayed out).
 static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITDIALOG) {
         EnableWindow(GetDlgItem(dlg, ROW_TIME_SKIP), (int)lp >= -1);
+        for (int i = 0; i < 4; ++i) {
+            SetIcon(dlg, kRows[i] + ID_UP_ICON, kRowIcons[i]);
+            SetIcon(dlg, kRows[i] + ID_UP_CHECK, ICON_CHECK);        // the first three rows only (none: nothing set)
+            ShowWindow(GetDlgItem(dlg, kRows[i] + ID_UP_CHECK), RowChecked(kRows[i]) ? SW_SHOW : SW_HIDE);
+        }
+        for (int i = 0; i < kAllCount; ++i) {
+            SetIcon(dlg, kAllRows[i] + ID_UP_ICON, kAllIcons[i]);
+            SetIcon(dlg, kAllRows[i] + ID_UP_CHECK, ICON_CHECK);
+            ShowWindow(GetDlgItem(dlg, kAllRows[i] + ID_UP_CHECK), RowChecked(kAllRows[i]) ? SW_SHOW : SW_HIDE);
+        }
+        for (int i = 0; i < 2; ++i) {                    // the Doublers: the badge and Remove while owned
+            SetIcon(dlg, kDoublerRows[i] + ID_UP_ICON, kDoublerIcons[i]);
+            SetIcon(dlg, kDoublerRows[i] + ID_UP_CHECK, ICON_CHECK);
+            ShowWindow(GetDlgItem(dlg, kDoublerRows[i] + ID_UP_CHECK), RowChecked(kDoublerRows[i]) ? SW_SHOW : SW_HIDE);
+            SetDlgItemTextW(dlg, kDoublerRows[i], DoublerOwned(kDoublerRows[i]) ? TRW(L"Remove") : TRW(L"Buy"));
+        }
+#ifdef B200UPGRADES_TEST
+        if (gTestIcons) { TestIconsSeen(dlg); EndDialog(dlg, IDCANCEL); return TRUE; }
+#endif
         SetForegroundWindow(dlg);
         scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
         return TRUE;
@@ -1031,6 +1883,10 @@ static INT_PTR CALLBACK UpgradesProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         int id = LOWORD(wp);
         if (id == IDCANCEL || id == ROW_STORE || id == ROW_TIME_SKIP) { EndDialog(dlg, id); return TRUE; }
         for (int row : kRows)
+            if (id == row) { EndDialog(dlg, id); return TRUE; }
+        for (int row : kAllRows)
+            if (id == row) { EndDialog(dlg, id); return TRUE; }
+        for (int row : kDoublerRows)
             if (id == row) { EndDialog(dlg, id); return TRUE; }
     }
     if (msg == WM_CLOSE) { EndDialog(dlg, IDCANCEL); return TRUE; }
@@ -1043,27 +1899,53 @@ static int ShowUpgrades(HWND owner) {
     const int skipPrice = TimeSkipPrice();
     wchar_t skipLabel[160];
     TimeSkipLabel(skipLabel, 160, skipPrice);
-    t.Begin(TRW(L"Villager Upgrades"), 310, 236);
-    wchar_t price[4][32];
+    t.Begin(TRW(L"Villager Upgrades"), 310, 412);
+    wchar_t price[4][32], allPrice[3][32], doublerPrice[2][32];
     for (int i = 0; i < 4; ++i) {
         int y = 10 + 32 * i;
         PutDollars(price[i], RowPrice(kRows[i]));
-        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5)")
+        // VV's row (dialog 212): the picture at x 8, its badge on it at x 22, 12 units lower (below), the words from x 40
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kRows[i] + ID_UP_ICON, L"");
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 0 ? TRW(L"Grant Youth (-35 years, min age 5; grown-ups min 18)")
                                                     : i == 1 ? TRW(L"Grant Running")
                                                     : i == 2 ? TRW(L"Set Age to 18") : TRW(L"Change Appearance"));
         t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, price[i]);
         t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L"Buy"));
     }
+    for (int i = 0; i < kBadgeRows; ++i)                 // VV's badges, on Grant Youth, Grant Running and Set Age to 18
+        t.Item(STATIC, SS_ICON, 22, 20 + 32 * i, 12, 12, kRows[i] + ID_UP_CHECK, L"");
+    t.Item(STATIC, SS_LEFT, 40, 138, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
+    t.Item(STATIC, SS_LEFT, 40, 150, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 139, 55, 18, ROW_STORE, TRW(L"Open"));
+    // the whole family's rows: VV2's Tech screen rows (their picture and badge as there), then Choose Time Skip Amount
+    t.Item(STATIC, SS_LEFT, 10, 170, 290, 10, -1, TRW(L"For the whole family:"));
+    for (int i = 0; i < kAllCount; ++i) {
+        int y = 186 + 32 * i;
+        PutDollars(allPrice[i], i == 2 ? AllAppearancePrice() : AllPrice(kAllRows[i]));
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kAllRows[i] + ID_UP_ICON, L"");
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, i == 2 ? AllAppearanceName() : AllName(kAllRows[i]));
+        t.Item(STATIC, SS_LEFT, 40, y + 12, 150, 9, -1, allPrice[i]);
+        t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kAllRows[i], TRW(L"Buy"));
+    }
+    for (int i = 0; i < kAllBadgeRows; ++i)              // VV2's badges (none on Change Appearance for All)
+        t.Item(STATIC, SS_ICON, 22, 196 + 32 * i, 12, 12, kAllRows[i] + ID_UP_CHECK, L"");
+    // the Doublers (VV's Tech menu rows, in money): their picture, the badge while owned, Buy or Remove
+    for (int i = 0; i < 2; ++i) {
+        int y = 282 + 32 * i;
+        PutDollars(doublerPrice[i], DoublerPrice(kDoublerRows[i]));
+        t.Item(STATIC, SS_ICON, 8, y - 2, 24, 24, kDoublerRows[i] + ID_UP_ICON, L"");
+        t.Item(STATIC, SS_ICON, 22, y + 10, 12, 12, kDoublerRows[i] + ID_UP_CHECK, L"");
+        t.Item(STATIC, SS_LEFT, 40, y, 195, 10, -1, DoublerName(kDoublerRows[i]));
+        t.Item(STATIC, SS_LEFT, 40, y + 12, 195, 9, -1, doublerPrice[i]);
+        t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kDoublerRows[i], TRW(L"Buy"));
+    }
     // Choose Time Skip Amount: the whole family, not only this member (Time Controls' own purchase)
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 138, 255, 16, ROW_TIME_SKIP, skipLabel);
-    t.Item(STATIC, SS_LEFT, 40, 156, 255, 9, ID_UP_SKIP_NOTE,
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 40, 346, 255, 16, ROW_TIME_SKIP, skipLabel);
+    t.Item(STATIC, SS_LEFT, 40, 364, 255, 9, ID_UP_SKIP_NOTE,
            skipPrice < -1 ? TRW(L"Needs the Time Controls patch.")
                           : TRW(L"The whole family moves forward 1 to 72 years, one Time Warp at a time."));
-    t.Item(STATIC, SS_LEFT, 40, 170, 195, 10, -1, TRW(L"Upgrade Me! (the store)"));
-    t.Item(STATIC, SS_LEFT, 40, 182, 195, 9, -1, TRW(L"The game's own upgrades for this family member"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, 171, 55, 18, ROW_STORE, TRW(L"Open"));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 202, 70, 14, IDCANCEL, TRW(L"Cancel"));
-    t.Item(STATIC, SS_CENTER, 10, 222, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 120, 378, 70, 14, IDCANCEL, TRW(L"Cancel"));
+    t.Item(STATIC, SS_CENTER, 10, 398, 290, 9, -1, TRW(L"Press ESC to exit this menu."));
     return (int)DialogBoxIndirectParamW(gModule, t.Get(), owner, UpgradesProc, (LPARAM)skipPrice);
 }
 
@@ -1071,7 +1953,9 @@ static int ShowUpgrades(HWND owner) {
 enum { ID_CA_BODY = 3101, ID_CA_HEAD = 3102, ID_CA_BODY_PREV = 3103, ID_CA_BODY_NEXT = 3104, ID_CA_HEAD_PREV = 3105,
        ID_CA_HEAD_NEXT = 3106, ID_CA_BODY_TEXT = 3110, ID_CA_HEAD_TEXT = 3111, ID_CA_UNDO = 3500, ID_CA_ORIGINAL = 3501,
        ID_CA_RANDOM_HEAD = 3502, ID_CA_RANDOM_BODY = 3503, ID_CA_RANDOM = 3505, ID_CA_SEX = 3506,
-       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_BIRTH_TONE = 3515,
+       ID_CA_PRESENTATION = 3507, ID_CA_TONE_LABEL = 3508, ID_CA_TONE = 3509, ID_CA_HAIR_BLACK = 3510,
+       ID_CA_HAIR_BROWN = 3511, ID_CA_HAIR_RED = 3512, ID_CA_HAIR_BLONDE = 3513, ID_CA_HAIR_OTHER = 3514,
+       ID_CA_BIRTH_TONE = 3515,
        ID_CA_LOOK_AUTO = 3520, ID_CA_LOOK_YOUNG = 3521, ID_CA_LOOK_OLD = 3522, ID_CA_PRICE_NOTE = 3530 };
 static const int kTones[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15 };
 static const wchar_t kYoungHeads[] = L"bigheads00.png", kOldHeads[] = L"bigheads10.png",
@@ -1319,6 +2203,11 @@ static INT_PTR CALLBACK ChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_CA_RANDOM_HEAD: c->pick.Head(1 + (int)(GetTickCount() % (UP_HEAD_COUNT - 1))); break;
         case ID_CA_RANDOM_BODY: c->pick.Body(1 + (int)(GetTickCount() % (UP_BODY_COUNT - 1))); break;
         case ID_CA_RANDOM: c->pick.RandomLook(GetTickCount()); break;
+        case ID_CA_HAIR_BLACK: case ID_CA_HAIR_BROWN: case ID_CA_HAIR_RED: case ID_CA_HAIR_BLONDE: case ID_CA_HAIR_OTHER: {
+            const unsigned roll = GetTickCount();
+            c->pick.Hair(id - ID_CA_HAIR_BLACK, roll, roll / 7 + 1);
+            break;
+        }
         case ID_CA_UNDO: c->pick.Undo(); break;
         case ID_CA_ORIGINAL: ResetToOriginal(dlg, c->pick); break;
         case ID_CA_SEX: ChangeSexNow(dlg, c->pick); break;
@@ -1366,7 +2255,7 @@ static void ShowChooser(HWND owner, int slot) {
     NameW(Villager(slot), name, 128);
     const wchar_t *who = name;
     FormatW(caption, 256, TRW(L"Change Appearance: %s"), &who, 1);
-    t.Begin(caption, 330, 306);
+    t.Begin(caption, 330, 334);
     t.Item(STATIC, SS_CENTER, 50, 8, 100, 9, ID_CA_BODY_TEXT, L"");
     t.Item(STATIC, SS_OWNERDRAW, 65, 20, 70, 118, ID_CA_BODY, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 45, 72, 16, 16, ID_CA_BODY_PREV, L"<");
@@ -1382,27 +2271,496 @@ static void ShowChooser(HWND owner, int slot) {
     t.Item(BUTTON, BS_AUTORADIOBUTTON, 194, 151, 50, 10, ID_CA_LOOK_OLD, TRW(L"Old"));
     // VV's Random (Young or Old), in the Head look group as in VV (its control id, 3505)
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP | WS_GROUP, 248, 149, 58, 13, ID_CA_RANDOM, TRW(L"Random"));
-    t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 28, -1, TRW(L"Randomize"));
+    t.Item(BUTTON, BS_GROUPBOX | WS_GROUP, 16, 172, 298, 56, -1, TRW(L"Randomize"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 183, 80, 13, ID_CA_RANDOM_HEAD, TRW(L"Random head"));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 114, 183, 80, 13, ID_CA_RANDOM_BODY, TRW(L"Random body"));
-    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 206, 290, 10, ID_CA_PRESENTATION,
+    // VV's Head by hair colour row (vv2_origins_icons.rc:297-302: its ids 3510-3514), its words on a line of their own
+    t.Item(STATIC, SS_LEFT, 26, 200, 280, 9, -1, TRW(L"Head by hair color:"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 26, 211, 52, 13, ID_CA_HAIR_BLACK, TRW(L"Black"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 82, 211, 52, 13, ID_CA_HAIR_BROWN, TRW(L"Brown"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 138, 211, 60, 13, ID_CA_HAIR_RED, TRW(L"Red / Ginger"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 202, 211, 52, 13, ID_CA_HAIR_BLONDE, TRW(L"Blonde"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 258, 211, 48, 13, ID_CA_HAIR_OTHER, TRW(L"Other"));
+    t.Item(BUTTON, BS_AUTOCHECKBOX | WS_TABSTOP, 20, 234, 290, 10, ID_CA_PRESENTATION,
            TRW(L"Gender presentation: use the other sex's look"));
-    t.Item(STATIC, SS_LEFT, 20, 223, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
-    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 221, 110, 160, ID_CA_TONE, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 220, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
-    t.Item(STATIC, SS_CENTER, 16, 240, 298, 18, ID_CA_PRICE_NOTE, L"");
+    t.Item(STATIC, SS_LEFT, 20, 251, 44, 9, ID_CA_TONE_LABEL, TRW(L"Skin tone:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 66, 249, 110, 160, ID_CA_TONE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 182, 248, 100, 13, ID_CA_BIRTH_TONE, TRW(L"Reset to birth tone"));
+    t.Item(STATIC, SS_CENTER, 16, 268, 298, 18, ID_CA_PRICE_NOTE, L"");
     // the row's three buttons share the window's width, so a longer translation ("Annuler les changements") fits
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 264, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 264, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 264, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 284, 54, 16, IDOK, TRW(L"OK"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 284, 54, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 16, 292, 96, 16, ID_CA_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 117, 292, 96, 16, ID_CA_ORIGINAL, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 218, 292, 96, 16, ID_CA_SEX, TRW(L"Change sex..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 196, 312, 54, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 260, 312, 54, 16, IDCANCEL, TRW(L"Cancel"));
     DialogBoxIndirectParamW(gModule, t.Get(), owner, ChooserProc, (LPARAM)&c);
     DropToned(c.tonedHead);
     DropToned(c.tonedBody);
     delete c.bodies; delete c.young; delete c.old; delete c.holiday;
     c.bodies = c.young = c.old = c.holiday = 0;
     if (gdi) Gdiplus::GdiplusShutdown(c.gdiplus);
+}
+
+// ---------------------------------------------------------------- Change Appearance for All (VV2's dialog 214)
+// The owner (2026-12-13): VV2's Tech screen row "Change Appearance for All", for the whole family, $450,000, through
+// the looks writers Change Appearance already uses (the record's head and body with Original Looks' patcher change, the
+// Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file) and no file of its own. VV2's window
+// (vv2_origins_icons.rc:280-373, vv2_origins_icons.c:3204-3760) without its masks (Virtual Families 2 has none): for
+// men and for women a Body and a Head cycler, each with VV2's "No change" before the first; the family-wide Heads (Off,
+// Random, All Black / Brown / Red / Ginger / Blonde / Other hair: kHair) and Bodies (Off, Random) that gray the cyclers they
+// replace; the Head look rows (Leave as is, Auto, Young, Old, Random); the Skin tone list (a skin tone alone is free,
+// VV's SKIN_TONE_FOR_ALL_FREE); Undo changes and Reset to original. VV's price question first, as every row here; OK
+// pays once and only when someone's head, body or head look changed. Each family member changed has one record of
+// their own ("Appearance changed", or a "Cheat" record for a head look alone; a skin tone is Skin Tones' own record),
+// and the purchase one more.
+enum { ALL_NONE = -1, ALL_HEADS_RANDOM = 1, ALL_HEADS_HAIR = 2, ALL_LOOK_RANDOM = 3 };
+struct AllPick {
+    int body[2], head[2];        // [0] men, [1] women (the sex drawn); ALL_NONE: No change
+    int headMode, bodyMode;      // 0 Off; heads ALL_HEADS_RANDOM or ALL_HEADS_HAIR + the color; bodies 1 Random
+    int look[2];                 // ALL_NONE Leave as is, LOOK_AUTO / YOUNG / OLD, ALL_LOOK_RANDOM
+    int tone;                    // 0 Leave as is, else the tone for everyone (1..10, 15 Default/Base Game)
+    bool reset;                  // Reset to original: each one's original look, the Auto head look, the birth tone
+};
+struct AllPlan { int slot, head, body, look, tone, oldHead, oldBody, oldLook, oldTone, sex; };
+
+// The dice: the shipped build's own (xorshift from the clock); the test build counts 0, 1, 2, ...
+static unsigned gAllRoll;
+static unsigned AllRoll(unsigned n) {
+    if (!n) return 0;
+#ifdef B200UPGRADES_TEST
+    return gAllRoll++ % n;
+#else
+    if (!gAllRoll) gAllRoll = GetTickCount() | 1u;
+    gAllRoll ^= gAllRoll << 13;
+    gAllRoll ^= gAllRoll >> 17;
+    gAllRoll ^= gAllRoll << 5;
+    return gAllRoll % n;
+#endif
+}
+
+static bool AllChosen(const AllPick &p) {        // anything at all chosen (a skin tone too)
+    return p.body[0] >= 0 || p.body[1] >= 0 || p.head[0] >= 0 || p.head[1] >= 0 || p.headMode || p.bodyMode ||
+           p.look[0] != ALL_NONE || p.look[1] != ALL_NONE || p.tone || p.reset;
+}
+static bool AllLooksChanged(const AllPlan &m) {
+    return m.head != m.oldHead || m.body != m.oldBody || m.look != m.oldLook;
+}
+
+// Every living family member's new look, worked out before anything is written (VV2's vv2_caf_build_plan: Reset to
+// original first, then the cyclers, then the family-wide Heads and Bodies; then the head look and the skin tone).
+static int AllPlanFamily(const AllPick &p, AllPlan *out, int cap) {
+    int n = 0;
+    OrigGetFn orig = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS && n < cap; ++slot) {
+        unsigned char *v = Villager(slot);
+        if (!Living(v)) continue;
+        const Look was = Current(slot);
+        if (was.head < 0 || was.head >= UP_HEAD_COUNT || !BodyValid(was.body)) continue;   // a record that looks wrong
+        AllPlan &m = out[n++];
+        const int s = (was.presentation == 1 ? 1 - was.sex : was.sex) == 1 ? 1 : 0;      // the sex drawn
+        m.slot = slot;
+        m.sex = was.sex;
+        m.head = m.oldHead = was.head;
+        m.body = m.oldBody = was.body;
+        m.look = m.oldLook = was.headLook;
+        m.tone = m.oldTone = was.tone > 0 ? was.tone : 0;
+        int os = 0, oh = 0, ob = 0;
+        if (p.reset && orig && orig(slot, &os, &oh, &ob) == 1 && oh >= 0 && oh < UP_HEAD_COUNT && BodyValid(ob)) {
+            m.head = oh;
+            m.body = ob;
+            if (m.look >= 0) m.look = LOOK_AUTO;
+            const int birth = BirthTone(slot);
+            if (m.tone > 0 && birth > 0) m.tone = birth;
+        }
+        if (p.head[s] >= 0) m.head = p.head[s];
+        if (p.body[s] >= 0) m.body = p.body[s];
+        if (p.headMode == ALL_HEADS_RANDOM) {
+            m.head = (int)AllRoll(UP_HEAD_COUNT);
+        } else if (p.headMode >= ALL_HEADS_HAIR && p.headMode < ALL_HEADS_HAIR + HAIRS) {
+            const int c = p.headMode - ALL_HEADS_HAIR;
+            m.head = kHair[s][c][AllRoll(kHairN[s][c])];
+        }
+        if (p.bodyMode) m.body = (int)AllRoll(UP_BODY_COUNT);
+        if (m.look >= 0 && p.look[s] == ALL_LOOK_RANDOM)
+            m.look = m.look == LOOK_YOUNG ? LOOK_OLD : m.look == LOOK_OLD ? LOOK_YOUNG
+                   : (AllRoll(2) ? LOOK_OLD : LOOK_YOUNG);
+        else if (m.look >= 0 && p.look[s] >= LOOK_AUTO && p.look[s] <= LOOK_OLD)
+            m.look = p.look[s];
+        if (m.tone > 0 && p.tone) m.tone = p.tone;
+    }
+    return n;
+}
+
+static void LogAllAppearanceNotBought(int what, const char *how) {
+    if (HistPurchaseFn bought = (HistPurchaseFn)Export(L"vf2history_b200.dll", "B200History_Purchase"))
+        bought(what, LogLine("Change Appearance for All"), "", -1, "", AllAppearancePrice(), 0, how);
+}
+
+// OK: the plan, the money, VV2's head genetics warning, then the head looks (the only writes that can fail: one that
+// fails puts the others back and nothing is changed or paid), the heads and bodies, the skin tones, one charge and the
+// records. RES_SUCCESS, RES_NO_CHANGE (said), RES_INSUFFICIENT (said; the window stays open), RES_CANCELLED (the
+// warning's Cancel; the window stays open) or RES_BAD_RECORD (a head look could not be kept; said).
+static int CommitAll(HWND owner, const AllPick &p) {
+    const wchar_t *title = AllAppearanceName();
+    if (!AllChosen(p)) {                         // VV2's words, in money
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("no appearance options were selected"));
+        BoxTitled(owner, title, TRW(L"No appearance options were selected. No money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_NO_CHANGE;
+    }
+    static AllPlan plan[LOOKS_HOUSEHOLD_SLOTS];
+    const int n = AllPlanFamily(p, plan, (int)LOOKS_HOUSEHOLD_SLOTS);
+    int others = 0, tones = 0;
+    bool heads = false;
+    for (int k = 0; k < n; ++k) {
+        if (AllLooksChanged(plan[k])) ++others;
+        if (plan[k].tone != plan[k].oldTone) ++tones;
+        if (plan[k].head != plan[k].oldHead) heads = true;
+    }
+    if (others + tones == 0) {
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("no family member to change"));
+        BoxTitled(owner, title,
+                  TRW(L"No family members matched the selected appearance options. No money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_NO_CHANGE;
+    }
+    const int price = others ? AllAppearancePrice() : 0;
+    if (others && Balance() < (double)price) {
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("not enough money"));
+        BoxTitled(owner, title, TRW(L"Not enough money."), MB_OK | MB_ICONINFORMATION);
+        return RES_INSUFFICIENT;
+    }
+    if (heads && BoxTitled(owner, title, TRW(L"Warning: This will change the head genetics of every family member of "
+                                             L"the selected sex, affecting their descendants.\n\nProceed?"),
+                           MB_OKCANCEL | MB_ICONWARNING) != IDOK) {
+        LogAllAppearanceNotBought(PURCHASE_CANCELLED, LogLine("Cancel on the head genetics warning"));
+        return RES_CANCELLED;
+    }
+    SlotIntFn setLook = (SlotIntFn)Export(L"vf2headlook_b200.dll", "B200HeadLook_Set");
+    for (int k = 0; k < n; ++k) {
+        if (plan[k].look == plan[k].oldLook || (setLook && setLook(plan[k].slot, plan[k].look) == 1)) continue;
+        for (int j = 0; j < k; ++j)
+            if (plan[j].look != plan[j].oldLook && setLook) setLook(plan[j].slot, plan[j].oldLook);
+        LogAllAppearanceNotBought(PURCHASE_REFUSED, LogLine("the head looks could not be kept"));
+        BoxTitled(owner, title, TRW(L"The head looks could not be kept: the patcher's file for this save could not be "
+                                    L"written. Nothing was changed and no money has been deducted."),
+                  MB_OK | MB_ICONINFORMATION);
+        return RES_BAD_RECORD;
+    }
+    const double before = Balance();
+    if (others) Pay(price);
+    HistLookFn changed = (HistLookFn)Export(L"vf2history_b200.dll", "B200History_AppearanceChanged");
+    HistCheatFn cheat = (HistCheatFn)Export(L"vf2history_b200.dll", "B200History_Cheat");
+    for (int k = 0; k < n; ++k) {
+        const AllPlan &m = plan[k];
+        unsigned char *v = Villager(m.slot);
+        if (AllLooksChanged(m)) {
+            char how[160];
+            lstrcpynA(how, LogLine("Change Appearance for All"), 160);
+            if (m.look != m.oldLook) {
+                lstrcatA(how, LogLine("; Head look: "));
+                lstrcatA(how, LookWord(m.oldLook));
+                lstrcatA(how, LogLine(" -> "));
+                lstrcatA(how, LookWord(m.look));
+            }
+            if (m.head != m.oldHead || m.body != m.oldBody) {
+                if (SlotFn announce = (SlotFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_PatcherChange"))
+                    announce(m.slot);
+                *P32(v, LOOKS_VILLAGER_HEAD) = m.head;
+                *P32(v, LOOKS_VILLAGER_BODY) = m.body;
+                SyncTree(m.slot, v, m.head, m.body);
+                if (ReviveLookFn revive = (ReviveLookFn)Export(L"vf2revive_b200.dll", "B200Revive_HeirLookChanged"))
+                    revive(m.slot, m.oldHead, m.oldBody);
+                if (LastLookFn last = (LastLookFn)Export(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
+                    last(v, m.oldHead, m.oldBody);
+                if (changed) changed(m.slot, m.oldHead, m.oldBody, m.head, m.body, m.sex, m.sex, how);
+            } else if (cheat) {                  // the head look alone: its own record
+                wchar_t line[96];
+                MultiByteToWideChar(CP_UTF8, 0, how + lstrlenA(LogLine("Change Appearance for All; ")), -1, line, 96);
+                cheat(m.slot, LogLine(L"Change Appearance for All"), line);
+            }
+        }
+        if (m.tone != m.oldTone) {               // as Change Appearance: Skin Tones' file and its own record
+            const int birth = BirthTone(m.slot);
+            SlotFn reset = (SlotFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneReset");
+            ToneGiveFn give = (ToneGiveFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneGive");
+            if (m.tone == birth && reset) {
+                reset(m.slot);
+            } else if (give && give(m.slot, m.tone, birth) == 1) {
+                if (HistToneFn logTone = (HistToneFn)Export(L"vf2history_b200.dll", "B200History_ToneChanged"))
+                    logTone(m.slot, m.oldTone, m.tone, 0);
+            }
+        }
+    }
+    wchar_t text[300];
+    if (others) {
+        ++B200Upgrades_Status.bought;
+        if (cheat) {
+            wchar_t detail[400], line[160], a[32], b[32], c[16];
+            PutDollars(a, (long long)before);
+            PutDollars(b, (long long)Balance());
+            PaidLine(detail, 400, price);
+            PutInt(c, others);
+            const wchar_t *count = c;
+            FormatW(line, 160, LogLine(L"\nFamily members changed: %s"), &count, 1);
+            lstrcatW(detail, line);
+            const wchar_t *ab[2] = { a, b };
+            FormatW(line, 160, LogLine(L"\nMoney: %s -> %s"), ab, 2);
+            lstrcatW(detail, line);
+            cheat(-1, LogLine(L"Change Appearance for All"), detail);
+        }
+        wchar_t who[64];
+        Members(who, others);
+        const wchar_t *arg = who;
+        FormatW(text, 300, TRW(L"Change Appearance for All applied to %s."), &arg, 1);
+    } else {
+        lstrcpynW(text, TRW(L"The skin tones were changed. A skin tone alone is free: no money has been deducted."),
+                  300);
+    }
+    BoxTitled(owner, title, text, MB_OK | MB_ICONINFORMATION);
+    return RES_SUCCESS;
+}
+
+// The row's Buy: VV's price question first (as Change Appearance asks it); true when the window opens. Cancel is
+// logged "Purchase cancelled".
+static bool AllAppearanceAsked(HWND owner) {
+    wchar_t dollars[32], text[512];
+    PutDollars(dollars, AllAppearancePrice());
+    const wchar_t *args[2] = { AllAppearanceName(), dollars };
+    FormatW(text, 512, TRW(L"Do you want to buy %s for %s?\nPress OK to confirm, or Cancel."), args, 2);
+    if (Box(owner, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) return true;
+    LogAllAppearanceNotBought(PURCHASE_CANCELLED, LogLine("Cancel on the price question"));
+    return false;
+}
+
+enum { ID_ALL_PREVIEW = 3201,                    // + sex * 3 + part (0 body, 1 head), VV2's ids
+       ID_ALL_PREV = 3211, ID_ALL_NEXT = 3221,   // + sex * 3 + part
+       ID_ALL_HEADS = 3250, ID_ALL_BODIES = 3260, // + the mode
+       ID_ALL_LOOK = 3520,                       // + sex * 10 + 0 Leave as is, 1 Auto, 2 Young, 3 Old, 4 Random
+       ID_ALL_UNDO = 3500, ID_ALL_RESET = 3501, ID_ALL_TONE_LABEL = 3508, ID_ALL_TONE = 3509, ID_ALL_PRICE = 3510 };
+
+struct AllChooser {
+    AllPick pick;
+    bool lookOffered, toneOffered, origOffered;
+    Gdiplus::Bitmap *bodies, *young;
+};
+
+// A family-wide group (VV2's caf_set_group): its radio checked; any but Off grays the cyclers it replaces and clears
+// them.
+static void AllSetMode(HWND dlg, AllChooser &c, int part, int mode) {
+    const int first = part ? ID_ALL_HEADS : ID_ALL_BODIES, count = part ? ALL_HEADS_HAIR + HAIRS : 2;
+    CheckRadioButton(dlg, first, first + count - 1, first + mode);
+    (part ? c.pick.headMode : c.pick.bodyMode) = mode;
+    for (int s = 0; s < 2; ++s) {
+        EnableWindow(GetDlgItem(dlg, ID_ALL_PREV + s * 3 + part), mode == 0);
+        EnableWindow(GetDlgItem(dlg, ID_ALL_NEXT + s * 3 + part), mode == 0);
+        if (mode) (part ? c.pick.head : c.pick.body)[s] = ALL_NONE;
+        InvalidateRect(GetDlgItem(dlg, ID_ALL_PREVIEW + s * 3 + part), 0, FALSE);
+    }
+}
+
+// Every control to its start: the window opening, and Undo changes (VV2's caf_start).
+static void AllStart(HWND dlg, AllChooser &c) {
+    c.pick.body[0] = c.pick.body[1] = c.pick.head[0] = c.pick.head[1] = ALL_NONE;
+    c.pick.look[0] = c.pick.look[1] = ALL_NONE;
+    c.pick.tone = 0;
+    c.pick.reset = false;
+    AllSetMode(dlg, c, 1, 0);
+    AllSetMode(dlg, c, 0, 0);
+    for (int s = 0; s < 2; ++s)
+        CheckRadioButton(dlg, ID_ALL_LOOK + s * 10, ID_ALL_LOOK + s * 10 + 4, ID_ALL_LOOK + s * 10);
+    SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_SETCURSEL, 0, 0);
+}
+
+// Reset to original (VV's vvfp_ax_reset_all_ask): how many originals are known; nothing is written before OK.
+static void AllAskReset(HWND dlg, AllChooser &c) {
+    OrigGetFn orig = (OrigGetFn)Export(L"vf2origlook_b200.dll", "B200OrigLook_Get");
+    int known = 0, unknown = 0;
+    for (int slot = 0; slot < (int)LOOKS_HOUSEHOLD_SLOTS; ++slot) {
+        if (!Living(Villager(slot))) continue;
+        int s = 0, h = 0, b = 0;
+        if (orig && orig(slot, &s, &h, &b) == 1) ++known; else ++unknown;
+    }
+    const wchar_t *title = AllAppearanceName();
+    if (!known) {
+        BoxTitled(dlg, title, TRW(L"Original look not known. Nothing was changed."), MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    wchar_t text[600], who[64], more[300];
+    Members(who, known);
+    const wchar_t *arg = who;
+    FormatW(text, 600, TRW(L"Reset %s to their original look (head, body, the Auto head look and the birth skin tone) "
+                           L"when you press OK? The other choices here are applied over it."), &arg, 1);
+    if (unknown) {
+        Members(who, unknown);
+        FormatW(more, 300, TRW(L"The original look of %s is not known; they keep theirs."), &arg, 1);
+        lstrcatW(text, L"\n\n");
+        lstrcatW(text, more);
+    }
+    if (BoxTitled(dlg, title, text, MB_OKCANCEL | MB_ICONQUESTION) == IDOK) c.pick.reset = true;
+}
+
+static INT_PTR CALLBACK AllChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
+    AllChooser *c = (AllChooser *)GetWindowLongPtrW(dlg, DWLP_USER);
+    switch (msg) {
+    case WM_INITDIALOG: {
+        c = (AllChooser *)lp;
+        SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)c);
+        HWND tone = GetDlgItem(dlg, ID_ALL_TONE);
+        int row = (int)SendMessageW(tone, CB_ADDSTRING, 0, (LPARAM)TRW(L"Leave as is"));
+        SendMessageW(tone, CB_SETITEMDATA, row, 0);
+        ToneNameFn toneName = (ToneNameFn)Export(L"vf2skin_b200.dll", "B200Skin_ToneName");
+        for (int i = 0; c->toneOffered && toneName && i < (int)(sizeof(kTones) / sizeof(kTones[0])); ++i) {
+            wchar_t w[64];                       // the Change Appearance chooser's list
+            const char *n = toneName(kTones[i]);
+            if (!n || MultiByteToWideChar(CP_UTF8, 0, n, -1, w, 64) <= 0) PutInt(w, kTones[i]);
+            row = (int)SendMessageW(tone, CB_ADDSTRING, 0, (LPARAM)w);
+            SendMessageW(tone, CB_SETITEMDATA, row, kTones[i]);
+        }
+        EnableWindow(tone, c->toneOffered && toneName);   // grayed out, as in Change Appearance, never hidden
+        EnableWindow(GetDlgItem(dlg, ID_ALL_TONE_LABEL), c->toneOffered && toneName);
+        for (int s = 0; s < 2; ++s)
+            for (int k = 0; k <= 4; ++k) EnableWindow(GetDlgItem(dlg, ID_ALL_LOOK + s * 10 + k), c->lookOffered);
+        EnableWindow(GetDlgItem(dlg, ID_ALL_RESET), c->origOffered);
+        wchar_t dollars[32], text[200];
+        PutDollars(dollars, AllAppearancePrice());
+        const wchar_t *arg = dollars;
+        FormatW(text, 200, TRW(L"OK charges %s. Cancel changes nothing."), &arg, 1);
+        SetDlgItemTextW(dlg, ID_ALL_PRICE, text);
+        AllStart(dlg, *c);
+        SetForegroundWindow(dlg);
+        scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
+        return TRUE;
+    }
+    case WM_DRAWITEM: {
+        const DRAWITEMSTRUCT *di = (const DRAWITEMSTRUCT *)lp;
+        const int id = (int)wp - ID_ALL_PREVIEW, s = id / 3, part = id % 3;
+        if (!c || id < 0 || s > 1 || part > 1) return FALSE;
+        const int pickNow = part ? c->pick.head[s] : c->pick.body[s];
+        if (pickNow < 0) {                       // VV2's "No change"
+            FillRect(di->hDC, &di->rcItem, (HBRUSH)GetStockObject(WHITE_BRUSH));
+            RECT box = di->rcItem;
+            SetBkMode(di->hDC, TRANSPARENT);
+            HGDIOBJ font = SelectObject(di->hDC, (HFONT)SendMessageW(di->hwndItem, WM_GETFONT, 0, 0));
+            DrawTextW(di->hDC, TRW(L"No change"), -1, &box, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(di->hDC, font);
+        } else if (part) {                       // bigheads00: 6 columns (0-2 male, 3-5 female), one row per head
+            DrawCell(di->hDC, di->rcItem, c->young, 6, UP_HEAD_COUNT, s ? 3 : 0, pickNow);
+        } else {                                 // highrez_bodies_final2: 2 columns (male, female), one row per body
+            DrawCell(di->hDC, di->rcItem, c->bodies, 2, UP_BODY_COUNT, s, pickNow);
+        }
+        FrameRect(di->hDC, &di->rcItem, (HBRUSH)GetStockObject(GRAY_BRUSH));
+        return TRUE;
+    }
+    case WM_COMMAND: {
+        if (!c) return FALSE;
+        const int id = LOWORD(wp);
+        if ((id >= ID_ALL_PREV && id < ID_ALL_PREV + 6) || (id >= ID_ALL_NEXT && id < ID_ALL_NEXT + 6)) {
+            const int k = id >= ID_ALL_NEXT ? id - ID_ALL_NEXT : id - ID_ALL_PREV, s = k / 3, part = k % 3;
+            if (part > 1) return TRUE;
+            int &v = (part ? c->pick.head : c->pick.body)[s];
+            const int count = part ? UP_HEAD_COUNT : UP_BODY_COUNT;
+            v += id >= ID_ALL_NEXT ? 1 : -1;     // VV2's caf_cycle: No change, then 0 .. 49
+            if (v < ALL_NONE) v = count - 1;
+            if (v >= count) v = ALL_NONE;
+            InvalidateRect(GetDlgItem(dlg, ID_ALL_PREVIEW + k), 0, FALSE);
+        } else if (id >= ID_ALL_HEADS && id < ID_ALL_HEADS + ALL_HEADS_HAIR + HAIRS) {
+            AllSetMode(dlg, *c, 1, id - ID_ALL_HEADS);
+        } else if (id >= ID_ALL_BODIES && id < ID_ALL_BODIES + 2) {
+            AllSetMode(dlg, *c, 0, id - ID_ALL_BODIES);
+        } else if (id >= ID_ALL_LOOK && id < ID_ALL_LOOK + 15 && (id - ID_ALL_LOOK) % 10 <= 4) {
+            const int s = (id - ID_ALL_LOOK) / 10, k = (id - ID_ALL_LOOK) % 10;
+            c->pick.look[s] = k == 0 ? ALL_NONE : k == 4 ? ALL_LOOK_RANDOM : k - 1;
+        } else if (id == ID_ALL_TONE && HIWORD(wp) == CBN_SELCHANGE) {
+            const int sel = (int)SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_GETCURSEL, 0, 0);
+            c->pick.tone = sel < 0 ? 0 : (int)SendDlgItemMessageW(dlg, ID_ALL_TONE, CB_GETITEMDATA, sel, 0);
+        } else if (id == ID_ALL_UNDO) {
+            AllStart(dlg, *c);
+        } else if (id == ID_ALL_RESET) {
+            AllAskReset(dlg, *c);
+        } else if (id == IDOK) {
+            const int r = CommitAll(dlg, c->pick);
+            if (r != RES_INSUFFICIENT && r != RES_CANCELLED) EndDialog(dlg, IDOK);
+        } else if (id == IDCANCEL) {
+            LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                      LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+            EndDialog(dlg, IDCANCEL);
+        }
+        return TRUE;
+    }
+    case WM_CLOSE:
+        LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                  LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+        EndDialog(dlg, IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// VV2's dialog 214, without the masks: the men's and the women's cyclers (each with its Head look row), the family-wide
+// Heads and Bodies and the Skin tone list on the right, the price, then Undo changes / Reset to original / OK / Cancel.
+static void ShowAllChooser(HWND owner) {
+    static AllChooser c;
+    c.pick = AllPick();
+    c.lookOffered = Export(L"vf2headlook_b200.dll", "B200HeadLook_Set") != 0;
+    c.toneOffered = Export(L"vf2skin_b200.dll", "B200Skin_ToneGive") != 0 &&
+                    Export(L"vf2skin_b200.dll", "B200Skin_ToneOf") != 0;
+    c.origOffered = Export(L"vf2origlook_b200.dll", "B200OrigLook_Get") != 0;
+    c.bodies = c.young = 0;
+    Gdiplus::GdiplusStartupInput input;
+    ULONG_PTR token = 0;
+    const bool gdi = Gdiplus::GdiplusStartup(&token, &input, 0) == Gdiplus::Ok;
+    if (gdi) {
+        c.bodies = LoadPicture(L"Images\\highrez_bodies_final2.png");
+        c.young = LoadPicture(L"Images\\bigheads00.png");
+    }
+    static Template t;
+    t.Begin(TRW(L"Change Appearance for All"), 486, 304);
+    for (int s = 0; s < 2; ++s) {
+        int y = 4 + s * 132;
+        t.Item(BUTTON, BS_GROUPBOX, 6, y, 296, 128, -1,
+               s ? TRW(L"Female Family Members") : TRW(L"Male Family Members"));
+        for (int part = 0; part < 2; ++part) {
+            int x = 22 + part * 140;
+            t.Item(STATIC, SS_CENTER, x, y + 12, 70, 9, -1, part ? TRW(L"Head") : TRW(L"Body"));
+            t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, x - 14, y + 46, 12, 20, ID_ALL_PREV + s * 3 + part, L"<");
+            t.Item(STATIC, SS_OWNERDRAW, x, y + 22, 70, 74, ID_ALL_PREVIEW + s * 3 + part, L"");
+            t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, x + 72, y + 46, 12, 20, ID_ALL_NEXT + s * 3 + part, L">");
+        }
+        t.Item(STATIC, SS_LEFT, 12, y + 100, 120, 9, -1, TRW(L"Head look:"));
+        for (int k = 0; k < 5; ++k)
+            t.Item(BUTTON, BS_AUTORADIOBUTTON | (k ? 0 : WS_GROUP | WS_TABSTOP),
+                   k == 0 ? 12 : k == 1 ? 78 : k == 2 ? 172 : k == 3 ? 212 : 248, y + 112,
+                   k == 0 ? 64 : k == 1 ? 92 : k == 2 ? 38 : k == 3 ? 34 : 50, 10, ID_ALL_LOOK + s * 10 + k,
+                   k == 0 ? TRW(L"Leave as is") : k == 1 ? TRW(L"Auto (old from 45)") : k == 2 ? TRW(L"Young")
+                   : k == 3 ? TRW(L"Old") : TRW(L"Random"));
+    }
+    t.Item(BUTTON, BS_GROUPBOX, 310, 4, 170, 100, -1, TRW(L"Family-wide Heads"));
+    for (int k = 0; k < ALL_HEADS_HAIR + HAIRS; ++k)
+        t.Item(BUTTON, BS_AUTORADIOBUTTON | (k ? 0 : WS_GROUP | WS_TABSTOP), 318, 16 + k * 12, 156, 10,
+               ID_ALL_HEADS + k,
+               k == 0 ? TRW(L"Off (use Head selectors at left)") : k == 1 ? TRW(L"Random (by sex)")
+               : k == 2 ? TRW(L"All Black Hair") : k == 3 ? TRW(L"All Brown Hair")
+               : k == 4 ? TRW(L"All Red / Ginger Hair") : k == 5 ? TRW(L"All Blonde Hair")
+               : TRW(L"All Other Hair / Styles"));
+    t.Item(BUTTON, BS_GROUPBOX, 310, 108, 170, 40, -1, TRW(L"Family-wide Bodies"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 318, 120, 156, 10, ID_ALL_BODIES,
+           TRW(L"Off (use Body selectors at left)"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 318, 132, 156, 10, ID_ALL_BODIES + 1, TRW(L"Random (by sex)"));
+    t.Item(STATIC, SS_LEFT, 312, 158, 40, 9, ID_ALL_TONE_LABEL, TRW(L"Skin tone:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 354, 156, 126, 160, ID_ALL_TONE, L"");
+    t.Item(STATIC, SS_LEFT, 312, 176, 168, 60, -1,
+           TRW(L"A skin tone alone is free. The head look and the skin tone need Head Look and Skin Tones."));
+    t.Item(STATIC, SS_CENTER, 6, 268, 474, 9, ID_ALL_PRICE, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 8, 282, 92, 16, ID_ALL_UNDO, TRW(L"Undo changes"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 104, 282, 92, 16, ID_ALL_RESET, TRW(L"Reset to original"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 374, 282, 50, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 430, 282, 50, 16, IDCANCEL, TRW(L"Cancel"));
+    DialogBoxIndirectParamW(gModule, t.Get(), owner, AllChooserProc, (LPARAM)&c);
+    delete c.bodies;
+    delete c.young;
+    c.bodies = c.young = 0;
+    if (gdi) Gdiplus::GdiplusShutdown(token);
 }
 
 // ---------------------------------------------------------------- the Upgrade Me! button
@@ -1425,6 +2783,12 @@ static int __cdecl OnUpgradeMe(unsigned char *villager) {
             if (AppearanceAsked(owner, slot)) ShowChooser(owner, slot);   // VV's price question, then the chooser
         } else if (row == ROW_YOUTH || row == ROW_RUNNING || row == ROW_AGE18) {
             BuyRow(owner, slot, row);
+        } else if (row == ROW_RUNNING_ALL || row == ROW_AGE18_ALL) {
+            BuyAll(owner, row);                          // the whole family
+        } else if (row == ROW_APPEARANCE_ALL) {
+            if (AllAppearanceAsked(owner)) ShowAllChooser(owner);   // VV's price question, then VV2's window 214
+        } else if (row == ROW_MONEY_DOUBLER || row == ROW_FOOD_DOUBLER) {
+            BuyDoubler(owner, row);                      // bought, or removed at once
         } else {
             return 0;                                    // Cancel, Esc or the window's X
         }
@@ -1500,6 +2864,16 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_Startup() {
     B200Upgrades_Status.requested = 1;
     if (!Resolve() || !Install()) return 0;
     B200Upgrades_Status.installed = 1;
+    // the Doublers: their five hooks and the file around the game's Load and Save, all or none
+    if (InstallDoublerHooks()) {
+        if (ChainGameState()) {
+            gDoublers = gDoublerWords;
+            B200Upgrades_Status.doublers = B200Upgrades_Status.chained = 1;
+        } else {
+            RemoveDoublerHooks(DOUBLER_HOOKS);
+        }
+    }
+    if (!gDoublers) Log("The Money Doubler and the Food Doubler are off: this version of the game does not have the code they need");
     StartHeadLook();
     return 1;
 }
@@ -1519,8 +2893,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestSetup(unsigned ch
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuy(int slot, int row) {
     return BuyRow(0, slot, row);
 }
-extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits) {
-    return NewAge(row, ageUnits);
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits, int grown) {
+    return NewAge(row, ageUnits, grown != 0);
 }
 // The store's multiplier (0: none) and Free and Guaranteed Cheats, as Resolve finds them in the game.
 extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *multiplier, int freeCheats) {
@@ -1535,13 +2909,95 @@ extern "C" __declspec(dllexport) const wchar_t *__cdecl B200Upgrades_TestTimeSki
     return label;
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestTimeSkip() { return BuyTimeSkip(0); }
+// The whole family's rows: 1010 Grant Running to All Family Members, 1011 All Family Members are Exactly 18.
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuyAll(int row) { return BuyAll(0, row); }
+// The Upgrades window as it opens: "icon:shown:badge" per row (badge h hidden, s shown, - none, ? not the checkmark).
+extern "C" __declspec(dllexport) const char *__cdecl B200Upgrades_TestIcons() {
+    gTestIcons = true;
+    ShowUpgrades(0);
+    gTestIcons = false;
+    return gTestIconsSeen;
+}
+// The five hooks over the real executable (tests/test_b200_details_upgrades.py, emulated): 1 when they are in, with
+// `words` as the DLL's own.
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestDoublerHooks(unsigned *words) {
+    if (!Resolve() || !InstallDoublerHooks()) return 0;
+    gDoublers = words;
+    return 1;
+}
+// The Doublers: the DLL's words (0: the hooks are not in), a row (1012 Money, 1013 Food), the bits now.
+extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestDoublers(unsigned *words) {
+    gDoublers = words;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuyDoubler(int row) { return BuyDoubler(0, row); }
+// The Doublers file around the game's own Load and Save (the harness's theGameState: its vtable's MakePath, and the
+// two functions the hooks pass on to).
+extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestChain(void *load, void *save) {
+    gNextLoad = (GameStateSlotFn)load;
+    gNextSave = (GameStateSlotFn)save;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestLoad(void *state, int slot) {
+    return DoublersLoadHook(state, 0, slot) ? 1 : 0;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestSave(void *state, int slot) {
+    return DoublersSaveHook(state, 0, slot) ? 1 : 0;
+}
 // Change Appearance's Buy in the Upgrades window: 1 when the chooser would open (after the price question).
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAppearanceBuy(int slot) {
     return AppearanceAsked(0, slot) ? 1 : 0;
 }
 // The chooser, by its buttons: h / H next / previous head, b / B body, s Change sex..., p gender presentation,
-// a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), r Reset to original,
+// a / y / O the head look Auto / Young / Old, R the head look's Random (from Auto: Young), 1-5 Head by hair color
+// (Black, Brown, Red / Ginger, Blonde, Other; the group's first head, its second when that is the head now), r Reset to original,
 // u Undo changes, o OK (the chooser stays open unless OK closes it), c Cancel. The result of the last OK, or -1.
+// Change Appearance for All, by its controls (the dice count 0, 1, 2, ... from the start): q the price question
+// (RESULT 1: the window opens); Hm<n> / Hf<n> the men's / women's head n (- No change), Bm<n> / Bf<n> the bodies;
+// X Heads Random, C<k> Heads All of hair color k (0 Black .. 4 Other), O Heads Off, Y Bodies Random, N Bodies Off;
+// Lm<k> / Lf<k> the head look (0 Leave as is, 1 Auto, 2 Young, 3 Old, 4 Random); T<n> the skin tone; Z Reset to
+// original; u Undo changes; o OK; c Cancel. The result of the last OK (or q), or -1.
+static int TestNumber(const char *&k) {
+    int sign = 1, n = 0;
+    if (k[1] == '-') { sign = -1; ++k; }
+    while (k[1] >= '0' && k[1] <= '9') n = n * 10 + (*++k - '0');
+    return sign * n;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestAll(const char *keys) {
+    AllPick p = AllPick();
+    p.body[0] = p.body[1] = p.head[0] = p.head[1] = p.look[0] = p.look[1] = ALL_NONE;
+    gAllRoll = 0;
+    int result = -1;
+    for (const char *k = keys; *k; ++k) {
+        switch (*k) {
+        case 'q': result = AllAppearanceAsked(0) ? 1 : 0; break;
+        case 'H': case 'B': case 'L': {
+            const char what = *k;
+            const int s = *++k == 'f' ? 1 : 0;
+            const int n = TestNumber(k);
+            if (what == 'H') p.head[s] = n < 0 ? ALL_NONE : n;
+            else if (what == 'B') p.body[s] = n < 0 ? ALL_NONE : n;
+            else p.look[s] = n == 0 ? ALL_NONE : n == 4 ? ALL_LOOK_RANDOM : n - 1;
+            break;
+        }
+        case 'X': p.headMode = ALL_HEADS_RANDOM; p.head[0] = p.head[1] = ALL_NONE; break;
+        case 'C': p.headMode = ALL_HEADS_HAIR + TestNumber(k); p.head[0] = p.head[1] = ALL_NONE; break;
+        case 'O': p.headMode = 0; break;
+        case 'Y': p.bodyMode = 1; p.body[0] = p.body[1] = ALL_NONE; break;
+        case 'N': p.bodyMode = 0; break;
+        case 'T': p.tone = TestNumber(k); break;
+        case 'Z': p.reset = true; break;
+        case 'u':
+            p = AllPick();
+            p.body[0] = p.body[1] = p.head[0] = p.head[1] = p.look[0] = p.look[1] = ALL_NONE;
+            break;
+        case 'o': result = CommitAll(0, p); break;
+        case 'c':
+            LogAllAppearanceNotBought(PURCHASE_CANCELLED,
+                                      LogLine("Cancel, Esc or the window's X in the Change Appearance for All window"));
+            return RES_CANCELLED;
+        }
+    }
+    return result;
+}
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, const char *keys) {
     if (!Living(Villager(slot))) return RES_INVALID;
     Picker p;
@@ -1558,6 +3014,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestChooser(int slot, 
         case 'y': p.HeadLook(LOOK_YOUNG); break;
         case 'O': p.HeadLook(LOOK_OLD); break;
         case 'R': p.RandomLook(0); break;
+        case '1': case '2': case '3': case '4': case '5': p.Hair(*k - '1', 0, 1); break;   // Head by hair color
         case 'r': ResetToOriginal(0, p); break;
         case 'u': p.Undo(); break;
         case 'o': return CommitLook(0, slot, p.now);    // OK closes the chooser, whatever it did

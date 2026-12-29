@@ -81,8 +81,11 @@ them), and none of them may lose the mother while someone is expecting. Tests: t
   active; `FindPeepRecord` matches by slot, sex and head. So a revived child's own entry is pointed at the new slot
   (no second entry, the six are not used up), and `UpdatePeepRecord` refreshes its career and likes text. Emulated
   on all 32 B209 matrix executables and this branch's build (`tests/test_b200_revive.py`).
-* Placement: own entry (slot -1) re-pointed; a child not in the six -> a new child entry (`AddOffspring`; Up to 28
-  Children takes 7..28); a spouse whose place is empty -> that place; a spouse whose partner remarried -> no place (a
+* Placement: own entry (slot -1) re-pointed; a dead child 7..28 of Up to 28 Children -> their own entry in
+  that DLL's list, given the new slot (`vf2kids_b200.dll` answers this function's two calls itself,
+  `runtime/native/b200kids/revive_child.inc`: no new child, so none of the 28 places is used up and a full list does
+  not refuse them); any other child not in the six -> a new child entry (`AddOffspring`). SUPERSEDED: children 7..28
+  used to go through `AddOffspring` too, which counted the revived child a second time; a spouse whose place is empty -> that place; a spouse whose partner remarried -> no place (a
   household villager the tree does not hold, as the game already allows). A childless heir (whose entry the spouse
   took) is not offered. Next Generation: a revival only ever makes it possible again (a child back after every child
   died, a parent still dead); it never takes it away.

@@ -15,6 +15,9 @@ runtime/native/shared/scroll_both.h -text
 # Villagers patcher: its SHA-256s are checked against data/scroll_both_source.json (tests/test_scroll_both_source.py)
 src/scroll_both.py -text
 work/scroll_both.py -text
+# The Virtual Villagers patcher's upgrade-row icons, byte for byte (data/origins_icons_source.json;
+# tests/test_b200_origins_icons.py)
+runtime/native/b200upgrades/origins/** -text
 # The Virtual Villagers patcher's save folder companion (runtime/native/vvfp_save_folder), byte for byte: its SHA-256s are
 # checked against data/save_folder_source.json (tests/test_save_folder_companion.py)
 runtime/native/vvfp_save_folder/** -text

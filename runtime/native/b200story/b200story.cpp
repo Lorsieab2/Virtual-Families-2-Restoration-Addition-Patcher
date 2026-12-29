@@ -21,8 +21,20 @@
 //     more, so the executable writes a 0 into the field itself, and the game raises it again the next time it changes
 //     it. Nothing the game does with them divides by them (every reader compares, subtracts from a constant or
 //     multiplies; the audit is in docs/discoveries.md).
+//   * Add children (age 2-13) (the owner's item #12, 2026-12-13): the Virtual Families 1 Fun Patcher's four buttons,
+//     words and refusals (native/vf1fun/family_page.inc, family.inc SpawnChild and AdoptOutsideChild). Spawn child in
+//     house: the couple's own child, made as a birth makes one (the parents' names, heads and bodies, so the look and
+//     the skin tone are inherited), put straight into the Family Tree. Spawn outside child in house: a child from
+//     outside with no parents, adopted as the game's own Little Visitor event's "Adopt" choice does (its two
+//     achievements' progress too), without its popup. Free, as in Virtual Families 1; no event, e-mail or popup. The
+//     checks are Virtual Families 1's, in its order, and the work is the game's own calls (story_game.inc); in a game
+//     whose code is not the one it knows the area is grayed out. An optional name goes through Unicode Text's long names (a
+//     short form and the family's Names file) when that DLL runs, else it is cut to the name field in whole characters.
 //
-// The executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
+// Two features came after the published executables and are done by this DLL alone (story_game.inc): Marriage Candidates
+// (the store row Enable Same-Sex Marriage with three choices) and Add children.
+//
+// For the rest the executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
 // in every executable with Cheat Upgrades built (the Cheat Upgrades setting picks that executable) and hands it a
 // VF2StoryHost. The store's Special Upgrades row "Story / Cheat Upgrades" (free; listed only while this DLL runs) calls
 // B200Story_Show.
@@ -42,6 +54,8 @@
 // Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
 // scroll_both_attach at WM_INITDIALOG.
 #include "../shared/scroll_both.h"
+#include "../b200unicode/b200unicode_text.h"   // the stored form of a typed name (ut::Encode, ut::Fit)
+#include "../b200unicode/b200name_limit.h"     // kNameBoxBytes: the one name limit (Add children's Name box)
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -71,6 +85,14 @@ enum { STORY_FIELD_AGE_UNITS, STORY_FIELD_HEALTH, STORY_FIELD_HAPPINESS, STORY_F
        STORY_FIELD_CAREER, STORY_FIELD_PREGNANT };
 enum { STORY_ROW_REVIVE, STORY_ROW_PICK_EVENT, STORY_ROW_CUSTOM_EVENTS, STORY_ROW_COUNT };
 enum { STORY_SETTING_MORTALITY_CURVE, STORY_SETTING_FREE_CHEATS };
+// Add children puts a child in the house (story_game.inc's SpawnChild; 0 when this game's code is not the one it knows).
+// outside 0: the couple's own child, 1: an adopted child from outside; gender 0 male, 1 female; age in age units (20 a
+// year); name: the stored form for the 24-byte name field, "" for the game's own name. Returns SPAWN_* below
+// (SPAWN_DONE when the child is in the house).
+typedef int (__cdecl *SpawnChildFn)(int outside, int gender, int ageUnits, const char *name);
+static SpawnChildFn gSpawnChild;
+static const int kNameField = 24;                       // the bio's 25-byte name field, its last byte the terminator
+enum { SPAWN_DONE, SPAWN_NO_FAMILY, SPAWN_FULL_SIX, SPAWN_FULL_28, SPAWN_AGE, SPAWN_NO_PARENT, SPAWN_HOUSE_FULL };
 
 // ---------------------------------------------------------------- Translations
 // Every text this DLL shows is asked of the Translations DLL (vf2tr_b200.dll) by its English (TRW marks it; the
@@ -83,6 +105,15 @@ static const wchar_t *TrTextW(const wchar_t *english) {
     return shown ? shown : english;
 }
 #define TRW(text) TrTextW(text)
+// The game draws the store row's own words: TRA marks a narrow text and its room (b200ball.cpp has the same).
+typedef const char *(__cdecl *TrTextAFn)(const char *, int);
+static const char *TrTextA(const char *english, int room) {
+    HMODULE module = GetModuleHandleW(L"vf2tr_b200.dll");
+    TrTextAFn fn = module ? (TrTextAFn)GetProcAddress(module, "B200Tr_TextA") : 0;
+    const char *shown = fn ? fn(english, room) : english;
+    return shown ? shown : english;
+}
+#define TRA(text, room) TrTextA(text, room)
 
 // "%s" takes the next of `args`, "%%" is a percent sign; the result is cut to cap - 1 characters (Time Controls'
 // FormatW, for any number of places: no C runtime formatting of a translated text).
@@ -223,6 +254,8 @@ static const struct { int id; int row; const char *item; } kStoryLinks[] = {
 // owner's rule, everything is logged; the VV-to-VF porting audit, 2026-12-10).
 typedef void (__cdecl *HistoryPurchaseFn)(int what, const char *item, const char *event, int eventKind,
                                           const char *detail, int price, int givenBack, const char *how);
+
+#include "story_game.inc"        // Marriage Candidates and Add children's SpawnChild
 
 // ---------------------------------------------------------------- the values and their ranges
 enum { SF_AGE, SF_HEALTH, SF_HAPPY, SF_ENERGY, SF_FED, SF_COUNT };
@@ -483,6 +516,125 @@ static void SetStoryValues(HWND dlg) {
 // Change sex, Gender presentation and Reset to original (the Looks area).
 #include "story_looks.inc"
 
+// ---------------------------------------------------------------- Add children (age 2-13)
+// The Virtual Families 1 Fun Patcher's Family page area, its words and its refusals (family.inc, FamilyFullText).
+enum { ID_ST_CHILDNAME = 820, ID_ST_CHILDAGE, ID_ST_CHILD_BOY, ID_ST_CHILD_GIRL, ID_ST_ADOPT_BOY, ID_ST_ADOPT_GIRL };
+static const int kChildIds[] = { ID_ST_CHILDNAME, ID_ST_CHILDAGE, ID_ST_CHILD_BOY, ID_ST_CHILD_GIRL, ID_ST_ADOPT_BOY,
+                                 ID_ST_ADOPT_GIRL };
+
+static bool ChildrenAvailable() { return gHost && gSpawnChild; }
+
+// Why the child was not put in the house (0 when it did).
+static const wchar_t *SpawnRefusal(int reason) {
+    switch (reason) {
+    case SPAWN_DONE: return 0;
+    case SPAWN_NO_FAMILY: return TRW(L"There is no family yet.");
+    case SPAWN_FULL_SIX: return TRW(L"This family already has six children.");
+    case SPAWN_FULL_28: return TRW(L"This family has no room for another child (28 at most).");
+    case SPAWN_AGE: return TRW(L"Enter an age from 2 to 13.");
+    case SPAWN_NO_PARENT: return TRW(L"A child needs at least one parent in the house.");
+    default: return TRW(L"The house is full.");
+    }
+}
+// The same refusal in English, for the Family History log (Virtual Families 1 logs its refusals too: the owner's rule,
+// everything is logged, 2026-12-13).
+static const char *SpawnRefusalLog(int reason) {
+    switch (reason) {
+    case SPAWN_DONE: return 0;
+    case SPAWN_NO_FAMILY: return LOG_TEXT("There is no family yet.");
+    case SPAWN_FULL_SIX: return LOG_TEXT("This family already has six children.");
+    case SPAWN_FULL_28: return LOG_TEXT("This family has no room for another child (28 at most).");
+    case SPAWN_AGE: return LOG_TEXT("Enter an age from 2 to 13.");
+    case SPAWN_NO_PARENT: return LOG_TEXT("A child needs at least one parent in the house.");
+    default: return LOG_TEXT("The house is full.");
+    }
+}
+// Each button's English name in the Family History log (its label as the page shows it untranslated).
+static const char *SpawnButtonLog(int id) {
+    switch (id) {
+    case ID_ST_CHILD_BOY: return LOG_TEXT("Spawn child in house (male)");
+    case ID_ST_CHILD_GIRL: return LOG_TEXT("Spawn child in house (female)");
+    case ID_ST_ADOPT_BOY: return LOG_TEXT("Spawn outside child in house (male)");
+    default: return LOG_TEXT("Spawn outside child in house (female)");
+    }
+}
+
+// A refused spawn in the Family History log (vf2history_b200.dll's "Purchase refused" record, B200History_Purchase
+// kind 1, as a Story row the family cannot pay for): the button, the age box as typed ("Age typed: 5", "(blank)" for
+// an empty box; anything but printable ASCII written as "?"), free so nothing charged, and the refusal in English. With
+// no family loaded the log has no file to write to, so "There is no family yet." is said but not logged.
+static void LogSpawnRefusal(int id, const wchar_t *age, int reason) {
+    const char *why = SpawnRefusalLog(reason);
+    HistoryPurchaseFn logged = why ? (HistoryPurchaseFn)StoryHistory("B200History_Purchase") : 0;
+    if (!logged) return;
+    char detail[40] = LOG_TEXT("Age typed: ");
+    int n = (int)strlen(detail);
+    const int start = n;
+    for (const wchar_t *s = age; s && *s && n < (int)sizeof(detail) - 1; ++s)
+        detail[n++] = *s >= 0x20 && *s < 0x7F ? (char)*s : '?';
+    while (n > start && detail[n - 1] == ' ') --n;
+    detail[n] = 0;
+    if (n == start) strcpy_s(detail + start, sizeof(detail) - start, LOG_TEXT("(blank)"));
+    logged(1, SpawnButtonLog(id), 0, -1, detail, 0, 0, why);
+}
+
+typedef int (__cdecl *StoreNameFn)(const char *stored, int n, int room, char *out);
+
+// A typed name into the 24-byte name field (out: 25 bytes, nul-terminated): the name cut to the one limit
+// (kNameBoxBytes as stored), then its short form and the family's Names file when Unicode Text runs (its
+// B200Unicode_StoreName, as its own name boxes record a long name), else what fits the field in whole characters
+// (Virtual Families 1's StoreTypedName). Returns the length; 0 for a blank name (the game's own name is kept).
+static int ChildName(const wchar_t *typed, char *out) {
+    out[0] = 0;
+    static unsigned cps[kNameBoxBytes + 2];
+    static unsigned char whole[4 * kNameBoxBytes + 8], fitted[kNameBoxBytes + 8];
+    unsigned count = 0;
+    for (const wchar_t *s = typed; s && *s && count < kNameBoxBytes; ++s) {
+        unsigned cp = (unsigned)*s;
+        if (cp >= 0xD800 && cp < 0xDC00 && s[1] >= 0xDC00 && s[1] < 0xE000) {
+            cp = 0x10000 + ((cp - 0xD800) << 10) + ((unsigned)s[1] - 0xDC00);
+            ++s;
+        }
+        if (cp < 0x20) continue;                    // no control character in a name
+        cps[count++] = cp;
+    }
+    while (count && cps[count - 1] == L' ') --count;
+    unsigned first = 0;
+    while (first < count && cps[first] == L' ') ++first;
+    if (first == count) return 0;
+    int n = ut::Encode(cps + first, count - first, whole, sizeof whole);
+    if (n <= 0) return 0;
+    unsigned k = ut::Fit(whole, (unsigned)n, kNameBoxBytes, fitted, cps, kNameBoxBytes + 2);
+    if (!k) return 0;
+    static const wchar_t *const unicode[2] = { L"vf2unicode_b200.dll", L"vf2unicodefont_b200.dll" };
+    for (int u = 0; u < 2; ++u) {
+        HMODULE module = GetModuleHandleW(unicode[u]);
+        StoreNameFn store = module ? (StoreNameFn)(void *)GetProcAddress(module, "B200Unicode_StoreName") : 0;
+        int got = store ? store((const char *)fitted, (int)k, kNameField, out) : 0;
+        if (got > 0 && got <= kNameField) return got;
+    }
+    unsigned cut = ut::Fit(fitted, k, kNameField, (unsigned char *)out, cps, kNameBoxBytes + 2);
+    out[cut] = 0;
+    return (int)cut;
+}
+
+// One of the four buttons: SpawnChild checks and puts the child in the house; a refusal is said and logged, nothing
+// else (as in Virtual Families 1: a child put in the house shows in the list, with no message; SpawnChild has its
+// "Arrived" record written). The age box as Virtual Families 1 reads it: blank or not a number is 0, refused with the 2-13 range.
+static int SpawnFromPage(HWND dlg, int id, const wchar_t *age, const wchar_t *typed) {
+    if (!ChildrenAvailable()) return -1;
+    const int outside = id == ID_ST_ADOPT_BOY || id == ID_ST_ADOPT_GIRL ? 1 : 0;
+    const int gender = id == ID_ST_CHILD_GIRL || id == ID_ST_ADOPT_GIRL ? 1 : 0;
+    long long years = 0;
+    for (const wchar_t *s = age; s && *s >= L'0' && *s <= L'9' && years < 1000; ++s) years = years * 10 + (*s - L'0');
+    char name[kNameField + 1];
+    ChildName(typed, name);
+    int reason = gSpawnChild(outside, gender, (int)years * 20, name);
+    LogSpawnRefusal(id, age, reason);        // logged first: the record does not wait for the box to be closed
+    if (const wchar_t *why = SpawnRefusal(reason)) Message(dlg, why);
+    return reason;
+}
+
 // A Story button's label: its row's price now ("(free)" with Free and Guaranteed Cheats or a price of 0).
 static void LabelStoryButton(HWND dlg, int id, int price) {
     wchar_t label[200], cost[32];
@@ -512,6 +664,9 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
         int stop = 90;
         SendMessageW(GetDlgItem(dlg, ID_ST_LIST), LB_SETTABSTOPS, 1, (LPARAM)&stop);
         EnableWindow(GetDlgItem(dlg, ID_ST_OWNED), OwnedAvailable());
+        SetDlgItemTextW(dlg, ID_ST_CHILDAGE, L"5");
+        SendDlgItemMessageW(dlg, ID_ST_CHILDNAME, EM_LIMITTEXT, kNameBoxBytes, 0);
+        for (int child : kChildIds) EnableWindow(GetDlgItem(dlg, child), ChildrenAvailable());   // a game not known
         FillStoryList(dlg);
         ShowStoryValues(dlg);
         ShowLooks(dlg);
@@ -547,7 +702,16 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
             return TRUE;
         }
         if (LooksCommand(dlg, id)) return TRUE;
-        if (id == ID_ST_SET) SetStoryValues(dlg);
+        if (id == ID_ST_CHILD_BOY || id == ID_ST_CHILD_GIRL || id == ID_ST_ADOPT_BOY || id == ID_ST_ADOPT_GIRL) {
+            static wchar_t typed[kNameBoxBytes + 1];
+            wchar_t age[8];
+            GetDlgItemTextW(dlg, ID_ST_CHILDNAME, typed, kNameBoxBytes + 1);
+            GetDlgItemTextW(dlg, ID_ST_CHILDAGE, age, 8);
+            SpawnFromPage(dlg, id, age, typed);
+            FillStoryList(dlg);
+            ShowStoryValues(dlg);
+            ShowLooks(dlg);
+        } else if (id == ID_ST_SET) SetStoryValues(dlg);
         else if (id == ID_ST_OWNED) ShowOwnedUpgrades(dlg);
         else if (id == IDOK || id == IDCANCEL) EndDialog(dlg, 0);
         return TRUE;
@@ -562,7 +726,7 @@ static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {
 static Template &StoryTemplate() {
     static Template t;
     const DWORD push = BS_PUSHBUTTON | WS_TABSTOP, number = ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP;
-    t.Begin(TRW(L"Story / Cheat Upgrades"), 340, 380);
+    t.Begin(TRW(L"Story / Cheat Upgrades"), 340, 494);
     t.Item(BUTTON, BS_GROUPBOX, 6, 4, 328, 84, -1, TRW(L"Story: the Special Upgrades rows for events and family moments"));
     t.Item(BUTTON, push, 14, 18, 312, 16, ID_ST_REVIVE, TRW(L"Revive a Family Member..."));
     t.Item(BUTTON, push, 14, 38, 312, 16, ID_ST_PICK, TRW(L"Pick an Event..."));
@@ -589,8 +753,22 @@ static Template &StoryTemplate() {
            TRW(L"Warning: health 0 is how the game marks a death (it asks Yes / No first). Happiness or energy 0 "
                L"asks first; the game raises them again."));
     LooksTemplate(t, 286);
-    t.Item(BUTTON, push, 6, 358, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 259, 358, 75, 16, IDOK, TRW(L"Close"));
+    // Add children (the Virtual Families 1 Fun Patcher's Family page area). Both Spawn rows put the child straight
+    // into the house; no game event, e-mail or popup is shown:
+    //   Spawn child in house          the couple's own child (their names as parents, an inherited look)
+    //   Spawn outside child in house  a child from outside, adopted (no parents, the game's random look), as the
+    //                                 game's own Little Visitor event's "Adopt" choice does, without its popup
+    t.Item(BUTTON, BS_GROUPBOX, 6, 356, 328, 110, -1, TRW(L"Add children (age 2-13)"));
+    t.Item(STATIC, SS_LEFT, 14, 370, 88, 12, -1, TRW(L"Name (optional):"));
+    t.Item(EDIT, ES_LEFT | ES_AUTOHSCROLL | WS_BORDER | WS_TABSTOP | WS_GROUP, 104, 368, 160, 14, ID_ST_CHILDNAME, L"");
+    t.Item(STATIC, SS_LEFT, 14, 388, 44, 12, -1, TRW(L"Age 2-13:"));
+    t.Item(EDIT, ES_LEFT | ES_NUMBER | WS_BORDER | WS_TABSTOP, 58, 386, 24, 14, ID_ST_CHILDAGE, L"");
+    t.Item(BUTTON, push, 14, 404, 154, 16, ID_ST_CHILD_BOY, TRW(L"Spawn child in house (male)"));
+    t.Item(BUTTON, push, 172, 404, 154, 16, ID_ST_CHILD_GIRL, TRW(L"Spawn child in house (female)"));
+    t.Item(BUTTON, push, 14, 424, 312, 16, ID_ST_ADOPT_BOY, TRW(L"Spawn outside child in house (male)"));
+    t.Item(BUTTON, push, 14, 444, 312, 16, ID_ST_ADOPT_GIRL, TRW(L"Spawn outside child in house (female)"));
+    t.Item(BUTTON, push, 6, 472, 120, 16, ID_ST_OWNED, TRW(L"Owned Upgrades..."));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 259, 472, 75, 16, IDOK, TRW(L"Close"));
     return t;
 }
 
@@ -603,6 +781,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Story_Startup(const VF2StoryHos
     if (host->version >= 2 && (!host->owned || !host->setOwned)) return 0;
     gHost = host;
     LoadLooksCompanions();
+    StartStoryGame();
     return 1;
 }
 

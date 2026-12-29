@@ -77,6 +77,7 @@
     X(VF2_KIND_SKIN_TONES, "Skin Tones", ".dat")             /* b200skin SidecarPath */ \
     X(VF2_KIND_ITEM_SLOTS, "Item Slots", ".dat")             /* b200slots SidecarPath */ \
     X(VF2_KIND_FURNITURE_LAYERS, "Furniture Layers", ".dat") /* b200layers SidecarPath */ \
+    X(VF2_KIND_DOUBLERS, "Doublers", ".dat")                 /* b200upgrades, the Money and Food Doublers */ \
     X(VF2_KIND_REVIVE, "Revive", ".dat")                     /* b200revive Paths */ \
     X(VF2_KIND_TIME_SKIP, "Time Skip", ".dat")               /* b200time_time.inc SkipFilePath */ \
     X(VF2_KIND_NAMES, "Names", ".txt")                       /* b200names.inc and b200history.cpp NamesPath */

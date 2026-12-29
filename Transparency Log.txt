@@ -612,6 +612,22 @@ Changelog
   (Scrollable Item Slots), vf2layers_b200.dll (Furniture Layering) and
   vf2freeplace_b200.dll (Free Placement).
 
+- Fix Vanilla Game Bugs, three faults of the patcher's own rows (after B220): a
+  full storage tray now refuses an added outfit or hairstyle before the money
+  is taken, with the game's own line. A family member dropped on the Exercise
+  Bike, the Home Gym, yoga equipment or a ping-pong table starts that activity
+  properly, so praise trains what they are doing, not what they did before. A
+  Spa Lounger that is taken no longer uses up a family member's choice of what
+  to do, and someone interrupted while preparing a picnic or patio drinks no
+  longer keeps everyone else from preparing one. vf2outfits_b200.dll changes the
+  game in memory only; the executables are the same. Not yet tested in a
+  running game.
+
+- Up to 28 Children, Revive (after B220): a revived child 7 to 28 gets their own
+  entry back. Before, they took another of the 28 places and counted twice, and
+  with no place left they were refused. Done by vf2kids_b200.dll in memory; the
+  save file is not changed. Not yet tested in a running game.
+
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every
   earlier patched build did. It is now one byte (.vf2flea) in the patched
@@ -1320,6 +1336,49 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   outcomes too, as Virtual Villagers tags its own. Only the Custom Events
   DLL and the patcher change; tested with their own tests; never tested in
   a running game.
+- Next release (the game's words in the patcher's windows; as the Virtual
+  Villagers patcher and the Virtual Families 1 patcher do): with a
+  translation chosen in the Translations window, the Upscaling tab's
+  preview of the Details screen draws its words (the labels, Done, Female
+  and Yes) in that language, as the game will show them. Each word is
+  looked up by its game line's number in the chosen file, never by its
+  English, and a line the game would keep in English (not translated, a
+  mistake, longer than its space) stays English. Choosing a language in
+  the Translations window redraws the preview in it at once. The patcher's
+  log names the language and each word left in English. Only the
+  patcher's window changes; nothing is written.
+- Next release (Marriage candidates; owner item #11, as the Virtual Families
+  1 patcher's Family page): the Cheat Upgrades row Enable Same-Sex Marriage
+  is now Marriage Candidates, with three choices: Opposite sex (the
+  default), Same sex, or Either (each new candidate is the same sex or the
+  opposite sex, 50% each, rolled again for every candidate, so again on
+  Reject with Allow Reroll). Each purchase moves on to the next choice,
+  saves the game, shows a message naming the choice and writes a Cheat
+  record ("Marriage candidates: Opposite sex -> Same sex"). A same-sex
+  couple from Either has the same private romantic time as any same-sex
+  couple. The choice is the same saved byte as before (0 Opposite sex, 1
+  Same sex, 2 Either), so a save where the old toggle was on reads as Same
+  sex. No new executables: the Story / Cheat Upgrades DLL does it, at two
+  places it finds by their bytes (the end of the same-sex branch of the
+  dating scene's candidate, and the store's first question of a purchase);
+  a game whose code differs is left as it is. Tested over the published
+  executables with their own code; never tested in a running game.
+- Next release (Add children on the Story / Cheat Upgrades page; part of
+  Cheat Upgrades, off by default; the owner's item #12, 2026-12-13): the
+  Virtual Families 1 patcher's Add children (age 2-13) area, with its
+  words and its refusals. Spawn child in house (male / female) makes the
+  couple's own child, with their look and skin tone; Spawn outside child
+  in house (male / female) makes an adopted child from outside, as the
+  game's own Little Visitor event's "Adopt" choice does (its achievement
+  progress too). The child goes straight into the house and the Family
+  Tree, free, with no event, e-mail or popup. The name is optional (a long
+  name keeps its short form with Render Unicode). Family Members Have Last
+  Names gives the last name and the Family History log writes an
+  "Arrived" record. A refused button is logged too, as a "Purchase
+  refused" record with the button, the age typed and the reason. No new
+  executables: the Story / Cheat Upgrades DLL does it with the game's own
+  code, found by its bytes; a game whose code differs has the area grayed
+  out. Tested with its own tests; never tested in a running game.
 
 - After B220 (Custom Events: Popup or Email, up to 7 answers, events that
   come by themselves, and new effects; the owner: "identical to the Virtual
@@ -1339,4 +1398,3 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   with its own tests; never tested in a running game.
 
 Have fun! -Lorsieab2 :)
-

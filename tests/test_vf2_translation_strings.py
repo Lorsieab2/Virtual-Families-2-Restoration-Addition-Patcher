@@ -98,7 +98,9 @@ def test_the_patch_data_is_well_formed():
     story = {r["name"]: r for r in data["literals"] if r["name"].startswith("story.")}
     assert {"story.set_these_values_for_s",
             "story.story_cheat_upgrades_do_at_your_own_risk", "story.pick_an_event_free"} <= set(story)
-    assert all(r["wide"] for r in story.values())
+    # Marriage Candidates' store row and its description are the game's own (narrow) texts; the page's are wide
+    assert [r["english"].split(",")[0] for r in story.values() if not r["wide"]] == ["Marriage Candidates",
+                                                                                     "Opposite sex"]
     assert story["story.set_these_values_for_s"]["is_format"] is True
     # Time Controls' "free" keeps its name: a later DLL never takes an earlier text's name (its translations stay)
     assert "time.free" in {r["name"] for r in data["literals"]}
@@ -186,7 +188,7 @@ LOG_LINE = re.compile(r"\b(Log|CeMailLog|log_add|log_refused|TR_CHECK|LogLine|Ce
 # a single word is an ini section or key, a module or a function name, never text, when it is the argument of one of these
 NAME_LINE = re.compile(r"\b(GetPrivateProfile\w+|GetProcAddress|GetModuleHandle\w*|InFolder|LoadLibrary\w*|CreateFile\w*|"
                        r"FindFirst\w*|lstrcat\w*|lstrcmp\w*|Copy|Name|SameText|StartsWith|fm_import|StartFixCompanion|GetPropW|"
-                       r"MeHistory|StoryHistory|Export|CeGenderProc|gCeLook)\s*\(")   # the last five: a companion DLL export, by name
+                       r"MeHistory|StoryHistory|Companion|Export|CeGenderProc|gCeLook)\s*\(")   # the last six: a companion DLL export, by name
 # Whole files whose text is English BY DESIGN: the Family History log (a file Family Tree Maker reads back), the
 # Translations DLL's log. The DLLs' own log files are never shown in the game.
 # The Revive DLL writes only its snapshot files and the Family History log's "Revived" record (English, as the Family

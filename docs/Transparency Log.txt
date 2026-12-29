@@ -855,6 +855,20 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   be translated (kit v7.1, 2026-12-10): each is a patch/preview.* line of
   the Translations template, shown in the translation chosen in the
   Translations window, else in English.
+- The preview picture's own words (the Details screen's labels, Done,
+  Female, Yes) are the game's lines: vf2_picture_preview.screen_words looks
+  each up by its string id (WORD_IDS: the screen's GetString call at its
+  address in the original executable, checked with the game's own table by
+  tests/test_vf2_preview_game_words.py) through
+  vf2_translations.game_lines, never by its English, under vf2tr_b200.dll's
+  rules (the key's hash, mistakes, never-translated lines, the room). A
+  translated word is drawn as UTF-8 with the game's fonts and patcher-made
+  glyphs (vf2_game_text.render), or in Windows-1252 with "?" when the fonts
+  cannot be read. The main window's log names the language and each word
+  left in English. A language chosen in the Translations window is told to
+  the main window (TranslationsWindow's on_choice, given by open_window
+  beside its log; _translation_chosen), which drops the picture kit's
+  cached scene and redraws the preview in it at once.
 - vf2fsmouse_b200.dll maps the mouse through B200SharpPicture_Rect while the
   filter draws (bars and stretch).
 - The window stays the game's 1024x768 and DPI-unaware (the DLL starts after
@@ -5598,6 +5612,95 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
 - Logged: Values changed (Grant Youth, Set Age to 18), Cheat (Grant Running),
   Appearance changed (Change Appearance; the tone, sex and presentation by
   their own DLLs' records).
+- Grant Youth on a grown-up (the owner, 2026-12-13): a grown-up (18 or
+  older, a career or a baby on the way) is never made younger than 18 (360
+  age units), as in Virtual Families 1 (details_upgrades.inc DuYouthTarget);
+  one already 18 or younger is "already full of youth" and pays nothing (a
+  "Purchase refused" record). The "at your own risk" question that allowed
+  it is gone, and so is its "Cancel on the at-your-own-risk warning"
+  record. The row reads "Grant Youth (-35 years, min age 5; grown-ups min
+  18)", Virtual Families 1's words; a child's floor is still VV's 5 years.
+- The row pictures (the owner, 2026-12-13: "VV's icon and checkmark beside
+  each upgrade"): each of the first four rows has the Virtual Villagers
+  patcher's picture beside it (VV2's dialog 212: 106 for Grant Youth, Set
+  Age to 18 and Change Appearance, 108 for Grant Running) and its checkmark
+  badge (109) on the first three, hidden, since VV shows it only on an owned
+  Tech or Food Point Doubler (vv2_origins_icons.c:341-350). The icons are
+  VV's assets/origins files, byte for byte (runtime/native/b200upgrades/
+  origins, data/origins_icons_source.json), built into vf2upgrades_b200.dll
+  by b200upgrades.rc under VV's resource numbers. Tests:
+  tests/test_b200_origins_icons.py and the harness's "icons". Not live
+  tested.
+- The whole family's rows (the owner, 2026-12-13: VV's Tech screen rows
+  "Grant Running to All" and "Everyone Exactly 18", $1,000,000 each):
+  under "For the whole family:", Grant Running to All Family Members
+  (VV2's ApplyVV2RunningToAll: every living family member's Running
+  dislike removed, the like 1Dh in the first empty Likes place unless
+  they like running already or the places are full) and All Family
+  Members are Exactly 18 (VV2's ApplyVV2AgeToAll: the age 360 units), with
+  VV2's pictures 108 and 106 and hidden badges. VV's price question;
+  paid once through the store's money wrapper, only on OK and only when
+  someone changed (a dislike alone counts, as VV2); VV2's result words in
+  family members and money. Logged: a record for each family member
+  changed (Cheat / Values changed) and a Cheat record for the purchase;
+  Cancel, not enough money and nothing to change as Purchase cancelled /
+  refused. The Upgrade Me! (the store) row moved up, under the family
+  member's rows. Tests: test_b200_details_upgrades.py (the harness's
+  "buyall"). Not live tested.
+- The Money Doubler and the Food Doubler (the owner, 2026-12-13: VV's
+  Tech and Food Point Doublers, $500,000 each, VV's words and behavior):
+  two rows with VV's pictures 104 and 105 (byte for byte,
+  data/origins_icons_source.json) and VV's checkmark while owned; owned,
+  the button says Remove, which asks first and gives no refund (Virtual
+  Families 1's words). The Money Doubler doubles every salary payment (the
+  hourly salary and a job's pay, a career event's too, after the 4 Salary
+  Payouts slider); the Food Doubler the food of each grocery bag and of the
+  School Fund-raiser (before the Food Gained slider). Never a purchase,
+  cheat, other event, the Food Club or a loss. The DLL does it with no new
+  executable: five branches retargeted, all or none (the new pins
+  pay_upkeep, pay_career, food_grocery, food_fundraiser and gs_new_family;
+  theGameState::Init's reset clears both for a new family or Start Over).
+  vf2upgrades_b200.dll keeps them per
+  save in Virtual Families 2 Patcher Data\Doublers\<save>.dat (48 bytes,
+  checksummed, tied to the save; b200slots' rules: theGameState's Load
+  and Save vtable slots chained, the file rotated with the save to slot +
+  20, none written while nothing is owned; new pins gs_ctor, gs_load,
+  gs_save). Copy, Move, Rename and Delete Player Slot, Game Speed and Back
+  Up / Restore Saves carry it (src/vf2_copy_slot.py SIDECAR_FOLDERS).
+  Logged: a Cheat record for each purchase or removal; Cancel, not enough
+  money and a game without that code as Purchase cancelled /
+  refused. Tests: test_b200_details_upgrades.py (buydoubler, save, load,
+  a new family), test_difficulty_sliders.py (the compiled hooks),
+  test_sidecar_rekey.py, test_copy_slot.py, test_move_slot.py,
+  test_delete_slot.py, test_b200_origins_icons.py. Not live tested.
+- Change Appearance for All (the owner, 2026-12-13: VV2's Tech screen
+  row, $450,000, picture 106, no badge): a third row under "For the
+  whole family:" opens VV2's dialog 214 without its masks (for men and
+  for women a Body and a Head cycler with "No change" and a Head look
+  row; the family-wide Heads, Off / Random / All Black, Brown, Red /
+  Ginger, Blonde, Other Hair by Change Appearance's hair groups, and
+  Bodies, Off / Random; the Skin tone list; Undo changes; Reset to
+  original). VV's price question first; OK plans every living family
+  member, warns once about head genetics, and pays once, only when
+  someone's head, body or head look changed (a skin tone alone is free).
+  It writes only through the existing looks writers (Original Looks'
+  patcher change, the Family Tree, Revive's heir, Last Names, Head
+  Look's B200HeadLook_Set, Skin Tones' B200Skin_ToneGive / ToneReset):
+  no new file. One Family History record per family member changed and
+  one for the purchase; everything not bought is logged. The price is
+  UP_COST_APPEARANCE_ALL (runtime/b200_upgrades_sites.py). Tests:
+  test_b200_details_upgrades.py (the harness's "all"),
+  test_b200_dialog_layout.py (the window). Not live tested.
+- Head by hair color (the owner, 2026-12-13: VV's buttons in Change
+  Appearance, ids 3510-3514): "Black", "Brown", "Red / Ginger", "Blonde"
+  and "Other" under "Head by hair color:" in the Randomize group. A press
+  picks a head with that hair for the sex the pictures show, once more
+  when that is the head now (VV's vvfp_ax_pick_from); the pick is a head
+  change like any other (paid on OK, the head genetics warning, Cancel
+  reverts). The groups were sorted by eye from the game's 50 heads of
+  each sex; every head is in exactly one. The window is 28 units taller.
+  Tests: test_b200_details_upgrades.py (the groups; the harness's chooser
+  keys 1-5), the layout test (32 controls). Not live tested.
 - The exporter ships vf2upgrades_b200.dll (payload/DetailsUpgrades,
   --details-upgrades-dll) and vf2upgrades.ini ([Patches] DetailsUpgrades=1),
   only with the Outfit Pictures loader, remove_when_disabled.
@@ -5801,6 +5904,96 @@ After B217: Custom Stuff: Your Own Likes and Dislikes
   Revive. The Game Mechanics window's family pages show the words.
 - Tests: tests/test_custom_likes.py (the rules, the window, the DLL run
   against a stand-in game, every supported executable's bytes).
+After B212: Add children (Story / Cheat Upgrades)
+-------------------------------------------------
+- The owner's item #12 (2026-12-13): the Virtual Families 1 Fun Patcher's
+  "Spawn child in house" and "Spawn outside child in house" (its Family page,
+  native/vf1fun/family.inc SpawnChild and AdoptOutsideChild), on Virtual
+  Families 2's Story / Cheat Upgrades page (part of Cheat Upgrades, off by
+  default). Its group "Add children (age 2-13)", "Name (optional):",
+  "Age 2-13:" (5 to start), the four buttons and the five refusals are Virtual
+  Families 1's words. Free, as in Virtual Families 1; no event, e-mail or
+  popup; a child put in the house shows in the page's list with no message.
+- vf2story_b200.dll does every check and the work (story_game.inc,
+  SpawnChild), in Virtual Families 1's order: no family yet; no room for
+  another child (CFamilyTree::EmptyOffspringSlots, which Up to 28 Children
+  answers: "six children", or "28 at most" with Up to 28 Children); an age
+  outside 2-13; no parent in the house (the couple's child only); no
+  villager slot ("The house is full.").
+- Spawn child in house: the game's twelve-argument
+  CVillagerManager::SpawnSpecificPeep, with its arguments in the order
+  CVillager::Impregnate pushes them (read from the original executable: the
+  mother's name seed, gender, age, the father's and the mother's names, the
+  father's body and head, the mother's body and head, x, y, not adopted).
+  The parents are the current Family Tree record's two places, alive and at
+  home; one parent alone stands for both (Virtual Families 1 does the same).
+  The skin tone comes from vf2skin_b200.dll's new B200Skin_ToneInherit (the
+  baby rule, Random inheritance's share included), the last name from
+  vf2lastnames_b200.dll's new B200LastNames_Spawned (the parents' rule, as a
+  baby of theirs), before the Family Tree copies the name.
+- Spawn outside child in house: the three-argument SpawnSpecificPeep with
+  seed 1, as the Little Visitor's "Adopt" choice and Adoption Services; the
+  game's random look and Skin Tones' random tone (its existing hook); the
+  family's last name (B200LastNames_Spawned, adopted); achievement progress
+  0x0C and 0x0D, as the Little Visitor.
+- Either way: a typed name replaces the game's random one; AddOffspring
+  puts the child in the Family Tree (undone when the tree refuses, as the
+  Adoption Services choice undoes it); vf2history_b200.dll's new
+  B200History_Arrived writes Virtual Families 1's "Arrived" record ("How:
+  Spawn Child" with "Parents:", each "Father" or "Mother" with head and
+  body, or "How: Adopted (Adopt Outside Child)"). The game is saved when
+  the page closes, as before.
+- The Name box takes up to 1,200 bytes (the one name limit). With Render
+  Unicode (either setting) a longer name keeps a short form in the 24-byte
+  name field and the whole name in the family's Names file, through
+  vf2unicode_b200.dll's new B200Unicode_StoreName (what its own name boxes
+  do); without it, the name is cut to 24 bytes in whole characters.
+- Differences from Virtual Families 1: Virtual Families 2's six-child limit
+  is the stock one unless Up to 28 Children is on; the parents are the
+  current record's (Virtual Families 2 has no founder/spouse slots); the
+  skin tone and last name come from their own companion DLLs; in a game
+  whose code the DLL does not know the area is grayed out and vf2story.log
+  says so.
+- No sidecar file and no sidecar writer changes; nothing is written to game
+  code. The published executables stay as they are: the DLL finds the game's
+  own calls by their bytes (runtime/b200_story_sites.py, CHILDREN_PINS).
+  Changes: the source of vf2story_b200.dll, vf2history_b200.dll, vf2lastnames_b200.dll,
+  vf2skin_b200.dll and vf2unicode_b200.dll. Tests: tests/test_b200_story.py
+  (the page) and tests/test_b200_story_game.py (the DLL over the published
+  executables). Needs these DLLs rebuilt; not live tested.
+- Refused spawns are logged (the main PC on item #12, 2026-12-13:
+  everything is logged): each refusal still shows its box, and
+  vf2story_b200.dll first writes a "Purchase refused" record through
+  vf2history_b200.dll's existing B200History_Purchase (kind 1, as a Story
+  row the family cannot pay for): "Item:" the button's English name,
+  "Age typed:" the Age box as typed ("(blank)" when empty), "Price: $0",
+  "Charged: nothing" and "Reason:" the refusal in English. No new export;
+  only vf2story_b200.dll changes. With no family loaded the log has no
+  file, so "There is no family yet." is said but not logged. A child put
+  in the house writes no refusal record, only its "Arrived" record.
+  Tests: tests/test_b200_story.py (each button and refusal with five ages
+  typed, one record each; none for a success) and a Family History
+  scenario (tests/b200_history_scenarios.py) for the record's lines.
+
+After B220: four fixes without new executables
+----------------------------------------------
+- The base object files the executables are linked from are lost, so faults in
+  the code the patcher adds to them are corrected in memory by companion DLLs.
+  Each finds its runs once (runtime/b200_patchfix_sites.py) and retargets
+  calls; a group whose runs are not all found leaves the game as it is, and
+  the DLL's log says so.
+- vf2outfits_b200.dll (Fix Vanilla Game Bugs; patch_fixes.inc): a full storage
+  tray refuses an added outfit or hairstyle before the money is taken, with
+  the game's own line; a drop on the Exercise Bike, the Home Gym, yoga
+  equipment or a ping-pong table goes through CVillager::NewBehavior, so the
+  behavior's id is recorded and praise trains it; the autonomous draw counts a
+  spa lounger only when one is free, and whoever is dropped or starts one of
+  those actions is taken off the lists of picnic and drinks preparers.
+- vf2kids_b200.dll (Up to 28 Children; revive_child.inc): a revived child 7 to
+  28 gets their own entry back (docs/revive.md).
+- Tests: tests/test_b200_patch_fixes.py (every published executable's bytes;
+  the DLLs over the executable's own code, each fault first shown without the
+  fix). Not yet tested in a running game.
 
 After B220: Custom Events: Popup or Email, 7 answers, own draw, new effects
 ---------------------------------------------------------------------------

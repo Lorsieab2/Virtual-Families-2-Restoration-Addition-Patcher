@@ -21,7 +21,7 @@ describe the two longer layouts, which are still read.
 
 | Old name (below `Virtual Families 2 Patcher\Save S` or `Virtual Families 2 Patcher Data`) | Short name (below `Patcher\Save S`) |
 |---|---|
-| `<Kind>\Virtual Families 2<n>.ldw.dat`: Children, Revive, Skin Tones, Outfits, Item Slots, Furniture Layers, Time Skip | `<Kind>.dat`, `<Kind> n.dat` |
+| `<Kind>\Virtual Families 2<n>.ldw.dat`: Children, Revive, Skin Tones, Outfits, Item Slots, Furniture Layers, Time Skip, Doublers | `<Kind>.dat`, `<Kind> n.dat` |
 | `Names\Virtual Families 2<n>.ldw.txt` | `Names.txt` |
 | `Custom Events\Written Events.dat` | `Patcher\Events\Written.dat` |
 | `Revive\Before backfill\<date>\Virtual Families 2<n>.ldw.dat` | `Patcher\Backfill <date>\Revive n.dat` |
@@ -168,6 +168,7 @@ the S+20 file and moves the S file to S+20 before the new S file is written.
 | `Skin Tones` | S, S+20 | `N\b200skin\b200skin.cpp` 2691 (2702), folders 2716, write 2776 (2800, 2801, 2808), aside 2812 (2819, 2827), rotate 2917 (2923-2930) | 2864 (S+20 2894) | `vf2_skin_tones` `sidecar_path` 344, `read_file` 396, `choose_file` 525 (528, 536), `_write_atomically` 671 (temp `.skin-<hex>.tmp` 672), `set_tones` 736 (781); `vf2_genealogy.read_skin_tones` 504; generic |
 | `Item Slots` | S, S+20 | `N\b200slots\b200slots.cpp` 695 (706), folders 720, write 783 (814, 815, 822), aside 828 (835, 843), rotate 936 (947-954) | 875 (S+20 903) | `vf2_copy_slot._read_slots_sidecar` 236; generic |
 | `Furniture Layers` | S, S+20 | `N\b200layers\b200layers.cpp` 595 (606), folders 620, write 706 (735, 736, 743), aside 749 (756, 764), rotate 852 (863-870) | 792 (S+20 820) | `vf2_copy_slot._read_layers_sidecar` 260; generic |
+| `Doublers` | S, S+20 | `N\b200upgrades` (the Money and Food Doublers) | the same | `vf2_copy_slot` |
 | `Revive` | S, S+20 | `N\b200revive\b200revive.cpp` Paths 179 (186), WriteReplace 157 (temp `.revive-tmp` 162, 164, 169), SetAside 222 (229, 237), SaveHook 390 (S and S+20 394, aside 407, S to S+20 408, aside 410, write 416) | LoadHook 373 (382, aside 383) | `vf2_revive` FOLDER 64, `sidecar_path` 122-123, `_existing` 586, `plan` 599, `_aside` 669, `_swap_in` 678 (temp 680), `backfill` 694 (aside 730; copies to `Revive\Before backfill\<date>\` 734-736, BEFORE_BACKFILL 71); generic |
 | `Time Skip` | S | `N\b200time\b200time_time.inc` SkipFilePath 670 (`"\\Time Skip\\"` 681, folders 687, 689), SkipFileWrite 724 (temp `.new` 728, 738, 744), SkipSaved 751 (delete 755), SkipRestore (delete 797) | SkipFileRead 697 (698), SkipLoaded 771 | **none** (plan step 0) |
 | `Names` | S | `N\b200unicode\b200names.inc` NamesPath 83 (93), MakeFolders 254, SaveSlot 265 (temp 294, 295, replace 302, 303); file `<save file>.txt` | `b200names.inc` LoadSlot 215 (219); `N\b200history\b200history.cpp` NamesPath 700 (709), LoadWhole 771 (775) | `vf2_names` PATCHER_DATA 42, FOLDER 43, `names_path` 59, `read_slot` 144, `write` 162 (temp 175, replace 182), `write_slot` 272; `vf2_copy_slot.leftovers` 517, `plan_copy` 681-703; `vf2_move_slot.slot_of_relative` 136; `vf2_rename_family.plan_changes` 313 (351); `vf2_log_tools._check_names` 623, `_rename_changes` 905 (911); `vf2_tree_last_names.give_everyone` 858 (913); `vf2_save_backup` `_NAMES_NAME` 117, `file_slot` 912 |

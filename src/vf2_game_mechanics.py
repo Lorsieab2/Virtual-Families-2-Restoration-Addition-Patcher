@@ -2173,8 +2173,8 @@ CHEAT_ITEMS = (
                      'progress."'),
     ("Force Marriage Email", "the dating e-mail is sent now, with the game's own rules for the date (nothing while it "
                              "cannot be sent)"),
-    ("Enable Same-Sex Marriage", "a switch, saved with the game: dates of the same sex become possible; bought again it "
-                                 "is off"),
+    ("Marriage Candidates", "a choice, saved with the game: Opposite sex (the default), Same sex, or Either (each date "
+                            "the same sex or the opposite sex, 50% each); each purchase moves on to the next"),
     ("Divorce Spouse", 'its description: "WARNING: Permanently removes spouse from the Family Tree and House!"'),
     ("Allow Reroll of Marriage Candidates", "a switch, saved with the game: No on a date brings a new date, until "
                                             "Yes; bought again it is off"),
@@ -2799,6 +2799,13 @@ def _store_lines() -> list[Fact]:
                      "remove one), the renovation styles and the services.", C,
            "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
            "(generator source)", sub=True))
+    add(_f(UPGRADES, "With Cheat Upgrades, the Story / Cheat Upgrades row's page, Add children (age 2-13): Spawn child "
+                     "in house (male / female) makes the couple's own child as a birth makes one (their names, heads "
+                     "and bodies; one parent at home stands for both) and Spawn outside child in house (male / female) "
+                     "an adopted child as The Little Visitor's Adopt choice does (achievement progress 0x0C and 0x0D). "
+                     "Either goes straight into the Family Tree, free, with no event; an age outside 2-13, no family, "
+                     "no room (six, or 28 with Up to 28 Children), no parent at home or no free slot is refused.", C,
+           "runtime/native/b200story/b200story.cpp SpawnFromPage; story_game.inc SpawnChild", sub=True))
 
     # ------------------------------------------------------------------ Services
     add(_f(SERVICES, "Services act on the family member selected when the store was opened. The children's list has "

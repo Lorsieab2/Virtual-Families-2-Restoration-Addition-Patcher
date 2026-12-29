@@ -1262,6 +1262,8 @@ static bool SettingOn() {
     return GetPrivateProfileIntW(L"Patches", L"UpTo28Children", 0, path) == 1;
 }
 
+#include "revive_child.inc"      // a revived child 7 to 28 gets their own entry back
+
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200Kids_Startup() {
     static bool started = false;
@@ -1285,6 +1287,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Kids_Startup() {
     if (Apply(plan)) {
         B200Kids_Status.installed = 1;
         Log("Up to 28 Children installed (%u writes)", plan.count);
+#ifndef B200KIDS_TEST
+        if (!InstallReviveChild())
+            Log("Revive of a child 7 to 28: the executable's code is not the one it knows, so they take a new place");
+#endif
     }
 }
 
@@ -1317,6 +1323,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 
 // ---------------------------------------------------------------- test builds only
 #ifdef B200KIDS_TEST
+extern "C" __declspec(dllexport) int __cdecl B200Kids_TestReviveChild() { return InstallReviveChild() ? 1 : 0; }
 extern "C" __declspec(dllexport) unsigned __cdecl B200Kids_TestScanAddress() { return (unsigned)&ScanPattern; }
 extern "C" __declspec(dllexport) void __cdecl B200Kids_TestLastLog(unsigned *out) {
     out[0] = (unsigned)TestLogFormat;
