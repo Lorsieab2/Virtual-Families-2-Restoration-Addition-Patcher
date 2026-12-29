@@ -1741,6 +1741,7 @@ class PictureMaker:
         if item is None:
             return
         if not self.art.present():
+            self.shown.pop("save", None)
             self._show(self.save_preview, None, "Choose the game folder first: the pictures come from it.")
             return
         options = self.saved_options()
@@ -1925,7 +1926,8 @@ class PictureMaker:
         target = Path(folder) / pi.safe_file_name(name)
         n = 2
         while target.exists():
-            target = Path(folder) / pi.safe_file_name(f"{name} ({n})")
+            number = f" ({n})"                  # kept whole: a long name is cut before it, never the number
+            target = Path(folder) / (pi.safe_file_name(name, 80 - len(number)) + number)
             n += 1
         target.mkdir(parents=True)
         return target

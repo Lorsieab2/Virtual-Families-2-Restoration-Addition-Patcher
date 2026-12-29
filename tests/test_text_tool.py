@@ -428,6 +428,32 @@ def test_aligned_and_faded(fonts):
 
 
 @needs_fonts
+def test_the_fonts_are_read_again_when_the_copy_changes(tk_root, tmp_path):
+    """Picture Studio's copy keeps its folder when it is made from another game folder, or from changed pictures."""
+    from types import SimpleNamespace
+    images = tmp_path / "Images"
+    images.mkdir()
+    for name in T.FONT_NAMES:
+        (images / f"{name}.png").write_bytes((GAME_DIR / "Images" / f"{name}.png").read_bytes())
+    maker = pm.PictureMaker(tk_root, [], "")
+    maker.quiet = True
+    tool = maker.text_tab
+    maker.art = SimpleNamespace(folder=tmp_path)
+    tool.load_fonts()
+    first = tool.fonts
+    assert first
+    tool.load_fonts()
+    assert tool.fonts is first                                        # nothing changed: not read again
+    sheet = first["Segoe24"][1]
+    changed = pi.Image(sheet.width, sheet.height, bytearray(sheet.data))
+    changed.data[:4] = b"\x01\x02\x03\xff"
+    pi.save_png(changed, images / "Segoe24.png", crop=False)
+    tool.load_fonts()
+    assert tool.fonts["Segoe24"][1] == changed != sheet
+    maker.close()
+
+
+@needs_fonts
 def test_the_tab_draws_picks_and_saves(tk_root, tmp_path):
     maker = pm.PictureMaker(tk_root, [], str(GAME_DIR))
     maker.quiet = True

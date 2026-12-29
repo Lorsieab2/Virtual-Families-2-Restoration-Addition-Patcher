@@ -343,8 +343,17 @@ class Maker:
 # ====================================================================== fonts with their patcher-made glyphs
 
 @lru_cache(maxsize=8)
-def _sheet(path: str) -> P.Image:
+def _sheet(path: str, _stamp: tuple) -> P.Image:       # `_stamp` (sheet_stamp): a file changed since is read again
     return P.load_png(Path(path))
+
+
+def sheet_stamp(path: Path) -> tuple:
+    """A font picture's size and time of change (nothing when it is not there)."""
+    try:
+        found = Path(path).stat()
+    except OSError:
+        return ()
+    return found.st_size, found.st_mtime_ns
 
 
 def load_fonts(images: Path) -> dict:
@@ -352,7 +361,8 @@ def load_fonts(images: Path) -> dict:
     out = {}
     for name in T.FONT_NAMES:
         font = T.load_font(name)
-        sheet = _sheet(str(Path(images) / font.image))
+        path = Path(images) / font.image
+        sheet = _sheet(str(path), sheet_stamp(path))
         maker = Maker(font, sheet)
         font.maker = maker.make
         out[name] = (font, sheet)
