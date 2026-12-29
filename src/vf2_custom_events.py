@@ -239,11 +239,12 @@ KINDS = {"popup": 1, "email": 2}
 _KIND_WORDS = {"popup": "popup", "email": "email", "e-mail": "email"}
 KEYWORDS = ("event", "enabled", "example", "content", "text", "page", "choice", "outcome", "result", "next", "money",
             "food", "happiness", "health", "energy", "fed", "sick", "cure", "promote", "house mess", "weeds",
-            "clean house", "clean yard", "presentation", "sex change", "if", "version")
+            "clean house", "clean yard", "presentation", "if", "version")
 # Keywords only in an event with Version: 3 (every other event reads such a line as it always did).
 HEADER_KEYWORDS_3 = ("kind", "subject", "from", "draw weight", "natural")
-EFFECT_KEYWORDS_3 = ("like", "dislike", "age", "rename", "hairstyle", "adopt", "child", "collectible", "tray item")
-_EFFECT_KINDS_3 = frozenset(("like", "dislike", "age", "hairstyle", "give_collectible", "give_tray_item"))
+EFFECT_KEYWORDS_3 = ("sex change", "like", "dislike", "age", "rename", "hairstyle", "adopt", "child", "collectible",
+                     "tray item")
+_EFFECT_KINDS_3 = frozenset(("sex_change", "like", "dislike", "age", "hairstyle", "give_collectible", "give_tray_item"))
 # The Virtual Families 1 patcher's own: this game's side cannot make them, so an event with one says so and is left out.
 _VF1_ONLY = ("rename", "adopt", "child")
 KEYWORDS_3 = HEADER_KEYWORDS_3 + EFFECT_KEYWORDS_3
@@ -389,6 +390,10 @@ def _effect_3(key: str, value: str) -> tuple[Effect | None, str]:
         if low != "random":
             return None, "Hairstyle: write random person"
         return Effect("hairstyle"), ""
+    if key == "sex change":
+        if low not in ("yes", "", "person", "the person"):
+            return None, "Sex change: write yes (it is for the event's person)"
+        return Effect("sex_change"), ""
     if low not in ("yes", ""):
         return None, f"{name}: write yes"
     return Effect("give_" + key.replace(" ", "_")), ""
@@ -458,10 +463,6 @@ def _effect(key: str, value: str) -> tuple[Effect | None, str]:
         if not words or words[0] not in PRESENTATIONS or _target(" ".join(words[1:])) != TARGET_PERSON:
             return None, "Presentation: write other or own (the event's person)"
         return Effect("presentation", PRESENTATIONS[words[0]]), ""
-    if key == "sex change":
-        if low not in ("yes", "", "person", "the person"):
-            return None, "Sex change: write yes (it is for the event's person)"
-        return Effect("sex_change"), ""
     return None, f"unknown effect {key}"
 
 
@@ -720,20 +721,18 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
         if ev.version < needed == 2:
             ev.problems.append(f"line {ev.line}: an event with Presentation: or If: starts with Version: 2 (older "
                                f"patchers then leave it out instead of misreading it)")
-        elif ev.version < needed:      # its own lines were not even read without it: only the choices and a sex change are left
-            crowded = next((p for p in ev.pages if len(p.choices) > MAX_CHOICES_BEFORE_3), None)
-            ev.problems.append(f"line {(crowded or ev).line}: "
-                               + _needs_3(f"a page with more than {MAX_CHOICES_BEFORE_3} choices" if crowded
-                                          else "an event with Sex change:"))
+        elif ev.version < needed:      # its own lines were not even read without it: only the choices are left
+            crowded = next(p for p in ev.pages if len(p.choices) > MAX_CHOICES_BEFORE_3)
+            ev.problems.append(f"line {crowded.line}: " + _needs_3(f"a page with more than {MAX_CHOICES_BEFORE_3} choices"))
     return events
 
 
 def needed_version(ev: CustomEvent) -> int:
     """The lowest version that holds the event: 3 with an e-mail, a draw weight, Natural: no, a page of more than 4
-    choices, a Sex change: or one of EFFECT_KEYWORDS_3, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
+    choices or one of EFFECT_KEYWORDS_3, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
     outcomes = [o for p in ev.pages for c in p.choices for o in c.outcomes]
     kinds = {x.kind for o in outcomes for x in o.effects}
-    if ("sex_change" in kinds or kinds & _EFFECT_KINDS_3 or ev.kind == "email" or ev.draw_weight != 1 or not ev.natural
+    if (kinds & _EFFECT_KINDS_3 or ev.kind == "email" or ev.draw_weight != 1 or not ev.natural
             or any(len(p.choices) > MAX_CHOICES_BEFORE_3 for p in ev.pages)):
         return 3
     return 2 if "presentation" in kinds or any(o.conditions for o in outcomes) else 1
