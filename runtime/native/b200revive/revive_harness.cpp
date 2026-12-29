@@ -165,6 +165,8 @@ int main(int argc, char **argv) {
             Villager(0, "Ann", 1, 1, 1, 900); Villager(1, "Bob", 0, 2, 2, 950);
             Villager(2, "Cal", 0, 4, 4, 200); Villager(3, "Fay", 1, 9, 9, 60);
             Peep(0, "Ann", 1, 1, 1, 0); Peep(1, "Bob", 0, 2, 2, 1); Peep(2, "Cal", 0, 4, 4, 2); Peep(3, "Fay", 1, 9, 9, 3);
+        } else if (!strcmp(c, "otherheir") && a + 1 < argc) {     // another family: its Ann has another head
+            *(int *)(Records[0] + 0x34) = *(int *)(Family + 4 + 0x20) = atoi(argv[++a]);
         } else if (!strcmp(c, "kill") && a + 2 < argc) {
             int s = atoi(argv[++a]);
             *(int *)(Records[s] + 0xB4) = 0;

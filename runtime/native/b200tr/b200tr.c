@@ -418,6 +418,9 @@ static int measure(const char *s, int n, const tt_template *t) {
 
 static tt_template tmpl_english, tmpl_translation;
 
+/* How a row's text is written for the game: a line used as a printf format keeps a folded '%' as "%%" (mode 3). */
+static int out_mode(const row *r) { return text_mode == 0 && r->is_format ? 3 : text_mode; }
+
 static int is_patch_format(unsigned int hash) {
     int k;
     for (k = 0; k < B200TR_PATCH_FORMAT_COUNT; ++k) if (B200TR_PATCH_FORMAT[k] == hash) return 1;
@@ -639,7 +642,7 @@ static int read_rows(const char *text, int n) {
             r->has_conv = tmpl_english.nconv > 0;
             r->size = measure(r->translation, r->translation_n, &tmpl_translation);
             if (r->size > TR_MAX_LINE) { log_refused(line_no, "too long for its space"); continue; }
-            r->out = render_out(r->translation, r->translation_n, &tmpl_translation, text_mode);
+            r->out = render_out(r->translation, r->translation_n, &tmpl_translation, out_mode(r));
             r->utf8 = render_out(r->translation, r->translation_n, &tmpl_translation, 1);
             if (r->out == NULL || r->utf8 == NULL) { log_refused(line_no, "could not be written"); continue; }
             if (patch_find(r->english, r->english_n) != NULL) continue;      /* the same line again: the first counts */
@@ -679,7 +682,7 @@ static int read_rows(const char *text, int n) {
             log_refused(line_no, "the game's English is not this line's English");
             continue;
         }
-        r->out = render_out(r->translation, r->translation_n, &tmpl_translation, text_mode);
+        r->out = render_out(r->translation, r->translation_n, &tmpl_translation, out_mode(r));
         if (r->out == NULL) { log_refused(line_no, "could not be written"); continue; }
         if (!r->is_format) r->out_fmt = escape_all(r->out);
         if (by_id[v] != NULL) continue;                                     /* the same line again: the first counts */

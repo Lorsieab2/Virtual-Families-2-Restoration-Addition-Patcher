@@ -1272,19 +1272,35 @@ static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
 }
 
 // The family member each queued event shows (the editor's "Family member in the picture:"), by the event's
-// fingerprint, kept in memory until it plays: a slot, and the name it had (another member in that slot: Random).
-struct CeWho { int check; int slot; wchar_t name[64]; };
+// fingerprint and the family's name, kept in memory until it plays: a slot, and the name it had (another member in that
+// slot: Random). Every bought event has its entry, Random (-1) too, so the same event bought twice plays each with its
+// own: a family's waiting events play in the order they were bought. At most 32 wait at once.
+struct CeWho { int check, family, slot; wchar_t name[64]; };
 static CeWho gCeWho[32];
-static int gCeWhoNext;
+static int gCeWhoNext;          // the oldest entry, the next one written
+static CeWho *gCeWhoNew;        // the last purchase's, until it is queued (B200CustomEvents_Said)
 static int CeFingerprint(const wchar_t *title, const wchar_t *text);
 
+static int CeWhoFamily() {
+    unsigned h = 2166136261u;
+    for (const char *s = MeHasFamilyName() ? gHost->familyName() : 0; s && *s; ++s) {
+        h ^= (unsigned char)*s;
+        h *= 16777619u;
+    }
+    return (int)h;
+}
+
 static void CeKeepWho(int index, int slot) {
-    if (slot < 0 || index < 0 || index >= gCustomEventCount) return;
+    if (index < 0 || index >= gCustomEventCount) return;
     const CeEvent &e = gCustomEvents[index];
-    CeWho &w = gCeWho[gCeWhoNext++ % 32];
+    CeWho &w = gCeWho[gCeWhoNext];
+    gCeWhoNext = (gCeWhoNext + 1) % 32;
+    gCeWhoNew = &w;
     w.check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    w.family = CeWhoFamily();
     w.slot = slot;
-    PersonName(slot, w.name, 64);
+    w.name[0] = 0;
+    if (slot >= 0) PersonName(slot, w.name, 64);
 }
 
 // The member picked for event `index` when still at home under the same name (that pick is used up), else -1.
@@ -1292,10 +1308,12 @@ static int CeTakeWho(int index) {
     if (index < 0 || index >= gCustomEventCount) return -1;
     const CeEvent &e = gCustomEvents[index];
     int check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    int family = CeWhoFamily();
     for (int k = 0; k < 32; ++k) {
-        CeWho &w = gCeWho[k];
-        if (!w.check || w.check != check) continue;
+        CeWho &w = gCeWho[(gCeWhoNext + k) % 32];       // the one bought first
+        if (!w.check || w.check != check || w.family != family) continue;
         w.check = 0;
+        if (w.slot < 0) return -1;
         int slots[30];
         int n = gHost ? gHost->people(slots, 30) : 0;
         wchar_t now[64];
@@ -3220,6 +3238,7 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseFor(int paid) {
     gCeChooseWhy = CE_WHY_NOT_STARTED;
     gCePaid = paid;
+    gCeWhoNew = 0;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
@@ -3239,6 +3258,8 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { retu
 // was not opened: the money given back (`paid`), or nothing charged. 1 when it was said.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int paid) {
     if (!gHost) return 0;
+    if (what == 0 && gCeWhoNew) gCeWhoNew->check = 0;   // chosen, but it could not be queued: its member goes with it
+    if (what != 2) gCeWhoNew = 0;
     wchar_t text[400], dollars[24];
     CeDollars(paid, dollars, 24);
     if (what == 1)

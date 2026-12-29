@@ -418,9 +418,35 @@ static bool __fastcall LoadHook(void *state, void *edx, int slot) {
     return ok;
 }
 
+// A snapshot of the family now in memory: its generation and its heir.
+static bool OfThisFamily(const unsigned char *e, const unsigned char *heir, int gen) {
+    return I32(e, E_GENERATION) == gen && SameName(e + E_HEIR_NAME, heir) && I32(e, E_HEIR_SEX) == I32(heir, P_SEX) &&
+           I32(e, E_HEIR_HEAD) == I32(heir, P_HEAD) && I32(e, E_HEIR_BODY) == I32(heir, P_BODY);
+}
+
+// The slot being played is saved and was never loaded: a new family (the game's Init, then its save). Its snapshots
+// begin here; those of the family loaded before it are not its own.
+static void AdoptSlot(int slot) {
+    const unsigned char *rec = Host->currentFamily();
+    int gen = Host->generations();
+    unsigned n = 0;
+    for (unsigned i = 0; rec && gen > 0 && i < EntryCount; ++i) {
+        if (!OfThisFamily(Entries[i], rec + T_P1, gen)) continue;
+        if (n != i) Copy(Entries[n], Entries[i], kEntry);
+        ++n;
+    }
+    EntryCount = n;
+    B200Revive_Status.entries = n;
+    LoadedSlot = slot;
+}
+
 static bool __fastcall SaveHook(void *state, void *edx, int slot) {
     bool ok = NextSave(state, edx, slot);
-    if (!ok || slot < 1 || slot > 5 || slot != LoadedSlot) return ok;
+    if (!ok || slot < 1 || slot > 5) return ok;
+    if (slot != LoadedSlot) {
+        if (Host->currentSlot() != slot) return ok;
+        AdoptSlot(slot);
+    }
     char save[kFilePathCap], side[kFilePathCap], prevSave[kFilePathCap], prevSide[kFilePathCap];
     char link[kFilePathCap];
     if (!Paths(slot, save, side, sizeof(side), link) || !Paths(slot + 20, prevSave, prevSide, sizeof(prevSide)))
@@ -508,9 +534,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Revive_Candidates(B200ReviveCan
     int n = 0;
     for (unsigned i = 0; i < EntryCount && n < max; ++i) {
         const unsigned char *e = Entries[i];
-        if (I32(e, E_GENERATION) != gen || !SameName(e + E_HEIR_NAME, heir) || I32(e, E_HEIR_SEX) != I32(heir, P_SEX) ||
-            I32(e, E_HEIR_HEAD) != I32(heir, P_HEAD) || I32(e, E_HEIR_BODY) != I32(heir, P_BODY))
-            continue;                                       // the current generation of this family only
+        if (!OfThisFamily(e, heir, gen)) continue;         // the current generation of this family only
         if (e[E_MARKS + F_SEX] != M_EXACT || e[E_MARKS + F_HEAD] != M_EXACT || e[E_MARKS + F_BODY] != M_EXACT ||
             e[E_MARKS + F_NAME] != M_EXACT)
             continue;                                       // who they were must be known exactly
@@ -653,6 +677,31 @@ static unsigned Highest(const char *text, unsigned len, const char *kind) {
     return best;
 }
 
+// The same of a whole file, however long (a file ends at 2000 records, not at a size): a buffer at a time, up to its
+// last whole line; the rest of it goes before what is read next.
+static unsigned HighestInFile(const char *path, const char *kind) {
+    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING,
+                                   FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    unsigned best = 0, have = 0;
+    for (;;) {
+        DWORD n = 0;
+        if (!ReadFile(h, LogBuffer + have, sizeof(LogBuffer) - have, &n, 0)) n = 0;
+        have += n;
+        unsigned cut = have;
+        while (n && cut && LogBuffer[cut - 1] != '\n') --cut;
+        if (n && !cut && have < sizeof(LogBuffer)) continue;
+        if (!cut) cut = have;                       // the end of the file, or a line longer than the buffer
+        unsigned v = Highest(LogBuffer, cut, kind);
+        if (v > best) best = v;
+        if (!n) break;
+        Copy(LogBuffer, LogBuffer + cut, have - cut);
+        have -= cut;
+    }
+    CloseHandle(h);
+    return best;
+}
+
 // The Family History DLL (vf2history_b200.dll), when it is loaded: the whole name for a stored one, and a revival's
 // slot, whose earlier death it forgets so the person's next death is logged when it happens.
 typedef int (__cdecl *HistoryLogNameFn)(const char *stored, char *out, int cap);
@@ -688,11 +737,8 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
         AppendText(path, n, ".txt");
         if (!Exists(path)) break;
         newest = k;
-        unsigned got = 0;
-        if (ReadFileAll(path, (unsigned char *)LogBuffer, sizeof(LogBuffer), &got)) {
-            unsigned h = Highest(LogBuffer, got, "Revived");
-            if (h > revived) revived = h;
-        }
+        unsigned h = HighestInFile(path, "Revived");
+        if (h > revived) revived = h;
     }
     if (!newest) return;                         // no Family History log for this slot: nothing is started here
     unsigned n = AppendText(path, 0, base);

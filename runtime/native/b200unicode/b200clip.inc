@@ -178,7 +178,7 @@ static void Changed(unsigned box) {
 }
 
 static const unsigned kHalf = 1300;                         // ClipCps holds two decoded texts, each at most 1,290 units
-static unsigned ClipCps[2 * kHalf], ClipAdd[1300];
+static unsigned ClipCps[2 * kHalf], ClipAdd[kClipReadUnits];
 static char ClipBefore[1300];
 
 // With a Unicode text setting on, each whole character (grapheme cluster) of the clipboard goes to the box the way
@@ -189,7 +189,8 @@ static char ClipBefore[1300];
 static void ClipPaste(unsigned box) {
     if (!*(char **)(box + 0x30) || *(int *)(box + 0x28) <= 0) return;
     unsigned dropped = 0;
-    unsigned add = ClipboardText(ClipAdd, 1200, dropped);
+    // all of it: cut at a count, the character at the cut would lose its marks and go in as another one
+    unsigned add = ClipboardText(ClipAdd, kClipReadUnits, dropped);
     bool unicode = UnicodeOn();
     B200Clip_Status.unicode = unicode ? 1u : 0u;
     if (!unicode) {

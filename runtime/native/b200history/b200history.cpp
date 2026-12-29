@@ -36,6 +36,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <stddef.h>
 
 #include "b200history_sites.h"
 #include "b200name_limit.h"      // kNameBoxBytes: the one name limit (src/vf2_game_text.py)
@@ -602,12 +603,19 @@ static void PeepLines(Text &t, const char *label, const unsigned char *peep) {
 static void Generation(Text &t, int g) { t.S("  Generation: ").I(g).NL(); }
 
 // ================================================================ the Family History files
-static char ReadBuffer[0x100000];
+// A file is read whole, however long its names make it (it ends at 2000 records, not at a size): the buffer is this
+// one until a file needs more, then a heap buffer kept for the next file. Past kReadMost, or when there is no memory
+// for more, a file is read as far as the buffer goes.
+static char ReadFirst[0x100000];
+static char *ReadBuffer = ReadFirst;
+static unsigned ReadRoom = sizeof(ReadFirst);
+static const unsigned kReadMost = 256u << 20;
 
 // A record's lines and the text appended to the file: heap buffers of kRecordBytes each (every write into them is
 // bounded by Text, so a record that would not fit is cut, never written past the buffer). The largest record is
-// Evict Family's, every household member's whole name (up to 30 of kNameBoxBytes) on one line.
-static const unsigned kRecordBytes = 0x10000;
+// Evict Family's, every household member's whole name (up to 30 of kNameBoxBytes, each stored byte up to three in
+// UTF-8: 108,000 bytes) on one line, with the heading and a new file's header.
+static const unsigned kRecordBytes = 0x20000;
 static char *Line, *Body;
 
 static bool EnsureBuffers() {
@@ -629,8 +637,16 @@ static bool ReadWhole(const char *path, unsigned *got) {
     *got = 0;
     HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD n = 0;
-    BOOL ok = ReadFile(h, ReadBuffer, sizeof(ReadBuffer) - 1, &n, 0);
+    DWORD size = GetFileSize(h, 0), n = 0;
+    if (size != INVALID_FILE_SIZE && size + 1 >= ReadRoom && size < kReadMost) {
+        unsigned room = size + 0x100000;                 // the file goes on growing
+        if (char *more = (char *)Alloc(room)) {
+            if (ReadBuffer != ReadFirst) Release(ReadBuffer);
+            ReadBuffer = more;
+            ReadRoom = room;
+        }
+    }
+    BOOL ok = ReadFile(h, ReadBuffer, ReadRoom - 1, &n, 0);
     CloseHandle(h);
     if (!ok) return false;
     ReadBuffer[n] = 0;
@@ -953,7 +969,7 @@ static unsigned NextNumber(int slot, const char *kind) {
 }
 
 // ---- the log in memory (Known, above)
-static const unsigned kWindow = sizeof(ReadBuffer) - 1;    // the most of a file ReadWhole reads
+static const unsigned kWindow = kReadMost - 1;    // the most of a file ReadWhole reads
 
 static bool Stamp(const char *path, FileStamp *s) {
     WIN32_FILE_ATTRIBUTE_DATA d;
@@ -1233,17 +1249,19 @@ static void FlushWaiting() {
 // ---- a pending Start Over, read from the slot's own log, so it belongs to that slot alone and outlives the game
 // being closed before the next adoption: the slot's last record that ends or begins a family ("Start Over",
 // "Evict Family", "Generation", "New Generation") is the Start Over. Its whole record (with its own date) is kept, to
-// open the new family's log.
+// open the new family's log. `whole`: every file was read to its end; false when not, and then nothing is known to be
+// pending (WipeSlot deletes nothing).
 static char Kept[0x1000];
 static unsigned KeptLength;
 
-static bool PendingStartOver(int slot) {
+static bool PendingStartOver(int slot, bool &whole) {
     char path[kHistPathCap];
     bool over = false;
+    whole = true;
     KeptLength = 0;
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
-        if (!ReadWhole(path, &got)) continue;
+        if (!ReadWhole(path, &got) || got + 1 >= ReadRoom) { whole = false; continue; }   // full: there may be more
         for (unsigned i = 0; i < got; ++i) {
             if ((i && ReadBuffer[i - 1] != '\n') || ReadBuffer[i] != '[') continue;
             unsigned j = i;
@@ -1267,7 +1285,7 @@ static bool PendingStartOver(int slot) {
             }
         }
     }
-    return over && KeptLength;
+    return whole && over && KeptLength;
 }
 
 // ---- remarriage: the spouse a person married before in the same generation and why they left ("died" or
@@ -1296,6 +1314,44 @@ static bool Value(const char *p, const char *label, char *out, unsigned cap) {  
     return true;
 }
 
+// A name field of the log: a short form an earlier build wrote is read as the whole name it stands for, as the save's
+// own stored name is (Text::Whole).
+static bool NameValue(const char *p, const char *label, char *out) {
+    if (!Value(p, label, out, kNameBytes)) return false;
+    unsigned n = Length(out);
+    unsigned char stored[64];
+    if (n > 3 * 24 || !EndsWithMark(out, n)) return true;
+    int m = FromUtf8((const unsigned char *)out, n, stored, sizeof(stored), false);
+    if (m <= 0) return true;
+    EnsureWhole();
+    int e = FindWhole((const char *)stored, (unsigned)m);
+    if (e < 0) return true;
+    Text t;
+    t.Init(out, kNameBytes);
+    t.Utf8(Wholes[e].whole, kNameBoxBytes);
+    return true;
+}
+
+// The marriages of the generation, both sides by the names they have now: a "Renamed" record after the marriage gives
+// that side its new name. A rename is a namesake child's, not theirs, when its sex is another or its age is below the
+// one at the marriage; one who died or was divorced (`how`) is renamed no more.
+struct Spouse { char name[kNameBytes]; char sex[16]; int age; char how[12]; };
+struct Couple { Spouse side[2]; };
+static const unsigned kCouples = 8;                     // the newest are kept
+static Couple Couples[kCouples];
+static unsigned CoupleCount;
+
+// The one called `name` left their newest marriage that has not ended yet.
+static void LeftCouple(const char *name, const char *how) {
+    for (unsigned c = CoupleCount; c-- > 0;)
+        for (int i = 1; i >= 0; --i) {
+            Spouse &s = Couples[c].side[i];
+            if (s.how[0] || !SameText(s.name, name, kNameBytes)) continue;
+            Copy(s.how, how, Length(how) + 1);
+            return;
+        }
+}
+
 static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, char *how) {
     char path[kHistPathCap];
     earlier[0] = how[0] = 0;
@@ -1303,33 +1359,55 @@ static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, 
     h.Init(EarlierHead, kNameBytes);
     h.Whole(stored, 25);
     const char *head = EarlierHead;
-    char kind[16], g[12], role[32];
+    char kind[16], g[12], role[32], sex[2][16], years[2][12];
     char *a = EarlierA, *b = EarlierB;
-    int married = -1;                                   // the generation of the marriage `earlier` comes from
+    int who = 0;                                        // whose lines follow: 0 the first name's, 1 the second's
+    CoupleCount = 0;
     kind[0] = a[0] = b[0] = g[0] = role[0] = 0;
+    sex[0][0] = sex[1][0] = years[0][0] = years[1][0] = 0;
     for (unsigned k = 1; k <= kMaxFiles && HistoryFile(slot, k, path, sizeof(path)) && Exists(path); ++k) {
         unsigned got = 0;
         if (!ReadWhole(path, &got)) continue;
         for (const char *p = ReadBuffer;; ) {
             bool heading = *p == '[' || *p == 0;
             if (heading && kind[0]) {                  // the record before ends: what it says
-                int gn = 0;
+                int gn = 0, age[2] = { -1, -1 };
                 for (const char *q = g; *q >= '0' && *q <= '9'; ++q) gn = gn * 10 + (*q - '0');
-                if (SameText(kind, "Marriage", 16) && gn == gen && (SameText(a, head, kNameBytes) || SameText(b, head, kNameBytes))) {
-                    Copy(earlier, SameText(a, head, kNameBytes) ? b : a, kNameBytes);
-                    how[0] = 0;
-                    married = gn;
-                } else if (SameText(kind, "Death", 16) && earlier[0] && gn == married && !SameText(role, "Child", 32) &&
-                           SameText(a, earlier, kNameBytes)) {
-                    Copy(how, "died", 5);
-                } else if (SameText(kind, "Divorce", 16) && earlier[0] && gn == married && SameText(b, earlier, kNameBytes)) {
-                    Copy(how, "divorced", 9);
+                for (int i = 0; i < 2; ++i)
+                    for (const char *q = years[i]; *q >= '0' && *q <= '9'; ++q)
+                        age[i] = (age[i] < 0 ? 0 : age[i]) * 10 + (*q - '0');
+                if (SameText(kind, "Marriage", 16) && gn == gen) {
+                    if (CoupleCount == kCouples) {
+                        for (unsigned c = 1; c < kCouples; ++c) Copy(&Couples[c - 1], &Couples[c], sizeof(Couple));
+                        --CoupleCount;
+                    }
+                    Couple &c = Couples[CoupleCount++];
+                    for (int i = 0; i < 2; ++i) {
+                        Copy(c.side[i].name, i ? b : a, kNameBytes);
+                        Copy(c.side[i].sex, sex[i], sizeof(sex[i]));
+                        c.side[i].age = age[i];
+                        c.side[i].how[0] = 0;
+                    }
+                } else if (SameText(kind, "Death", 16) && gn == gen && !SameText(role, "Child", 32)) {
+                    LeftCouple(a, "died");
+                } else if (SameText(kind, "Divorce", 16) && gn == gen) {
+                    LeftCouple(b, "divorced");
+                } else if (SameText(kind, "Renamed", 16) && gn == gen && a[0] && b[0]) {
+                    for (unsigned c = 0; c < CoupleCount; ++c)
+                        for (int i = 0; i < 2; ++i) {
+                            Spouse &s = Couples[c].side[i];
+                            if (s.how[0] || !SameText(s.name, a, kNameBytes) || (age[0] >= 0 && age[0] < s.age) ||
+                                (s.sex[0] && sex[0][0] && !SameText(s.sex, sex[0], sizeof(s.sex))))
+                                continue;
+                            Copy(s.name, b, kNameBytes);
+                        }
                 } else if (SameText(kind, "Evict Family", 16) || SameText(kind, "Generation", 16) ||
                            SameText(kind, "New Generation", 16)) {
-                    earlier[0] = how[0] = 0;
-                    married = -1;
+                    CoupleCount = 0;
                 }
                 kind[0] = a[0] = b[0] = g[0] = role[0] = 0;
+                sex[0][0] = sex[1][0] = years[0][0] = years[1][0] = 0;
+                who = 0;
             }
             if (!*p) break;
             if (*p == '[') {
@@ -1339,14 +1417,28 @@ static bool EarlierSpouse(int slot, int gen, const char *stored, char *earlier, 
                 unsigned n = 0;
                 while (*q && *q != '\r' && *q != '\n' && !(*q == ' ' && q[1] >= '0' && q[1] <= '9') && n < 15) kind[n++] = *q++;
                 kind[n] = 0;
+            } else if (NameValue(p, "  Family member: ", a) || NameValue(p, "  Name: ", a) ||
+                       NameValue(p, "  Old name: ", a)) {
+                who = 0;
+            } else if (NameValue(p, "  Married: ", b) || NameValue(p, "  Divorced: ", b)) {
+                who = 1;
             } else {
-                Value(p, "  Family member: ", a, kNameBytes) || Value(p, "  Name: ", a, kNameBytes) ||
-                    Value(p, "  Married: ", b, kNameBytes) || Value(p, "  Divorced: ", b, kNameBytes) ||
-                    Value(p, "  Generation: ", g, sizeof(g)) || Value(p, "  Family role: ", role, sizeof(role));
+                NameValue(p, "  New name: ", b) || Value(p, "    Age: ", years[who], sizeof(years[who])) ||
+                    Value(p, "    Sex: ", sex[who], sizeof(sex[who])) || Value(p, "  Age: ", years[0], sizeof(years[0])) ||
+                    Value(p, "  Sex: ", sex[0], sizeof(sex[0])) || Value(p, "  Generation: ", g, sizeof(g)) ||
+                    Value(p, "  Family role: ", role, sizeof(role));
             }
             while (*p && *p != '\n') ++p;
             if (*p) ++p;
         }
+    }
+    for (unsigned c = CoupleCount; c-- > 0;) {
+        const Couple &m = Couples[c];
+        if (!(SameText(m.side[0].name, head, kNameBytes) || SameText(m.side[1].name, head, kNameBytes))) continue;
+        const Spouse &s = m.side[SameText(m.side[0].name, head, kNameBytes) ? 1 : 0];
+        Copy(earlier, s.name, kNameBytes);
+        Copy(how, s.how, sizeof(s.how));
+        break;
     }
     return earlier[0] != 0;
 }
@@ -1411,8 +1503,8 @@ struct ConceptionReader {
     }
     void Line(const char *p) {
         if (!isConception) return;
-        if (Value(p, "  Mother: ", value, kNameBytes)) { motherMatch = SameText(value, mother, kNameBytes); inFather = false; }
-        else if (Value(p, "  Father: ", name, kNameBytes)) { inFather = true; known = !SameText(name, "(unknown)", 10); }
+        if (NameValue(p, "  Mother: ", value)) { motherMatch = SameText(value, mother, kNameBytes); inFather = false; }
+        else if (NameValue(p, "  Father: ", name)) { inFather = true; known = !SameText(name, "(unknown)", 10); }
         else if (Value(p, "  Generation: ", value, 16)) recGen = Number(value);
         else if (StartsWith(p, "  ") && p[2] != ' ') inFather = false;
         else if (inFather && Value(p, "    Sex: ", value, 16)) sex = SameText(value, SexWord(1), 16) ? 1 : 0;
@@ -1482,7 +1574,8 @@ static bool LoggedFather(int slot, const Person &mother, Person &out) {
 // `deeper`: a Backups folder further down was; `earlier`: how many of the earlier families' Last Names files were
 // kept; `aside`: how many set-aside files of the other DLLs were; `root`: the slot folder's path length, set by the outermost DeleteTree; `why`/`whyCount`: each Windows error a
 // file could not be deleted with (GetLastError), and how many files had it, for the "Not removed" line; `refused`:
-// nothing was wiped, the slot folder or a folder above it being a link, WipeFolder).
+// nothing was wiped, the slot folder or a folder above it being a link, WipeFolder, or the slot's history not read
+// whole, WipeSlot).
 // The folder is walked by its wide "\\?\" form (the long-path form; DeleteTree's entry makes it from the slot
 // folder's path): a file whose path is past MAX_PATH (260) in a deep save folder is deleted like any other, never left
 // behind and called "in use".
@@ -1491,6 +1584,7 @@ static struct {
     unsigned removed, pictures, failed, backups, deeper, earlier, numbers, aside, root, refused;
     unsigned why[kWipeReasons], whyCount[kWipeReasons];
 } Wiped;
+enum { REFUSED_LINK = 1, REFUSED_UNREAD = 2 };      // Wiped.refused
 static wchar_t WipePath[32768];                 // the longest "\\?\" path Windows takes
 // What SetFileAttributes may set back on a read-only file that could not be deleted after all.
 static const DWORD kSettableAttributes = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM |
@@ -1768,12 +1862,16 @@ static void DeleteTree(char *path, unsigned len, unsigned cap) {
 static const DWORD kNameSurrogate = 0x20000000u;      // IsReparseTagNameSurrogate
 
 // Whether the folder that is the first `n` characters of `path` is a link; one that cannot be asked about (its path
-// does not convert, or a reparse point whose tag cannot be read) counts as one: it is never wiped.
+// does not convert, its attributes cannot be read though it is there, or a reparse point whose tag cannot be read) counts as one: it is never wiped.
 static bool IsLinkFolder(const char *path, unsigned n) {
     const unsigned room = sizeof(WipePath) / sizeof(WipePath[0]);
     if (!LongPath(path, n, WipePath, room)) return true;
     DWORD a = GetFileAttributesW(WipePath);
-    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    if (a == INVALID_FILE_ATTRIBUTES) {
+        DWORD error = GetLastError();
+        return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;   // not there: nothing to wipe through
+    }
+    if (!(a & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
     WIN32_FIND_DATAW found;
     HANDLE h = FindFirstFileW(WipePath, &found);       // the folder's own entry: its reparse tag in dwReserved0
     if (h == INVALID_HANDLE_VALUE) return true;
@@ -1815,7 +1913,7 @@ static bool WipeFolder(char *path, unsigned len, unsigned keep, unsigned cap) {
         unsigned n = link < sizeof(WipeRefusedAt) ? link : (unsigned)sizeof(WipeRefusedAt) - 1;
         Copy(WipeRefusedAt, path, n);
         WipeRefusedAt[n] = 0;
-        Wiped.refused = 1;
+        Wiped.refused = REFUSED_LINK;
         Log("Family History wipe refused: this folder is a link (a junction or a symbolic link) to another place, "
             "and nothing is ever deleted through a link, so nothing was changed", WipeRefusedAt);
         return false;
@@ -1911,7 +2009,8 @@ static void LastNameLine(Text &t, const char *indent, const Person &p) {
 // the state from then on, never written as "Became sick" or "Recovered". (A game Random Event's record has no effect
 // lines: what it did to health and sickness is the day's.)
 static const unsigned kDailyMagic = 'V' | 'F' << 8 | 'D' << 16 | (unsigned)'2' << 24;   // "VFD2"
-static const unsigned kDailyVersion = 1u;
+static const unsigned kDailyVersion = 2u;         // 1: entries without `parts` (DailyRead still takes one)
+static const unsigned kDailyParts = 7;
 static const unsigned kDailySeconds = 86400u;     // VV's DAILY_SECONDS (cod_daily.inc 65)
 static const unsigned kDailyEvents = 8;
 static const unsigned kDailyGone = 32;
@@ -1939,10 +2038,12 @@ struct DailyEntry {
     SYSTEMTIME from;              // when the day began for them
     DailyEvent events[kDailyEvents];
     unsigned early;               // a feature changed the health that day: the day's part before it,
-    int earlyFrom, earlyTo;       // earlyFrom -> earlyTo
+    int earlyFrom, earlyTo;       // earlyFrom -> earlyTo (and `parts`, between that feature and the later ones)
     int seenHealth, seenSick;     // as last seen
     Person seen;                  // ... and who they were then (name, age, sex, head, body)
     SYSTEMTIME goneAt;            // when the look found them gone
+    unsigned partCount;           // version 2, from here: the day's parts between one feature's change and the next,
+    struct { int from, to; } parts[kDailyParts];   // each from where a feature left the health to where the next found it
 };
 // The file: this header, then one entry per household slot (HIST_HOUSEHOLD_SLOTS).
 struct DailyHeader {
@@ -1968,6 +2069,7 @@ static struct {
     DailyHeader head;
     DailyEntry e[HIST_HOUSEHOLD_SLOTS];
 } DailyFile;
+static const unsigned kDailyEntry1 = offsetof(DailyEntry, partCount);    // a version 1 entry's size
 static DailyEntry DailyEnded[HIST_HOUSEHOLD_SLOTS];
 static unsigned char DailyEndedWrite[HIST_HOUSEHOLD_SLOTS];
 
@@ -2084,8 +2186,14 @@ static void DailyFeature(int s, bool sickness, bool given, int was, int now) {
             e.earlyFrom = e.health;
             e.earlyTo = was;
             e.health = now;
+        } else if (e.health == was || e.partCount < kDailyParts) {    // a later feature that day
+            if (e.health != was) {
+                e.parts[e.partCount].from = e.health;
+                e.parts[e.partCount++].to = was;
+            }
+            e.health = now;
         } else {
-            e.health += now - was;           // a second feature that day
+            e.health += now - was;           // more than are kept: the change alone
         }
     }
     e.seenHealth = health;
@@ -2107,7 +2215,7 @@ static void DailyFeatureAll(bool sickness) {
 
 // Anything to say about `e` (health `health` now, or as last seen).
 static bool DailyChanged(const DailyEntry &e, int health) {
-    if (e.more || e.health != health || (e.early && e.earlyFrom != e.earlyTo)) return true;
+    if (e.more || e.partCount || e.health != health || (e.early && e.earlyFrom != e.earlyTo)) return true;
     for (unsigned k = 0; k < e.count; ++k)
         if (e.events[k].what == DAILY_SICK || e.events[k].what == DAILY_WELL) return true;   // a feature's is not
     return false;
@@ -2137,6 +2245,8 @@ static void DailyRecord(int slot, const DailyEntry &e, const Person &p, int heal
     t.S("  Head: ").I(p.head).NL();
     t.S("  Body: ").I(p.body).NL();
     if (e.early && e.earlyFrom != e.earlyTo) t.S("  Health: ").I(e.earlyFrom).S(" -> ").I(e.earlyTo).NL();
+    for (unsigned k = 0; k < e.partCount; ++k)
+        t.S("  Health: ").I(e.parts[k].from).S(" -> ").I(e.parts[k].to).NL();
     if (e.health != health) t.S("  Health: ").I(e.health).S(" -> ").I(health).NL();
     for (unsigned k = 0; k < e.count; ++k) {
         const DailyEvent &ev = e.events[k];
@@ -2182,27 +2292,45 @@ static bool DailyPublish(int slot) {
     return true;
 }
 
-// A load of `slot`: its days as its last save kept them.
-static void DailyLoaded(int slot) {
-    DailyForget();
-    Daily.slot = slot;
-    char path[kHistPathCap];
-    if (!DailyPath(slot, path, sizeof(path), false)) return;
+// The file at `path` into DailyFile, a version 1 file's entries made version 2's. False when there is none, or it is not
+// a whole file of ours.
+static bool DailyRead(const char *path) {
     HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) return false;
     DWORD got = 0;
     BOOL ok = ReadFile(h, &DailyFile, sizeof(DailyFile), &got, 0);
     char extra;
     DWORD more = 0;
     if (ok && got == sizeof(DailyFile)) ok = ReadFile(h, &extra, 1, &more, 0) && more == 0;
     CloseHandle(h);
+    DailyHeader &head = DailyFile.head;
+    if (!ok || got < sizeof(head) || head.magic != kDailyMagic || head.game != 2 || head.count != HIST_HOUSEHOLD_SLOTS ||
+        head.skip > 1)
+        return false;
+    if (head.version == 1 && got == sizeof(head) + kDailyEntry1 * HIST_HOUSEHOLD_SLOTS) {
+        for (unsigned s = HIST_HOUSEHOLD_SLOTS; s-- > 0;) {        // from the last: each moves up, never over one unread
+            static unsigned char one[kDailyEntry1];
+            Copy(one, (const unsigned char *)DailyFile.e + s * kDailyEntry1, kDailyEntry1);
+            Zero(&DailyFile.e[s], sizeof(DailyEntry));
+            Copy(&DailyFile.e[s], one, kDailyEntry1);
+        }
+        head.version = kDailyVersion;
+        return true;
+    }
+    return head.version == kDailyVersion && got == sizeof(DailyFile);
+}
+
+// A load of `slot`: its days as its last save kept them.
+static void DailyLoaded(int slot) {
+    DailyForget();
+    Daily.slot = slot;
+    char path[kHistPathCap];
+    if (!DailyPath(slot, path, sizeof(path), false)) return;
+    if (!DailyRead(path)) return;                    // none, or not ours: the next save begins the days again
     const DailyHeader &head = DailyFile.head;
-    if (!ok || got != sizeof(DailyFile) || head.magic != kDailyMagic || head.version != kDailyVersion ||
-        head.game != 2 || head.count != HIST_HOUSEHOLD_SLOTS || head.skip > 1)
-        return;                                      // not a file of ours: the next save begins the days again
     for (int s = 0; s < (int)HIST_HOUSEHOLD_SLOTS; ++s) {
         const DailyEntry &k = DailyFile.e[s];
-        if (k.count > kDailyEvents || (k.flags & ~DAILY_ARRIVED) || k.early > 1) return;
+        if (k.count > kDailyEvents || (k.flags & ~DAILY_ARRIVED) || k.early > 1 || k.partCount > kDailyParts) return;
         for (unsigned n = 0; n < k.count; ++n)
             if (k.events[n].what < DAILY_SICK || k.events[n].what > DAILY_SET_WELL) return;
     }
@@ -2304,15 +2432,9 @@ static void DailySaved(int slot) {
 static void DailyMarkFile(int slot, bool on) {
     char path[kHistPathCap];
     if (!DailyPath(slot, path, sizeof(path), false)) return;
-    HANDLE h = vf2_long_CreateFile(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-    if (h == INVALID_HANDLE_VALUE) return;           // no save kept days yet: the first save writes the flag
-    DWORD got = 0;
-    BOOL ok = ReadFile(h, &DailyFile, sizeof(DailyFile), &got, 0);
-    CloseHandle(h);
+    if (!DailyRead(path)) return;                    // no save kept days yet: the first save writes the flag
     DailyHeader &head = DailyFile.head;
-    if (!ok || got != sizeof(DailyFile) || head.magic != kDailyMagic || head.version != kDailyVersion ||
-        head.skip == (on ? 1u : 0u))
-        return;
+    if (head.skip == (on ? 1u : 0u)) return;
     head.skip = on ? 1u : 0u;
     DailyPublish(slot);
 }
@@ -2327,12 +2449,18 @@ static void DailySkipSet(int slot, bool on) {
     DailyMarkFile(slot, on);
 }
 
-static void WipeSlot(int slot) {
+// `readable` false: the slot's history could not be read whole, so a Start Over in it may be missed: nothing is deleted.
+static void WipeSlot(int slot, bool readable = true) {
     char path[kHistPathCap];
     unsigned len = 0, keep = 0;
     Zero(&Wiped, sizeof(Wiped));
     if (!SlotFolder(slot, path, sizeof(path), len, keep)) return;
-    WipeFolder(path, len, keep, sizeof(path));      // never through a link: refused, nothing deleted
+    if (readable) {
+        WipeFolder(path, len, keep, sizeof(path));  // never through a link: refused, nothing deleted
+    } else {
+        Wiped.refused = REFUSED_UNREAD;
+        Log("Wipe refused (nothing deleted): the slot's Family History could not be read whole");
+    }
     LiveLastNamesKept = 0;
     ClearSession();
     if (slot == Daily.slot) DailyForget();     // its Daily Changes file went with the folder
@@ -2347,7 +2475,7 @@ static void WipeSlot(int slot) {
 // file" ("files") when any (KeptNumberNames), and "<k> set-aside file(s) of other patches" when any (AsideLooks,
 // AsideStatistics, AsideUnreadable), joined with ", " and a last
 // " and ", left out when nothing was kept; "  Not removed: everything (...)" when the wipe was refused (WipeFolder: the
-// slot folder or a folder above it is a link); and
+// slot folder or a folder above it is a link; WipeSlot: a history not read whole); and
 // "  Not removed: <f> files (<why>)" when any could not be deleted: <why> is the Windows error each was refused with,
 // "in use by another program, Windows error 32" (one kind), or with how many had each, "2 in use by another program,
 // Windows error 32; 1 access denied, Windows error 5".
@@ -2385,7 +2513,9 @@ static void WipedLines(Text &t) {
                                                              : " set-aside files of other patches");
         t.NL();
     }
-    if (Wiped.refused) t.S("  Not removed: everything (the slot's folder, or a folder above it, is a link to another "
+    if (Wiped.refused == REFUSED_UNREAD)
+        t.S("  Not removed: everything (the slot's Family History could not be read whole)").NL();
+    else if (Wiped.refused) t.S("  Not removed: everything (the slot's folder, or a folder above it, is a link to another "
                            "place, a junction or a symbolic link, and nothing is ever deleted through a link)").NL();
     if (!Wiped.failed) return;
     t.S("  Not removed: ").U(Wiped.failed).S(Wiped.failed == 1 ? " file" : " files").S(" (");
@@ -2831,9 +2961,10 @@ static bool LastNamesWaiting(int slot) {
     return error != 0 || at != INVALID_FILE_ATTRIBUTES;
 }
 static bool WipeForNewFamily(int slot) {
-    bool over = PendingStartOver(slot);
+    bool whole;
+    bool over = PendingStartOver(slot, whole);
     if (over || LastNamesWaiting(slot)) LiveLastNamesKept = slot;
-    WipeSlot(slot);
+    WipeSlot(slot, whole);
     return over;
 }
 
@@ -2855,9 +2986,10 @@ static void OnGeneration(const unsigned char *v, bool newFamily, bool afterEvict
         bool over = WipeForNewFamily(slot);
         // an earlier family's files (not after Start Over, whose own record already says what went): said
         cleared = !over && (Wiped.removed || Wiped.failed || Wiped.refused);
-        CreateLog(slot);
         char path[kHistPathCap];
-        if (over && HistoryFile(slot, 1, path, sizeof(path)) && Append(path, Kept, KeptLength))
+        bool gone = HistoryFile(slot, 1, path, sizeof(path)) && !Exists(path);   // else the record is still in it
+        CreateLog(slot);
+        if (over && gone && Append(path, Kept, KeptLength))
             ++B200History_Status.records;
         how = "Founder (adopted and started the family)";
     } else {
@@ -2953,6 +3085,7 @@ static void OnEvict() {
     if (!any) t.S(" (none)");
     t.NL();
     Generation(t, Generations());
+    ReleaseHeld(slot, true);              // "Appearance changed" records waiting for a save: this family's, so before it
     Write(slot, "Evict Family", Body);
     gTreeSlot = slot;
 }
@@ -3533,7 +3666,8 @@ static bool Apply(Plan &plan) {
         for (unsigned j = 0; j < w.len; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w, w.bytes)) {
             Log("a write failed; restoring the earlier writes");
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
             B200History_Status.writeMask = 0;
             return false;
         }
@@ -3771,9 +3905,10 @@ extern "C" __declspec(dllexport) void __cdecl B200History_PresentationChanged(in
 
 // The name the log writes for a stored name (at most 25 bytes, a save's name field): the whole name the slot's Names
 // file holds for a short form, else the name itself, in UTF-8, as every record of this DLL writes it. Returns its
-// length in bytes.
+// length in bytes; 0 when the log is off (its setting, or an executable it could not prove).
 extern "C" __declspec(dllexport) int __cdecl B200History_LogName(const char *stored, char *out, int cap) {
     if (!stored || !out || cap < 2) return 0;
+    if (!SITE(GAME_STATE_INSTANCE)) return 0;          // the log is off: the caller has the name from elsewhere
     Text t;
     t.Init(out, (unsigned)cap);
     t.Whole(stored, 25);
@@ -4211,8 +4346,8 @@ struct ParentReader {
     void Begin(const char *kind) { birth = SameText(kind, "Birth", 16); isChild = isParent = false; }
     void Line(const char *p) {
         if (!birth) return;
-        if (Value(p, "  Child: ", value, kNameBytes)) isChild = SameText(value, child, kNameBytes);
-        else if (Value(p, "  Mother: ", value, kNameBytes) || Value(p, "  Father: ", value, kNameBytes))
+        if (NameValue(p, "  Child: ", value)) isChild = SameText(value, child, kNameBytes);
+        else if (NameValue(p, "  Mother: ", value) || NameValue(p, "  Father: ", value))
             isParent = isParent || SameText(value, parent, kNameBytes);
     }
     void End() { if (birth && isChild && isParent) found = true; }

@@ -366,6 +366,49 @@ def test_the_shipped_dll_builds_clean(tmp_path):
     assert pe.OPTIONAL_HEADER.DllCharacteristics & 0x40 and pe.OPTIONAL_HEADER.DllCharacteristics & 0x100   # ASLR, DEP
 
 
+PER_MILLE_PROBE = r"""
+#include "@SOURCE@"
+#include <stdio.h>
+int main(void) {
+    static const char english[] = "Awarded %d coins!", translated[] = "50\xE2\x80\xB0" "d: 5% %d";
+    static row r;
+    int mode;
+    for (r.is_format = 1; r.is_format >= 0; --r.is_format)
+        for (mode = 0; mode <= 1; ++mode) {
+            r.translation = (char *)translated;
+            r.translation_n = sizeof(translated) - 1;
+            text_mode = mode;
+            if (!tt_translation_ok(english, sizeof(english) - 1, r.translation, r.translation_n, &tmpl_english,
+                                   &tmpl_translation, r.is_format) || !escape_row(&r)) return 1;
+            printf("%s\n", render_out(r.translation, r.translation_n, &tmpl_translation, out_mode(&r)));
+        }
+    return 0;
+}
+"""
+
+
+def test_a_per_mille_sign_in_a_printf_format_line_is_no_conversion(tmp_path):
+    """The game's own letters have no per mille sign: it is written "%", and in a line printf reads as a format "%%",
+    so the letter after it never makes a conversion with no argument."""
+    if not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
+    (tmp_path / "probe.c").write_text(PER_MILLE_PROBE.replace("@SOURCE@", (SRC / "b200tr.c").as_posix()),
+                                      encoding="utf-8")
+    (tmp_path / "build.bat").write_text(
+        f'@echo off\r\ncall "{VCVARS}" >nul || exit /b 1\r\ncl /nologo /O2 /MT /TC /W4 /WX /wd4505 /GS probe.c '
+        "/link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    built = subprocess.run(["cmd.exe", "/d", "/c", str(tmp_path / "build.bat")], cwd=tmp_path, capture_output=True,
+                           text=True)
+    assert built.returncode == 0, built.stdout + built.stderr
+    out = subprocess.run([str(tmp_path / "probe.exe")], capture_output=True, timeout=60)
+    assert out.returncode == 0
+    assert out.stdout.decode("utf-8").splitlines() == [
+        "50%%d: 5%% %d", "50\u2030d: 5%% %d",           # a format: the game's letters, UTF-8
+        "50%d: 5% %d", "50\u2030d: 5% %d"]              # no format: as written (handed to printf by its escaped copy)
+    # both kinds of line, the game's and a patch's, are written that way
+    assert (SRC / "b200tr.c").read_text(encoding="utf-8-sig").count("&tmpl_translation, out_mode(r));") == 2
+
+
 @pytest.fixture(params=DELTAS, ids=["at_link_address", "relocated"])
 def world(request, test_dll):
     import b200_translations_scenarios as T

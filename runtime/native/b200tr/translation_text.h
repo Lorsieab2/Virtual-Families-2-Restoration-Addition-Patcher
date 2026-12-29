@@ -756,6 +756,7 @@ static void tt_put_cp(tt_out *o, unsigned int cp) {
         }
     } else {
         const char *fold = tt_fold(cp);
+        if (cp == 0x2030 && o->mode == 3) fold = "%%";      /* mode 3: mode 0 for a text printf reads as a format */
         if (fold != 0) { while (*fold) tt_put_unit(o, (unsigned char)*fold++); return; }
         if (cp < 0x80 || (cp >= 0xA2 && cp <= 0xFF)) { tt_put_unit(o, cp); return; }
         tt_put_unit(o, '?');

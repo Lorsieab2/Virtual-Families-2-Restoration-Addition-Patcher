@@ -760,6 +760,30 @@ int wmain(int argc, wchar_t **argv) {
         printf("loaded %d\n", gCustomEventCount);
         return 0;
     }
+    if (!wcscmp(argv[1], L"who")) {             // one event bought several times, each with its own family member
+        gTestMessage = Message;
+        B200CustomEvents_Startup(&gTestHost);
+        LoadCustomEvents();
+        static WEvent add;
+        add.title = CeDup(L"Again");
+        add.text = CeDup(L"Once more.");
+        int at = CeCommit(-1, &add);
+        #define BUY(slot, said) (gCeWhoNew = 0, CeKeepWho(at, slot), B200CustomEvents_Said(said, 0))
+        BUY(-1, 1); BUY(3, 1);                  // Random, then slot 3
+        int first = CeTakeWho(at), second = CeTakeWho(at);
+        printf("%d %d\n", first, second);
+        BUY(3, 1); BUY(-1, 1);                  // the other way round
+        first = CeTakeWho(at); second = CeTakeWho(at);
+        printf("%d %d\n", first, second);
+        BUY(3, 0); BUY(-1, 1);                  // the first could not be queued: it takes nothing with it
+        first = CeTakeWho(at); second = CeTakeWho(at);
+        printf("%d %d\n", first, second);
+        for (int i = 0; i < 25; ++i) { BUY(-1, 1); if (CeTakeWho(at) != -1) printf("?\n"); }
+        BUY(3, 1); BUY(-1, 1);                  // past the ring's end: still in the order bought
+        first = CeTakeWho(at); second = CeTakeWho(at);
+        printf("%d %d\n", first, second);
+        return 0;
+    }
     if (!wcscmp(argv[1], L"dialogs")) {
         B200CustomEvents_Startup(&gTestHost);
         gContentFilters = CE_FILTER_F08;        // Content Filters: F08 ticked
@@ -1140,6 +1164,14 @@ def test_cancel_keeps_nothing_ok_saves_and_every_value_is_checked(writer_harness
     sixth = lines.index("EDITOR|6||0|2|0")
     assert lines[sixth + 1].startswith("MSG|This event has a Sick effect, and your Content Filters keep sickness out")
     assert lines[sixth + 2:] == ["CHOSEN|0", "WHY|6"]
+
+
+def test_the_same_event_bought_twice_plays_each_with_its_own_family_member(writer_harness, tmp_path):
+    """Random is a choice too: bought first, it is not given the family member of the second purchase."""
+    run = subprocess.run([str(writer_harness), "who", str(tmp_path / "written")], capture_output=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    lines = [line for line in run.stdout.decode("utf-8").splitlines() if re.fullmatch(r"-?\d+ -?\d+|\?", line)]
+    assert lines == ["-1 3", "3 -1", "-1 -1", "3 -1"]
 
 
 def test_the_writer_checks_exactly_the_compilers_rules():
