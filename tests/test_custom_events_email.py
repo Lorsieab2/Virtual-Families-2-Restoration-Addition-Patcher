@@ -552,6 +552,8 @@ def test_the_dll_refuses_a_changed_executable(dll, tmp_path):
         changed[exe.pe.get_offset_from_rva(va - exe.base) + 1] ^= 1
         path = tmp_path / f"{name}.exe"
         path.write_bytes(changed)
-        mail = name in [p.name for p in S.PINS[:S.MAIL_PIN_COUNT]]     # the others are only the answers'
-        assert dll(f"exe={path}")[0] == ("FOUND|0|0|1" if mail else "FOUND|1|1|0"), name
+        at = [p.name for p in S.PINS].index(name)                      # the e-mail's, the answers', the words'
+        want = "FOUND|0|0|1" if at < S.MAIL_PIN_COUNT else "FOUND|1|1|0" if at < S.MAIL_PIN_COUNT + S.ANSWER_PIN_COUNT \
+            else "FOUND|1|1|1"
+        assert dll(f"exe={path}")[0] == want, name
         path.unlink()

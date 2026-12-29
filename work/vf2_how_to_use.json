@@ -404,15 +404,14 @@
       "title": "Custom Events",
       "setting": true,
       "guide": [
-        "Adds Custom Events to the store's Special Upgrades: events you write yourself, as popups or as e-mails.",
-        "Write them in plain text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
+        "Adds Custom Events to the store: events you write yourself, popups or e-mails, in text files in the Custom Events folder. Settings... opens it; the example file there is off and shows how.",
         "Buying the row opens the Custom Event window: a title, Popup or Email, the text, the answers, and who is in the picture. Queue event asks first if it is risky, then the price.",
         "A popup shows once the store closes; an e-mail waits on the computer with its answers. The keys 1 to 7 pick an answer; Enter or Esc is OK.",
         "What you type is kept until it is queued. From the library... plays an event from the folder or one written in the game; Not in this game... lists what these events cannot do.",
         "Cancel anywhere (or Esc, or the X) queues nothing and gives the money back. Delete keeps a copy of the file first.",
-        "An event has its text, up to 7 answers, random outcomes and pages that branch. It can change money, food, happiness, health, sickness, likes, age, hairstyle, presentation or sex, and bring a collectible or a tray item.",
+        "Up to 7 answers, random outcomes and pages that branch. An event can change money, food, happiness, health, likes, age, hairstyle, presentation or sex, and bring a collectible or a tray item.",
         "$2,000 each, like Pick an Event (free with Free and Guaranteed Cheats). Long text scrolls, never cut; playing none gives the money back.",
-        "With More Events on, the folder's events also happen on their own while \"My custom events also come by themselves\" is ticked in Settings... (it is at first); the ones written in the game come only when you pick them. On by default."
+        "With More Events on, the folder's events also happen on their own (a tick in Settings..., on at first); the ones written in the game come only when you pick them. On by default."
       ]
     },
     "content_filters": {

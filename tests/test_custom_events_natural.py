@@ -92,6 +92,7 @@ def test_the_checkbox(tmp_path, monkeypatch):
         window._vf2_natural.invoke()
         assert gui.load_saved_custom_events_natural() is True             # saved at once
         window._vf2_close()
+        del app.setting_vars[gui.MORE_EVENTS_SETTING_ID]                  # no game folder here: no settings to set
         for button in (app.select_owners_default_settings, app.select_default_settings):
             app.custom_natural_var.set(False)
             button()

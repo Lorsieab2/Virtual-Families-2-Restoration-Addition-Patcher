@@ -133,9 +133,11 @@ def test_the_example_file_is_an_example_off_and_the_same_in_work():
     assert files[0].read_bytes() == (ROOT / "work" / "Custom Events" / files[0].name).read_bytes()
     assert files[0].read_text(encoding="utf-8").startswith("# EXAMPLE FILE")
     events = ce.load_folder(EXAMPLE_DIR)
-    assert len(events) == 1 and events[0].ok and events[0].example and not events[0].enabled
+    assert [e.kind for e in events] == ["popup", "email"]
+    assert all(e.ok and e.example and not e.enabled for e in events)
+    assert len(events[1].pages[0].choices) == 3 and len(events[1].pages) == 2
     data, report = ce.compile_events(events)
-    assert data.decode().strip() == ce.FORMAT_LINE and report[0].endswith("off (Enabled: no)")
+    assert data.decode().strip() == ce.FORMAT_LINE and all(r.endswith("off (Enabled: no)") for r in report)
     assert ce.default_folder() == Path(ce.__file__).resolve().parent / "Custom Events"   # beside the scripts
     assert (ROOT / "src" / "vf2_custom_events.py").read_bytes() == (ROOT / "work" / "vf2_custom_events.py").read_bytes()
 
@@ -198,8 +200,9 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     enum = re.search(r"enum \{ CE_MONEY = 1, ([^}]*)\}", DLL).group(1)
     names = ["CE_MONEY"] + [n.strip() for n in enum.split(",") if n.strip()]
-    # the gender presentation (21) is this DLL's own (vf2gender_b200.dll's writer), never the executable's
-    player = {k: v for k, v in ce.EFFECT_CODES.items() if k != "presentation"}
+    # from the gender presentation (21) on, an effect is this DLL's own, never the executable's; a collectible and a tray
+    # item (31, 32) are handed over as More Events' 15 and 16
+    player = {k: v for k, v in ce.EFFECT_CODES.items() if v < 21}
     assert [n[3:].lower() for n in names] == list(player)
     assert "enum { CE_PRESENTATION = 21 };" in DLL and ce.EFFECT_CODES["presentation"] == 21
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
@@ -1197,7 +1200,7 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     # every refusal names its range, in the patcher's own numbers
     for words in ("from 1 to 1,000", "1 to 60 characters", "1 to 20,000 characters", "from -1,000,000 to 1,000,000",
                   "from -100,000 to 100,000", "from 0 to 100,000", "from -100 to +100, and not 0", "from 1 to 15",
-                  "at most 4 answers", "at most 8 outcomes", "at most 16 effects", "at most 60 characters"):
+                  "at most 7 answers", "at most 8 outcomes", "at most 16 effects", "at most 60 characters"):
         assert words in WRITER_SOURCE, words
     # the file is written whole and moved over the old one; it lives in the game's save folder, never the patcher's
     assert "MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)" in WRITER_SOURCE

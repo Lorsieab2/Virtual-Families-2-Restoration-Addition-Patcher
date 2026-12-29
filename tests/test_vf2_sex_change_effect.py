@@ -52,7 +52,7 @@ def test_it_is_read_for_the_events_person():
     assert [(x.kind, x.a, x.b, x.target) for x in ev.pages[0].choices[0].outcomes[0].effects] == \
         [("sex_change", 0, 0, 0), ("happiness", 10, 0, 1)]
     data, report = ce.compile_events([ev])
-    assert report == ["t.txt: A New Chapter: ready"]
+    assert report == ["t.txt: A New Chapter: ready (asks 'at your own risk' first)"]
     assert data.decode().startswith("VF2CE\t3\r\n") and "\r\nX\t22\t0\t0\t0\r\n" in data.decode()
 
 
@@ -229,8 +229,8 @@ def test_a_file_that_cannot_be_written_is_a_refusal_tried_once(built):
 
 @pytest.mark.parametrize("old, new", [("VF2CE\t3", "VF2CE\t2"), ("X\t22\t0\t0\t0", "X\t22\t1\t0\t0"),
                                       ("X\t22\t0\t0\t0", "X\t22\t0\t1\t0"), ("X\t22\t0\t0\t0", "X\t22\t0\t0\t1"),
-                                      ("X\t22\t", "X\t28\t")],
-                         ids=["older version", "a", "b", "everyone", "a hairstyle"])
+                                      ("X\t22\t", "X\t26\t")],
+                         ids=["older version", "a", "b", "everyone", "Virtual Families 1's rename"])
 def test_the_loader_refuses_a_wrong_line(built, old, new):
     text = ce.compile_events([one(EVENT)])[0].decode()
     assert text.count(old) == 1

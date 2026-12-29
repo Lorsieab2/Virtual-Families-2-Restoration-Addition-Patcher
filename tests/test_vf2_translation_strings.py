@@ -170,6 +170,7 @@ ALLOWED_FILE_TEXT = (
     r"^VF2 Names 1", r"^VF2KIDS|^VF2B200",                       # the sidecar files' own headers
     r"^VF2CE$", r"^\{(name|family|spouse|chosen|he|He|his|His|him|Him|himself)\}$",   # Custom Events.dat's header; the placeholders
     r"^([A-Z][a-z]+,)+$",                                        # {chosen}'s lists: the game's own first names
+    r"^(?:[A-Za-z ]+, ){4,}[a-z ]*$",                             # the game's own likes in English (Custom Events' log words)
     r"^\{(DESTINATION|SOUVENIR)\}$", r"^ \{name\}$",            # More Events 2's mixers: the places filled in
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^Sharp Picture$",                                          # "Sharp Picture.ini"'s section (the picture kit's)

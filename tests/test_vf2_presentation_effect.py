@@ -174,7 +174,7 @@ def test_f27_drops_a_presentation_outcome():
     ev = one(EVENT, me.MoreSyntax)
     assert ce.filters_mask(ce.outcome_tags(ev.pages[0].choices[0].outcomes[0])) == 1 << 26
     assert "enum { CE_FILTER_F27 = 1u << 26 };" in WRITER
-    assert "x.code == CE_PRESENTATION ? (unsigned)CE_FILTER_F27" in WRITER
+    assert "x.code == CE_PRESENTATION || x.code == CE_SEX_CHANGE || x.code == CE_HAIR ? (unsigned)CE_FILTER_F27" in WRITER
 
 
 # ===================================================================== the Custom Event Library
@@ -204,20 +204,21 @@ def _joined(code: str) -> str:
 
 
 def test_the_effect_window_offers_the_presentation_as_vvs_editor_does():
-    names = WRITER.split("static const wchar_t *const gCeEffectNames[15] = {", 1)[1].split("};", 1)[0]
-    assert names.rstrip().endswith('TRN(L"Clean yard"), TRN(L"Presentation"),')
+    names = WRITER.split("} gCeEffectRows[] = {", 1)[1].split("};", 1)[0]
+    assert '{ CE_CLEAN_YARD, TRN(L"Clean yard") }, { CE_PRESENTATION, TRN(L"Presentation") },' in names
     kind = _writer_body("static int CeEffectKind(HWND dlg) {")
-    assert "k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY" in kind
-    assert "enum { CE_EFFECT_ROWS = 15 };" in WRITER
+    assert "gCeEffectRows[k].code" in kind                                # each row has its own effect beside its words
+    assert "enum { CE_EFFECT_ROWS = sizeof(gCeEffectRows) / sizeof(gCeEffectRows[0]) };" in WRITER
     init = _writer_body("static INT_PTR CALLBACK CeEffectProc(")
     assert "for (int k = 0; k < CE_EFFECT_ROWS; ++k)" in init
-    assert "code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY" in init
+    assert "CB_SETCURSEL, (WPARAM)CeEffectRow(x.code), 0" in init
     # the choice box is the sickness's or the style's (VV: the other sex's look, or their own again)
-    choice = _writer_body("static void CeEffectChoice(HWND dlg, bool style, int pick) {")
+    choice = _writer_body("static void CeEffectChoice(HWND dlg, int list, int pick) {")
     assert choice.index('TRW(L"The other style")') < choice.index('TRW(L"Their own style")')
-    assert 'style ? TRW(L"Style:") : TRW(L"Sickness:")' in choice
+    assert "code == CE_PRESENTATION ? CE_CHOICE_STYLE" in _writer_body("static int CeChoiceList(int code) {")
+    assert 'list == CE_CHOICE_STYLE ? TRW(L"Style:")' in choice and 'TRW(L"Sickness:")' in choice
     fields = _writer_body("static void CeEffectFields(HWND dlg) {")
-    assert "code == CE_SICK || code == CE_PRESENTATION" in fields
+    assert "EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || list != CE_CHOICE_SICKNESS);" in fields
     hint = _joined(fields.split("case CE_PRESENTATION:", 1)[1])
     assert ('TRW(L"The event\'s person dresses in the other sex\'s style, or in their own again; the recorded sex '
             'stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter '
@@ -239,7 +240,7 @@ def test_the_shared_refusals_name_the_filter_that_keeps_the_event_out():
     assert "return TRW(f08 && f27 ? both : f27 ? lasting : sick);" in why
     f08_only = 'TRW(L"This event has a Sick effect'
     sites = {
-        "CeConfirm": DLL.split("static bool CeConfirm(HWND owner, unsigned filters, bool risky) {", 1)[1].split("\n}\n", 1)[0],
+        "CeConfirm": DLL.split("static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {", 1)[1].split("\n}\n", 1)[0],
         "the library's Play": DLL.split("if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters)",
                                         1)[1].split("return TRUE;", 1)[0] if "if (const unsigned blocked" in DLL else "",
         "the writer's OK": WRITER.split("if (blocked && !s->purchase)", 1)[1].split("}", 1)[0],
@@ -322,7 +323,7 @@ def test_a_filter_that_drops_the_fallback_keeps_the_event_out():
 def test_an_answer_with_no_outcome_left_shows_no_effect_and_logs_it():
     assert "static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L\"\", 0, 0 };" in DLL
     assert "kNothing" not in DLL
-    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert play.count("outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kCeNoOutcome") == 1
     assert 'if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");' in play
     more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
@@ -356,9 +357,9 @@ def test_the_library_shows_and_compares_the_if():
 def test_one_popup_and_the_family_history_says_what_was_made():
     for gone in ("CeTellsLater", "CeTellMade", "CeMadeText", "later["):
         assert gone not in DLL, gone
-    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert 'results[c] = shown[c] ? shown[c] : L"";' in play
-    assert "wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);" in play
+    assert "wchar_t *joined = labelled ? 0 : CeWithResult(words, results[0]);" in play   # words: the page's text
     more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
     assert 'results[k] = shown[k] ? shown[k] : L"";' in more
     make = DLL.split("static int CePresentationMake(int person, int on) {", 1)[1].split("\n}\n", 1)[0]
@@ -488,7 +489,7 @@ static void PlayEvent(const CeEvent &ev, int pick) {
     gPick = pick;
     CeLogReset();
     gCeLogging = true;
-    PlayCustomPages(ev, 5);
+    PlayCustomPages(ev, 5, false);
     gCeLogging = false;
     printf("history|");
     PutLine(gCeLog);

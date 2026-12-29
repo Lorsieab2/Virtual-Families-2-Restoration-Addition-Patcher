@@ -125,7 +125,7 @@ static int CePersonMake(const CeEffect &x, int person) {
         CeAgeMove(v, CeAgeNew(v, x));
         PersonValues(v, after);
         if (ValuesFn values = (ValuesFn)gCeLook(L"vf2history_b200.dll", "B200History_Values"))
-            values(person, L"Custom Event", before, after);
+            values(person, LOG_TEXT(L"Custom Event"), before, after);
         return 1;
     }
     const bool dislike = x.code == CE_DISLIKE;
