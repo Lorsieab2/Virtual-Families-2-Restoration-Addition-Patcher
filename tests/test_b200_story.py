@@ -325,6 +325,27 @@ static int WINAPI FakeMessageBoxW(HWND, LPCWSTR text, LPCWSTR, UINT) {
     ++gBoxes; wcsncpy(gBoxText, text, 8191); SeqAdd(L"[box]", text); return IDNO;
 }
 #define MessageBoxW FakeMessageBoxW
+// the Family History DLL (vf2history_b200.dll) when a check turns it on: its B200History_Purchase records kept here
+static int gRecords, gRecordWhat, gRecordPrice, gRecordBack;
+static char gRecordItem[128], gRecordEvent[128], gRecordDetail[128], gRecordHow[256];
+static void __cdecl FakePurchase(int what, const char *item, const char *event, int, const char *detail, int price,
+                                 int back, const char *how) {
+    ++gRecords; gRecordWhat = what; gRecordPrice = price; gRecordBack = back;
+    strncpy(gRecordItem, item ? item : "(null)", 127); strncpy(gRecordEvent, event ? event : "(null)", 127);
+    strncpy(gRecordDetail, detail ? detail : "(null)", 127); strncpy(gRecordHow, how ? how : "(null)", 255);
+}
+static bool gHistoryLoaded;
+static HMODULE const kFakeHistory = (HMODULE)(INT_PTR)0x5150;
+static HMODULE WINAPI FakeGetModuleHandleW(LPCWSTR name) {
+    if (name && !wcscmp(name, L"vf2history_b200.dll")) return gHistoryLoaded ? kFakeHistory : 0;
+    return GetModuleHandleW(name);
+}
+static FARPROC WINAPI FakeGetProcAddress(HMODULE module, LPCSTR name) {
+    if (module == kFakeHistory) return !strcmp(name, "B200History_Purchase") ? (FARPROC)(void *)FakePurchase : 0;
+    return GetProcAddress(module, name);
+}
+#define GetModuleHandleW FakeGetModuleHandleW
+#define GetProcAddress FakeGetProcAddress
 #include "@SOURCE@"
 static int gFail;
 #define CHECK(c, ...) do { if (!(c)) { ++gFail; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -553,6 +574,113 @@ static int Owned() {
     return gFail ? 1 : 0;
 }
 
+// Add children (the owner's item #12) against a stand-in host: grayed out when the game's code is not known, each button's call,
+// the age box read as Virtual Families 1 reads it, every refusal in Virtual Families 1's words, the typed name's stored
+// form (no Unicode Text DLL here: cut to the 24-byte field in whole characters).
+static int gSpawnCalls, gSpawnArgs[3], gSpawnAnswer;
+static char gSpawnName[64];
+static int __cdecl FakeSpawn(int outside, int gender, int ageUnits, const char *name) {
+    ++gSpawnCalls; gSpawnArgs[0] = outside; gSpawnArgs[1] = gender; gSpawnArgs[2] = ageUnits;
+    strncpy(gSpawnName, name ? name : "(null)", 63);
+    return gSpawnAnswer;
+}
+static int Spawn() {
+    VF2StoryHost v2 = { 2, FakePeople, FakeName, FakeValue, FakeSet, FakeRowPrice, FakeMoney, FakeSetting,
+                        FakeOwned, FakeSetOwned };
+    gSpawnChild = 0;                                     // the game's code is not the one it knows
+    CHECK(B200Story_Startup(&v2) == 1 && !ChildrenAvailable(), "Add children is not grayed out");
+    CHECK(SpawnFromPage(0, ID_ST_CHILD_BOY, L"5", L"") == -1 && gSpawnCalls == 0, "SpawnChild was called");
+    gSpawnChild = FakeSpawn;
+    CHECK(ChildrenAvailable(), "Add children is grayed out");
+    const struct { int id, outside, gender; } kButtons[] = {
+        { ID_ST_CHILD_BOY, 0, 0 }, { ID_ST_CHILD_GIRL, 0, 1 }, { ID_ST_ADOPT_BOY, 1, 0 }, { ID_ST_ADOPT_GIRL, 1, 1 } };
+    for (const auto &b : kButtons) {
+        gSpawnCalls = 0; gBoxes = 0; gSpawnAnswer = SPAWN_DONE;
+        CHECK(SpawnFromPage(0, b.id, L"5", L"") == SPAWN_DONE && gSpawnCalls == 1 && gSpawnArgs[0] == b.outside
+              && gSpawnArgs[1] == b.gender && gSpawnArgs[2] == 100 && !strcmp(gSpawnName, ""),
+              "button %d: (%d, %d, %d, '%s')", b.id, gSpawnArgs[0], gSpawnArgs[1], gSpawnArgs[2], gSpawnName);
+        CHECK(gBoxes == 0, "a child put in the house says something (Virtual Families 1 says nothing)");
+    }
+    const struct { const wchar_t *box; int units; } kAges[] = {
+        { L"", 0 }, { L"abc", 0 }, { L"2", 40 }, { L"13", 260 }, { L"14", 280 }, { L"1", 20 }, { L"0013", 260 } };
+    for (const auto &a : kAges) {
+        SpawnFromPage(0, ID_ST_CHILD_BOY, a.box, L"");
+        CHECK(gSpawnArgs[2] == a.units, "age box '%ls': %d units, not %d", a.box, gSpawnArgs[2], a.units);
+    }
+    SpawnFromPage(0, ID_ST_CHILD_BOY, L"9999999", L"");
+    CHECK(gSpawnArgs[2] > 260, "a long age is not kept out of range");
+    const struct { int reason; const wchar_t *text; } kRefusals[] = {
+        { SPAWN_NO_FAMILY, L"There is no family yet." },
+        { SPAWN_FULL_SIX, L"This family already has six children." },
+        { SPAWN_FULL_28, L"This family has no room for another child (28 at most)." },
+        { SPAWN_AGE, L"Enter an age from 2 to 13." },
+        { SPAWN_NO_PARENT, L"A child needs at least one parent in the house." },
+        { SPAWN_HOUSE_FULL, L"The house is full." },
+        { 99, L"The house is full." },
+    };
+    for (const auto &r : kRefusals) {
+        gSpawnAnswer = r.reason; gBoxes = 0;
+        CHECK(SpawnFromPage(0, ID_ST_ADOPT_GIRL, L"5", L"") == r.reason && gBoxes == 1 && !wcscmp(gBoxText, r.text),
+              "reason %d: '%ls'", r.reason, gBoxText);
+    }
+    CHECK(gRecords == 0, "a refusal was logged with no Family History DLL loaded");
+    // every refusal is logged (the owner's rule, everything is logged, 2026-12-13): one "Purchase refused" record each,
+    // with the button, the age as typed, nothing charged and the refusal in English; a child put in the house writes no
+    // refusal record (SpawnChild has its "Arrived" record written)
+    gHistoryLoaded = true;
+    const struct { int id; const char *item; } kLogged[] = {
+        { ID_ST_CHILD_BOY, "Spawn child in house (male)" }, { ID_ST_CHILD_GIRL, "Spawn child in house (female)" },
+        { ID_ST_ADOPT_BOY, "Spawn outside child in house (male)" },
+        { ID_ST_ADOPT_GIRL, "Spawn outside child in house (female)" } };
+    const struct { const wchar_t *box; const char *detail; } kTyped[] = {
+        { L"5", "Age typed: 5" }, { L"", "Age typed: (blank)" }, { L"14", "Age typed: 14" },
+        { L"1x\x4e2d", "Age typed: 1x?" }, { L"7  ", "Age typed: 7" } };
+    int records = 0;
+    for (const auto &b : kLogged)
+        for (const auto &r : kRefusals)
+            for (const auto &a : kTyped) {
+                gSpawnAnswer = r.reason; gBoxes = 0; gRecords = 0; gRecordItem[0] = gRecordDetail[0] = 0;
+                SpawnFromPage(0, b.id, a.box, L"Zoe");
+                char how[256];
+                WideCharToMultiByte(CP_ACP, 0, r.text, -1, how, sizeof how, 0, 0);
+                CHECK(gRecords == 1 && gRecordWhat == 1 && !strcmp(gRecordItem, b.item) && !strcmp(gRecordEvent,
+                      "(null)") && !strcmp(gRecordDetail, a.detail) && gRecordPrice == 0 && gRecordBack == 0
+                      && !strcmp(gRecordHow, how) && gBoxes == 1 && !wcscmp(gBoxText, r.text),
+                      "button %d, reason %d, age '%ls': %d records, %d '%s' '%s' '%s' $%d/%d", b.id, r.reason, a.box,
+                      gRecords, gRecordWhat, gRecordItem, gRecordDetail, gRecordHow, gRecordPrice, gRecordBack);
+                records += gRecords;
+            }
+    gSpawnAnswer = SPAWN_DONE;
+    for (const auto &b : kLogged) {
+        gRecords = 0; gBoxes = 0;
+        CHECK(SpawnFromPage(0, b.id, L"5", L"Zoe") == SPAWN_DONE && gRecords == 0 && gBoxes == 0,
+              "button %d: a child put in the house wrote %d refusal records", b.id, gRecords);
+    }
+    gHistoryLoaded = false;
+    printf("spawn: %d refusal records\n", records);
+    // the typed name: its stored form (Windows-1252 bytes where they read back the same, else UTF-8), cut to the
+    // 24-byte field in whole characters; spaces around it dropped; blank keeps the game's own name
+    char out[32];
+    const struct { const wchar_t *typed; const char *stored; } kNames[] = {
+        { L"", "" }, { L"   ", "" }, { L"  Zo\x00eb  ", "Zo\xeb" },
+        { L"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAAAA" },
+        { L"\x4e2d\x6587", "\xe4\xb8\xad\xe6\x96\x87" },
+        { L"\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d\x4e2d",
+          "\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad\xe4\xb8\xad"
+          "\xe4\xb8\xad" },
+        { L"Ann \xD83D\xDE00", "Ann \xf0\x9f\x98\x80" },
+        { L"Bo\tb", "Bob" },
+    };
+    for (const auto &n : kNames) {
+        int k = ChildName(n.typed, out);
+        CHECK(k == (int)strlen(n.stored) && !strcmp(out, n.stored), "name '%ls': '%s' (%d bytes)", n.typed, out, k);
+    }
+    SpawnFromPage(0, ID_ST_CHILD_GIRL, L"5", L"Zo\x00eb");
+    CHECK(!strcmp(gSpawnName, "Zo\xeb"), "the typed name is not handed over: '%s'", gSpawnName);
+    printf("spawn: %d buttons\n", (int)(sizeof kButtons / sizeof kButtons[0]));
+    return gFail ? 1 : 0;
+}
+
 // The page's controls: inside the window, and no two (but the group boxes) on top of each other.
 static int Layout(const DLGTEMPLATE *page) {
     const BYTE *p = (const BYTE *)page;
@@ -598,6 +726,7 @@ int main(int argc, char **argv) {
     if (!strcmp(mode, "layout")) return Layout(StoryTemplate().Get());
     if (!strcmp(mode, "owned_layout")) return Layout(OwnedUpgradesTemplate().Get());
     if (!strcmp(mode, "owned")) return Owned();
+    if (!strcmp(mode, "spawn")) return Spawn();
     return 2;
 }
 '''
@@ -624,6 +753,51 @@ def dll_harness(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("story_dll")
     return _build(tmp, DLL_HARNESS.replace("@SOURCE@", DLL_SOURCE.as_posix()), "harness",
                   "/DB200STORY_TEST /D_CRT_SECURE_NO_WARNINGS")
+
+
+def test_add_children_calls_the_host_and_says_vf1s_refusals(dll_harness):
+    """Add children (the owner's item #12, 2026-12-13): Virtual Families 1's four buttons through SpawnChild
+    (grayed out in a game whose code is not the one it knows), the age box as Virtual Families 1 reads it, its refusals in its
+    words, the typed name's stored form cut to the 24-byte field."""
+    r = subprocess.run([str(dll_harness), "spawn"], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "spawn: 4 buttons" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_refused_spawn_is_logged_once_with_its_reason(dll_harness):
+    """Everything is logged (the main PC on item #12, 2026-12-13): each refused spawn writes one "Purchase refused"
+    record (B200History_Purchase kind 1, as a Story row the family cannot pay for) with the button's English name, the
+    age as typed and the refusal in English, still says the refusal, and a child put in the house writes none."""
+    r = subprocess.run([str(dll_harness), "spawn"], capture_output=True, text=True, timeout=60)
+    # 4 buttons x 7 refusals x 5 ages typed, one record each
+    assert r.returncode == 0 and "spawn: 140 refusal records" in r.stdout, r.stdout + r.stderr
+    spawn = function(DLL, "static int SpawnFromPage(HWND dlg, int id, const wchar_t *age, const wchar_t *typed) {")
+    assert spawn.index("LogSpawnRefusal(id, age, reason);") < spawn.index("Message(dlg, why)")
+    log = function(DLL, "static void LogSpawnRefusal(int id, const wchar_t *age, int reason) {")
+    assert 'StoryHistory("B200History_Purchase")' in log
+    assert "logged(1, SpawnButtonLog(id), 0, -1, detail, 0, 0, why);" in log
+    assert '"B200History_Cheat"' not in DLL
+
+
+def test_add_children_is_vf1s_area_and_words():
+    text = joined(DLL)
+    for words in ("Add children (age 2-13)", "Name (optional):", "Age 2-13:", "Spawn child in house (male)",
+                  "Spawn child in house (female)", "Spawn outside child in house (male)",
+                  "Spawn outside child in house (female)"):
+        assert f'TRW(L"{words}")' in text, words
+    proc = function(DLL, "static INT_PTR CALLBACK StoryProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) {")
+    assert 'SetDlgItemTextW(dlg, ID_ST_CHILDAGE, L"5");' in proc
+    assert "SendDlgItemMessageW(dlg, ID_ST_CHILDNAME, EM_LIMITTEXT, kNameBoxBytes, 0);" in proc
+    assert "for (int child : kChildIds) EnableWindow(GetDlgItem(dlg, child), ChildrenAvailable());" in proc
+    assert '"B200Unicode_StoreName"' in DLL
+    # the child itself: every check and every call, in story_game.inc (tests/test_b200_story_game.py runs it over the
+    # published executables)
+    spawn = function((DLL_SOURCE.parent / "story_game.inc").read_text(encoding="utf-8").replace("\r\n", "\n"),
+                     "static int __cdecl SpawnChild(int outside, int gender, int ageUnits, const char *name) {")
+    order = ["gKids.current(", "gKids.emptySlots(gKids.tree", "ageUnits < 2 * 20", "return SPAWN_NO_PARENT;",
+             "return SPAWN_HOUSE_FULL;", '"B200LastNames_Spawned"', "gKids.add(", "gKids.progress(",
+             '"B200Skin_ToneInherit"', '"B200History_Arrived"']
+    assert [spawn.index(o) for o in order] == sorted(spawn.index(o) for o in order)
+    assert "gSaveGame" not in spawn and "money" not in spawn             # free; the page's closing saves
 
 
 def test_story_check_keeps_the_games_ranges_and_asks_before_risks(dll_harness):

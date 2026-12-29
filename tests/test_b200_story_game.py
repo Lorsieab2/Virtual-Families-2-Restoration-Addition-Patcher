@@ -1,12 +1,14 @@
 """Story / Cheat Upgrades' features that vf2story_b200.dll does in the game itself (runtime/native/b200story/
-story_game.inc): Marriage Candidates (the owner's item #11). Nothing here starts the game; there is no live test.
+story_game.inc): Marriage Candidates (the owner's item #11) and Add children (item #12). Nothing here starts the game;
+there is no live test.
 
 * always: the header is a fresh render, the source holds no game address, the words;
 * with the published executables (VF2_B200_MATRIX_GLOB): each Cheat Upgrades executable resolves Marriage Candidates and
   every executable the game's own calls of Add children;
 * with Visual Studio too (VF2_VCVARS32): the REAL compiled test DLL inside unicorn over the REAL executable: the store's
   own code asks the DLL, the row steps, saves, logs and says its choice; the game's own candidate code gives the sex;
-  one byte of any pinned run changed, and nothing in the game is.
+  one byte of any pinned run changed, and nothing in the game is; a child put in the house through the game's own Family
+  Tree code, the spawn itself, the achievements and the companions stood in.
 """
 from __future__ import annotations
 
@@ -96,7 +98,7 @@ class World:
             "lstrlenA": lambda em: (len(em.cstr(em.arg(0))), 4)})
         e.seam(self.sites["strings_get"], lambda em: (1, 0))
         e.seam(self.sites["state_get"], lambda em: (0x1234, 0))
-        e.seam(self.sites["save"], lambda em: (self.saves.append((em.ecx(), self.flag())) or 0, 0))
+        e.seam(self.sites["save"], lambda em: (self.saves.append((em.ecx, self.flag())) or 0, 0))
         if damage:
             va = e.a(self.pins[damage]) + next(i for i, m in enumerate(next(
                 p for p in S.PINS if p.name == damage).mask()) if not m)
@@ -191,3 +193,185 @@ def test_an_executable_without_cheat_upgrades_is_left_alone(dll):
     e = Emu(next(x for x in EXES if x not in CHEATS), str(dll), 0)
     e.imports["lstrlenA"] = lambda em: (len(em.cstr(em.arg(0))), 4)
     assert e.call(e.dll_export("B200Story_TestMarriage"), []) == 0
+
+
+# ===================================================================== Add children
+DONE, NO_FAMILY, FULL_SIX, FULL_28, BAD_AGE, NO_PARENT, HOUSE_FULL = range(7)
+RECORD_COUNT = 0x1B4                                                     # the current record: its children so far
+RECORD_CHILDREN = 0x1B8                                                  # ... and their places, D8h each
+
+
+class House:
+    """A father (slot 0) and a mother (slot 3) at home, over the real executable's own Family Tree code."""
+
+    def __init__(self, exe, dll, damage=None, hooked=False):
+        from b200_time_emu import Emu
+        self.sites = s = G.resolve(Path(exe))["children"]
+        self.e = e = Emu(exe, str(dll), 0x1A0000)
+        data = Path(exe).read_bytes()
+        pins = {p.name: G.U._find(data, G.U._code_ranges(data), p)[0] for p in S.PINS if p in S.CHILDREN_PINS}
+        if damage:
+            pin = next(p for p in S.PINS if p.name == damage)
+            va = e.a(pins[damage]) + next(i for i, m in enumerate(pin.mask()) if not m)
+            e.write(va, bytes([e.read(va, 1)[0] ^ 0xFF]))
+        if hooked:                                                       # as the other companions leave them
+            for name in ("impregnate", "add_offspring"):
+                e.write(e.a(pins[name]), b"\xE9\x01\x02\x03\x04")
+        self.home, self.new, self.short, self.full, self.asked, self.progress = {0, 3}, 1, [], [], [], []
+        self.answer = None
+
+        def people(em):
+            for i, slot in enumerate(sorted(self.home)):
+                em.w32(em.arg(0) + 4 * i, slot)
+            return len(self.home), 0
+        host, code = e.alloc(64), e.alloc(16)
+        e.w32(host, 2)
+        e.w32(host + 4, code)
+        e.seam_live(code, people)
+        self.installed = e.call(e.dll_export("B200Story_TestChildren"), [host])
+        self.tree = e.a(s["tree"])
+        self.record = self.tree + 0x6C8 - 0x6C0
+
+        def spawn(calls, count):
+            def seam(em):
+                args = [em.arg(i) for i in range(count)]
+                calls.append((em.ecx, args))
+                if self.new < 0:
+                    return 0xFFFFFFFF, 4 * count
+                self.person(self.new, args[1], b"Random", 0, 0, 0)
+                em.w32(self.villager(self.new) + S.VILLAGER_ACTIVE, 1)
+                return self.new, 4 * count
+            return seam
+        e.seam(s["spawn_child"], spawn(self.short, 3))
+        e.seam(s["spawn_baby"], spawn(self.full, 12))
+        e.seam(s["progress"], lambda em: (self.progress.append((em.ecx, em.arg(0), em.arg(1))) or 0, 8))
+        for module, base, name, count in (("vf2lastnames_b200.dll", 0x55510000, "B200LastNames_Spawned", 4),
+                                          ("vf2skin_b200.dll", 0x55520000, "B200Skin_ToneInherit", 3),
+                                          ("vf2history_b200.dll", 0x55550000, "B200History_Arrived", 4)):
+            e.modules[module] = base
+            e.dyn_procs[name] = lambda em, name=name, count=count: (
+                self.asked.append((name, [em.arg(i) for i in range(count)], self.children())) or 1, 0)
+        if not self.installed:
+            return
+        self.person(0, 0, b"Bob", 0x11, 3, 4)
+        self.person(3, 1, b"Ann", 0x1234, 7, 8)
+
+    def villager(self, slot):
+        return self.e.a(self.sites["manager"]) + S.FIRST_VILLAGER + slot * S.VILLAGER_SIZE
+
+    def bio(self, slot):
+        return self.villager(slot) + S.VILLAGER_BIO
+
+    def person(self, slot, gender, name, seed, head, body):
+        bio = self.bio(slot)
+        self.e.write(bio + S.BIO_NAME, name + bytes(25 - len(name)))
+        for off, value in ((S.BIO_GENDER, gender), (S.BIO_NAME_SEED, seed), (S.BIO_HEAD, head), (S.BIO_BODY, body)):
+            self.e.w32(bio + off, value)
+
+    def name(self, slot):
+        return self.e.cstr(self.bio(slot) + S.BIO_NAME)
+
+    def family(self, children=0, parents=(0, 3)):
+        self.e.w32(self.tree + 4, 1)
+        self.e.write(self.record, b"\x01")
+        self.e.w32(self.record + RECORD_COUNT, children)
+        for place, slot in zip((S.RECORD_PARENT_A, S.RECORD_PARENT_B), parents):
+            self.e.write(self.record + place + S.PEEP_VALID, bytes([slot is not None]))
+            self.e.w32(self.record + place + S.PEEP_SLOT, 0xFFFFFFFF if slot is None else slot)
+
+    def children(self):
+        return self.e.r32(self.record + RECORD_COUNT)
+
+    def spawn(self, outside, gender, age, name=b""):
+        text = self.e.alloc(32)
+        self.e.write(text, name + b"\0")
+        return self.e.call(self.e.dll_export("B200Story_TestSpawn"), [outside, gender, age, text])
+
+
+@needs_exes
+@pytest.mark.parametrize("exe", CHEATS[:1] + CHEATS[-1:], ids=lambda e: Path(e).stem)
+def test_the_couples_own_child_is_made_as_a_birth_makes_one(dll, exe):
+    h = House(exe, dll)
+    assert h.installed == 1
+    h.family()
+    assert h.spawn(0, 1, 100, b"Zoe") == DONE
+    this, args = h.full[0]
+    assert this == h.e.a(h.sites["manager"]) and not h.short
+    # the mother's seed, gender, age, both names, his body and head, hers, no place, not adopted
+    assert args == [0x1234, 1, 100, h.bio(0) + S.BIO_NAME, h.bio(3) + S.BIO_NAME, 4, 3, 8, 7, 0, 0, 0]
+    # the game's own AddOffspring wrote the child into the Family Tree, the typed name in it
+    assert h.children() == 1 and h.name(1) == "Zoe"
+    assert b"Zoe\0" in h.e.read(h.record + RECORD_CHILDREN, 0xD8)
+    assert [(n, a) for n, a, _c in h.asked] == [("B200LastNames_Spawned", [h.villager(1), 0, 0, 3]),
+                                                ("B200Skin_ToneInherit", [1, 0, 3]),
+                                                ("B200History_Arrived", [1, 1, 0, 3])]
+    assert [c for _n, _a, c in h.asked] == [0, 1, 1]                      # the last name before the Family Tree copies it
+    assert not h.progress
+    # the record's first place hers: he is still the father; no name typed: the game's own
+    h.family(parents=(3, 0))
+    assert h.spawn(0, 0, 260) == DONE and h.full[1][1][3:9] == args[3:9] and h.name(1) == "Random"
+    # one parent at home stands for both
+    h.home = {3}
+    assert h.spawn(0, 0, 40) == DONE
+    assert h.full[2][1][3:9] == [h.bio(3) + S.BIO_NAME] * 2 + [8, 7, 8, 7] and h.asked[-1][1] == [1, 1, 3, 3]
+
+
+@needs_exes
+def test_an_outside_child_is_adopted_with_the_achievements_progress(dll):
+    h = House(CHEATS[-1], dll)
+    h.family(parents=(None, None))                                       # needs no parent at home
+    assert h.spawn(1, 0, 260, b"A twenty-four byte name!!") == DONE
+    assert h.short == [(h.e.a(h.sites["manager"]), [1, 0, 260])] and not h.full
+    assert h.name(1) == "A twenty-four byte name!" and h.children() == 1
+    gone = 0xFFFFFFFF
+    assert [(n, a) for n, a, _c in h.asked] == [("B200LastNames_Spawned", [h.villager(1), 1, gone, gone]),
+                                                ("B200History_Arrived", [1, 2, gone, gone])]
+    trophies = h.e.a(h.sites["achievement"])
+    assert h.progress == [(trophies, 0x0C, 1), (trophies, 0x0D, 1)]
+
+
+@needs_exes
+def test_every_refusal_in_virtual_families_1s_order_changes_nothing(dll):
+    h = House(CHEATS[-1], dll)
+    assert h.spawn(0, 0, 0) == NO_FAMILY
+    h.family(children=6)
+    assert h.spawn(0, 0, 0) == h.spawn(1, 0, 100) == FULL_SIX            # asked before the age
+    h.family(children=5)
+    h.home = set()
+    assert [h.spawn(0, 0, age) for age in (0, 39, 261)] == [BAD_AGE] * 3
+    assert h.spawn(0, 0, 40) == NO_PARENT
+    h.home, h.new = {0, 3}, -1
+    assert h.spawn(0, 0, 40) == h.spawn(1, 0, 260) == HOUSE_FULL
+    assert h.children() == 5 and not h.asked and not h.progress and len(h.full) == len(h.short) == 1
+
+
+@needs_exes
+def test_a_family_tree_that_refuses_undoes_the_child(dll):
+    h = House(CHEATS[-1], dll)
+    h.family()
+    h.e.seam(h.sites["add_offspring"], lambda em: (0, 4))
+    assert h.spawn(1, 1, 100) == FULL_SIX
+    assert h.e.r32(h.villager(1) + S.VILLAGER_ACTIVE) & 0xFF == 0
+    assert [n for n, _a, _c in h.asked] == ["B200LastNames_Spawned"] and not h.progress
+
+
+@needs_exes
+def test_with_up_to_28_children_the_refusal_says_28(dll):
+    h = House(CHEATS[-1], dll)
+    h.family()
+    at = h.e.a(h.sites["empty_slots"])
+    h.e.write(at, b"\xE9\0\0\0\0")                                       # its jump at EmptyOffspringSlots
+    h.e.seam_live(at, lambda em: (0, 0))
+    assert h.spawn(0, 0, 100) == h.spawn(1, 0, 100) == FULL_28
+
+
+@needs_exes
+@pytest.mark.parametrize("damage", [p.name for p in S.CHILDREN_PINS])
+def test_add_children_is_off_when_a_run_is_not_the_games_own(dll, damage):
+    assert House(CHEATS[0], dll, damage).installed == 0
+
+
+@needs_exes
+def test_add_children_is_found_with_the_other_companions_jumps_in_place(dll):
+    """Family History writes its jump at CVillager::Impregnate and Up to 28 Children at AddOffspring."""
+    assert House(CHEATS[0], dll, hooked=True).installed == 1

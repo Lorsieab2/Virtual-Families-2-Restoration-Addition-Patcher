@@ -5,6 +5,7 @@
 // runtime/tools/gen_b200_story_sites.py) has the runs it searches the live executable for. Each feature is all or none
 // by itself: a run not found exactly once leaves the game as it is, and vf2story.log says so.
 
+#include "../common/game_pins.h"
 #include "b200story_sites.h"
 
 // ---------------------------------------------------------------- the log beside the DLL
@@ -31,78 +32,9 @@ static void Log(const char *line) {
 }
 #endif
 
-// ---------------------------------------------------------------- the runs in the live executable
-struct ImageRange { unsigned base, size; };
-enum { MAX_RANGES = 24 };
-static ImageRange gCode[MAX_RANGES], gData[MAX_RANGES];      // the executable sections, and the others
-static unsigned gCodeCount, gDataCount;
+using namespace pins;
 static unsigned gStPin[ST_PIN_COUNT];
-
-static void ReadSections() {
-    gCodeCount = gDataCount = 0;
-    const unsigned char *exe = (const unsigned char *)GetModuleHandleW(0);
-    if (!exe) return;
-    const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
-    const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
-        ImageRange r = { (unsigned)exe + s[i].VirtualAddress, s[i].Misc.VirtualSize ? s[i].Misc.VirtualSize : s[i].SizeOfRawData };
-        if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) { if (gCodeCount < MAX_RANGES) gCode[gCodeCount++] = r; }
-        else if ((s[i].Characteristics & IMAGE_SCN_MEM_READ) && gDataCount < MAX_RANGES) gData[gDataCount++] = r;
-    }
-}
-
-static bool In(const ImageRange *ranges, unsigned count, unsigned va, unsigned size) {
-    for (unsigned i = 0; i < count; ++i)
-        if (va >= ranges[i].base && va - ranges[i].base <= ranges[i].size && size <= ranges[i].size - (va - ranges[i].base))
-            return true;
-    return false;
-}
-
-// The one place of these bytes (mask 1: any byte) in the ranges; 0 when there is none or more than one.
-static unsigned FindOnce(const ImageRange *ranges, unsigned count, const unsigned char *bytes, const unsigned char *mask,
-                         unsigned len) {
-    unsigned hits = 0, at = 0, key = 0;
-    while (mask && key < len && mask[key]) ++key;
-    if (key == len) return 0;
-    for (unsigned r = 0; r < count; ++r) {
-        if (ranges[r].size < len) continue;
-        const unsigned char *base = (const unsigned char *)ranges[r].base;
-        for (unsigned pos = 0; pos <= ranges[r].size - len; ++pos) {
-            if (base[pos + key] != bytes[key]) continue;
-            unsigned i = 0;
-            while (i < len && ((mask && mask[i]) || base[pos + i] == bytes[i])) ++i;
-            if (i != len) continue;
-            if (++hits > 1) return 0;
-            at = (unsigned)base + pos;
-        }
-    }
-    return at;
-}
-
-static bool FindPins(unsigned first, unsigned count) {
-    ReadSections();
-    for (unsigned i = first; i < first + count; ++i) {
-        const StPin &pin = kStPins[i];
-        gStPin[i] = FindOnce(gCode, gCodeCount, pin.bytes, pin.mask, pin.len);
-        if (!gStPin[i]) return false;
-    }
-    return true;
-}
-
-static unsigned Dword(unsigned at) { return *(const unsigned *)at; }
-static unsigned Target(unsigned at) {                    // where a call or jmp rel32 goes; 0: not in the game's code
-    unsigned to = at + 5 + Dword(at + 1);
-    return In(gCode, gCodeCount, to, 1) ? to : 0;
-}
-static bool Retarget(unsigned at, unsigned to) {
-    DWORD old = 0;
-    if (!VirtualProtect((void *)(at + 1), 4, PAGE_EXECUTE_READWRITE, &old)) return false;
-    *(volatile unsigned *)(at + 1) = to - (at + 5);
-    DWORD ignored = 0;
-    VirtualProtect((void *)(at + 1), 4, old, &ignored);
-    FlushInstructionCache(GetCurrentProcess(), (void *)at, 5);
-    return true;
-}
+static bool FindPins(unsigned first, unsigned count) { return Find(kStPins + first, count, gStPin + first); }
 
 // ---------------------------------------------------------------- Marriage Candidates (the owner's item #11)
 // The store row Enable Same-Sex Marriage, with Virtual Families 1's three choices and words: Opposite sex (the game's
@@ -229,6 +161,130 @@ static bool InstallMarriageCandidates() {
     return true;
 }
 
+// ---------------------------------------------------------------- Add children (the owner's item #12)
+// A child put straight into the house, free, with no event, e-mail or popup, by the game's own calls; no byte of the
+// game changes. Every check is made here, in Virtual Families 1's order (SPAWN_*).
+//   outside 0, Spawn child in house: the couple's own child, made by the twelve-argument SpawnSpecificPeep as
+//     CVillager::Impregnate makes a baby, its arguments in the order Impregnate pushes them: the mother's name seed,
+//     gender, age, the father's and the mother's names, the father's body and head, the mother's body and head, x, y
+//     (0, 0) and not adopted. The look is inherited; one parent in the house stands for both (a same-sex couple: the
+//     first parent stands as the father). The skin tone is the parents' (vf2skin_b200.dll's B200Skin_ToneInherit).
+//   outside 1, Spawn outside child in house: the three-argument SpawnSpecificPeep (seed 1), as Adoption Services' child
+//     (a random look and tone), and its two achievements' progress.
+// A typed name (at most 24 bytes) replaces the game's random one. Then the last name (B200LastNames_Spawned), before
+// the Family Tree copies the name, AddOffspring (the spawn undone when the tree refuses) and Family History's "Arrived"
+// record (B200History_Arrived). Each companion is asked only when it is loaded. The page's closing saves the game.
+typedef int (__fastcall *TreeCountFn)(void *tree, void *);
+typedef unsigned char *(__fastcall *TreeRecordFn)(void *tree, void *);
+typedef unsigned char (__fastcall *AddOffspringFn)(void *tree, void *, void *villager);
+typedef int (__fastcall *SpawnOutsideFn)(void *manager, void *, int seed, int gender, int age);
+typedef int (__fastcall *SpawnBabyFn)(void *manager, void *, int seed, int gender, int age, const char *fatherName,
+                                      const char *motherName, int fatherBody, int fatherHead, int motherBody,
+                                      int motherHead, int x, int y, int adopted);
+typedef void (__fastcall *ProgressFn)(void *achievement, void *, int which, int by);
+static struct {
+    unsigned char *manager;
+    void *tree, *achievement;
+    TreeCountFn emptySlots;
+    TreeRecordFn current;
+    AddOffspringFn add;
+    SpawnOutsideFn spawnOutside;
+    SpawnBabyFn spawnBaby;
+    ProgressFn progress;
+} gKids;
+
+static void *Companion(const wchar_t *dll, const char *name) {
+    HMODULE module = GetModuleHandleW(dll);
+    return module ? (void *)GetProcAddress(module, name) : 0;
+}
+static bool AtHome(int slot) {                           // living, in the house (the page's own list)
+    int slots[30], n = gHost->people(slots, 30);
+    for (int i = 0; i < n; ++i)
+        if (slots[i] == slot) return true;
+    return false;
+}
+static unsigned char *Villager(int slot) { return gKids.manager + ST_FIRST_VILLAGER + slot * ST_VILLAGER_SIZE; }
+static int Field(const unsigned char *at, unsigned offset) { return *(const int *)(at + offset); }
+
+static int __cdecl SpawnChild(int outside, int gender, int ageUnits, const char *name) {
+    const unsigned char *record = gKids.current(gKids.tree, 0);
+    if (!record) return SPAWN_NO_FAMILY;
+    // Up to 28 Children answers EmptyOffspringSlots itself (its jump at the function's entry)
+    const int full = *(const unsigned char *)gKids.emptySlots == 0xE9 ? SPAWN_FULL_28 : SPAWN_FULL_SIX;
+    if (gKids.emptySlots(gKids.tree, 0) <= 0) return full;
+    if (ageUnits < 2 * 20 || ageUnits > 13 * 20) return SPAWN_AGE;
+    const int sex = gender == 1 ? 1 : 0;
+    int father = -1, mother = -1, slot;                  // the parents in the house (the record's order)
+    if (outside) {
+        slot = gKids.spawnOutside(gKids.manager, 0, 1, sex, ageUnits);
+    } else {
+        for (int k = 0; k < 2; ++k) {
+            const unsigned char *peep = record + (k ? ST_RECORD_PARENT_B : ST_RECORD_PARENT_A);
+            const int parent = peep[ST_PEEP_VALID] ? Field(peep, ST_PEEP_SLOT) : -1;
+            if (parent >= 0 && AtHome(parent)) (k ? mother : father) = parent;
+        }
+        if (father < 0) father = mother;
+        if (mother < 0) mother = father;
+        if (father < 0) return SPAWN_NO_PARENT;
+        const unsigned char *f = Villager(father) + ST_VILLAGER_BIO, *m = Villager(mother) + ST_VILLAGER_BIO;
+        if (Field(f, ST_BIO_GENDER) == 1 && Field(m, ST_BIO_GENDER) == 0) {     // the father is the man
+            const unsigned char *bio = f; f = m; m = bio;
+            const int was = father; father = mother; mother = was;
+        }
+        slot = gKids.spawnBaby(gKids.manager, 0, Field(m, ST_BIO_NAME_SEED), sex, ageUnits,
+                               (const char *)f + ST_BIO_NAME, (const char *)m + ST_BIO_NAME, Field(f, ST_BIO_BODY),
+                               Field(f, ST_BIO_HEAD), Field(m, ST_BIO_BODY), Field(m, ST_BIO_HEAD), 0, 0, 0);
+    }
+    if (slot < 0) return SPAWN_HOUSE_FULL;
+    unsigned char *child = Villager(slot);
+    if (name && name[0]) {
+        char *field = (char *)child + ST_VILLAGER_BIO + ST_BIO_NAME;
+        strncpy_s(field, kNameField + 1, name, kNameField);
+    }
+    typedef int (__cdecl *LastNameFn)(void *villager, int adopted, int a, int b);
+    if (LastNameFn last = (LastNameFn)Companion(L"vf2lastnames_b200.dll", "B200LastNames_Spawned"))
+        last(child, outside ? 1 : 0, father, mother);
+    if (!gKids.add(gKids.tree, 0, child)) {
+        child[ST_VILLAGER_ACTIVE] = 0;                   // as the patcher's Adoption Services choice undoes a spawn
+        return full;
+    }
+    if (outside) {
+        gKids.progress(gKids.achievement, 0, 0x0C, 1);   // as The Little Visitor's "Adopt" choice
+        gKids.progress(gKids.achievement, 0, 0x0D, 1);
+    } else {
+        typedef int (__cdecl *InheritFn)(int slot, int a, int b);
+        if (InheritFn inherit = (InheritFn)Companion(L"vf2skin_b200.dll", "B200Skin_ToneInherit"))
+            inherit(slot, father, mother);
+    }
+    typedef void (__cdecl *ArrivedFn)(int slot, int how, int a, int b);
+    if (ArrivedFn arrived = (ArrivedFn)Companion(L"vf2history_b200.dll", "B200History_Arrived"))
+        arrived(slot, outside ? 2 : 1, father, mother);
+    return SPAWN_DONE;
+}
+
+static bool InstallAddChildren() {
+    if (!FindPins(ST_MARRIAGE_PINS, ST_PIN_COUNT - ST_MARRIAGE_PINS)) return false;
+    const unsigned adopt = gStPin[ST_PIN_ADOPTION], baby = gStPin[ST_PIN_IMPREGNATE];
+    const unsigned manager = Dword(adopt + ST_ADOPT_MANAGER), tree = Dword(adopt + ST_ADOPT_TREE);
+    const unsigned achievement = Dword(adopt + ST_ADOPT_ACHIEVEMENT);
+    const unsigned empty = Target(baby + ST_IMPREGNATE_EMPTY_CALL), progress = Target(adopt + ST_ADOPT_PROGRESS_CALL);
+    // the other companions may have taken the calls of SpawnSpecificPeep and AddOffspring, so those are not compared
+    if (!empty || !progress || tree != Dword(baby + ST_IMPREGNATE_TREE) || !In(gData, gDataCount, tree, 8) ||
+        !In(gData, gDataCount, manager, ST_FIRST_VILLAGER) || !In(gData, gDataCount, achievement, 4))
+        return false;
+    gKids.manager = (unsigned char *)manager;
+    gKids.tree = (void *)tree;
+    gKids.achievement = (void *)achievement;
+    gKids.emptySlots = (TreeCountFn)empty;
+    gKids.current = (TreeRecordFn)gStPin[ST_PIN_CURRENT_FAMILY];
+    gKids.add = (AddOffspringFn)gStPin[ST_PIN_ADD_OFFSPRING];
+    gKids.spawnOutside = (SpawnOutsideFn)gStPin[ST_PIN_SPAWN_CHILD];
+    gKids.spawnBaby = (SpawnBabyFn)gStPin[ST_PIN_SPAWN_BABY];
+    gKids.progress = (ProgressFn)progress;
+    gSpawnChild = SpawnChild;
+    return true;
+}
+
 // Once, from B200Story_Startup.
 static void StartStoryGame() {
     static bool started;
@@ -237,9 +293,19 @@ static void StartStoryGame() {
     if (!InstallMarriageCandidates())
         Log("Marriage Candidates: this executable's code is not the one it knows. Nothing was changed; the store row is "
             "Enable Same-Sex Marriage, as before.");
+    if (!InstallAddChildren())
+        Log("Add children: this executable's code is not the one it knows. Nothing was changed; its area on the page is "
+            "grayed out.");
 }
 
 #ifdef B200STORY_TEST
 extern "C" __declspec(dllexport) int __cdecl B200Story_TestMarriage() { return InstallMarriageCandidates() ? 1 : 0; }
 extern "C" __declspec(dllexport) unsigned __cdecl B200Story_TestCandidates() { return (unsigned)gCandidates; }
+extern "C" __declspec(dllexport) int __cdecl B200Story_TestChildren(const VF2StoryHost *host) {
+    gHost = host;
+    return InstallAddChildren() ? 1 : 0;
+}
+extern "C" __declspec(dllexport) int __cdecl B200Story_TestSpawn(int outside, int gender, int age, const char *name) {
+    return gSpawnChild(outside, gender, age, name);
+}
 #endif

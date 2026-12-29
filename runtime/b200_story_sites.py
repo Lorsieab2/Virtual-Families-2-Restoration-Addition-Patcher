@@ -91,7 +91,8 @@ IMPREGNATE = Pin(
     "558BEC515356578BF933F6B9F8666700E85BE3F8FF8BD885DB0F8EAD020000B978C67A00E897A20000B978C67A008945FCE88AA300008B4D"
     "FC85C9740E8B89406B000083F9",
     (12, 17, 32, 37, 42, 50),
-    "CVillager::Impregnate's head: ebx = FamilyTree.EmptyOffspringSlots(); none, no pregnancy.")
+    "CVillager::Impregnate's head: ebx = FamilyTree.EmptyOffspringSlots(); none, no pregnancy (Family History writes "
+    "its jump at its entry).", skip=5)
 SPAWN_CHILD = Pin(
     "spawn_child",
     "558BEC6A006A006A006A006A006A006A006A006A00FF7510FF750CFF7508E8000000005DC20C00",
@@ -139,5 +140,18 @@ IMPREGNATE_EMPTY_CALL = 0x10            # impregnate: E8 CFamilyTree::EmptyOffsp
 MARRIAGE_ITEM = 0x14C                   # the store row Enable Same-Sex Marriage, now Marriage Candidates
 ROW_NAME_KEY = "eString_CheatUpgrade14CShortDesc"
 ROW_TEXT_KEY = "eString_CheatUpgrade14CLongDesc"
+FIRST_VILLAGER = 0x1CC70                # CVillagerManager: household slot 0 (spawn_baby has both numbers)
+VILLAGER_SIZE = 0x1CC0C
+VILLAGER_BIO = 0x6A54                   # CVillager: the bio; from it:
+BIO_GENDER = 0x04                       #   0 male, 1 female
+BIO_NAME_SEED = 0x0C
+BIO_NAME = 0x10                         #   25 bytes, the last its end
+BIO_HEAD = 0x2C
+BIO_BODY = 0x30
+VILLAGER_ACTIVE = 0x1BB84
+RECORD_PARENT_A = 0x04                  # the Family Tree's current record: its two parents' places
+RECORD_PARENT_B = 0xDC
+PEEP_VALID = 0x1A                       #   filled in
+PEEP_SLOT = 0x28                        #   the household slot, -1 once gone
 RECORD_KEY = 0x04                       # theStringManager's records: {id, key*, text*, override*}
 RECORD_OVERRIDE = 0x0C

@@ -49,6 +49,9 @@ def check() -> None:
         for off in offs:
             if by[name].bytes[off - 1] != 0xB9 or off not in by[name].wild:
                 raise SiteError(f"{name}: +{off:#x} is not a mov ecx, imm32's field")
+    baby = by["spawn_baby"].bytes
+    if struct.pack("<I", S.VILLAGER_SIZE) not in baby or struct.pack("<I", S.FIRST_VILLAGER) not in baby:
+        raise SiteError("spawn_baby: not the villagers' place and size")
     g = by["marriage_gender"].bytes
     if g[:2] != b"\x80\x3D" or S.GENDER_FLAG not in by["marriage_gender"].wild or g[6:9] != b"\x00\x75\x0B":
         raise SiteError("marriage_gender: not cmp byte [flag], 0; jne the head's own sex")
@@ -63,8 +66,6 @@ def render_header() -> str:
         "// The DLL holds no game address: it searches the live executable for each pinned run (mask 1 = wildcard) and",
         "// derives every address from where the runs were found.",
         "#pragma once",
-        "",
-        "struct StPin { const char *name; unsigned len; const unsigned char *bytes; const unsigned char *mask; };",
         "",
     ]
     for key, value in vars(S).items():
@@ -83,7 +84,7 @@ def render_header() -> str:
         out.append(f"static const unsigned char kStMask_{p.name}[{len(p.bytes)}] = {{")
         out.append(U._c_bytes(p.mask()))
         out.append("};")
-    out += ["", "static const StPin kStPins[ST_PIN_COUNT] = {"]
+    out += ["", "static const pins::GamePin kStPins[ST_PIN_COUNT] = {"]
     out += [f'    {{ "{p.name}", {len(p.bytes)}u, kStBytes_{p.name}, kStMask_{p.name} }},' for p in S.PINS]
     out += ["};", ""]
     return "\n".join(out)

@@ -6,6 +6,7 @@
 //   * b200unicode.cpp for vf2unicode_b200.dll / vf2unicodefont_b200.dll (b200names.inc: the name boxes' limits);
 //   * the same source built as vf2clip_b200.dll (b200clip.inc: a paste into a name box stops at the box's bytes);
 //   * b200history.cpp (vf2history_b200.dll: a whole name from the Names file is at most kNameBoxBytes).
+//   * b200story.cpp (vf2story_b200.dll: Add children's Name box takes up to kNameBoxBytes).
 #pragma once
 
 static const unsigned kNameBoxBytes = 1200;            // bytes of the stored form a name box holds (= TEXT_BOX_CEILING_BYTES)

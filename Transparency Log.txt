@@ -1347,5 +1347,21 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   dating scene's candidate, and the store's first question of a purchase);
   a game whose code differs is left as it is. Tested over the published
   executables with their own code; never tested in a running game.
+- Next release (Add children on the Story / Cheat Upgrades page; part of
+  Cheat Upgrades, off by default; the owner's item #12, 2026-12-13): the
+  Virtual Families 1 patcher's Add children (age 2-13) area, with its
+  words and its refusals. Spawn child in house (male / female) makes the
+  couple's own child, with their look and skin tone; Spawn outside child
+  in house (male / female) makes an adopted child from outside, as the
+  game's own Little Visitor event's "Adopt" choice does (its achievement
+  progress too). The child goes straight into the house and the Family
+  Tree, free, with no event, e-mail or popup. The name is optional (a long
+  name keeps its short form with Render Unicode). Family Members Have Last
+  Names gives the last name and the Family History log writes an
+  "Arrived" record. A refused button is logged too, as a "Purchase
+  refused" record with the button, the age typed and the reason. No new
+  executables: the Story / Cheat Upgrades DLL does it with the game's own
+  code, found by its bytes; a game whose code differs has the area grayed
+  out. Tested with its own tests; never tested in a running game.
 
 Have fun! -Lorsieab2 :)
