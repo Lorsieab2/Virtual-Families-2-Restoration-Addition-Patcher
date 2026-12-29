@@ -4021,9 +4021,10 @@ class TestBundleChangelogReachesTheWrittenLog(unittest.TestCase):
         joined = "\n".join(exporter.B180_CHANGELOG_LINES)
         lowered = joined.lower()
         self.assertTrue(
-            "not claimed" in lowered or "is claimed to work" in lowered,
+            "not claimed" in lowered or "not confirmed" in lowered,
             "the log must still disclaim these items",
         )
+        self.assertNotIn("is claimed to work", lowered)
         for item in ("Exercise Bike", "Home Gym System"):
             with self.subTest(item):
                 self.assertIn(item.lower(), lowered)

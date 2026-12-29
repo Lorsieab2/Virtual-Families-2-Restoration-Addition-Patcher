@@ -943,16 +943,12 @@ class PleaseWaitFeedbackTests(unittest.TestCase):
             def winfo_viewable(self):
                 return 0
 
-            def winfo_screenwidth(self):
-                return 1
-
-            def winfo_screenheight(self):
-                return 1
-
         wait = gui.WaitWindow(self.root, "Please wait", "Please wait" + ELLIPSIS,
                               modal=False)
         try:
             wait.geometry = lambda spec: placed.setdefault("spec", spec)
+            # A screen smaller than the popup, so the unclamped value is negative.
+            wait.winfo_screenwidth = wait.winfo_screenheight = lambda: 1
             wait._center(HiddenParent())
         finally:
             wait.close()

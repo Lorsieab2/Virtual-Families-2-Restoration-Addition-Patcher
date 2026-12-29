@@ -83,8 +83,8 @@ if (-not $SkipMatrix) {
 }
 
 # The early run: no matrix yet, so the tests that need one skip rather than read a half-built folder.
-$saved = @{ kids = $env:VF2_KIDS_EXE; glob = $env:VF2_B200_MATRIX_GLOB; refresh = $env:VF2_REFRESH_EXE; unicode = $env:VF2_UNICODE_EXE }
-Remove-Item Env:VF2_KIDS_EXE, Env:VF2_B200_MATRIX_GLOB, Env:VF2_REFRESH_EXE, Env:VF2_UNICODE_EXE -ErrorAction SilentlyContinue
+$saved = @{ kids = $env:VF2_KIDS_EXE; glob = $env:VF2_B200_MATRIX_GLOB; refresh = $env:VF2_REFRESH_EXE; unicode = $env:VF2_UNICODE_EXE; outfits = $env:VF2_OUTFITS_EXE }
+Remove-Item Env:VF2_KIDS_EXE, Env:VF2_B200_MATRIX_GLOB, Env:VF2_REFRESH_EXE, Env:VF2_UNICODE_EXE, Env:VF2_OUTFITS_EXE -ErrorAction SilentlyContinue
 & $Python scripts\run_tests_parallel.py --release --workers $Workers --out (Join-Path $runDir "tests-early")
 $early = $LASTEXITCODE
 Write-Host "early test run: exit $early"
@@ -105,6 +105,8 @@ $env:VF2_B200_MATRIX_GLOB = Join-Path $root "outputs\$prefix-*\*.exe"
 $env:VF2_REFRESH_EXE = $env:VF2_KIDS_EXE
 # The Unicode text tests run the DLL's resolver and hooks over the new core executable.
 $env:VF2_UNICODE_EXE = $env:VF2_KIDS_EXE
+# The outfit pictures tests check that the new core executable's own loader starts vf2outfits_b200.dll.
+$env:VF2_OUTFITS_EXE = $env:VF2_KIDS_EXE
 if (-not (Test-Path -LiteralPath $env:VF2_KIDS_EXE)) { throw "No core executable at $env:VF2_KIDS_EXE" }
 # The patch strings and the translation limits from the new matrix. The limits generator proves its sites on the
 # B200 core (a newer core is refused), so it needs -B200CoreExe.
@@ -126,6 +128,7 @@ if ($null -ne $saved.kids) { $env:VF2_KIDS_EXE = $saved.kids }
 if ($null -ne $saved.glob) { $env:VF2_B200_MATRIX_GLOB = $saved.glob }
 if ($null -ne $saved.refresh) { $env:VF2_REFRESH_EXE = $saved.refresh } else { Remove-Item Env:VF2_REFRESH_EXE -ErrorAction SilentlyContinue }
 if ($null -ne $saved.unicode) { $env:VF2_UNICODE_EXE = $saved.unicode } else { Remove-Item Env:VF2_UNICODE_EXE -ErrorAction SilentlyContinue }
+if ($null -ne $saved.outfits) { $env:VF2_OUTFITS_EXE = $saved.outfits } else { Remove-Item Env:VF2_OUTFITS_EXE -ErrorAction SilentlyContinue }
 if ($gate -ne 0) { throw "The release test run still fails alone; see $runDir\tests-release\summary.txt. DLLs not built." }
 
 foreach ($bat in @("build_b200time.bat", "build_b200kids.bat", "build_b200history.bat", "build_b200moneyevents.bat", "build_b200outfits.bat", "build_b200refresh.bat", "build_b200unicode.bat", "build_b200titlebox.bat", "build_b200tr.bat", "build_b200gamelog.bat", "build_save_folder.bat", "build_b200revive.bat", "build_b200lastnames.bat", "build_b200numbers.bat", "build_b200winrestore.bat", "build_b200fsmouse.bat", "build_b200sharp.bat", "build_b200slots.bat", "build_b200customevents.bat", "build_b200stats.bat", "build_b200skin.bat", "build_b200story.bat", "build_b200ball.bat", "build_b200details.bat", "build_b200mailhint.bat", "build_b200custom.bat", "build_b200likes.bat", "build_b200gender.bat", "build_b200origlook.bat", "build_b200upgrades.bat", "build_b200layers.bat", "build_b200freeplace.bat")) {

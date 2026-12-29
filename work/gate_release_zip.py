@@ -262,7 +262,10 @@ def short_of_expected(archive: Path) -> str | None:
         f"carries {EXPECTED_SETTING_COUNT}.\n\nIf this is an accident, the "
         f"export ran without the per-feature overlay arguments -- that is "
         f"how twelve went missing from B183 -- so rebuild with them.\n\n"
-        f"If a setting was retired on purpose, lower EXPECTED_SETTING_COUNT "
+        f"If a setting was retired on purpose, first rebuild "
+        f"with any others that went missing by accident and run this again: "
+        f"the number below leaves out every missing setting, not only the "
+        f"retired ones. Then lower EXPECTED_SETTING_COUNT "
         f"in {Path(__file__).name} to {len(offered)} in the same commit that "
         f"retires it, so the floor keeps describing a complete release."
     )

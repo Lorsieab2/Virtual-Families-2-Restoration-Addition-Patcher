@@ -125,6 +125,7 @@ class ClipWorld:
         })
         self.sizes = {}            # a block's GlobalSize
         self.fail_alloc = False
+        self.folded = []           # the units each FoldStringW call was given
         self.no_nul = False        # the next clipboard block holds no terminating NUL
         self.events = []
 
@@ -182,6 +183,7 @@ class ClipWorld:
     def _fold(self, em):
         # FoldStringW(MAP_PRECOMPOSED, src, cchSrc, dest, cchDest): Windows composes to NFC
         src, n, dest, cap = em.arg(1), em.arg(2), em.arg(3), em.arg(4)
+        self.folded.append(n)
         text = em.read(src, n * 2).decode("utf-16-le", "surrogatepass")
         out = unicodedata.normalize("NFC", text).encode("utf-16-le", "surrogatepass")
         units = len(out) // 2
@@ -370,6 +372,8 @@ def test_the_read_is_capped_at_8192_units(unicode):
     unicode.clipboard = "a" * 9000
     unicode.press(ord("v"), CTRL)
     assert len(unicode.text()) <= 1200 and unicode.guard()
+    # the box's own limit would hide a longer read, so check what was read
+    assert unicode.folded and max(unicode.folded) == 8192
 
 
 def test_a_failed_copy_leaves_the_clipboard_as_it_was(stock):

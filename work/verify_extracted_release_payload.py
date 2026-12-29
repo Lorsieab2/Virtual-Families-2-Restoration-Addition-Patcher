@@ -228,6 +228,34 @@ def cells(path):
     )
 
 
+def stale_behavior_labels(manifest, manifest_dir):
+    """One problem per Behavior Patches executable that lacks an added label.
+
+    Each is read on its own: a player gets one of them, so a label in another
+    one is no help. (Superseded: all executables used to be joined and
+    searched as one, so a single good one hid every stale one.)
+    """
+    problems = []
+    checked = 0
+    for record in manifest.get("asset_patches", []):
+        source_rel = str(record.get("source_path", ""))
+        if (not source_rel.lower().endswith(".exe")
+                or "behavior_patches" not in (_record_requires(record) or [])):
+            continue
+        checked += 1
+        try:
+            data = _resolve_manifest_path(manifest_dir, source_rel).read_bytes()
+        except (ValueError, OSError):
+            problems.append(f"{source_rel}: the executable cannot be read")
+            continue
+        missing = [s.decode() for s in ADDED if s not in data]
+        if missing:
+            problems.append(f"{source_rel}: missing labels {missing}")
+    if not checked:
+        problems.append("the manifest has no Behavior Patches executable")
+    return problems
+
+
 def main():
     if not ARCHIVE.is_file():
         sys.exit(f"archive missing: {ARCHIVE}")
@@ -453,18 +481,14 @@ def main():
                  sorted(set(plain_digests.values()))[0][:12]))
 
     # Labels: the removed one must appear in no executable; the added ones must
-    # appear in the behaviour-carrying builds. Every variant ships in one ZIP,
-    # so at least one executable must carry each added label.
+    # appear in every Behavior Patches executable.
     for exe in exes:
         data = exe.read_bytes()
         for s in REMOVED:
             if s in data:
                 problems.append(f"{exe.name}: still has removed label {s.decode()!r}")
-    if exes:
-        blob = b"".join(e.read_bytes() for e in exes)
-        for s in ADDED:
-            if s not in blob:
-                problems.append(f"no executable carries {s.decode()!r}")
+    if manifest_path is not None:
+        problems += stale_behavior_labels(manifest, manifest_path.parent)
 
     for icon in icons:
         size = struct.unpack(">II", icon.read_bytes()[16:24])

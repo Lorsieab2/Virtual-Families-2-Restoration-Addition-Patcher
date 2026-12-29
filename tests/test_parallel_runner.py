@@ -109,6 +109,23 @@ def test_counts_are_read_from_the_summary_line(tmp_path):
     assert runner.counts_of(log) == {"failed": 1, "passed": 3, "skipped": 2, "subtests passed": 10, "errors": 1}
 
 
+def test_a_reported_failure_counts_whatever_the_exit_code_says():
+    # AGENTS.md section 6: pytest once exited 0 with failures in its summary
+    for counts in ({"failed": 2, "passed": 1}, {"errors": 1}, {"subtests failed": 1}):
+        assert runner.failed({"rc": 0, "counts": counts}), counts
+    assert runner.failed({"rc": 1, "counts": {}})
+    assert not runner.failed({"rc": 0, "counts": {"passed": 3, "xfailed": 1}})
+    assert not runner.failed({"rc": 5, "counts": {}})
+
+
+def test_the_release_run_gets_the_new_core_executable():
+    """Each test file that reads the new core executable from its own variable is given it for the release run."""
+    script = (ROOT / "work" / "release_parallel.ps1").read_text(encoding="utf-8")
+    release_run = script.rindex("run_tests_parallel.py --release")
+    for name in ("VF2_REFRESH_EXE", "VF2_UNICODE_EXE", "VF2_OUTFITS_EXE"):
+        assert 0 <= script.find(f"$env:{name} = $env:VF2_KIDS_EXE") < release_run, name
+
+
 def test_the_release_script_builds_every_companion_dll():
     """work/release_parallel.ps1 builds every runtime/native/build_b200*.bat: the bundle export ships each DLL
     (vf2stats_b200.dll and vf2skin_b200.dll were once shipped but not built by it)."""

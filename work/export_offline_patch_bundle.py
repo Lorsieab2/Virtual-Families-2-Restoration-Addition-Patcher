@@ -1587,11 +1587,11 @@ def _is_persisted_byte_flag(runtime_flag: dict[str, Any]) -> bool:
     """
     if not isinstance(runtime_flag.get("storage"), str):
         return False
-    if runtime_flag.get("size") != 1:
+    # type() and not isinstance(): JSON true equals 1 in Python. The two byte
+    # values are exact, so a typo ("0O") is refused instead of skipped over.
+    if type(runtime_flag.get("size")) is not int or runtime_flag["size"] != 1:
         return False
-    return isinstance(runtime_flag.get("default"), str) and isinstance(
-        runtime_flag.get("enabled"), str
-    )
+    return runtime_flag.get("default") == "00" and runtime_flag.get("enabled") == "01"
 
 
 # The one-byte runtime-flag PE section each setting's post-asset toggle flips.
@@ -5861,7 +5861,8 @@ def assign_reconfigure_undo_sources(
 
     A release bundle (strict) refuses to export when the base payload cannot
     supply a clean original; a development export lists those paths in the
-    summary instead, and a reconfigure then leaves them as they are.
+    summary instead, and a reconfigure then leaves them as they are, or uses
+    the record's own restore where it has one (an art pack's own originals).
     """
     index = {key.casefold(): (key, entry) for key, entry in clean_base_game_index().items()}
     if not index:
