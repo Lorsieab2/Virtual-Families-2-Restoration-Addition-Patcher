@@ -171,7 +171,7 @@ def test_repair_restores_the_whole_name_everywhere_backed_up_and_logged(cut_fold
     assert "  How: Repair Saves & Logs (Restore names the Details screen cut short)\r\n" in record
     again = lt.check(cut_folder, 1)
     assert not [f for f in again.repairs if f.id in (cn.KIND_ID, "logged_renames")], "nothing offered again"
-    assert f"{CUT} -> {FULL}" in lt.describe(done) and "(before repair)" in lt.describe(done)
+    assert f"{CUT} -> {FULL}" in lt.describe(done) and "Before Repair" in lt.describe(done)
 
 
 def test_a_long_whole_name_goes_in_the_names_file(folder):
@@ -584,7 +584,7 @@ def test_the_checklist_shows_both_rows_and_the_run_log_gets_every_change(tk_root
     checklist._vf2_start()
     assert shown[-1][0] == "showinfo" and "Lucky -> Lucky II" in shown[-1][1][1]
     run_log = app.log_text.get("1.0", "end")
-    assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "(before repair)" in run_log
+    assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "Before Repair" in run_log
     dialog.destroy()
 
 

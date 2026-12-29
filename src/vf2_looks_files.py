@@ -5,7 +5,8 @@ vf2_sex_changes) when the patcher renames family members in a closed game's save
 The three looks files key each person by their villager slot and their stored name, and the whole file by the stored
 name of generation 1's first parent (the founder):
 
-    <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<Kind> - Save <S>.dat
+    <save folder>\\Patcher\\Save <S>\\<Kind>.dat ("Gender Presentation": "Gender"), or the longer
+    <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<Kind> - Save <S>.dat (vf2_save_layout)
     VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1 | VFP HEAD LOOK 1 | VFP CUSTOM LIKES 1
     Game: VF2
     Founder: <hex of the stored name bytes>
@@ -35,18 +36,18 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 import vf2_sex_changes as sex_changes
 
 KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"),
          ("Head Look", "VFP HEAD LOOK 1"), ("Custom Likes", "VFP CUSTOM LIKES 1"))
-SLOT_ROOT = "Virtual Families 2 Patcher"
 _NAME_BYTES = 25                 # a villager's name (bio+0x10) and a Family Tree record's: char[25]
 _PEEP_VALID = 0x1A
 
 
 def path(folder: Path, slot: int, kind: str) -> Path:
-    return Path(folder) / SLOT_ROOT / f"Save {slot}" / "Data" / kind / f"{kind} - Save {slot}.dat"
+    return layout.slot_place(folder, slot, "Data", kind, f"{kind} - Save {slot}.dat")
 
 
 def _name(buf: bytes, at: int) -> bytes:

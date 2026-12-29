@@ -465,7 +465,7 @@ def test_no_returned_path_is_in_the_prefixed_form(where, request, monkeypatch):
 def test_short_paths_read_and_show_as_before(short, monkeypatch):
     no_long_paths(monkeypatch)                     # never bites a short path
     result = sb.back_up_save_folder(short, processes=tc.NoGame(), now=WHEN)
-    assert result.backup_folder == short / sb.BACKUPS_FOLDER / "Backup 2026-10-31 12-00-00"
+    assert result.backup_folder == short / sb.BACKUPS_FOLDER / "2026-10-31 12-00-00"
     assert [info.path for info in sb.list_backups(short)] == [result.backup_folder]
     assert sorted(lp.iterdir(short)) == sorted(short.iterdir())
     missing = short.parent / "Not There"
@@ -522,7 +522,7 @@ def test_a_pasted_picture_is_kept_past_max_path(tmp_path, monkeypatch):
     no_long_paths(monkeypatch)
     pictures = ft.Edits.path(folder, 2, 3).parent / "Pictures"
     kept = te.keep_pasted_picture(pictures, b"\x89PNG picture", datetime(2026, 12, 14, 9, 30, 0, 123456))
-    assert kept == pictures / "Pasted 2026-12-14 09-30-00-123456.png"
+    assert kept == pictures / "2026-12-14 09-30-00-123456.png"
     assert prefixed(kept) == []
     assert L(kept).read_bytes() == b"\x89PNG picture"
 

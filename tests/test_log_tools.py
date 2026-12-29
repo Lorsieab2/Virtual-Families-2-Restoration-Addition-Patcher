@@ -417,11 +417,11 @@ def test_repair_backs_up_first_and_does_only_what_was_ticked(folder, monkeypatch
     assert (folder / SAVE1).read_bytes() == data                        # not ticked: left as it is
     backups = sb.list_backups(folder)
     assert len(backups) == 1 and backups[0].before_repair and backups[0].label.endswith("(before repair)")
-    assert backups[0].path.name == "Backup 2026-12-04 12-00-00 (before repair)"
+    assert backups[0].path.name == "2026-12-04 12-00-00 Before Repair"
     # (at its own place, or kept under a short name in the backup's Long Paths folder when that place is too long)
     assert lp.long_path(sb.backup_contents(backups[0].path)[log.relative_to(folder)]).read_bytes() == cut
     assert [r_.id for r_ in result.done] == ["end_cut_records"]
-    assert "(before repair)" in lt.describe(result)
+    assert "Before Repair" in lt.describe(result)
     assert [r_.id for r_ in lt.check(folder, 1).repairs] == ["reset_values"]
 
 
@@ -562,8 +562,8 @@ def test_nothing_to_repair_is_said(folder):
 
 
 def test_the_backup_label_is_known_to_back_up_saves():
-    assert sb.BEFORE_REPAIR == lt.BACKUP_LABEL == "(before repair)"
-    assert sb._parse_backup_name("Backup 2026-12-04 12-00-00 (2) (before repair)")[2] == "(before repair)"
+    assert sb.BEFORE_REPAIR == lt.BACKUP_LABEL == "Before Repair"
+    assert sb._parse_backup_name("Backup 2026-12-04 12-00-00 (2) (before repair)")[2] == "Before Repair"
 
 
 def test_the_save_format_doc_records_the_old_no_per_slot_file_claim_as_wrong():
@@ -571,6 +571,6 @@ def test_the_save_format_doc_records_the_old_no_per_slot_file_claim_as_wrong():
     doc = (ROOT / "docs" / "vf2-save-format.md").read_text(encoding="utf-8")
     section = doc[doc.index("**The patcher's per-slot files**"):doc.index("### Where the Back Up / Restore tool's rule")]
     flat = " ".join(section.split())
-    assert "Time Skip\\<save file name>.dat" in flat                   # the corrected claim
+    assert "Patcher\\Save <N>\\Time Skip.dat" in flat                   # the corrected claim
     assert '"The Time Controls DLL keeps nothing per slot"' in flat     # the superseded one, quoted
     assert "was wrong" in flat

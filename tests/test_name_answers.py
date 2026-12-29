@@ -121,7 +121,7 @@ def test_a_name_answer_backs_up_first_then_renames_in_the_save_and_logs_then_is_
     assert aq.answered(renamed, 1) == {RENAME: GIVE_BACK}
     assert done.lines == [f"Answered: {next(q.english for q in asked if q.qid == RENAME)} -- {GIVE_BACK}"]
     assert done.renamed == {("Snap", 11, 48, "Male"): "Snip"}
-    assert done.result.backup.backup_folder.name.endswith("(before last names)")
+    assert done.result.backup.backup_folder.name.endswith("Before Names")
     assert done.result.backup.backup_folder.is_dir()
     # The contradiction is gone: the save and the log agree now.
     assert RENAME not in [q.qid for q in rc.reconcile(renamed, 1).questions]
@@ -541,7 +541,7 @@ def test_a_name_given_back_to_someone_not_at_home_renames_the_logs_only(gone, mo
     assert record.startswith("  Old name: Lola\r\n  New name: Lula\r\n")
     assert f"  How: {aq.GIVE_BACK_LOGS_HOW}\r\n" in record
     assert done.renamed == {("Lola", 48, 9, "Female"): "Lula"} and done.logs_only == done.renamed
-    assert done.result.backup.backup_folder.name.endswith("(before last names)")
+    assert done.result.backup.backup_folder.name.endswith("Before Names")
     assert aq.answered(gone, 1) == {AWAY: AWAY_GIVE_BACK}
     assert aq.aliases(gone, 1) == {("Lola", 48, 9): ("Lula", 48, 9)}
 
@@ -665,7 +665,7 @@ def test_the_backup_is_made_before_a_parent_name_changes(orphans, monkeypatch):
     monkeypatch.setattr(sb, "copy_save_folder", backup)
     done = aq.answer(orphans, 1, rec.family, asked, {MOTHER: MOTHER_GIVE_BACK}, processes=Processes(), now=NOW)
     assert held == ["Elsa"], "the backup holds the save as it was"
-    assert done.result.backup.backup_folder.name.endswith("(before last names)")
+    assert done.result.backup.backup_folder.name.endswith("Before Names")
 
 
 def test_a_failure_part_way_puts_every_file_back(orphans, monkeypatch):

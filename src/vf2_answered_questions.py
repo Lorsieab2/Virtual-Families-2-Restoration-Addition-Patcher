@@ -15,6 +15,7 @@ is pressed, and the question is not asked again: the reconciliation shows it as 
 
 THE FILE. One per save slot, the patcher's own (the game never reads it):
 
+    <save folder>\\Patcher\\Save <N>\\Log Decisions.json, or the longer
     <save folder>\\Virtual Families 2 Patcher\\Save <N>\\Data\\Log Checks\\
         Virtual Families 2 Log Decisions - Save <N>.json
 
@@ -45,7 +46,7 @@ Villagers patcher (src/vv_log_tools.py approve_repair, src/vv_reconcile.py remem
   0. nothing is done while the game runs (GameRunningError: no answer kept);
   1. the save folder is backed up first: in Repair Saves & Logs, the one backup that Repair made first, "(before
      repair)", and no other (one backup per Repair, as the Virtual Villagers patcher's: the VF chat's parity call,
-     2026-12-17); only when no Repair backup is handed in, its own "(before last names)" (VV: vv_last_names.apply with
+     2026-12-17); only when no Repair backup is handed in, its own "Before Names" (VV: vv_last_names.apply with
      its BACKUP_LABEL); the rename refused while the game runs;
   2. a living family member at home gets the name back through the Last Names machinery
      (vf2_tree_last_names.give_names; VV: vv_last_names.plan_renames and apply): the save, the data files matched to it
@@ -82,8 +83,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-import vf2_genealogy as gen
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 from vf2_reconcile import E, T   # the words, built as the reconciliation builds its own (English)
 
 KIND = "reconcile"                  # vf2_reconcile.DECISION_KIND: the Virtual Villagers patcher's kind
@@ -95,8 +96,9 @@ SHORT = 160                         # a question's words in a Run Log line, at m
 
 
 def path(folder: Path, slot: int) -> Path:
-    """<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Data\\Log Checks\\<NAME>."""
-    return gen.slot_root(Path(folder), slot) / "Data" / FOLDER / NAME.format(slot=slot)
+    """<save folder>\\Patcher\\Save <N>\\Log Decisions.json, or its longer place "Virtual Families 2 Patcher\\
+    Save <N>\\Data\\Log Checks\\<NAME>" (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Data", FOLDER, NAME.format(slot=slot))
 
 
 def dont_know(answer: str | None) -> bool:
@@ -528,8 +530,8 @@ def give_names_back(folder: Path, slot: int, wanted: dict[tuple, str], processes
     and as the parent's name in each living child's record at home (or the father a mother at home is expecting by),
     never their own records (vf2_tree_last_names.give_names_in_logs). Each refused while the game runs, the save folder
     backed up first, every file put back on a failure. ONE backup for all of it: `backup`, the one Repair Saves & Logs
-    made first ("(before repair)", a vf2_save_backup.BackupResult), when it is handed in (one backup per Repair, as the
-    Virtual Villagers patcher's); otherwise the first give-back's own "(before last names)", used by the other too.
+    made first ("Before Repair", a vf2_save_backup.BackupResult), when it is handed in (one backup per Repair, as the
+    Virtual Villagers patcher's); otherwise the first give-back's own "Before Names", used by the other too.
     Returns a GivenBack (None: nothing was changed); GiveBackError otherwise (its `given_back`: what was given back
     before it failed, or None)."""
     import vf2_last_names as last_names
@@ -623,7 +625,7 @@ def answer(folder: Path, slot: int, family: str | None, asked: list[Question], a
     the names given back first (give_names_back: the backup, then the save and the logs, or the logs only); then every
     answer kept (keep), with each name given back as an alias entry; then, when any answer was kept, changed or cleared,
     the "Repaired" record in the Family History log (repaired_record). `backup` (a vf2_save_backup.BackupResult): the
-    backup Repair made first, "(before repair)": a name given back uses it and makes no backup of its own (one backup
+    backup Repair made first, "Before Repair": a name given back uses it and makes no backup of its own (one backup
     per Repair, as the Virtual Villagers patcher's), and the Repaired record names it. A give-back that fails raises
     GiveBackError and keeps no answer, so every question is asked again. An OSError from keeping the answers after
     the names were given back carries the give-back as its `given_back`."""

@@ -53,6 +53,7 @@ GUI_TOOL_FILES = (
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
     "vf2_save_layout.py",    # one folder per save: where each save's data file is read and written (its router)
+    "vf2_short_names.py",    # the move of a save folder's files to their short names (Move Files to Save Folders)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short

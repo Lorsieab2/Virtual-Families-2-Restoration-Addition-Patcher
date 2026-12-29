@@ -289,7 +289,7 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
 
 def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, tuple]:
     """({villager slot: tone 1-10}, the expecting mother's babies' tones) the patcher's Skin Tones file keeps for this
-    save ("Virtual Families 2 Patcher Data\\Skin Tones\\<save>.dat", vf2_skin_tones), each found as
+    save ("Patcher\\Save <N>\\Skin Tones.dat", vf2_skin_tones), each found as
     vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies one each, in the order
     the game reserved their slots, which is the order it draws their bundles (BabyTone). Default/Base Game, no tone
     yet, or no file: not in it (0). Read only."""

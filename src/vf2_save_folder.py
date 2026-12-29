@@ -603,7 +603,8 @@ def inventory(ldw: Path, stem: str, other_ldws=(), links: list[Path] | None = No
     "how about existing files and backups and everythng? i want that too!"), as (path relative to LDW, the file):
 
     * LDW\<stem>: the game's saves ("Virtual Families 2<N>.ldw") and their previous saves (<N + 20>), slot 0's
-      settings, ldwLog.txt and wc.dat; the patcher's "Virtual Families 2 Patcher Data" (the Children, Outfits, Revive,
+      settings, ldwLog.txt and wc.dat; the patcher's "Patcher" folder (each save's files by their short names, and
+      the written Custom Events) and its longer places, "Virtual Families 2 Patcher Data" (the Children, Outfits, Revive,
       Skin Tones and Names sidecars, and the Custom Events written in the game); the patcher's "Virtual Families 2
       Patcher\Save <N>" folders (each save's Logs, Family History among them, and its Data: the Family Tree's edits);
       Back Up Saves' Backups folder; and anything else in it;

@@ -104,7 +104,7 @@ class MoveTests(Base):
         # The backup came first and holds the folder as it was.
         backups = sb.list_backups(self.folder)
         self.assertEqual(len(backups), 1)
-        self.assertTrue(backups[0].path.name.endswith("(before move)"))
+        self.assertTrue(backups[0].path.name.endswith("Before Move"))
         self.assertTrue(backups[0].label.endswith("(before move)"))
         self.assertEqual((backups[0].path / "Virtual Families 21.ldw").exists(), True)
         self.assertIsNone(result.set_aside)
@@ -201,21 +201,20 @@ class MoveTests(Base):
         log = self.put(f"{PATCHER}/Save 4/Logs/Family History/Family History 1.txt", b"Family: Gone (Save 4)\r\n")
         result = self.move()
         self.assertIsNotNone(result.set_aside)
-        self.assertTrue(result.set_aside.name.startswith("Replaced by move 2026-10-31 12-00-00 - Save 4 - "))
+        self.assertTrue(result.set_aside.name.startswith("2026-10-31 12-00-00 Replaced Save 4"))
         self.assertEqual((result.set_aside / leftover.relative_to(self.folder)).read_bytes(),
                          b"an earlier family's outfits")
         self.assertEqual((result.set_aside / log.relative_to(self.folder)).read_bytes(), b"Family: Gone (Save 4)\r\n")
         self.assertNotEqual(leftover.read_bytes(), b"an earlier family's outfits")      # the moved family's now
         self.assertEqual(sorted(result.removed), sorted([leftover, log]))
-        self.assertEqual([b.path.name for b in sb.list_backups(self.folder)],
-                         [b.path.name for b in sb.list_backups(self.folder) if b.path.name.startswith("Backup ")])
+        self.assertEqual([b.path.name for b in sb.list_backups(self.folder)], ["2026-10-31 12-00-00 Before Move"])
 
     def test_an_occupied_target_is_replaced_and_kept(self):
         before = self.snapshot()
         old = r.read_family_save(self.other).nickname
         result = self.move(source=1, target=2)
         self.assertEqual(result.overwritten, old)
-        self.assertTrue(result.set_aside.name.endswith(f" - Save 2 - {old}"))
+        self.assertTrue(result.set_aside.name.endswith(" Replaced Save 2"))
         for relative in (Path("Virtual Families 22.ldw"), Path(f"{DATA}/Children/Virtual Families 22.ldw.dat"),
                          Path(f"{PATCHER}/Save 2/Logs/Family History/Family History 1.txt")):
             self.assertEqual((result.set_aside / relative).read_bytes(), before[relative])
@@ -233,7 +232,7 @@ class MoveTests(Base):
                     self.move(_fail_after=fail_after)
                 self.assertEqual(self.snapshot(), before)
                 self.assertEqual(self.folders(), folders)
-                aside = [p for p in (self.folder / "Backups").iterdir() if p.name.startswith("Replaced by")]
+                aside = [p for p in (self.folder / "Backups").iterdir() if "Replaced Save" in p.name]
                 self.assertEqual(aside, [])
 
     def _read_only_cases(self):

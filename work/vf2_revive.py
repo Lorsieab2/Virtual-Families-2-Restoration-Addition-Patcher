@@ -16,7 +16,7 @@ the owner's decisions it follows:
 What this module holds (none of it changes a save, a log or the Names file):
 
 * the snapshot file: one per save file, beside the save, keyed like the Up to 28 Children file
-  (``<save folder>\\Virtual Families 2 Patcher Data\\Revive\\Virtual Families 2<N>.ldw.dat``, N and N + 20), never a
+  (``<save folder>\\Patcher\\Save <N>\\Revive.dat``, and ``Revive <N + 20>.dat``: vf2_save_layout), never a
   new field in a save. It names the FNV-1a 64 hash and size of the save it was written for, exactly where the
   Children and Outfits files do, so Copy Player Slot, Move, Rename Family, Game Speed and Back Up re-key it the same
   way (vf2_copy_slot.sidecar_rekeys);
@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import os
 import struct
-import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -68,7 +67,7 @@ TAG = b"VF2B200\0"
 VERSION = 1
 HEADER = 52
 MAX_ENTRIES = 256
-BEFORE_BACKFILL = "Before backfill"     # Revive\Before backfill\<time>\<file>: a file the backfill replaced
+BEFORE_BACKFILL = "Before backfill"     # Revive\Before backfill\<time>\<file>, by its long name: a file the backfill replaced
 _FNV_BASIS = 0xCBF29CE484222325
 _FNV_PRIME = 0x100000001B3
 _MASK = (1 << 64) - 1
@@ -739,7 +738,7 @@ def _aside(path: Path) -> Path:
 
 def _swap_in(path: Path, data: bytes) -> None:
     lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.vf2-revive-tmp")
+    temporary = lp.temporary_beside(path)
     try:
         with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
@@ -794,12 +793,13 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
                 done.append((t, aside, None))
                 t.old = None
             elif t.old is not None:
-                # beside the file; one in the save's own folder is copied to the older layout's Revive folder all
-                # the same: the backfill's copies never move (vf2_save_layout)
-                relative = t.path.relative_to(t.folder)
-                moved = layout.data_kind(relative) is not None and not layout.is_older_layout(relative)
-                base = layout.older_place(t.folder, FOLDER) if moved else t.path.parent
-                copy = base / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
+                # several saves' copies in one folder: "Patcher\\Backfill <time>", or the older layout's Revive folder
+                # (vf2_save_layout.layout_place); one in a backup's Long Paths folder: beside it
+                relative, stamp = t.path.relative_to(t.folder), now.strftime("%Y-%m-%d %H-%M-%S")
+                copy = t.path.parent / BEFORE_BACKFILL / stamp / t.path.name
+                if layout.data_kind(relative) is not None:
+                    copy = t.folder / layout.layout_place(t.folder, layout.older_place("", FOLDER) / BEFORE_BACKFILL
+                                                          / stamp / layout.key(relative).name)
                 lp.long_path(copy.parent).mkdir(parents=True, exist_ok=True)
                 lp.long_path(copy).write_bytes(t.old)
                 if lp.long_path(copy).read_bytes() != t.old:

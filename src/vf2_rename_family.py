@@ -43,10 +43,10 @@ Safety
     * The game must be closed: it saves by itself every 2 minutes and when it quits, which would put the old
       name straight back. Nothing here ever closes or pauses a game.
     * Before anything is written the whole save folder is backed up with Back Up Saves' own copier, labelled
-      "(before rename)".
+      "Before Rename".
     * Every file is written beside itself and swapped in with os.replace, then read back. Any failure puts every
       file already changed back exactly as it was.
-    * The Up to 28 Children and Outfits files ("Virtual Families 2 Patcher Data\\Children" / "\\Outfits") name
+    * The Up to 28 Children and Outfits files ("Patcher\\Save <N>\\Children.dat" / "Outfits.dat", or longer) name
       the FNV-1a 64 hash and size of the save they were written with, and b200kids / b200outfits take one as their
       save's only when the loaded save still has them (AfterLoad; b200kids otherwise keeps only the extra children
       still at home, and drops those who left or died). The new name changes the saves' bytes, so each of the
@@ -54,8 +54,8 @@ Safety
       re-keyed to it, exactly as Copy Player Slot re-keys a copy's (vf2_copy_slot.sidecar_rekeys: the hash, the
       size and the checksum, nothing else), written the same safe way and read back. One that described another
       save, or is damaged, is left as it is.
-    * When the Family History log patch has already made a log for the slot (Virtual Families 2 Patcher\\Save
-      N\\Logs\\Family History), one "Family Renamed" record is added to its newest file after the rename
+    * When the Family History log patch has already made a log for the slot (Patcher\\Save N\\Logs, or the
+      longer Virtual Families 2 Patcher\\Save N\\Logs\\Family History), one "Family Renamed" record is added to its newest file after the rename
       succeeded ("[date] Family Renamed <n>", "  Old name: <old>", "  New name: <new>"). No log is ever started
       here.
 
@@ -382,11 +382,16 @@ def plan_sidecar_changes(folder: Path, slot: int, changes: list[FileChange]) -> 
 
     settings = settings_path(folder)
     saves = [(change.original, change.updated) for change in changes
-             if change.path != settings and change.path.parent.name != names.FOLDER]
+             if change.path != settings and _kind(folder, change.path) != names.FOLDER]
     return [FileChange(path, old, new) for path, _kind, old, new in copy_slot.sidecar_rekeys(folder, slot, saves)]
 
 
-def sidecar_matches(path: Path, save: bytes) -> bool:
+def _kind(folder: Path, path: Path) -> str | None:
+    """The kind of data file ``path`` of save folder ``folder`` is, in any of its places (vf2_save_layout.data_kind)."""
+    return layout.data_kind(Path(path).relative_to(folder))
+
+
+def sidecar_matches(folder: Path, path: Path, save: bytes) -> bool:
     """True when the Children or Outfits file at ``path`` validates and names ``save``'s hash and size."""
     import vf2_copy_slot as copy_slot
 
@@ -394,12 +399,12 @@ def sidecar_matches(path: Path, save: bytes) -> bool:
         data = lp.long_path(path).read_bytes()
     except OSError:
         return False
-    return copy_slot.sidecar_describes(path.parent.name, data, save)
+    return copy_slot.sidecar_describes(_kind(folder, path), data, save)
 
 
 def history_folder(folder: Path, slot: int) -> Path:
     """Where the Family History log patch keeps a slot's log (vf2history_b200.dll)."""
-    return folder / "Virtual Families 2 Patcher" / f"Save {slot}" / "Logs" / "Family History"
+    return family_history.history_folder(folder, slot)
 
 
 _RENAMED = re.compile(r"^\[[^\]]*\] Family Renamed (\d+)\r?$", re.MULTILINE)
@@ -493,14 +498,14 @@ def rename_family(
         settings = settings_path(folder)
         for change in changes:
             data = lp.long_path(change.path).read_bytes()
-            if change.path.parent.name == names.FOLDER:
+            if _kind(folder, change.path) == names.FOLDER:
                 if data != change.updated or names.full_name(game_text.decode(target),
                                                              names.parse(data)) != new_name:
                     raise RenameError(f"{change.path.name} does not hold the new name.")
                 continue
             if change in sidecars:
                 if data != change.updated or not any(
-                        sidecar_matches(change.path, other.updated) for other in changes if other not in sidecars):
+                        sidecar_matches(folder, change.path, other.updated) for other in changes if other not in sidecars):
                     raise RenameError(f"{change.path.name} does not match the renamed save.")
                 continue
             holds = (menu_name(data, slot) if change.path == settings else save_name(data)) == target

@@ -434,7 +434,7 @@ def _person(save, tree: Tree, p: Person, whole, own=None) -> list[gm.Fact]:
         + (f" In the save's Family Tree: {seat}." if seat else ""))
     if p.name != v.name:
         add(f"Whole name: {p.name}; the save keeps the short form \"{v.name}\" and the patcher's Names file the whole "
-            "name (Virtual Families 2 Patcher Data\\Names).")
+            "name (Patcher\\Save <N>\\Names.txt).")
     add((sick + ". See Health and sickness for what each does.") if sick else "Not sick: no symptom and no infection.",
         due=symptom_dues(save, raw) if sick and counting else ())
     add(f"Details screen: Happiness {v.happiness}, Health {v.health}, Fed {100 - v.hunger} (100 less the hunger, "
