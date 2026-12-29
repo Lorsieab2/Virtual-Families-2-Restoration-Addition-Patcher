@@ -46,13 +46,13 @@ Files in the owner's folders the game never writes (player copies): `* - Copy*.l
 12-byte legacy header and a 154,388-byte payload, which this build's `theGameState::Load(5)` refuses
 (section 2).
 
-**The patcher's per-slot files** (beside the game's): `<save folder>\Virtual Families 2 Patcher
-Data\Children\<save file name>.dat`, e.g. `Virtual Families 21.ldw.dat` and `Virtual Families
-221.ldw.dat` (`runtime/native/b200kids/b200kids.cpp` `SidecarPath`: the whole save file name plus
-`.dat`); set-aside copies `<name less .dat>.unreadable-N.dat`. The DLL rotates them with the game's
+**The patcher's per-slot files** (beside the game's): `<save folder>\Patcher\Save <N>\Children.dat`, and `Children <N+20>.dat`
+for the previous save (`runtime/native/b200kids/b200kids.cpp` `SidecarPath`, through
+`runtime/native/common/save_layout.h`; `docs/per-save-folders.md` has every name and the longer ones used before);
+set-aside copies `Children.unreadable-N.dat`. The DLL rotates them with the game's
 N -> N+20 rotation. The Time Controls DLL's settings are not per slot (`vf2time.ini`/`vf2time.log` sit in
 the install's `Virtual Families 2 Patcher Files`), but Choose Time Skip Amount's paid time skip under way is:
-`<save folder>\Virtual Families 2 Patcher Data\Time Skip\<save file name>.dat`
+`<save folder>\Patcher\Save <N>\Time Skip.dat`
 (`runtime/native/b200time/b200time_time.inc` `SkipFilePath`), moved and deleted with the slot but never copied
 (`src/vf2_copy_slot.py`).
 This file used to say "The Time Controls DLL keeps nothing per slot". That was wrong: it missed the time
@@ -370,4 +370,4 @@ else UTF-8, which the Unicode Text patch draws): any character but control chara
 stored form (19 characters of ASCII / Latin-1), not only spaces and never exactly `NEW PLAYER`; a longer name
 is refused, never cut. It writes the slot save's
 gs+0x25ABC, the slot's entry in the settings file, and the previous save N+20 only when it still holds the
-old name, after a `Backup <date> (before rename)`.
+old name, after a `<date> Before Rename`.

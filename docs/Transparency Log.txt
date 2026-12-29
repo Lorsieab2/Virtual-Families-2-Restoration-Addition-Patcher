@@ -48,13 +48,32 @@ What the patcher does
   characters or more cannot go there, so it is left where it is, never
   deleted for good, and listed in the message and the Run Log.
   A backup's file whose place in it would be 260 characters or more is kept
-  under a short name in the backup's "Long Paths (Fun Patcher)" folder, its
-  own place named in that folder's "Long Paths Index.txt" (as the Virtual
+  under a short name in the backup's "Patcher Long" folder, its
+  own place named in that folder's "Index.txt" (as the Virtual
   Villagers Fun Patcher's src/vv_save_backup.py keeps it). Restore Saves puts
   it back at its own place, and the Backups window, the backup's Game Speed,
   Delete Player Slot, Copy and Move Player Slot, Repair and Revive read it
   there. An index line that names another folder, a place outside the save
   folder or a missing file is ignored.
+- Gives its own files in a save folder short names, so no path is too long
+  for Windows: "<save folder>\Patcher\Save <N>\<Kind>.dat" (Children,
+  Outfits, Skin Tones, Revive, Item Slots, Furniture Layers, Time Skip, Last
+  Names, Number Names, Original Looks, Gender, Head Look, Custom Likes, Daily
+  Changes, Statistics), "<Kind> <N+20>.dat" for the older copy of the save,
+  Names.txt, Family Tree.tree, Tree Edits.json, Log Decisions.json,
+  Logs\History <k>.txt, Logs\Roster.txt, Logs\Reconciliation.txt, and
+  "Patcher\Events\Written.dat" for the Custom Events written in the game.
+  The longer places named below ("Virtual Families 2 Patcher Data\..." and
+  "Virtual Families 2 Patcher\Save <N>\...") are where the same files were
+  before; they are still read, and a file is read and written where it is.
+  The move runs when a game is patched and from "Move Files to Save
+  Folders..." (Tools), only while the game is closed. It first copies the
+  whole save folder into "Backups\<date> Before Tidy", then copies each file
+  to its short name and reads it back, and only when every copy is right
+  deletes the old one; if anything fails, every file is put back. Nothing is
+  moved while a patched game that uses the same save folder has DLLs from
+  before the short names, or through a link. The game's own files and the
+  backups are never touched. The Run Log lists every file.
 
 What the patcher does not do
 ----------------------------
@@ -1152,7 +1171,7 @@ Copy Player Slot (Tools tab, after B204)
   record with "Copied from: Save N"; .tree files get slot M and the new name.
 - Safety: a Yes/No prompt first (No is the default; Return and Escape answer
   No); refused while the game runs (checked again after the backup) and for a
-  slot with a save file or an in-use flag; "Backup <date> (before copy)" first;
+  slot with a save file or an in-use flag; "<date> Before Copy" first;
   leftovers of a deleted family in slot M renamed "(set aside before copy
   <date>)"; every new file written to a temporary file then renamed into place
   (never over an existing file), the settings file swapped in and read back;
@@ -1165,7 +1184,7 @@ Copy Player Slot (Tools tab, after B204)
   rewrites only the slot number inside a Family History file's first line and a
   .tree file. The newest Family History file gets one "Family Moved" record at
   its end ("Moved from: Save N", "Moved to: Save M", "Family: <name>"); a slot
-  with no log gets none. Backed up first as "Backup <date> (before move)"; any
+  with no log gets none. Backed up first as "<date> Before Move"; any
   failure puts every file and byte back.
 Clear All Illnesses keeps the food groups (B204, updated 27 October 2026)
 -------------------------------------------------------------------------

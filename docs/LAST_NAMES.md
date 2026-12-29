@@ -54,7 +54,7 @@ Virtual Families 2 has no last names of its own: a family member has one name (`
 
 ## The record
 
-    <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Last Names\Virtual Families 2 Last Names - Save <N>.dat
+    <save folder>\Patcher\Save <N>\Last Names.dat
 
 UTF-8 lines: `VF2 LAST NAMES v1`, then `rule<TAB>father|mother|random|village`,
 `person<TAB><name><TAB><head><TAB><body><TAB>M|F<TAB>father|mother|random|list|village` (one person's own rule; their
@@ -71,7 +71,7 @@ defaults. An earlier family's file is never replaced by a newer one (the owner, 
 `(earlier family)` file is already there, the record goes to the first free numbered `... - Save <N> (earlier
 family) <k>.dat` (k = 2, 3, ...) instead, and the move never replaces anything (b200lastnames.cpp AsideTarget).
 (Before 2026-12-17 the record replaced the older `(earlier family)` file, and that older family's record was lost.) A member whose long name the save keeps as a short form cannot have a rule of their own (the game matches a
-parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Virtual Families 2 Patcher\Save <N>` folder, the record
+parent's rule by the name the save stores); the window greys it out and Apply refuses one. Being in the slot's own `Patcher\Save <N>` folder, the record
 goes with Back Up / Restore Saves, Copy Player Slot (the file name says the target's number), Move Player Slot and
 Delete. The Family History DLL's wipe of that folder for a new game in a used slot removes it with the old family's
 log; Start Over moves it aside before its wipe (or, when it cannot, the wipe keeps it), and the next family's wipe
@@ -186,7 +186,7 @@ as a short form) is greyed out and listed under the rows, never skipped silently
 Changed names show in **red bold** and stay editable; **nothing is written until Apply**. A living member at home is
 limited to the 18 bytes a name keeps (the game's own boxes); anyone else may have a longer name, kept whole in the
 Names file with its short form in the save (as Repair's "Give last names to everyone in the family tree"). **Apply**
-keeps the rules and renames, with the game closed and after a backup (`Backup <date> (before last names)`), everyone
+keeps the rules and renames, with the game closed and after a backup (`<date> Before Names`), everyone
 whose name changes, through `vf2_tree_last_names.give_everyone` (Repair Saves & Logs' machinery, `plan_everyone`):
 
 - the save: every villager record of them (the dead's kept records too), every Family Tree record of them (an heir's
