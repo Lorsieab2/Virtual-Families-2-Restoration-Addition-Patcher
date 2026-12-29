@@ -80,7 +80,7 @@ def test_every_line_is_a_patch_string_and_each_amount_line_a_format():
 
 def test_lines_are_drawn_before_the_popup_and_made_as_they_say():
     # PlayCustomEvent logs the event; its pages are played by PlayCustomPages
-    play = DLL[DLL.index("static bool PlayCustomPages(const CeEvent &ev, int person) {"):]
+    play = DLL[DLL.index("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {"):]
     play = play[:play.index("\n}\n")]
     assert "CeResultText(" in play and "CeApplyAll(drawn[pick]" in play and "CeApply(o.effects" not in play
     me = DLL[DLL.index("static int MePlay("):]

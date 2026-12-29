@@ -391,7 +391,7 @@ def test_the_table_marks_each_pack_event_and_the_dll_keeps_them_out_without_the_
     assert {i for i, m in marks.items() if m} == {ev.more.id for ev in me.events_for("VF2") if ev.more.pack}
     assert "int pack;" in DLL.split("struct MeInfo {", 1)[1].split("};", 1)[0]
     read = func(DLL, "static void ReadMoreEvents() {")
-    assert read.index("gMePacksOn = false;") < read.index("gHost->version < 2")
+    assert read.index("gMePacksOn = gMeCustomNatural = false;") < read.index("gHost->version < 2")
     assert 'gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;' in read
     kept = func(DLL, "static bool MeKeptOut(const MeInfo &m) {")
     assert kept.splitlines()[1].split("//")[0].strip() == "if (m.pack && !gMePacksOn) return true;"
@@ -423,7 +423,7 @@ def test_the_dll_rolls_with_its_own_numbers_only():
     natural = func(DLL, 'extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {')
     assert "if ((int)CeRandom(100) >= gMeReplacePercent) return 0;" in natural
     assert natural.index("!gMoreOn") < natural.index("CeRandom(100) >= gMeReplacePercent")
-    assert "MeKind(i) != kind" in natural and "CeRandom((unsigned)n)" in natural   # the mixers too
+    assert "MeKind(i) != kind" in natural and "CeRandom((unsigned)n + custom)" in natural   # the mixers and the player's own too
     assert "rand(" not in DLL.replace("CeRandom(", "").replace("rand()", "")   # the comments' "rand()" only
     assert "GetRandom" not in DLL
 
@@ -2304,14 +2304,15 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
         assert layout not in draw, layout                  # drawn: only the lines now shown, wrapped when it opened
     assert "i < s.visibleLines && s.firstLine + i < text.lineCount" in draw
     # the DLL: its files only at startup (the filters, More Events.ini) or once (Custom Events.dat)
-    # 6 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes, ReplacePercent (the
-    # replacement slider, #614) and FamilyEventPacks (the packs' row) (4); MeEveryEventCanHappen's EveryEventCanHappen
+    # 7 reads, each named: ReadContentFilters' F01..F28 (1); ReadMoreEvents' On, Notes, ReplacePercent (the
+    # replacement slider, #614), FamilyEventPacks (the packs' row) and CustomNatural (the player's own events) (5); MeEveryEventCanHappen's EveryEventCanHappen
     # (1), which only ReadMoreEvents calls. Both readers run only from B200CustomEvents_Startup (theGame::Init, once):
-    # a seventh read, or one anywhere else (a per-frame path), fails here.
-    assert DLL.count("GetPrivateProfileIntW(") == 6
+    # an eighth read, or one anywhere else (a per-frame path), fails here.
+    assert DLL.count("GetPrivateProfileIntW(") == 7
     reads = {"static unsigned ReadContentFilters() {": ['L"ContentFilters", key'],
              "static void ReadMoreEvents() {": ['L"MoreEvents", L"On"', 'L"MoreEvents", L"Notes"',
-                                                'L"MoreEvents", L"ReplacePercent"', 'L"MoreEvents", L"FamilyEventPacks"'],
+                                                'L"MoreEvents", L"ReplacePercent"', 'L"MoreEvents", L"FamilyEventPacks"',
+                                                'L"MoreEvents", L"CustomNatural"'],
              "static bool MeEveryEventCanHappen(const wchar_t *ini) {": ['L"MoreEvents", L"EveryEventCanHappen"']}
     for name, keys in reads.items():
         body = func(DLL, name)
@@ -2325,12 +2326,14 @@ def test_nothing_per_frame_reads_a_file_or_lays_a_text_out_again():
     assert "gEveryEventCanHappen = MeEveryEventCanHappen(path);" in func(DLL, "static void ReadMoreEvents() {")
     assert DLL.count("CreateFileW(") == 1
     # the events written in the game (b200customevents_writer.inc): read by that same one read, and written only when
-    # the player clicks OK in Write an Event, Queue event in the Custom Event editor, or deletes one (CeSaveWritten
+    # the player clicks OK in Write an Event, Queue event in the Custom Event editor (taken back when an e-mail could not
+    # be kept), or deletes one (CeSaveWritten
     # through CeCommit), never on a game path
     writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8")
     assert writer.count("CreateFileW(") == 1 and "CreateFileW(" in func(writer, "static bool CeSaveWritten(")
-    assert writer.count("CeSaveWritten(") == 2 and writer.count("CeCommit(") == 2 and DLL.count("CeCommit(") == 2
-    assert "CeCommit(-1, &s->e)" in func(DLL, "static bool CeEditorQueue(")
+    assert writer.count("CeSaveWritten(") == 2 and writer.count("CeCommit(") == 2 and DLL.count("CeCommit(") == 3
+    queue = func(DLL, "static bool CeEditorQueue(")
+    assert "CeCommit(-1, &s->e)" in queue and "CeCommit(at, 0);" in queue
     assert "GetPrivateProfile" not in writer
     load = func(DLL, "static void LoadCustomEvents() {")
     assert "CreateFileW(" in load and load.lstrip().startswith("if (gCustomEventsLoaded) return;")

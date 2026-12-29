@@ -1321,5 +1321,22 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   DLL and the patcher change; tested with their own tests; never tested in
   a running game.
 
+- After B220 (Custom Events: Popup or Email, up to 7 answers, events that
+  come by themselves, and new effects; the owner: "identical to the Virtual
+  Villagers one. AND ADD THE ABILITY TO CHOOSE EITHER EMAIL OR NORMAL POPUP
+  EVENTS!!! With multiple choices too!!!!"): a custom event can be an e-mail
+  that waits on the computer with its subject, its sender and its answers,
+  and is kept until it is read. A page has up to 7 answers, and the keys 1 to
+  7 pick one (Enter and Esc are OK). With More Events on, the folder's events
+  also come by themselves in More Events' draw ("My custom events also come
+  by themselves" in the row's Settings... window, ticked at first; Draw
+  weight: and Natural: no in a file), so a player's files that are on start
+  to come by themselves the next time the game is patched. New effects: a sex
+  change, a like, a dislike, the age, a hairstyle, a collectible and a tray
+  item. Old event files and events written in the game work as before. No
+  executable changes; only the Custom Events DLL, the Details Screen Upgrades
+  DLL (rebuilt from shared code, nothing new in it) and the patcher. Tested
+  with its own tests; never tested in a running game.
+
 Have fun! -Lorsieab2 :)
 

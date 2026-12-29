@@ -23,6 +23,8 @@ What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_sl
       shows it.
     * In the shared settings file "Virtual Families 20.ldw": the target's slot-menu entry gets the family's name
       and its in-use flag, and the source's gets "NEW PLAYER" and a clear flag, as the game itself writes them.
+    * The family's Custom Events e-mails waiting on its computer (vf2_rename_family.MAIL_FILE); those of a family
+      replaced in the target go with it.
     The whole-folder backups in "Backups" are snapshots of every slot at once and stay as they are.
 
 What changes inside a moved file
@@ -204,6 +206,7 @@ class Plan:
     left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
                                                                 # sent to the Recycle Bin after the move
     links: list[Path] = field(default_factory=list)             # links met: never entered, moved or moved through
+    mail: rename.FileChange | None = None                       # the waiting Custom Events e-mails, moved with it
 
     @property
     def shown_name(self) -> str:
@@ -340,6 +343,7 @@ def _refuse_read_only(plan: Plan) -> None:
     """Every file the move must rewrite (a log header, a tree file, the settings file) can be written, checked
     before anything moves: a read-only one would stop the move half way (the end-to-end check, 2026-11-26)."""
     rewrite = [m.source for m in plan.moves if m.data is not None] + [rename.settings_path(plan.folder)]
+    rewrite += [plan.mail.path] if plan.mail is not None else []
     locked = [p for p in rewrite if _read_only(p)]
     if locked:
         shown = "; ".join(str(p.relative_to(plan.folder)) for p in locked[:8])
@@ -382,6 +386,7 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     after = _with_menu(settings, target, name, True)
     after = _with_menu(after, source, EMPTY_SLOT, False)
     plan = Plan(folder, source, target, name, settings, after, overwritten=overwritten)
+    plan.mail = rename.mail_change(folder, emptied=target, source=source, name=name, target=target, new_name=name)
     try:
         everything = slot_files(folder, source, plan.links)
         plan.removals = slot_files(folder, target, plan.links)
@@ -420,7 +425,8 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     plan.fingerprints = tuple(sorted(
         [_fingerprint(m.source, m.original) for m in plan.moves]
         + [_fingerprint(p) for p in plan.removals]
-        + [_fingerprint(rename.settings_path(folder), settings)],
+        + [_fingerprint(rename.settings_path(folder), settings)]
+        + ([_fingerprint(plan.mail.path, plan.mail.original)] if plan.mail is not None else []),
         key=lambda f: f[0]))
     return plan
 
@@ -592,6 +598,7 @@ def _roll_back(plan: Plan, done: _Done) -> list[str]:
                 rename._write_atomically(path, plan.settings_before)
         except (OSError, rename.RenameError) as exc:
             problems.append(f"{path.name}: {exc}")
+        problems += rename._restore([plan.mail] if plan.mail is not None else [])
     for directory in reversed(done.removed_dirs):
         try:
             lp.long_path(directory).mkdir(parents=True, exist_ok=True)
@@ -650,6 +657,8 @@ def verify(plan: Plan) -> None:
     settings = lp.long_path(rename.settings_path(folder)).read_bytes()
     if settings != plan.settings_after:
         raise MoveError("The settings file does not read back as written.")
+    if plan.mail is not None and lp.long_path(plan.mail.path).read_bytes() != plan.mail.updated:
+        raise MoveError(f"{plan.mail.path.name} did not read back as written.")
     parsed = reader.parse_settings(settings)
     if not parsed.slot_in_use[plan.target - 1] or parsed.slot_in_use[plan.source - 1]:
         raise MoveError("The settings file does not list the moved family.")
@@ -702,6 +711,8 @@ def move_slot(
         for count, move in enumerate(plan.moves):
             _move_one(folder, move, done, fail=_fail_after is not None and count >= _fail_after)
         done.settings = True
+        if plan.mail is not None:
+            rename._write_atomically(plan.mail.path, plan.mail.updated)
         rename._write_atomically(rename.settings_path(folder), plan.settings_after)
         _remove_empty(cs.slot_root(folder, source), done.removed_dirs)
         verify(plan)

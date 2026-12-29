@@ -44,6 +44,7 @@
 #include <gdiplus.h>
 #pragma warning(pop)
 #include "b200upgrades_sites.h"
+#include "../shared/person_changes.h"
 #include "../b200looks/b200looks_sites.h"
 
 #pragma comment(lib, "user32.lib")
@@ -472,21 +473,6 @@ static bool AtOwnRisk(HWND owner, const wchar_t *risk) {
     return Box(owner, text, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) == IDOK;
 }
 
-// The values the Family History's "Values changed" record shows: age in years, health, happiness, energy, Fed.
-static void ReadValues(const unsigned char *v, int out[5]) {
-    const unsigned s = UP_VILLAGER_STATE;
-    out[0] = I32(v, UP_VILLAGER_AGE) / UP_UNITS_PER_YEAR;
-    out[1] = I32(v, s + UP_STATE_HEALTH);
-    out[2] = I32(v, s + UP_STATE_HAPPINESS);
-    out[3] = I32(v, s + UP_STATE_ENERGY);
-    out[4] = 100 - I32(v, s + UP_STATE_HUNGER);
-}
-
-static bool Grown(const unsigned char *v) {
-    return I32(v, UP_VILLAGER_AGE) >= UP_GROWN_UP_UNITS || I32(v, UP_VILLAGER_CAREER) != -1
-        || I32(v, UP_VILLAGER_STATE + UP_STATE_PREGNANT) != 0;
-}
-
 // The age a row gives (the rules, pure): Grant Youth 35 years younger but never under 5 (and never older: someone
 // already 5 or younger is "already full of youth"); Set Age to 18 exactly 18. -1: no change is needed.
 static int NewAge(int row, int ageUnits) {
@@ -504,26 +490,20 @@ static int BuyAge(HWND owner, int slot, int row) {
     if (age < 0) return RES_BAD_RECORD;
     const int want = NewAge(row, age);
     if (want < 0) return RES_NO_CHANGE;
-    if (Grown(v) && want < UP_GROWN_UP_UNITS
+    if (PersonGrown(v) && want < UP_GROWN_UP_UNITS
         && !AtOwnRisk(owner, TRW(L"They are a grown-up (18 or older, or with a career or a baby on the way). The game "
                                  L"never makes a grown-up young again, so a child with a career or a pregnancy is "
                                  L"something the game itself never has."))) return RES_CANCELLED;
     const int price = RowPrice(row);
     if (Balance() < (double)price) return RES_INSUFFICIENT;
     int before[5], after[5];
-    ReadValues(v, before);
+    PersonValues(v, before);
     Pay(price);
     *P32(v, UP_VILLAGER_AGE) = want;
-    ReadValues(v, after);
+    PersonValues(v, after);
     if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
         values(slot, LogLine(row == ROW_YOUTH ? L"Grant Youth (Upgrades)" : L"Set Age to 18 (Upgrades)"), before, after);
     return RES_SUCCESS;
-}
-
-static bool LikesValid(const int *list) {
-    for (int i = 0; i < 3; ++i)
-        if (list[i] != -1 && (list[i] < 0 || list[i] >= UP_LIKE_COUNT)) return false;
-    return true;
 }
 
 // VV2's Grant Running for one villager: the Running dislike is always cleared (free when nothing else changes); the
@@ -531,7 +511,7 @@ static bool LikesValid(const int *list) {
 static int BuyRunning(int slot) {
     unsigned char *v = Villager(slot);
     int *likes = P32(v, UP_VILLAGER_LIKES), *dislikes = P32(v, UP_VILLAGER_DISLIKES);
-    if (!LikesValid(likes) || !LikesValid(dislikes)) return RES_BAD_RECORD;
+    if (!PersonWordsValid(likes) || !PersonWordsValid(dislikes)) return RES_BAD_RECORD;
     int has = 0, freePlace = -1, disliked = 0;
     for (int i = 0; i < 3; ++i) {
         if (likes[i] == UP_RUNNING_LIKE) has = 1;

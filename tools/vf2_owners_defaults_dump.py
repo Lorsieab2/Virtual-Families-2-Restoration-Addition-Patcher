@@ -149,6 +149,8 @@ def headless_window(gui, patcher, manifest_path: Path, manifest: dict, log: list
     w.check_logs_var = Value(gui.load_saved_check_logs())
     w.more_events_replace_percent = gui.load_saved_more_events_replace_percent()
     w.more_events_window = None
+    if hasattr(gui, "load_saved_custom_events_natural"):   # a bundle from before it has none
+        w.custom_natural_var = Value(gui.load_saved_custom_events_natural())
     # as load_manifest_settings sets them
     settings = patcher.manifest_settings(manifest)
     w.settings = settings
@@ -221,6 +223,7 @@ def main(argv=None) -> int:
         "skin_tone_random_percent": window.skin_tone_random_percent,
         "skin_tone_twins": list(getattr(window, "skin_tone_twins", ())) or None,
         "more_events_replace_percent": window.more_events_replace_percent,
+        "custom_events_natural": bool(window.custom_natural_var.get()) if hasattr(window, "custom_natural_var") else None,
         "content_filters": sorted(window.content_filters),
         "upscaling_fit": getattr(window, "upscaling_fit", None),
         "sharp_picture_fit": getattr(window, "sharp_picture_fit", None),
@@ -238,6 +241,8 @@ def main(argv=None) -> int:
         twins["sharp_picture_strength"] = window.sharp_picture_strength
     if hasattr(window, "picture_hd_var"):
         twins["sharp_picture_hd"] = window.picture_hd()
+    if hasattr(window, "custom_natural_var"):
+        twins["custom_events_natural"] = bool(window.custom_natural_var.get())
     if hasattr(window, "upscaling_build"):                  # the Upscaling tab: the patches, style and fit it hands on
         selected, twins["sharp_picture_style"], picture_fit = window.upscaling_build(selected)
     else:
@@ -271,7 +276,7 @@ def main(argv=None) -> int:
                  if k in ("enable", "slider_values", "skin_tone_preference", "skin_tone_random_inheritance",
                           "skin_tone_twins", "content_filters", "sharp_picture_fit", "sharp_picture_style",
                           "sharp_picture_strength", "check_logs_automatically",
-                          "more_events_replace_percent")}
+                          "more_events_replace_percent", "custom_events_natural")}
     dump = {
         "preset": args.preset,
         "patcher_dir": str(patcher_dir),

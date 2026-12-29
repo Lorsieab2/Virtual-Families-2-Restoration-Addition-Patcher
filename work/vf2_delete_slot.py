@@ -491,6 +491,12 @@ def delete_slot(folder: Path, slot: int, processes=None, now: datetime | None = 
     if plan.settings_after is not None and not os.path.lexists(lp.long_path(cs.save_path(folder, slot))):
         path = rename.settings_path(folder)
         try:
+            mail = rename.mail_change(folder, emptied=slot)     # its Custom Events e-mails still on the computer
+            if mail is not None:
+                rename._write_atomically(mail.path, mail.updated)
+        except (OSError, rename.RenameError) as exc:
+            result.notes.append(f"The deleted family's waiting e-mail events could not be removed ({exc}).")
+        try:
             if lp.long_path(path).read_bytes() == plan.settings_before:
                 rename._write_atomically(path, plan.settings_after)
         except (OSError, rename.RenameError) as exc:

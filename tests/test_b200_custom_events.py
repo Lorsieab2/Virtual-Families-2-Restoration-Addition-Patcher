@@ -133,9 +133,11 @@ def test_the_example_file_is_an_example_off_and_the_same_in_work():
     assert files[0].read_bytes() == (ROOT / "work" / "Custom Events" / files[0].name).read_bytes()
     assert files[0].read_text(encoding="utf-8").startswith("# EXAMPLE FILE")
     events = ce.load_folder(EXAMPLE_DIR)
-    assert len(events) == 1 and events[0].ok and events[0].example and not events[0].enabled
+    assert [e.kind for e in events] == ["popup", "email"]
+    assert all(e.ok and e.example and not e.enabled for e in events)
+    assert len(events[1].pages[0].choices) == 3 and len(events[1].pages) == 2
     data, report = ce.compile_events(events)
-    assert data.decode().strip() == ce.FORMAT_LINE and report[0].endswith("off (Enabled: no)")
+    assert data.decode().strip() == ce.FORMAT_LINE and all(r.endswith("off (Enabled: no)") for r in report)
     assert ce.default_folder() == Path(ce.__file__).resolve().parent / "Custom Events"   # beside the scripts
     assert (ROOT / "src" / "vf2_custom_events.py").read_bytes() == (ROOT / "work" / "vf2_custom_events.py").read_bytes()
 
@@ -198,8 +200,9 @@ def test_the_host_struct_and_the_effect_numbers_agree():
     assert struct_fields(gen_block()) == struct_fields(DLL)
     enum = re.search(r"enum \{ CE_MONEY = 1, ([^}]*)\}", DLL).group(1)
     names = ["CE_MONEY"] + [n.strip() for n in enum.split(",") if n.strip()]
-    # the gender presentation (21) is this DLL's own (vf2gender_b200.dll's writer), never the executable's
-    player = {k: v for k, v in ce.EFFECT_CODES.items() if k != "presentation"}
+    # from the gender presentation (21) on, an effect is this DLL's own, never the executable's; a collectible and a tray
+    # item (31, 32) are handed over as More Events' 15 and 16
+    player = {k: v for k, v in ce.EFFECT_CODES.items() if v < 21}
     assert [n[3:].lower() for n in names] == list(player)
     assert "enum { CE_PRESENTATION = 21 };" in DLL and ce.EFFECT_CODES["presentation"] == 21
     effect = gen_block().split("static void __cdecl VF2CustomEventsEffect(", 1)[1].split("\n}\n", 1)[0]
@@ -1053,7 +1056,7 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
         else:
             current["items"].append((int(part[1]), int(part[2]), *map(int, part[3:7]), int(part[7]), part[8]))
     assert set(dialogs) == {"list", "writer", "answer", "outcome", "effect", "editor", "text"}
-    expected = {"list": 9, "writer": 14, "answer": 11, "outcome": 13, "effect": 13, "editor": 20, "text": 2}
+    expected = {"list": 9, "writer": 21, "answer": 11, "outcome": 13, "effect": 13, "editor": 27, "text": 2}
     for name, d in dialogs.items():
         w, h = d["size"]
         assert d["count"] == len(d["items"]) == expected[name], name
@@ -1081,6 +1084,13 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
     for words in ("Event title:", "Description:", "Family member in the picture:", "Not in this game...",
                   "From the library...", "?", "Queue event", "Cancel"):
         assert words in texts, words
+    for name in ("writer", "editor"):                                   # how it comes: two radio buttons, two boxes
+        items = dialogs[name]["items"]
+        popup, email = (next(i for i in items if i[7] == word) for word in ("Popup", "Email"))
+        assert [i[6] & 0xF for i in (popup, email)] == [9, 9]            # BS_AUTORADIOBUTTON
+        assert popup[6] & 0x20000 and not email[6] & 0x20000             # WS_GROUP: one group, then Subject: starts another
+        assert next(i for i in items if i[7] == "Subject:")[6] & 0x20000
+        assert [i[0] for i in items if i[1] == 0x81][1:3] == [915, 916]  # Subject and From, between the title and the text
     queue = next(i for i in editor if i[7] == "Queue event")
     assert queue[0] == 1 and queue[6] & 0xF == 1                         # IDOK, BS_DEFPUSHBUTTON
     assert sum(1 for i in editor if i[1] == 0x80 and i[6] & 0xF == 1) == 1
@@ -1184,12 +1194,13 @@ def test_the_writer_checks_exactly_the_compilers_rules():
     assert f"CE_MAX_EFFECTS = {ce.MAX_EFFECTS}" in DLL
     assert ("CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6" in WRITER_SOURCE
             and set(ce.SYMPTOMS.values()) == {2, 5, 6})
-    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",), "hair": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
+    assert ce.EFFECT_FILTERS == {"sick": ("F08",), "presentation": ("F27",), "sex_change": ("F27",),
+                                 "hair": ("F27",), "hairstyle": ("F27",)} and "CE_FILTER_F08 = 1u << 7" in WRITER_SOURCE
     assert "CE_FILTER_F27 = 1u << 26" in WRITER_SOURCE
     # every refusal names its range, in the patcher's own numbers
     for words in ("from 1 to 1,000", "1 to 60 characters", "1 to 20,000 characters", "from -1,000,000 to 1,000,000",
                   "from -100,000 to 100,000", "from 0 to 100,000", "from -100 to +100, and not 0", "from 1 to 15",
-                  "at most 4 answers", "at most 8 outcomes", "at most 16 effects", "at most 60 characters"):
+                  "at most 7 answers", "at most 8 outcomes", "at most 16 effects", "at most 60 characters"):
         assert words in WRITER_SOURCE, words
     # the file is written whole and moved over the old one; it lives in the game's save folder, never the patcher's
     assert "MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)" in WRITER_SOURCE
@@ -1212,7 +1223,7 @@ def test_a_division_never_meets_a_zero():
     amount = DLL.split("static int CeAmount(const CeEffect &x) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (span <= 1 || span > 0xFFFFFFFFLL) return x.a;" in amount
     assert "return n ? gCeSeed % n : 0;" in DLL
-    pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert pages.count(": kCeNoOutcome;") == 2                  # a choice with no outcome says "(no effect)"
 
 

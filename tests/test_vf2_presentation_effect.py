@@ -174,7 +174,7 @@ def test_f27_drops_a_presentation_outcome():
     ev = one(EVENT, me.MoreSyntax)
     assert ce.filters_mask(ce.outcome_tags(ev.pages[0].choices[0].outcomes[0])) == 1 << 26
     assert "enum { CE_FILTER_F27 = 1u << 26 };" in WRITER
-    assert "x.code == CE_PRESENTATION ? (unsigned)CE_FILTER_F27" in WRITER
+    assert "x.code == CE_PRESENTATION || x.code == CE_SEX_CHANGE || x.code == CE_HAIR ? (unsigned)CE_FILTER_F27" in WRITER
 
 
 # ===================================================================== the Custom Event Library
@@ -204,20 +204,21 @@ def _joined(code: str) -> str:
 
 
 def test_the_effect_window_offers_the_presentation_as_vvs_editor_does():
-    names = WRITER.split("static const wchar_t *const gCeEffectNames[15] = {", 1)[1].split("};", 1)[0]
-    assert names.rstrip().endswith('TRN(L"Clean yard"), TRN(L"Presentation"),')
+    names = WRITER.split("} gCeEffectRows[] = {", 1)[1].split("};", 1)[0]
+    assert '{ CE_CLEAN_YARD, TRN(L"Clean yard") }, { CE_PRESENTATION, TRN(L"Presentation") },' in names
     kind = _writer_body("static int CeEffectKind(HWND dlg) {")
-    assert "k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY" in kind
-    assert "enum { CE_EFFECT_ROWS = 15 };" in WRITER
+    assert "gCeEffectRows[k].code" in kind                                # each row has its own effect beside its words
+    assert "enum { CE_EFFECT_ROWS = sizeof(gCeEffectRows) / sizeof(gCeEffectRows[0]) };" in WRITER
     init = _writer_body("static INT_PTR CALLBACK CeEffectProc(")
     assert "for (int k = 0; k < CE_EFFECT_ROWS; ++k)" in init
-    assert "code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY" in init
+    assert "CB_SETCURSEL, (WPARAM)CeEffectRow(x.code), 0" in init
     # the choice box is the sickness's or the style's (VV: the other sex's look, or their own again)
-    choice = _writer_body("static void CeEffectChoice(HWND dlg, bool style, int pick) {")
+    choice = _writer_body("static void CeEffectChoice(HWND dlg, int list, int pick) {")
     assert choice.index('TRW(L"The other style")') < choice.index('TRW(L"Their own style")')
-    assert 'style ? TRW(L"Style:") : TRW(L"Sickness:")' in choice
+    assert "code == CE_PRESENTATION ? CE_CHOICE_STYLE" in _writer_body("static int CeChoiceList(int code) {")
+    assert 'list == CE_CHOICE_STYLE ? TRW(L"Style:")' in choice and 'TRW(L"Sickness:")' in choice
     fields = _writer_body("static void CeEffectFields(HWND dlg) {")
-    assert "code == CE_SICK || code == CE_PRESENTATION" in fields
+    assert "EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || list != CE_CHOICE_SICKNESS);" in fields
     hint = _joined(fields.split("case CE_PRESENTATION:", 1)[1])
     assert ('TRW(L"The event\'s person dresses in the other sex\'s style, or in their own again; the recorded sex '
             'stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter '
@@ -239,7 +240,7 @@ def test_the_shared_refusals_name_the_filter_that_keeps_the_event_out():
     assert "return TRW(f08 && f27 ? both : f27 ? lasting : sick);" in why
     f08_only = 'TRW(L"This event has a Sick effect'
     sites = {
-        "CeConfirm": DLL.split("static bool CeConfirm(HWND owner, unsigned filters, bool risky) {", 1)[1].split("\n}\n", 1)[0],
+        "CeConfirm": DLL.split("static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {", 1)[1].split("\n}\n", 1)[0],
         "the library's Play": DLL.split("if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters)",
                                         1)[1].split("return TRUE;", 1)[0] if "if (const unsigned blocked" in DLL else "",
         "the writer's OK": WRITER.split("if (blocked && !s->purchase)", 1)[1].split("}", 1)[0],
@@ -322,7 +323,7 @@ def test_a_filter_that_drops_the_fallback_keeps_the_event_out():
 def test_an_answer_with_no_outcome_left_shows_no_effect_and_logs_it():
     assert "static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L\"\", 0, 0 };" in DLL
     assert "kNothing" not in DLL
-    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert play.count("outcome[pick] >= 0 ? p.choices[pick].outcomes[outcome[pick]] : kCeNoOutcome") == 1
     assert 'if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");' in play
     more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
@@ -356,9 +357,9 @@ def test_the_library_shows_and_compares_the_if():
 def test_one_popup_and_the_family_history_says_what_was_made():
     for gone in ("CeTellsLater", "CeTellMade", "CeMadeText", "later["):
         assert gone not in DLL, gone
-    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    play = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert 'results[c] = shown[c] ? shown[c] : L"";' in play
-    assert "wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);" in play
+    assert "wchar_t *joined = labelled ? 0 : CeWithResult(words, results[0]);" in play   # words: the page's text
     more = DLL.split("static int MePlay(int index, int person) {", 1)[1].split("\n}\n", 1)[0]
     assert 'results[k] = shown[k] ? shown[k] : L"";' in more
     make = DLL.split("static int CePresentationMake(int person, int on) {", 1)[1].split("\n}\n", 1)[0]
@@ -373,16 +374,17 @@ def test_one_popup_and_the_family_history_says_what_was_made():
 
 # 5. Versions. VV's .cieg has a header version (cie-v6-binary.md section 1, story_graph.inc cg_load refuses a version
 #    it does not know) and its text a Version: line (vv_player_events.py TOP_KEYS). An event that uses Presentation:
-#    or If: is version 2: its file says "Version: 2" (a line every released patcher refuses as unknown, so it never
+#    or If: is version 2 (version 3 is tests/test_custom_events_v3.py's): its file says "Version: 2" (a line every
+#    released patcher refuses as unknown, so it never
 #    reads the event in part), and its compiled lines "VF2CE 2" (which every released DLL refuses whole).
 NEWER = "This event file was written by a newer patcher; update to use it."
 
 
 @pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
 def test_a_newer_version_is_refused_with_the_plain_message(more):
-    assert one("Event: X\nVersion: 3\nText: y\n", more).problems == [f"line 2: {NEWER}"]
+    assert one("Event: X\nVersion: 4\nText: y\n", more).problems == [f"line 2: {NEWER}"]
     assert one("Event: X\nVersion: 2\nText: y\n", more).ok and one("Event: X\nVersion: 1\nText: y\n", more).ok
-    assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1 or 2"]
+    assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1, 2 or 3"]
     assert one("Event: X\n    Version: 2\nText: y\n", more).problems == \
         ["line 2: Version: write it at the start of its line"]
 
@@ -393,7 +395,7 @@ def test_a_version_in_other_digits_is_a_problem_and_the_next_event_is_still_read
     # "²".isdigit() is True but int("²") raises (as VF1's #313): only 0-9 are a version, and the next event is read
     events = ce.parse(f"Event: X\nVersion: {version}\nText: y\nEvent: Z\nVersion: 2\nText: w\n", "t.txt", more=more)
     assert [e.title for e in events] == ["X", "Z"]
-    assert events[0].problems == ["line 2: Version: write 1 or 2"]
+    assert events[0].problems == ["line 2: Version: write 1, 2 or 3"]
     assert events[1].ok and events[1].version == 2
 
 
@@ -425,12 +427,12 @@ def test_the_dll_reads_versions_1_and_2_and_refuses_a_newer_one_plainly():
         .split("\n}\n", 1)[0]
     assert 'version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;' in reader
     assert "if (version > CE_FILE_VERSION) {" in reader and "*newer = true;" in reader
-    assert "enum { CE_FILE_VERSION = 2 };" in DLL
+    assert "enum { CE_FILE_VERSION = 3 };" in DLL
     assert "(n == 6 && (version < 2 || outcome->condition != CE_IF_PRESENTATION))" in reader
     assert "(x->code == CE_PRESENTATION && version < 2)" in reader
     note = DLL.split("static void CeNotOffered(CeWide &w) {", 1)[1].split("\n}\n", 1)[0]
     assert f'TRW(L"{NEWER}")' in note
-    assert 'b.Str(CeNeedsVersion2(events, n) ? "VF2CE\\t2" : "VF2CE\\t1"); b.End();' in WRITER
+    assert 'b.Str("VF2CE\\t"); b.Int(version); b.End();' in WRITER and "static int CeNeededVersion(" in WRITER
 
 
 # ===================================================================== in a process built from b200customevents.cpp
@@ -487,7 +489,7 @@ static void PlayEvent(const CeEvent &ev, int pick) {
     gPick = pick;
     CeLogReset();
     gCeLogging = true;
-    PlayCustomPages(ev, 5);
+    PlayCustomPages(ev, 5, false);
     gCeLogging = false;
     printf("history|");
     PutLine(gCeLog);
@@ -665,7 +667,7 @@ def test_a_change_whose_file_write_fails_is_one_popup_and_the_family_history_say
 def test_a_newer_compiled_file_is_refused_with_the_plain_message(built, tmp_path):
     exe = tmp_path / built[0].name
     exe.write_bytes(built[0].read_bytes())
-    (tmp_path / ce.COMPILED_NAME).write_bytes(b"VF2CE\t3\r\nE\tX\t0\t1\r\nP\ty\t0\r\n")
+    (tmp_path / ce.COMPILED_NAME).write_bytes(b"VF2CE\t4\r\nE\tX\t0\t1\r\nP\ty\t0\r\n")
     run = subprocess.run([str(exe)], capture_output=True, timeout=60)
     assert run.returncode == 0, run.stderr
     assert run.stdout.decode("utf-8").splitlines()[2:] == [

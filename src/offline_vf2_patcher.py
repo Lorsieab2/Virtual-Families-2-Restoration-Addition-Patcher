@@ -2078,7 +2078,8 @@ def keep_save_folder_logs(output_dir: Path, kept: dict[str, bytes], process_log:
 # EveryEventCanHappen=1 with Every Random Event Can Happen, FamilyEventPacks=1 with Family Event Packs (the packs'
 # events, only with that row: the owner, Q62 of 2026-12-14), and ReplacePercent=N, the replacement chance (the owner,
 # 2026-12-05: a slider, 0 to 100% in steps of 5, 30 by default and 50 in Owner's Defaults). --more-events-replace-percent
-# sets it; when it is not given the folder's own choice is kept (else 30).
+# sets it; when it is not given the folder's own choice is kept (else 30). CustomNatural=1 puts the player's own events in
+# the same draw (--custom-events-natural; the window's box is on by default).
 CUSTOM_EVENTS_SETTING = "custom_events"
 CONTENT_FILTERS_SETTING = "content_filters"
 CONTENT_NOTES_SETTING = "content_notes"
@@ -2099,26 +2100,26 @@ def custom_events_paths() -> tuple[str, ...]:
 
 
 def more_events_ini(notes: bool, every: bool = False, replace_percent: int | None = None,
-                    packs: bool = False) -> bytes:
+                    packs: bool = False, custom_natural: bool = False) -> bytes:
     """"More Events.ini": More Events on, whether its content notes are shown (Content Notes), Every Random Event Can
     Happen (EveryEventCanHappen=1: the DLL skips the added events' age limits and needs, all but a TV), Family Event
-    Packs (FamilyEventPacks=1: the packs' events can come; without it the DLL keeps every one out) and the
-    replacement chance (ReplacePercent, 0..100; the default 30 when None)."""
+    Packs (FamilyEventPacks=1: the packs' events can come; without it the DLL keeps every one out), the
+    replacement chance (ReplacePercent, 0..100; the default 30 when None) and, only when they do, that the player's own
+    events also come by themselves (CustomNatural=1)."""
     import vf2_more_events
     percent = vf2_more_events.replace_percent(
         vf2_more_events.REPLACE_PERCENT_DEFAULT if replace_percent is None else replace_percent)
     return ("[MoreEvents]\r\nOn=1\r\nNotes=" + ("1" if notes else "0") + "\r\nEveryEventCanHappen="
             + ("1" if every else "0") + "\r\nFamilyEventPacks=" + ("1" if packs else "0")
-            + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n").encode("ascii")
+            + f"\r\n{vf2_more_events.REPLACE_KEY}={percent}\r\n"
+            + (f"{vf2_more_events.CUSTOM_NATURAL_KEY}=1\r\n" if custom_natural else "")).encode("ascii")
 
 
-def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
-    """The replacement chance the folder's "More Events.ini" holds now, or None when it has no file or no readable
-    number. Read before the output folder is refreshed, which removes it, so an apply without
-    --more-events-replace-percent keeps it."""
+def _more_events_value(output_dir: Path | None, wanted: str) -> str | None:
+    """A key's value in the folder's "More Events.ini", or None. Read before the output folder is refreshed, which
+    removes the file."""
     if output_dir is None:
         return None
-    import vf2_more_events
     path = output_dir / SKIN_TONES_FOLDER / MORE_EVENTS_FILE
     try:
         text = path.read_text(encoding="utf-8-sig")
@@ -2127,10 +2128,24 @@ def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
     for line in text.splitlines():
         if "=" in line and not line.lstrip().startswith((";", "[")):
             key, value = line.split("=", 1)
-            if key.strip().casefold() == vf2_more_events.REPLACE_KEY.casefold():
-                value = value.strip()
-                return int(value) if value.isdigit() else None
+            if key.strip().casefold() == wanted.casefold():
+                return value.strip()
     return None
+
+
+def read_more_events_replace_percent(output_dir: Path | None) -> int | None:
+    """The replacement chance the folder has now, or None when it has no file or no readable number, so an apply without
+    --more-events-replace-percent keeps it."""
+    import vf2_more_events
+    value = _more_events_value(output_dir, vf2_more_events.REPLACE_KEY)
+    return int(value) if value is not None and value.isdigit() else None
+
+
+def read_custom_events_natural(output_dir: Path | None) -> bool:
+    """Whether the player's own events come by themselves in the folder now (no key: no), so an apply without
+    --custom-events-natural keeps it."""
+    import vf2_more_events
+    return _more_events_value(output_dir, vf2_more_events.CUSTOM_NATURAL_KEY) == "1"
 
 
 def more_events_replace_percent_for(args: argparse.Namespace, kept: int | None) -> int:
@@ -2187,7 +2202,7 @@ def _custom_events_backup_paths(output_dir: Path, enabled_settings: set[str]) ->
 
 def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_settings: set[str],
                         process_log: list[dict[str, Any]], kept_filters: set[str] | None = None,
-                        kept_replace_percent: int | None = None) -> list[str]:
+                        kept_replace_percent: int | None = None, kept_natural: bool = False) -> list[str]:
     """With Custom Events installed: Custom Events.dat (compiled), while Content Filters is on Content Filters.ini, and
     while More Events is on More Events.ini; without it (or for an .ini, without its setting), the file taken out.
     Returns the compiler's report, one line per event."""
@@ -2201,6 +2216,8 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
     more_file = folder / MORE_EVENTS_FILE
     ticked = content_filters_for(args, kept_filters)
     replace_percent = more_events_replace_percent_for(args, kept_replace_percent)
+    given = getattr(args, "custom_events_natural", None)
+    natural = kept_natural if given is None else given == "on"
     report: list[str] = []
     try:
         for target, keep in ((events_file, installed), (filters_file, filters_on), (more_file, more_on)):
@@ -2223,7 +2240,7 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
         if more_on:
             atomic_write(more_file, more_events_ini(CONTENT_NOTES_SETTING in enabled_settings,
                                                     EVERY_EVENT_SETTING in enabled_settings, replace_percent,
-                                                    FAMILY_EVENT_PACKS_SETTING in enabled_settings))
+                                                    FAMILY_EVENT_PACKS_SETTING in enabled_settings, natural))
     except OSError as exc:
         raise PatchError(f"Could not write the Custom Events files ({folder}): {exc}") from exc
     log_process_event(process_log, phase="apply", kind="custom_events", status="success",
@@ -2231,7 +2248,8 @@ def write_custom_events(args: argparse.Namespace, output_dir: Path, enabled_sett
                       content_filters=sorted(ticked) if filters_on else [], more_events=more_on,
                       every_event_can_happen=more_on and EVERY_EVENT_SETTING in enabled_settings,
                       family_event_packs=more_on and FAMILY_EVENT_PACKS_SETTING in enabled_settings,
-                      more_events_replace_percent=replace_percent if more_on else None)
+                      more_events_replace_percent=replace_percent if more_on else None,
+                      custom_events_natural=more_on and natural)
     for line in report:
         emit_progress(args, f"Custom Events: {line}")
     return report
@@ -5475,6 +5493,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
         content_filters_for(args, kept_content_filters)   # an unknown filter is refused before anything is written
         kept_replace_percent = read_more_events_replace_percent(output_dir)
         more_events_replace_percent_for(args, kept_replace_percent)   # refused before anything is written
+        kept_natural = read_custom_events_natural(output_dir)
         custom_kinds = vf2_custom_stuff.setting_kinds(enabled_settings)
         kept_names = vf2_custom_stuff.planned_files(output_dir, kinds=custom_kinds) if custom_kinds else {}
         kept_save_folder = read_save_folder_choice(output_dir)
@@ -5626,7 +5645,7 @@ def apply_manifest(args: argparse.Namespace) -> int:
                                     emit=lambda line: emit_progress(args, line))
             write_check_logs(args, output_dir, enabled_settings, process_log, kept_check_logs)
             write_custom_events(args, output_dir, enabled_settings, process_log, kept_content_filters,
-                                kept_replace_percent)
+                                kept_replace_percent, kept_natural)
             for rel_path, data in kept_names.items():           # the player's own names (Custom Stuff)
                 target = resolve_under_game_dir(output_dir, rel_path)
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -6130,6 +6149,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="More Events: the chance, 0 to 100 in steps of 5, that a natural Random Event is one of the added events "
              "instead (default 30; Owner's Defaults 50); used only while more_events is enabled. Picked events never "
              "change. When omitted, the folder's own choice is kept.",
+    )
+    apply_cmd.add_argument(
+        "--custom-events-natural",
+        choices=("on", "off"),
+        default=None,
+        help="Custom Events: whether your custom events also come by themselves, in More Events' draw (each as likely "
+             "as its Draw weight says); used only while more_events is enabled. When omitted, the folder's own choice "
+             "is kept (off at first).",
     )
     apply_cmd.add_argument(
         "--custom-events-dir",
