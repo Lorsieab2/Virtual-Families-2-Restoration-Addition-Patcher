@@ -295,12 +295,18 @@ static void __fastcall Keep(void *control, void *, char *buffer, int size) {
 // with ldwGameWindow::DrawString, each child centred with DrawStringCentered, in Segoe24Bold (19 pixels high). Those
 // three calls come here: the first word is drawn on one line and the rest of the name (a hyphenated or multi-word last
 // name stays together) on the line below, each with the same stock draw, so a parent's two lines start at the same x
-// and a child's are each centred where the name was. The two lines sit where the one line sat, half a line above and
-// below it: a child's second line then ends 81 pixels below its frame's top, above the next row's portrait oval (85),
-// and the first line covers the bottom of the child's own portrait; a parent's lines leave its 33-pixel plate by a
-// few pixels above and below, far from the spouse's frame. A name with no space is drawn as before. Every name is
-// drawn whole: a short form (a long name kept by Render Unicode with In-Game Fonts or Use Unicode Font) is its whole
-// name (B200Unicode_WholeName), and these draws are never fitted with "...".
+// and a child's are each centred where the name was. A parent's two lines sit around the one line, 15 pixels apart,
+// inside the 33-pixel plate. A name with no space is drawn as before. Every name is drawn whole: a short form (a long
+// name kept by Render Unicode with In-Game Fonts or Use Unicode Font) is its whole name (B200Unicode_WholeName), and
+// these draws are never fitted with "...".
+//
+// A child's plate holds one line (its inside is rows 53..70 of familytree_childframe.png, 74 rows), and the portrait,
+// drawn after the name, covered the first line's letters (the owner, 2026-12-28, on Virtual Families 1's tree, which is
+// the same: the children's names half hidden by their portraits). So under a child whose name takes two lines the plate
+// is drawn 7 pixels taller, down to row 79 (the next row's frame starts at 80), and the lines are at rows 49 and 62,
+// below the portrait's own last row (46). The taller plate is the same picture drawn in slices, each held to its rows
+// by the window's clip rectangle: the rows above its lower edge as they are, rows 66..68 (the plate's plain inside)
+// twice more, then its lower edge. A child who has died is shaded in the same slices.
 typedef void (__thiscall *TreeDrawFn)(void *window, const char *text, int x, int y, unsigned colour, void *font);
 typedef int (__thiscall *HeightFn)(void *font, const char *text);
 typedef const char *(__cdecl *WholeNameFn)(const char *stored);
@@ -316,37 +322,202 @@ static const char *TreeWhole(const char *text) {
     return text;
 }
 
-static void TreeName(unsigned draw, void *window, const char *text, int x, int y, unsigned colour, void *font) {
+// The name's last name (after its first run of spaces) and its first word's length, or 0 when it is one word.
+static const char *TreeLastName(const char *text, unsigned *first) {
+    unsigned n = 0;
+    while (text[n] && text[n] != ' ') ++n;
+    *first = n;
+    const char *rest = text + n;
+    while (*rest == ' ') ++rest;
+    return *rest ? rest : 0;
+}
+
+// raise: the first line's top above y, or -1 to put the two lines' middle at the one line's; tight: how many pixels
+// closer than the font's height the lines are.
+static void TreeName(unsigned draw, void *window, const char *text, int x, int y, unsigned colour, void *font,
+                     int raise, int tight) {
     TreeDrawFn stock = (TreeDrawFn)draw;
     if (!text || !window) { stock(window, text, x, y, colour, font); return; }
     text = TreeWhole(text);
     static char first[1300];
     unsigned n = 0;
-    while (text[n] && text[n] != ' ' && n < sizeof first - 1) { first[n] = text[n]; ++n; }
-    first[n] = 0;
-    const char *rest = text + n;
-    while (*rest == ' ') ++rest;
+    const char *rest = TreeLastName(text, &n);
     void *f = font ? font : *(void **)(*(unsigned char **)window + DN_WINDOW_FONT_FIELD);
-    int h = f ? ((HeightFn)SITE(FONT_GET_HEIGHT))(f, 0) : 0;
-    if (text[n] != ' ' || !*rest || h <= 0) { stock(window, text, x, y, colour, font); return; }
-    int top = y - h / 2;
+    int step = (f ? ((HeightFn)SITE(FONT_GET_HEIGHT))(f, 0) : 0) - tight;
+    if (!rest || step <= 0) { stock(window, text, x, y, colour, font); return; }
+    if (n > sizeof first - 1) n = sizeof first - 1;
+    for (unsigned i = 0; i < n; ++i) first[i] = text[i];
+    first[n] = 0;
+    int top = y - (raise < 0 ? step / 2 : raise);
     stock(window, first, x, top, colour, font);
-    stock(window, rest, x, top + h, colour, font);
+    stock(window, rest, x, top + step, colour, font);
     ++B200Details_Status.treeNames;
+}
+
+struct TreeRect { int left, top, right, bottom; };         // right and bottom are outside
+typedef void (__thiscall *TreeFrameFn)(void *images, int id, int x, int y, float scale, int alpha);
+typedef void (__thiscall *TreeShadeFn)(void *window, void *surface, int x, int y, unsigned colour, float a, float b,
+                                       int flag);
+typedef void (__thiscall *TreeClipFn)(void *window, TreeRect clip);
+
+// The taller plate's slices: the frame picture's rows from `top` up to `bottom`, drawn `down` pixels lower.
+struct TreeSlice { int top, bottom, down; };
+static const TreeSlice TreeSlices[] = { { 0, 69, 0 }, { 69, 72, 3 }, { 72, 75, 6 }, { 75, 81, 7 } };
+static const int kTreeSlices = sizeof TreeSlices / sizeof TreeSlices[0];
+static bool gTreeTall;          // the child being drawn has the taller plate
+static TreeRect gTreeView;      // the screen's own clip rectangle: the child's draws are held to it
+
+// Holds the drawing to one slice of the frame whose top is y; false when none of it is on the screen.
+static bool TreeClipSlice(void *window, const TreeSlice &s, int y) {
+    TreeRect r = gTreeView;
+    if (r.top < y + s.top) r.top = y + s.top;
+    if (r.bottom > y + s.bottom) r.bottom = y + s.bottom;
+    if (r.top >= r.bottom) return false;
+    ((TreeClipFn)SITE(SET_CLIP))(window, r);
+    return true;
+}
+
+static void __stdcall TreeChildFrame(const char *name, const TreeRect *view, void *images, int id, int x, int y,
+                                     float scale, int alpha) {
+    TreeFrameFn stock = (TreeFrameFn)SITE(DRAW_IMAGE);
+    unsigned n;
+    gTreeTall = name && TreeLastName(TreeWhole(name), &n) != 0;
+    void *window = gTreeTall ? ((WindowGetFn)SITE(WINDOW_GET))() : 0;
+    if (!window) { gTreeTall = false; stock(images, id, x, y, scale, alpha); return; }
+    gTreeView = *view;
+    for (int i = 0; i < kTreeSlices; ++i)
+        if (TreeClipSlice(window, TreeSlices[i], y)) stock(images, id, x, y + TreeSlices[i].down, scale, alpha);
+    ((TreeClipFn)SITE(SET_CLIP))(window, gTreeView);
+}
+
+// The child's frame (ecx: the images; 5 arguments): DrawFamily has the scene in esi (its clip rectangle at +0Ch), the
+// child's number in edi and the generation's record at [ebp+10h].
+__declspec(naked) static void TreeChildFrameHook() {
+    __asm {
+        imul eax, edi, DN_CHILD_SIZE
+        add eax, [ebp + 0x10]
+        add eax, DN_CHILD_NAME
+        pop edx                         // the return address: three more arguments go under it
+        push ecx
+        lea ecx, [esi + DN_SCENE_VIEW]
+        push ecx
+        push eax
+        push edx
+        jmp TreeChildFrame
+    }
+}
+
+static void __fastcall TreeChildShade(void *window, void *, void *surface, int x, int y, unsigned colour, float a,
+                                      float b, int flag) {
+    TreeShadeFn stock = (TreeShadeFn)SITE(DRAW_SHADE);
+    if (!gTreeTall) { stock(window, surface, x, y, colour, a, b, flag); return; }
+    for (int i = 0; i < kTreeSlices; ++i)
+        if (TreeClipSlice(window, TreeSlices[i], y))
+            stock(window, surface, x, y + TreeSlices[i].down, colour, a, b, flag);
+    ((TreeClipFn)SITE(SET_CLIP))(window, gTreeView);
 }
 
 static void __fastcall TreeParentName(void *window, void *, const char *text, int x, int y, unsigned colour,
                                       void *font) {
-    TreeName(SITE(DRAW_STRING), window, text, x, y, colour, font);
+    TreeName(SITE(DRAW_STRING), window, text, x, y, colour, font, -1, 4);
 }
 static void __fastcall TreeChildName(void *window, void *, const char *text, int x, int y, unsigned colour,
                                      void *font) {
-    TreeName(SITE(DRAW_STRING_CENTERED), window, text, x, y, colour, font);
+    TreeName(SITE(DRAW_STRING_CENTERED), window, text, x, y, colour, font, 4, 6);
+}
+
+// ================================================================ names in the household bar and the Bank window
+// The owner, 2026-12-28: with last names, the bar showed "Zodiac Gosling, 3" and "Approx. daily income from Paulory
+// Harding:" ran off the Bank window's left edge.
+//
+// The bar: the frame around the name is a picture drawn after the name, and its right edge hid the age. The name label
+// is now the last of the screen's controls to be drawn, so the whole name and age run over the frame (the owner,
+// 2026-12-07: "make sure the text runs over the button for the person's name age career etc"). Only a name that
+// would run into the word "Action" beside it loses its end to "...", never the age.
+//
+// The Bank window: a label too long for the window loses the end of the name to "...", never the ":". The game draws
+// text at one size only (a label's scale changes where it goes, not how big it is) and has no smaller font.
+static void *FontOf(void *font) {
+    if (font) return font;
+    void *window = ((WindowGetFn)SITE(WINDOW_GET))();
+    return window ? ((WindowFontFn)SITE(WINDOW_FONT))(window) : 0;
+}
+
+// The text, or a copy at most `room` pixels wide in which the end of what stands before the last `mark` is "...".
+static const char *FitBefore(void *font, const char *text, char mark, int room) {
+    static char whole[1400], out[1400];
+    unsigned n = Len(text, 1000), at = n;
+    for (unsigned i = 0; i < n; ++i) if (text[i] == mark) at = i;
+    if (!font || at == n) return text;
+    // The name in it may be a short form of a long name (TreeWhole): it starts at some word before the mark.
+    for (unsigned from = 0; from < at; ++from) {
+        if (from && text[from - 1] != ' ') continue;
+        static char name[1001];
+        for (unsigned i = from; i < at; ++i) name[i - from] = text[i];
+        name[at - from] = 0;
+        const char *full = TreeWhole(name);
+        if (full == name || Equal(full, name)) continue;
+        unsigned m = 0, tail = n - at;
+        for (; m < from; ++m) whole[m] = text[m];
+        for (unsigned i = 0; full[i] && m + tail + 1 < sizeof whole; ++i) whole[m++] = full[i];
+        for (unsigned i = 0; i <= tail; ++i) whole[m + i] = i < tail ? text[at + i] : 0;
+        text = whole; at = m; n = m + tail;
+        break;
+    }
+    if (Width(font, 1.0f, text) <= room) return text;
+    for (unsigned keep = at; --keep > 0 && at;) {
+        if (((unsigned char)text[keep] & 0xC0) == 0x80 || text[keep - 1] == ' ') continue;   // inside a letter; a space
+        unsigned m = 0;
+        for (; m < keep; ++m) out[m] = text[m];
+        for (unsigned i = 0; i < 3 && m + 1 < sizeof out; ++i) out[m++] = '.';
+        for (unsigned i = at; i < n && m + 1 < sizeof out; ++i) out[m++] = text[i];
+        out[m] = 0;
+        if (Width(font, 1.0f, out) <= room) return out;
+    }
+    return text;
+}
+
+// Moves the control to the end of the scene's list (the nodes stay, the controls in them move up by one).
+static void DrawLast(unsigned char *scene, void *control) {
+    unsigned char *impl = scene ? *(unsigned char **)(scene + DN_SCENE_IMPL) : 0;
+    unsigned char *node = impl ? *(unsigned char **)(impl + DN_SCENE_CONTROL_LIST) : 0;
+    while (node && *(void **)node != control) node = *(unsigned char **)(node + DN_NODE_NEXT);
+    if (!node) return;
+    for (unsigned char *next; (next = *(unsigned char **)(node + DN_NODE_NEXT)) != 0; node = next)
+        *(void **)node = *(void **)next;
+    *(void **)node = control;
+}
+
+// The household bar's label: "name, age".
+static void __fastcall StatusName(void *control, void *, unsigned char *scene, const char *text) {
+    unsigned char *impl = ImplOf(control);
+    if (impl) DrawLast(scene, control);
+    if (impl && text) text = FitBefore(FontOf(*(void **)(impl + DN_TEXT_FONT)), text, ',', (int)DN_STATUS_NAME_ROOM);
+    ((SetTextFn)SITE(SET_TEXT))(control, text);
+}
+
+// The call (ecx: the label; the text) has the screen in ebx: it goes under the text as one more argument.
+__declspec(naked) static void StatusNameHook() {
+    __asm {
+        pop edx
+        push ebx
+        push edx
+        jmp StatusName
+    }
+}
+
+// The Bank window's labels: right-aligned, so one too long ran out at the left.
+typedef void *(__thiscall *MakeTextFn)(void *control, void *scene, int x, int y, const char *text, int justify,
+                                       void *font, float scale);
+static void *__fastcall BankLabel(void *control, void *, void *scene, int x, int y, const char *text, int justify,
+                                  void *font, float scale) {
+    if (text) text = FitBefore(FontOf(font), text, ':', (int)DN_BANK_LABEL_ROOM);
+    return ((MakeTextFn)SITE(MAKE_TEXT))(control, scene, x, y, text, justify, font, scale);
 }
 
 // ================================================================ plan and apply
 struct HookWrite { unsigned va; unsigned char bytes[5]; unsigned char original[5]; };
-static const unsigned kMaxWrites = 8;
+static const unsigned kMaxWrites = 16;
 struct Plan { HookWrite writes[kMaxWrites]; unsigned count; };
 
 static bool PlanHooks(Plan &plan) {
@@ -355,7 +526,9 @@ static bool PlanHooks(Plan &plan) {
         const DnCallHook &hook = DN_CALL_HOOKS[h];
         unsigned site = Sites[hook.site];
         void *handler = hook.kind == 'f' ? (void *)&Fill : hook.kind == 'k' ? (void *)&Keep :
-                        hook.kind == 'p' ? (void *)&TreeParentName : hook.kind == 'c' ? (void *)&TreeChildName : 0;
+                        hook.kind == 'p' ? (void *)&TreeParentName : hook.kind == 'c' ? (void *)&TreeChildName :
+                        hook.kind == 'o' ? (void *)&TreeChildFrameHook : hook.kind == 'h' ? (void *)&TreeChildShade :
+                        hook.kind == 's' ? (void *)&StatusNameHook : hook.kind == 'r' ? (void *)&BankLabel : 0;
         if (!handler || plan.count >= kMaxWrites || CallTarget(site) != Sites[hook.function]) return false;
         HookWrite &w = plan.writes[plan.count++];
         w.va = site;

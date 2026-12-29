@@ -52,6 +52,7 @@ STATUS_MAGIC = 0x4E443242               # 'B2DN'
 
 # Layout constants (each an operand of the pinned code; the prover's cross-checks).
 SCENE_NAME_BOX = 0x130                  # theVillagerScene: the name box (an ldwTextControl *)
+VILLAGER_AGE = H.VILLAGER_AGE           # CVillager: the age, 20 to the year
 VILLAGER_NAME = H.VILLAGER_NAME         # CVillager: the name, char[25]
 NAME_KEEP = 0x13                        # GetText(local, 13h): 18 bytes and the nul
 TEXT_LEFT = 0x08                        # ldwTextControlImpl: bounds left .. right
@@ -73,6 +74,18 @@ CONTROL_IMPL = 0x10                    # ldwTextControl -> its ldwTextControlImp
 # picture, the box centred on x = 165): the box is made this wide, centred where the game put it.
 DETAILS_BOX_WIDTH = 228
 TYPED_BYTES = 0x12                      # what the copy back keeps, so typing stops there
+# The household bar's name label and the Bank window's rows (the owner, 2026-12-28: "Zodiac Gosling, 35" lost its last
+# digit under the bar's frame, and "Approx. daily income from Paulory Harding:" ran off the window's left edge).
+SCENE_STATUS_NAME = 0xEC                # the main scene: the bar's "name, age" label (an ldwTextControl *)
+STATUS_NAME_ROOM = 186                  # from the label's left (x 56) to just before the word "Action" (x 247)
+SCENE_IMPL = 0x04                       # ldwScene: its implementation; the scene's controls are a list there,
+SCENE_CONTROL_LIST = 0x18               # drawn from the first node to the last
+NODE_NEXT = 0x04                        # a node: the control, then the next node
+BANK_LABEL_ROOM = 345                   # from the window's inside left edge to where the right-aligned labels end
+# The Family Tree's child frame (familytree_childframe.png, id 269h, 74 rows): the scene's clip rectangle.
+SCENE_VIEW = 0x0C
+CHILD_NAME = 0x1B8                      # the generation's record: child 0's name; the next child 0D8h on
+CHILD_SIZE = 0xD8
 DRAW_STEAL = 7                          # push ebp; mov ebp,esp; sub esp,38h; push esi (the Unicode DLL's steal too)
 
 # CFamilyTreeScene::DrawFamily in two runs, as vf2skin_b200.dll pins it (Revive's B210 cave sits at +28Eh .. +295h).
@@ -159,6 +172,26 @@ PINS = [
     Pin("df_child", 0x4595E5, HEX_df_child, SEARCH,
         "DrawFamily from +295h: the children's loop; each child's name, DrawStringCentered(record + 1B8h + k * 0D8h, "
         "slot x + 20h, y + 5, white, font 1) (+0ACh)."),
+    Pin("df_child_shade", 0x4596F1, (
+        "0F10460C8B4DFC83EC108BC40F1100E89B3002008B4DF88D43F26A0083EC08C7450880808080C74424040000803FC704249A9999"
+        "3EFF7508FF75D8506869020000E8191904008B4DFC50E810240200"
+    ), SEARCH, "DrawFamily from +3A1h: a child who has died: the clip rectangle set again (+0Fh), then the frame's "
+               "picture (+41h) drawn over it in half-clear gray (+4Ah)."),
+    Pin("status_name", 0x4A33A8, (
+        "B867666666F7AF546A0000C1FA038BC2C1E81F03C250568D85F0FDFFFF68E405500050E8D0ECF5FF8B8BEC0000008D85F0FDFFFF"
+        "83C41050E81BCFFDFF"
+    ), SEARCH, "the main scene's household bar: sprintf(local, \"%s, %d\", name, age / 20) (+23h), then "
+               "ldwTextControl::SetText(local) (+38h) on the label [ebx+0ECh]."),
+    Pin("draw_controls", 0x47ED30, (
+        "568B71048B761885F674130F1F4400008B0E8B01FF50188B760485F675F25EC3"
+    ), SEARCH, "ldwScene::DrawControls: every control of the scene's list, first to last, so a later one is drawn over "
+               "an earlier one."),
+    Pin("bank_row", 0x4077B0, (
+        "558BEC6AFF682E104F0064A1000000005083EC34A100C6590033C58945F05657508D45F464A3000000008BF18B45106A148945C4"
+        "E857700C0083C4048945C08B7D08C745FC0000000085C0741E51C704240000803F8BC8FF76506A02FF75C4FF750C5756E8F77F07"
+        "00"
+    ), SEARCH, "the Bank window's row(x, y, label, amount, whole): the label is an ldwTextControl(window, x, y, "
+               "label, 2 (right-aligned), font [esi+50h], 1.0) (+64h)."),
     Pin("font_get_height", 0x474A50, (
         "558BEC568B710485F674418B068BCE8B00FFD084C074358B55088B76048BCE85D27422538A1A84DB741A660F1F44000080FB0A8D52"
         "018A1A8D040E0F45C18BC884DB75EC5B8BC15E5DC20400"
@@ -174,25 +207,36 @@ CALL_HOOKS = {
     "CALL_TREE_PARENT1": ("df_parents", 0xE6, "DRAW_STRING"),
     "CALL_TREE_PARENT2": ("df_parents", 0x1ED, "DRAW_STRING"),
     "CALL_TREE_CHILD": ("df_child", 0xAC, "DRAW_STRING_CENTERED"),
+    "CALL_TREE_OUTLINE": ("df_child", 0x7F, "DRAW_IMAGE"),
+    "CALL_TREE_SHADE": ("df_child_shade", 0x4A, "DRAW_SHADE"),
+    "CALL_STATUS_NAME": ("status_name", 0x38, "SET_TEXT"),
+    "CALL_BANK_ROW": ("bank_row", 0x64, "MAKE_TEXT"),
 }
 CALL_KINDS = {"CALL_FILL_OPEN": "fill", "CALL_FILL_PICK": "fill", "CALL_KEEP_DONE": "keep", "CALL_KEEP_PICK": "keep",
-              "CALL_TREE_PARENT1": "parent", "CALL_TREE_PARENT2": "parent", "CALL_TREE_CHILD": "child"}
+              "CALL_TREE_PARENT1": "parent", "CALL_TREE_PARENT2": "parent", "CALL_TREE_CHILD": "child",
+              "CALL_TREE_OUTLINE": "outline", "CALL_TREE_SHADE": "hshade", "CALL_STATUS_NAME": "status",
+              "CALL_BANK_ROW": "row"}
 # Functions found where the pinned code calls them: name -> ((pin, offset of the E8 byte), ...); every call agrees.
 CALL_TARGETS = {
-    "SET_TEXT": (("vs_activate", 0x3E), ("vs_update_selection", 0xCF)),
+    "SET_TEXT": (("vs_activate", 0x3E), ("vs_update_selection", 0xCF), ("status_name", 0x38)),
     "GET_TEXT": (("vs_done_keep", 0x1F), ("vs_update_selection", 0x48)),
     "WINDOW_GET": (("box_draw", 0x14),),
     "WINDOW_FONT": (("box_draw", 0x6C),),
     "FONT_GET_WIDTH": (("box_draw", 0xFB),),
     "DRAW_STRING": (("df_parents", 0xE6), ("df_parents", 0x1ED)),
     "DRAW_STRING_CENTERED": (("df_child", 0xAC),),
+    "SET_CLIP": (("df_child", 0x5A), ("df_child", 0x11B), ("df_child_shade", 0x0F)),
+    "DRAW_IMAGE": (("df_child", 0x7F),),
+    "DRAW_SHADE": (("df_child_shade", 0x4A),),
+    "MAKE_TEXT": (("bank_row", 0x64),),
 }
 FUNCTIONS = {"BOX_DRAW": "box_draw", "FONT_GET_HEIGHT": "font_get_height"}
 # Their addresses in the core variant (the prover checks the derivations give these).
 CORE_VALUES = {
     "SET_TEXT": 0x480300, "GET_TEXT": 0x47FD90, "WINDOW_GET": 0x47C460, "WINDOW_FONT": 0x47C4A0,
     "FONT_GET_WIDTH": 0x474D50, "BOX_DRAW": 0x47FAC0, "DRAW_STRING": 0x47B1A0, "DRAW_STRING_CENTERED": 0x47B370,
-    "FONT_GET_HEIGHT": 0x474A50,
+    "FONT_GET_HEIGHT": 0x474A50, "SET_CLIP": 0x47C7A0, "DRAW_IMAGE": 0x49ACF0, "DRAW_SHADE": 0x47BB50,
+    "MAKE_TEXT": 0x47F810,
 }
 
 ADDRESS_CONSTANTS = tuple(FUNCTIONS) + tuple(CALL_TARGETS) + tuple(CALL_HOOKS)

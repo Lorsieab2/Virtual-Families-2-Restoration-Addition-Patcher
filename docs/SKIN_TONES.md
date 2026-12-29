@@ -288,6 +288,16 @@ game holds far less at once. With the 96 MB cap on kept rows and 7.8 MB of decod
 1.0 GB. The rows are separate surfaces of 0.2 to 1 MB each (no large contiguous block), and an allocation that fails
 only means that one draw is the game's own.
 
+With HD Graphics on, the room is much tighter (measured 2026-12-28, 4x, a new family in Decorate mode): about 450 MB
+free in all, its largest piece 45 MB. The HD renderer therefore copies the game's own big sheets (2912 x 4550, 50 MB)
+to the graphics card in bands (`hd_upload_bands`); written whole through a dynamic texture they did not fit, nothing
+was drawn, and people were only a head.
+
+**B213 to B219 had no skin tones at all.** B213's "one pregnancy per house" made the wrapper around Impregnate start
+with `mov edx, ecx`; the DLL's check that the wrapper still reaches the game's function did not know that instruction,
+so it said "the hooks could not be planned" and installed nothing. It reads it now, and
+`test_the_dll_installs_in_every_later_executable` runs the DLL's own check on every executable of a release.
+
 ## The masks
 
 `patcher_assets/skin_masks`: 1-bit pictures (white = skin), no game pixel. The 14 sheets are the workbench's finished

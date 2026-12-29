@@ -80,6 +80,10 @@
 #include "hd_ps_tint.h"
 #include "hd_ps_sdl.h"
 #include "hd_ps_derive.h"   /* Virtual Families' own: hd_vf2_shaders.hlsl */
+#include "hd_ps_soft_tex.h"
+#include "hd_ps_soft_sdl.h"
+#include "hd_ps_soft_ex.h"
+#include "hd_ps_soft_tint.h"
 #include "hd_ps_ex.h"
 
 /* Virtual Families 2 has no debug or test build of the renderer: none of VV's debug code is compiled. */
@@ -170,6 +174,7 @@ static D3DPRESENT_PARAMETERS hd_pp;
 static IDirect3DVertexShader9 *hd_vs;
 static IDirect3DPixelShader9 *hd_ps_tex, *hd_ps_color, *hd_ps_box, *hd_ps_tint, *hd_ps_sdl, *hd_ps_ex;
 static IDirect3DPixelShader9 *hd_ps_derive;   /* Virtual Families' own (a toned row's HD art) */
+static IDirect3DPixelShader9 *hd_ps_soft_tex, *hd_ps_soft_sdl, *hd_ps_soft_ex, *hd_ps_soft_tint;   /* 1x pictures enlarged */
 /* The filter on the HD picture: the picture kit's own fit shaders (sharp_picture.hlsl), on this device. */
 static IDirect3DVertexShader9 *hd_fit_vs;
 static IDirect3DPixelShader9 *hd_fit_rows, *hd_fit_columns, *hd_fit_sharp;
@@ -297,6 +302,10 @@ static void hd_stop(const char *why) {
     SP_RELEASE(hd_ps_ex);
     SP_RELEASE(hd_ps_sdl);
     SP_RELEASE(hd_ps_derive);
+    SP_RELEASE(hd_ps_soft_tint);
+    SP_RELEASE(hd_ps_soft_ex);
+    SP_RELEASE(hd_ps_soft_sdl);
+    SP_RELEASE(hd_ps_soft_tex);
     SP_RELEASE(hd_ps_tint);
     SP_RELEASE(hd_spans_tex);
     SP_RELEASE(hd_ps_box);
@@ -346,6 +355,10 @@ static int hd_make_device(int cw, int ch) {
         hd_ps_derive = NULL;
     }
     return SUCCEEDED(IDirect3DDevice9_CreateVertexShader(dev, (const DWORD *)g_hd_vs_draw, &hd_vs)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_soft_tex, &hd_ps_soft_tex)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_soft_sdl, &hd_ps_soft_sdl)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_soft_ex, &hd_ps_soft_ex)) &&
+           SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_soft_tint, &hd_ps_soft_tint)) &&
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_tex, &hd_ps_tex)) &&
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_color, &hd_ps_color)) &&
            SUCCEEDED(IDirect3DDevice9_CreatePixelShader(dev, (const DWORD *)g_hd_ps_box, &hd_ps_box)) &&
@@ -473,6 +486,56 @@ static int hd_art_upload_timed(hd_surf *s) {
 #endif
 }
 
+/* One of the game's own big pictures (the sheets of bodies: 2912 x 4550, 50 MB) as a texture, copied to the graphics
+   card in bands.  hd_upload_pixels writes through a dynamic texture, which needs the whole picture's size in one piece
+   of the game's 2 GB of addresses; with none that long its Lock fails, and the picture was not drawn at all: people were
+   only a head (the owner, 2026-12-28).  This needs no piece longer than a band, and when the card is full the pictures
+   not drawn this frame make room (hd_art_create).  NULL: not made. */
+#define HD_BIG_PICTURE_BYTES (4u << 20)
+static IDirect3DTexture9 *hd_upload_bands(const void *surface) {
+    const unsigned int *format = HD_S_FORMAT(surface);
+    const unsigned char *pixels = (const unsigned char *)HD_S_PIXELS(surface);
+    int w = HD_S_W(surface), h = HD_S_H(surface), pitch = HD_S_PITCH(surface), y, n, band;
+    IDirect3DTexture9 *t;
+    D3DFORMAT made;
+    if (format == NULL || pixels == NULL || w <= 0 || h <= 0 || (unsigned int)w > hd_max_tex ||
+        (unsigned int)h > hd_max_tex) {
+        return NULL;
+    }
+    if (*format == HD_PIXELFORMAT_ARGB8888) made = D3DFMT_A8R8G8B8;
+    else if (*format == HD_PIXELFORMAT_RGB888) made = D3DFMT_X8R8G8B8;
+    else return NULL;
+    if ((t = hd_art_create(w, h, made)) == NULL) return NULL;
+    band = (int)(HD_UPLOAD_BAND_BYTES / ((unsigned int)w * 4));
+    if (band < 1) band = 1;
+    for (y = 0; y < h; y += n) {
+        n = h - y < band ? h - y : band;
+        if (!hd_art_fill(t, w, made, pixels, pitch, y, n)) {
+            IDirect3DTexture9_Release(t);
+            return NULL;
+        }
+    }
+    ++hd_uploads;
+    HD_COUNT(uploads);
+    return t;
+}
+
+/* A picture's own pixels as a texture: a big STATIC one in bands, any other (or a big one in another pixel format) at
+   once; when that fails, the other way.  A picture that cannot be made is said in the log (20 times at most). */
+static IDirect3DTexture9 *hd_upload_picture(const hd_surf *s) {
+    int big = s->kind == HD_KIND_STATIC && (unsigned long long)s->w * (unsigned long long)s->h * 4 > HD_BIG_PICTURE_BYTES;
+    IDirect3DTexture9 *t = big ? hd_upload_bands(s->surface) : hd_upload_pixels(s->surface);
+    if (t == NULL) t = big ? hd_upload_pixels(s->surface) : hd_upload_bands(s->surface);
+    if (t == NULL) {
+        static int logged;
+        if (logged < 20) {
+            ++logged;
+            hd_log("No memory to draw a %d x %d picture (%s); it is tried again at its next draw.", s->w, s->h, s->name);
+        }
+    }
+    return t;
+}
+
 /* The record's texture for drawing FROM it this frame (made at its first draw; a TEMP's pixels again each frame it is
    drawn).  0: nothing to draw from. */
 static int hd_extra_ready(hd_surf *s);
@@ -493,7 +556,7 @@ static int hd_source_ready(hd_surf *s) {
         return 1;
     }
     if (s->tex == NULL) {
-        IDirect3DTexture9 *t = hd_upload_pixels(s->surface);
+        IDirect3DTexture9 *t = hd_upload_picture(s);
         if (t == NULL) return 0;
         s->tex = t;
         s->tex_w = s->w;
@@ -1388,6 +1451,23 @@ static void hd_draw_cmd(const hd_cmd *c) {
                 hd_art_draw(c, s, k, ps);
                 break;
             }
+            if (filter == D3DTEXF_LINEAR) {   /* enlarged: hd_vf2_shaders.hlsl's own filter (no lines, no outlines) */
+                float box[4], dk[4] = {0, 0, 0, 0};
+                box[0] = (float)t.tx;
+                box[1] = (float)t.ty;
+                box[2] = (float)t.tw;
+                box[3] = (float)t.th;
+                dk[0] = (float)s->tex_w;
+                dk[1] = (float)s->tex_h;
+                ps = ps == hd_ps_tint ? hd_ps_soft_tint
+                     : ps == hd_ps_sdl ? hd_ps_soft_sdl
+                     : ps == hd_ps_ex  ? hd_ps_soft_ex
+                                       : hd_ps_soft_tex;
+                hd_set_source(ps, (IDirect3DTexture9 *)s->tex, s->tex_w, s->tex_h, D3DTEXF_POINT);
+                hd_quad((float)(c->dst.x * k), (float)(c->dst.y * k), (float)((c->dst.x + c->dst.w) * k),
+                        (float)((c->dst.y + c->dst.h) * k), t.u0, t.v0, t.u1, t.v1, c->mod, c->tint, box, dk);
+                break;
+            }
             hd_set_source(ps, (IDirect3DTexture9 *)s->tex, s->tex_w, s->tex_h, filter);
         }
         hd_quad((float)(c->dst.x * k), (float)(c->dst.y * k), (float)((c->dst.x + c->dst.w) * k),
@@ -1567,8 +1647,10 @@ static IDirect3DTexture9 *hd_derive_row(hd_surf *row, const hd_extra *x) {
     }
     /* the sheet's HD art: its load started or moved on (in the background, VV's loader); until it is there, and for
        good when it has none, the row's own pixels (hd_extra_ready asks again each draw) */
-    if (!HD_ART_LOADED(sheet) && !hd_source_ready(sheet)) return NULL;
-    if (!HD_ART_LOADED(sheet) || sheet->tex_k != k) return NULL;
+    /* released for the memory budget, a sheet keeps its scale (tex_k): only its texture says it is loaded.  Without
+       this the row was made from no picture at all, and kept: a black box, or nobody, where the person is */
+    if ((sheet->tex == NULL || !HD_ART_LOADED(sheet)) && !hd_source_ready(sheet)) return NULL;
+    if (sheet->tex == NULL || !HD_ART_LOADED(sheet) || sheet->tex_k != k) return NULL;   /* not loaded yet, or none */
     if ((unsigned int)(row->w * k) > hd_max_tex || (unsigned int)(row->h * k) > hd_max_tex) return NULL;
     base = hd_upload_rows(sheet->surface, x->row * x->cell_h, x->cell_h);
     tone = hd_upload_pixels(row->surface);

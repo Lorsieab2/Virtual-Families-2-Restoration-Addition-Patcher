@@ -509,6 +509,45 @@ def world(built, delta=0, **kw):
                        delta=delta, **kw)
 
 
+def _later_exes() -> list[str]:
+    pattern = os.environ.get("VF2_B200_MATRIX_GLOB")
+    exes = [e for e in sorted(glob.glob(pattern)) if "B209" not in Path(e).name] if pattern else []
+    if not exes:
+        pytest.skip("VF2_B200_MATRIX_GLOB names no executable after B209")
+    return exes
+
+
+def test_the_dll_installs_in_every_later_executable(built):
+    """The DLL itself, in the REAL executables of the release being made. B213 put "one pregnancy per house" in front
+    of the Impregnate call; the wrapper's first instruction (mov edx, ecx) was one the DLL's own check did not take,
+    while the prover did: "the hooks could not be planned", and Skin Tones did nothing in B213..B219."""
+    import b200_skin_world as W
+    for exe in _later_exes():
+        W.SkinWorld(exe, built / "vf2skin_b200_test.dll", images(), core_exe().parent / "Images", core=core_exe())
+
+
+@pytest.mark.parametrize("head,taken", [
+    ("", True),                                                              # B209..B212's wrapper
+    ("8BD1 E800000000 84C0 7524", True),                                     # B213's: mov edx, ecx; a call; test; jne
+    ("8BD1 E800000000 84C0 7524 FF742414 8BCA", True),                       # and mov ecx, edx between the pushes
+    ("8B5108", False), ("C21400", False), ("CC", False),                     # a load, a ret, an int3: not a wrapper
+])
+def test_the_prover_walks_a_wrapper_as_the_dll_does(head, taken):
+    import gen_b200_skin_sites as G
+    at, function = 0x4C2400, 0x4C8CD0
+    code = bytes.fromhex(head) + bytes.fromhex("FF742414") * 5
+    code += b"\xE8" + struct.pack("<i", function - (at + len(code) + 5)) + bytes.fromhex("84C07403B001C21400")
+
+    class Exe:
+        @staticmethod
+        def read(va, n):
+            return code.ljust(0x80, b"\xCC")[va - at:va - at + n]
+    assert G.reaches(Exe, at, function) is taken
+    source = (SRC / "b200skin.cpp").read_text(encoding="utf-8")
+    walk = source[source.index("static bool Reaches("):]
+    assert "op == 0x8B && p[k + 1] >= 0xC0" in walk[:walk.index("\n}")], "the DLL's walk takes mov reg, reg too"
+
+
 def family(w, *, tones=None):
     """Adam (slot 0) and Eve (slot 1), married, generation 1; loaded (a family played for the first time: everybody
     gets a random tone), then the tones `tones` {slot: tone} given through Revive's export."""

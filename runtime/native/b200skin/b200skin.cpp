@@ -267,7 +267,7 @@ static bool CallTarget(unsigned at, unsigned *target) {
 // A call to `target` reaches `function`: it is the function, or a thunk or small wrapper that calls or jumps to it
 // within its first 40h bytes (gen_b200_skin_sites.reaches; the B209 jmp thunk, Cheat Upgrades' pregnancy wrapper).
 // The wrapper's bytes are walked as the prover walks them: a `call` / `jmp rel32` is E8 / E9, the scan stops at a
-// ret or int3 byte that starts an instruction it recognises (push [esp+n], call, jmp, ret, test, je, and, int3).
+// ret or int3 byte that starts an instruction it recognises (push [esp+n], call, jmp, ret, test, je, mov reg, reg, and, int3).
 static bool Reaches(unsigned target, unsigned function) {
     if (target == function) return true;
     if (!Inside(target, 0x40)) return false;
@@ -281,6 +281,8 @@ static bool Reaches(unsigned target, unsigned function) {
             k += 4;                                            // push dword ptr [esp + n]
         } else if (op == 0x84 && p[k + 1] == 0xC0) {
             k += 2;                                            // test al, al
+        } else if (op == 0x8B && p[k + 1] >= 0xC0) {
+            k += 2;                                            // mov reg, reg (one pregnancy per house, since B213)
         } else if (op == 0x74 || op == 0x75) {
             k += 2;                                            // je / jne short
         } else if (op == 0x81 && p[k + 1] == 0x25) {

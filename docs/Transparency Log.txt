@@ -870,6 +870,11 @@ Sharp Full Screen Picture (AI 4K Filter) (companion DLL, after B210; not live te
   Patcher Files\HD Art\2x and \4x, then the HD Art folder when it is empty;
   changing the scale removes the other scale's folder. HD Art is not in the
   run's backup: every run makes it again.
+- The picture is drawn on the graphics card in this session only; HD Graphics
+  writes no game file. A big sheet of the game's own (the family's bodies) is
+  copied to the card in bands of at most 2 MB, so it needs no single large
+  piece of the game's 2 GB of memory. A picture there is no memory for is
+  named in HD Graphics Log.txt and tried again at its next draw.
 - find_python.bat in "Virtual Families 2 Fun Patcher Files" finds Python for
   the two .bat files at the top. Only after you answer Y, it runs winget
   install for Python 3.13 (from Windows' own package source) or pip install
