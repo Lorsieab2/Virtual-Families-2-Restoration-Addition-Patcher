@@ -2328,6 +2328,9 @@ def scenario_add_children_writes_vf1s_arrived_record(w: HistoryWorld):
     founded(w)
     arrived = w.e.dll_export("B200History_Arrived")
     e = w.e
+    assert not w.status()["installed"]
+    e.call(arrived, (0, 1, 0, 1))                                  # the hooks are not in (the world writes them itself)
+    e.w32(e.dll_export("B200History_Status") + 4 * 4, 1)
 
     def child(slot, name, sex, age, place):
         w.set_villager(slot, name, sex, age=age)
