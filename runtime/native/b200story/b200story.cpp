@@ -22,7 +22,10 @@
 //     it. Nothing the game does with them divides by them (every reader compares, subtracts from a constant or
 //     multiplies; the audit is in docs/discoveries.md).
 //
-// The executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
+// Two features came after the published executables and are done by this DLL alone (story_game.inc): Marriage Candidates
+// (the store row Enable Same-Sex Marriage with three choices) and Add children.
+//
+// For the rest the executable holds every game call. This DLL has NO game address: the executable's Time Controls wrapper loads it
 // in every executable with Cheat Upgrades built (the Cheat Upgrades setting picks that executable) and hands it a
 // VF2StoryHost. The store's Special Upgrades row "Story / Cheat Upgrades" (free; listed only while this DLL runs) calls
 // B200Story_Show.
@@ -83,6 +86,15 @@ static const wchar_t *TrTextW(const wchar_t *english) {
     return shown ? shown : english;
 }
 #define TRW(text) TrTextW(text)
+// The game draws the store row's own words: TRA marks a narrow text and its room (b200ball.cpp has the same).
+typedef const char *(__cdecl *TrTextAFn)(const char *, int);
+static const char *TrTextA(const char *english, int room) {
+    HMODULE module = GetModuleHandleW(L"vf2tr_b200.dll");
+    TrTextAFn fn = module ? (TrTextAFn)GetProcAddress(module, "B200Tr_TextA") : 0;
+    const char *shown = fn ? fn(english, room) : english;
+    return shown ? shown : english;
+}
+#define TRA(text, room) TrTextA(text, room)
 
 // "%s" takes the next of `args`, "%%" is a percent sign; the result is cut to cap - 1 characters (Time Controls'
 // FormatW, for any number of places: no C runtime formatting of a translated text).
@@ -223,6 +235,8 @@ static const struct { int id; int row; const char *item; } kStoryLinks[] = {
 // owner's rule, everything is logged; the VV-to-VF porting audit, 2026-12-10).
 typedef void (__cdecl *HistoryPurchaseFn)(int what, const char *item, const char *event, int eventKind,
                                           const char *detail, int price, int givenBack, const char *how);
+
+#include "story_game.inc"        // Marriage Candidates (and the game's own calls)
 
 // ---------------------------------------------------------------- the values and their ranges
 enum { SF_AGE, SF_HEALTH, SF_HAPPY, SF_ENERGY, SF_FED, SF_COUNT };
@@ -603,6 +617,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Story_Startup(const VF2StoryHos
     if (host->version >= 2 && (!host->owned || !host->setOwned)) return 0;
     gHost = host;
     LoadLooksCompanions();
+    StartStoryGame();
     return 1;
 }
 
