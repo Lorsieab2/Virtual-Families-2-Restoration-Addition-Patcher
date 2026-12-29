@@ -3024,6 +3024,7 @@ class VF2PatcherGUI(ToolsTabMixin):
         box.bind("<FocusOut>", commit)
 
         def close() -> None:
+            commit()                        # a number typed and not yet taken
             self.more_events_window = None
             dialog.destroy()
 
