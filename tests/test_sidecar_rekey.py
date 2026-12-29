@@ -119,6 +119,19 @@ def layers_sidecar(save: bytes) -> bytes:
     return bytes(out)
 
 
+def doublers_sidecar(save: bytes, bits: int = 3) -> bytes:
+    """A Money and Food Doublers file (b200upgrades.cpp WriteDoublers) describing ``save``: 48 bytes, the bits."""
+    out = bytearray(cs.DOUBLERS_SIZE)
+    out[:8] = cs.DOUBLERS_MAGIC
+    struct.pack_into("<I", out, 8, 1)
+    out[12:20] = b"VF2B200\0"
+    struct.pack_into("<I", out, 20, len(out))
+    struct.pack_into("<QI", out, 24, cs.fnv1a64(save), len(save))
+    struct.pack_into("<I", out, 36, bits)
+    struct.pack_into("<Q", out, len(out) - 8, cs.fnv1a64(bytes(out[:-8])))
+    return bytes(out)
+
+
 def unix_after(data: bytes, seconds: int) -> int:
     start = gs._start_time(data)
     return start + gs.read_state(data).saved_at + seconds
@@ -173,6 +186,7 @@ class Base(unittest.TestCase):
             self.sidecar("Skin Tones", number).write_bytes(skin_sidecar(save))
             self.sidecar("Item Slots", number).write_bytes(slots_sidecar(save))
             self.sidecar("Furniture Layers", number).write_bytes(layers_sidecar(save))
+            self.sidecar("Doublers", number).write_bytes(doublers_sidecar(save))
 
     def write(self, number: int, data: bytes) -> Path:
         path = self.folder / r.save_file_name(number)
@@ -218,7 +232,7 @@ class RenameTests(Base):
         result = rf.rename_family(self.folder, 1, "Newname", processes=NoGame(), now=WHEN)
         after = self.snapshot()
         self.assertEqual(sorted(p.name for p in result.rematched),
-                         ["Virtual Families 21.ldw.dat"] * 6 + ["Virtual Families 221.ldw.dat"] * 6)
+                         ["Virtual Families 21.ldw.dat"] * 7 + ["Virtual Families 221.ldw.dat"] * 7)
         for kind in cs.SIDECAR_FOLDERS:
             for number in (1, 21):
                 self.assertTrue(self.matches(kind, number), (kind, number))
@@ -243,7 +257,8 @@ class RenameTests(Base):
                                                                  ("Revive", 21), ("Skin Tones", 1),
                                                                  ("Skin Tones", 21), ("Item Slots", 1),
                                                                  ("Item Slots", 21), ("Furniture Layers", 1),
-                                                                 ("Furniture Layers", 21))))
+                                                                 ("Furniture Layers", 21), ("Doublers", 1),
+                                                                 ("Doublers", 21))))
 
     def test_a_failed_rename_puts_every_file_back(self):
         before = self.snapshot()
@@ -274,9 +289,9 @@ class SpeedTests(Base):
         self.sidecar("Outfits", 2).write_bytes(foreign)
         result = gs.set_speed(self.folder, 2, gs.PAUSED, NoGame(), WHEN)
         self.assertEqual(self.sidecar("Outfits", 2).read_bytes(), foreign)
-        self.assertEqual([p.name for p in result.rematched], ["Virtual Families 22.ldw.dat"] * 5)
+        self.assertEqual([p.name for p in result.rematched], ["Virtual Families 22.ldw.dat"] * 6)
         self.assertEqual([p.parent.name for p in result.rematched], ["Children", "Revive", "Skin Tones", "Item Slots",
-                                                                "Furniture Layers"])
+                                                                "Furniture Layers", "Doublers"])
 
     def test_a_failed_speed_change_puts_the_save_and_sidecars_back(self):
         before = self.snapshot()
@@ -310,7 +325,7 @@ class BackupTests(Base):
         result = sb.back_up_save_folder(self.folder, NoGame(), WHEN)
         self.assertEqual(result.rematched_sidecars, [self.rel("Outfits", 2), self.rel("Revive", 2),
                                                      self.rel("Skin Tones", 2), self.rel("Item Slots", 2),
-                                                     self.rel("Furniture Layers", 2)])
+                                                     self.rel("Furniture Layers", 2), self.rel("Doublers", 2)])
         self.assertEqual(cs.sidecar_path(result.backup_folder, "Children", 2).read_bytes(), foreign)
 
     def play_on(self) -> None:
@@ -324,6 +339,7 @@ class BackupTests(Base):
         self.sidecar("Skin Tones", 2).write_bytes(skin_sidecar(newer))
         self.sidecar("Item Slots", 2).write_bytes(slots_sidecar(newer))
         self.sidecar("Furniture Layers", 2).write_bytes(layers_sidecar(newer))
+        self.sidecar("Doublers", 2).write_bytes(doublers_sidecar(newer))
 
     def test_a_restored_backup_keeps_every_child(self):
         for slot in (None, 2):
@@ -391,6 +407,7 @@ class OneSlotRestoreTests(Base):
             self.sidecar("Skin Tones", number).write_bytes(skin_sidecar(newer))
             self.sidecar("Item Slots", number).write_bytes(slots_sidecar(newer))
             self.sidecar("Furniture Layers", number).write_bytes(layers_sidecar(newer))
+            self.sidecar("Doublers", number).write_bytes(doublers_sidecar(newer))
         self.put(f"{PATCHER}/Save 1/Data/Family Tree/new.tree", b"{}")
         plan = sb.plan_restore(self.folder, backup, 1)
         self.assertIn(Path(logs1), plan.replace)
@@ -496,6 +513,50 @@ class FurnitureLayersFileTests(unittest.TestCase):
         other = b"another save" * 9
         moved = cs.rekeyed(good, other)
         self.assertTrue(cs.sidecar_describes("Furniture Layers", moved, other))
+        self.assertEqual(moved[36:-8], good[36:-8])
+
+
+class DoublersFileTests(unittest.TestCase):
+    """vf2_copy_slot reads a Money and Food Doublers file as b200upgrades.cpp's ReadDoublers does."""
+
+    SAVE = b"a save" * 50
+
+    def test_a_good_file_names_its_save(self):
+        self.assertIn("Doublers", cs.SIDECAR_FOLDERS)
+        self.assertTrue(cs.sidecar_describes("Doublers", doublers_sidecar(self.SAVE), self.SAVE))
+        self.assertFalse(cs.sidecar_describes("Doublers", doublers_sidecar(self.SAVE), self.SAVE + b"!"))
+        for bits in (1, 2, 3):
+            self.assertIsNotNone(cs.read_sidecar("Doublers", doublers_sidecar(self.SAVE, bits)))
+
+    def test_a_damaged_file_is_refused(self):
+        good = doublers_sidecar(self.SAVE)
+
+        def resum(data: bytearray) -> bytes:
+            struct.pack_into("<Q", data, len(data) - 8, cs.fnv1a64(bytes(data[:-8])))
+            return bytes(data)
+
+        unknown = bytearray(good)
+        struct.pack_into("<I", unknown, 36, 4)                                       # no such Doubler
+        size = bytearray(good)
+        struct.pack_into("<I", size, 20, 56)
+        cases = {
+            "checksum": good[:-1] + bytes([good[-1] ^ 1]),
+            "short": good[:-8],
+            "long": good + bytes(8),
+            "magic": b"VF2DBLRX" + good[8:],
+            "unknown bit": resum(unknown),
+            "size": resum(size),
+        }
+        for name, data in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(cs.read_sidecar("Doublers", data))
+
+    def test_rekeying_changes_only_the_hash_size_and_checksum(self):
+        good = doublers_sidecar(self.SAVE)
+        other = b"another save" * 9
+        moved = cs.rekeyed(good, other)
+        self.assertTrue(cs.sidecar_describes("Doublers", moved, other))
+        self.assertEqual(moved[:24], good[:24])
         self.assertEqual(moved[36:-8], good[36:-8])
 
 

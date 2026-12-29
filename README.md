@@ -152,7 +152,8 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
 - **Copy Player Slot...** copies one family into an empty save slot of the same save folder under a new name
   (`src/vf2_copy_slot.py`; tests: `tests/test_copy_slot.py`). It copies every file kept for the slot: the save,
   the game's previous save at slot + 20, the Up to 28 Children and outfit pictures sidecars
-  (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`), and
+  (`Virtual Families 2 Patcher Data\Children` and `\Outfits`, both `<save file>.dat`; and the Revive, Skin Tones,
+  Item Slots, Furniture Layers and Doublers files the same way), and
   `Virtual Families 2 Patcher\Save <N>` (the Family History log and the Family Tree Maker's tree file and edits;
   not its pictures, which it makes again, nor the reconciliation report in `Logs\Reconciliation`, written again
   when a family window shows the slot; the Run Log says it was left out). Not copied either: Choose Time Skip
@@ -1255,13 +1256,42 @@ release bundle, like almost everything else)
   (`tests/test_b200_red_ball.py`).
 - **Details Screen Upgrades** (an Optional patch, **on by default**; needs **Fix Vanilla Game Bugs**; added after
   B211, not yet in a release) - the Details screen's **Upgrade Me!** button opens the Virtual Villagers patcher's
-  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5)** for $50,000, **Grant
+  **Villager Upgrades** window for the family member shown: **Grant Youth (-35 years, min age 5; grown-ups min 18)**
+  for $50,000 (a grown-up, 18 or older or with a career or a baby on the way, is never made younger than 18), **Grant
   Running** for $40,000 (running joins their Likes; a Running dislike is removed), **Set Age to 18** for $50,000,
   **Change Appearance** for $5,000 (head and body with live pictures from the game's own art; sex, gender
   presentation and skin tone free, with Change Sex and Gender Presentation and Skin Tones; Reset to original with
   Original Looks), **Choose Time Skip Amount ($N)...** (the owner's placement, 2026-12-11: Time Controls' own
   time skip for the whole family, at the Time Warp's price; grayed out without Time Controls), and **Upgrade Me!
-  (the store)**, the game's own page as before. Each row asks first and is paid
+  (the store)**, the game's own page as before. The first four rows have VV's picture beside them and VV's checkmark
+  badge, which VV shows only on an owned doubler, so it stays hidden here: the icons are VV's own, byte for byte
+  (`runtime/native/b200upgrades/origins`, built in by `b200upgrades.rc`; `data/origins_icons_source.json`). Under
+  "For the whole family:" (the owner, 2026-12-13: VV's Tech screen rows) come **Grant Running to All Family Members**
+  ($1,000,000: VV2's ApplyVV2RunningToAll, every living family member's Running dislike removed and the like given
+  where a like place is free) and **All Family Members are Exactly 18** ($1,000,000: VV2's ApplyVV2AgeToAll), paid
+  once and only when someone changed, with VV2's result words, and **Change Appearance for All** ($450,000: VV2's
+  dialog 214 without its masks: for men and for women a Body and a Head cycler, each with "No change" first, and a
+  Head look row (Leave as is / Auto / Young / Old / Random); the family-wide Heads (Off / Random / All Black / Brown /
+  Red / Ginger / Blonde / Other Hair, by Change Appearance's hair groups) and Bodies (Off / Random); the Skin tone list;
+  Undo changes and Reset to original. VV's price question first; OK plans every living family member's look, warns
+  once about head genetics and pays once, only when someone's head, body or head look changed; a skin tone alone is
+  free. It writes only through the looks writers Change Appearance uses (the record with Original Looks' patcher
+  change, the Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file), no file of its own; one
+  Family History record for each family member changed and one for the purchase). Below them come the
+  **Money Doubler** and the **Food Doubler** ($500,000 each; the owner, 2026-12-13: VV's Tech and Food Point Doublers,
+  with VV's pictures 104 and 105, VV's words and VV's checkmark while owned). The Money Doubler doubles every salary
+  payment (the hourly salary and the pay for a job done, a career event's too, after the 4 Salary Payouts slider); the
+  Food Doubler doubles the food of each grocery bag put in the kitchen and of the School Fund-raiser (before the Food
+  Gained slider). Purchases, cheats, other events, the Food Club and every loss are never doubled. Owned, the row says
+  Remove, which asks first ("Remove Food Doubler? It is not refunded, and you can buy it again later."), as in the
+  Virtual Families 1 patcher. The DLL does the doubling itself, so no new executable is needed: it takes the game's two
+  salary calls and its two food source calls, all or none, and goes on to the routine each one called. A new family or
+  Start Over owns neither (`theGameState::Init`'s reset, the fifth call). What the family owns is kept per save in
+  `Virtual Families 2 Patcher Data\Doublers\Virtual Families 2<N>.ldw.dat` (48 bytes, checksummed, tied to that save;
+  the game's backup save, slot + 20, gets the previous file; a save without a Doubler writes none), read back after
+  each load; Copy, Move, Rename and Delete Player Slot and Back Up / Restore Saves carry it as the other per-save
+  files. A game without that code refuses them ("The Doublers do not work with this version of the game."), and
+  `vf2upgrades.log` beside the DLL says so. Choose Time Skip Amount comes last. Each row asks first and is paid
   only when OK changes something; every change goes to the Family History log. A companion DLL
   (`vf2upgrades_b200.dll`, `runtime\native\build_b200upgrades.bat`), started by Fix Vanilla Game Bugs'
   `vf2outfits_b200.dll`, holds no game address (it finds the button's code by its bytes and retargets its sound

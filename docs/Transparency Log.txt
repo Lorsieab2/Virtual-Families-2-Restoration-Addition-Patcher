@@ -5578,6 +5578,85 @@ Details Screen Upgrades (owner request 2026-12-07; after B211; not live tested)
 - Logged: Values changed (Grant Youth, Set Age to 18), Cheat (Grant Running),
   Appearance changed (Change Appearance; the tone, sex and presentation by
   their own DLLs' records).
+- Grant Youth on a grown-up (the owner, 2026-12-13): a grown-up (18 or
+  older, a career or a baby on the way) is never made younger than 18 (360
+  age units), as in Virtual Families 1 (details_upgrades.inc DuYouthTarget);
+  one already 18 or younger is "already full of youth" and pays nothing (a
+  "Purchase refused" record). The "at your own risk" question that allowed
+  it is gone, and so is its "Cancel on the at-your-own-risk warning"
+  record. The row reads "Grant Youth (-35 years, min age 5; grown-ups min
+  18)", Virtual Families 1's words; a child's floor is still VV's 5 years.
+- The row pictures (the owner, 2026-12-13: "VV's icon and checkmark beside
+  each upgrade"): each of the first four rows has the Virtual Villagers
+  patcher's picture beside it (VV2's dialog 212: 106 for Grant Youth, Set
+  Age to 18 and Change Appearance, 108 for Grant Running) and its checkmark
+  badge (109) on the first three, hidden, since VV shows it only on an owned
+  Tech or Food Point Doubler (vv2_origins_icons.c:341-350). The icons are
+  VV's assets/origins files, byte for byte (runtime/native/b200upgrades/
+  origins, data/origins_icons_source.json), built into vf2upgrades_b200.dll
+  by b200upgrades.rc under VV's resource numbers. Tests:
+  tests/test_b200_origins_icons.py and the harness's "icons". Not live
+  tested.
+- The whole family's rows (the owner, 2026-12-13: VV's Tech screen rows
+  "Grant Running to All" and "Everyone Exactly 18", $1,000,000 each):
+  under "For the whole family:", Grant Running to All Family Members
+  (VV2's ApplyVV2RunningToAll: every living family member's Running
+  dislike removed, the like 1Dh in the first empty Likes place unless
+  they like running already or the places are full) and All Family
+  Members are Exactly 18 (VV2's ApplyVV2AgeToAll: the age 360 units), with
+  VV2's pictures 108 and 106 and hidden badges. VV's price question;
+  paid once through the store's money wrapper, only on OK and only when
+  someone changed (a dislike alone counts, as VV2); VV2's result words in
+  family members and money. Logged: a record for each family member
+  changed (Cheat / Values changed) and a Cheat record for the purchase;
+  Cancel, not enough money and nothing to change as Purchase cancelled /
+  refused. The Upgrade Me! (the store) row moved up, under the family
+  member's rows. Tests: test_b200_details_upgrades.py (the harness's
+  "buyall"). Not live tested.
+- The Money Doubler and the Food Doubler (the owner, 2026-12-13: VV's
+  Tech and Food Point Doublers, $500,000 each, VV's words and behavior):
+  two rows with VV's pictures 104 and 105 (byte for byte,
+  data/origins_icons_source.json) and VV's checkmark while owned; owned,
+  the button says Remove, which asks first and gives no refund (Virtual
+  Families 1's words). The Money Doubler doubles every salary payment (the
+  hourly salary and a job's pay, a career event's too, after the 4 Salary
+  Payouts slider); the Food Doubler the food of each grocery bag and of the
+  School Fund-raiser (before the Food Gained slider). Never a purchase,
+  cheat, other event, the Food Club or a loss. The DLL does it with no new
+  executable: five branches retargeted, all or none (the new pins
+  pay_upkeep, pay_career, food_grocery, food_fundraiser and gs_new_family;
+  theGameState::Init's reset clears both for a new family or Start Over).
+  vf2upgrades_b200.dll keeps them per
+  save in Virtual Families 2 Patcher Data\Doublers\<save>.dat (48 bytes,
+  checksummed, tied to the save; b200slots' rules: theGameState's Load
+  and Save vtable slots chained, the file rotated with the save to slot +
+  20, none written while nothing is owned; new pins gs_ctor, gs_load,
+  gs_save). Copy, Move, Rename and Delete Player Slot, Game Speed and Back
+  Up / Restore Saves carry it (src/vf2_copy_slot.py SIDECAR_FOLDERS).
+  Logged: a Cheat record for each purchase or removal; Cancel, not enough
+  money and a game without that code as Purchase cancelled /
+  refused. Tests: test_b200_details_upgrades.py (buydoubler, save, load,
+  a new family), test_difficulty_sliders.py (the compiled hooks),
+  test_sidecar_rekey.py, test_copy_slot.py, test_move_slot.py,
+  test_delete_slot.py, test_b200_origins_icons.py. Not live tested.
+- Change Appearance for All (the owner, 2026-12-13: VV2's Tech screen
+  row, $450,000, picture 106, no badge): a third row under "For the
+  whole family:" opens VV2's dialog 214 without its masks (for men and
+  for women a Body and a Head cycler with "No change" and a Head look
+  row; the family-wide Heads, Off / Random / All Black, Brown, Red /
+  Ginger, Blonde, Other Hair by Change Appearance's hair groups, and
+  Bodies, Off / Random; the Skin tone list; Undo changes; Reset to
+  original). VV's price question first; OK plans every living family
+  member, warns once about head genetics, and pays once, only when
+  someone's head, body or head look changed (a skin tone alone is free).
+  It writes only through the existing looks writers (Original Looks'
+  patcher change, the Family Tree, Revive's heir, Last Names, Head
+  Look's B200HeadLook_Set, Skin Tones' B200Skin_ToneGive / ToneReset):
+  no new file. One Family History record per family member changed and
+  one for the purchase; everything not bought is logged. The price is
+  UP_COST_APPEARANCE_ALL (runtime/b200_upgrades_sites.py). Tests:
+  test_b200_details_upgrades.py (the harness's "all"),
+  test_b200_dialog_layout.py (the window). Not live tested.
 - The exporter ships vf2upgrades_b200.dll (payload/DetailsUpgrades,
   --details-upgrades-dll) and vf2upgrades.ini ([Patches] DetailsUpgrades=1),
   only with the Outfit Pictures loader, remove_when_disabled.

@@ -71,6 +71,22 @@ class Base(tc.Base):
 
 
 class DeleteTests(Base):
+    def test_the_doublers_file_goes_with_the_slot(self):
+        """The Money and Food Doublers files of the slot (its save's and the previous save's) go to the Recycle Bin
+        with the slot; another slot's stays."""
+        from test_sidecar_rekey import doublers_sidecar
+        for number in (1, 21, 2):
+            self.put(f"{DATA}/Doublers/Virtual Families 2{number}.ldw.dat",
+                     doublers_sidecar((self.folder / r.save_file_name(number)).read_bytes()))
+        fake = FakeBin(self.folder)
+        self.assertIsNone(self.delete(recycle=fake).problem)
+        after = self.snapshot(backups=True)
+        for number in (1, 21):
+            path = Path(f"{DATA}/Doublers/Virtual Families 2{number}.ldw.dat")
+            self.assertNotIn(path, after)
+            self.assertIn(self.folder / path, fake.kept)
+        self.assertIn(Path(f"{DATA}/Doublers/Virtual Families 22.ldw.dat"), after)
+
     def test_every_file_of_the_slot_goes_to_the_recycle_bin_but_pictures(self):
         before = self.snapshot(backups=True)
         fake = FakeBin(self.folder)
