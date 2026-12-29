@@ -52,6 +52,7 @@
 #define ISOLATION_AWARE_ENABLED 1
 #endif
 #include <windows.h>
+#include <limits.h>
 // Both scroll bars, always shown, on every Windows dialog made here (the owner, 2026-12-12): the Virtual
 // Villagers patcher's header, byte for byte (data/scroll_both_native_source.json). Each dialog calls
 // scroll_both_attach at WM_INITDIALOG.
@@ -843,7 +844,7 @@ static int DoublerPrice(int) { return Priced(UP_COST_DOUBLER); }
 static float DoubledPay(float amount) { return DoublerOwned(ROW_MONEY_DOUBLER) && amount > 0.0f ? amount * 2.0f : amount; }
 static int DoubledFood(int amount) {
     if (!DoublerOwned(ROW_FOOD_DOUBLER) || amount <= 0) return amount;
-    return amount > 0x3FFFFFFF ? 0x7FFFFFFF : amount * 2;
+    return amount > INT_MAX / 2 ? INT_MAX : amount * 2;
 }
 typedef void (__thiscall *PayFn)(void *money, float amount, int earned);
 typedef void (__thiscall *FoodFn)(void *store, int amount);

@@ -88,8 +88,9 @@ def test_the_dll_holds_no_game_address_and_writes_one_call():
     assert not found, found
     for word in ("VirtualAlloc", "HeapAlloc", "WriteProcessMemory"):
         assert word not in code, word
-    assert code.count("VirtualProtect(") == 4                  # the call's 5 bytes, then the old protection back,
-    #                                                            and the Doublers' two theGameState vtable slots
+    assert code.count("VirtualProtect(") == 6                  # the call's 5 bytes, then the old protection back,
+    #                                                            the same for the Doublers' calls, and their two
+    #                                                            theGameState vtable slots
     assert "*(volatile unsigned *)(site + 1) =" in code        # its displacement, nothing else
     assert "if (!InExe(gPlay)) return false;" in code          # a call another DLL already took is left alone
 
@@ -291,7 +292,7 @@ def test_the_generated_price_code_is_found_once_in_every_matrix_executable(exe):
 def test_without_the_generated_price_code_the_rows_charge_the_base_prices():
     """The DLL installs without calc_price (a stock-like executable) and charges VV's base prices; Free and Guaranteed
     Cheats is read from the executable's own section either way."""
-    assert G.render_header().count(", 1 },") == 1 and '{ "calc_price", 156u, ' in G.render_header()
+    assert G.render_header().count(", 1 },") == len(S.OPTIONAL_PINS) == 1 + len(S.DOUBLER_PINS) and '{ "calc_price", 156u, ' in G.render_header()
     code = _c(SOURCE)
     assert "if (!kUpPins[k].generated) return false;" in code
     assert "gPriceMultiplier = PriceMultiplier(gUpPin[UP_PIN_CALC_PRICE]);" in code
@@ -718,8 +719,8 @@ class DoublerWorld:
         self.installed = e.call(e.dll_export("B200Upgrades_TestDoublerHooks"), [self.words])
         self.paid, self.fed = [], []
         e.seam(self.sites["doublers_pay"], lambda em: (
-            self.paid.append((em.ecx(), struct.unpack("<f", struct.pack("<I", em.arg(0)))[0], em.arg(1))) or 0, 8))
-        e.seam(self.sites["doublers_food"], lambda em: (self.fed.append((em.ecx(), em.arg(0))) or 0, 4))
+            self.paid.append((em.ecx, struct.unpack("<f", struct.pack("<I", em.arg(0)))[0], em.arg(1))) or 0, 8))
+        e.seam(self.sites["doublers_food"], lambda em: (self.fed.append((em.ecx, em.arg(0))) or 0, 4))
 
     def run(self, name, start, stop, **regs):
         """The game's code from pin+start up to pin+stop, on a stack of its own."""
@@ -766,7 +767,7 @@ def test_the_doublers_double_the_games_own_payments(harness):
     assert w.all_payments() == (normal[0], [300, 200])
     # theGameState::Init's reset: both cleared, and the game's own reset still called once with its object
     seen = []
-    w.e.seam(w.sites["doublers_reset"], lambda em: (seen.append(em.ecx()) or 0, 0))
+    w.e.seam(w.sites["doublers_reset"], lambda em: (seen.append(em.ecx) or 0, 0))
     assert w.run("gs_new_family", S.NEW_FAMILY_CALL - 5, S.NEW_FAMILY_CALL + 5) == 0
     assert w.e.r32(w.words + 8) == 0 and len(seen) == 1 and seen[0]
     assert w.all_payments() == normal
@@ -1301,7 +1302,10 @@ def test_a_row_that_would_change_nothing_stays_clickable_with_vvs_words():
     proc = src.split("static INT_PTR CALLBACK UpgradesProc(", 1)[1].split("\n}\n", 1)[0]
     build = src.split("static int ShowUpgrades(", 1)[1].split("\n}\n", 1)[0]
     assert re.findall(r"EnableWindow\(GetDlgItem\(dlg, (\w+)\)", proc) == ["ROW_TIME_SKIP"]
-    assert "WS_DISABLED" not in build and "ShowWindow" not in proc
+    assert "WS_DISABLED" not in build
+    # only the check badge over a row's picture comes and goes, never a button
+    assert all(what.endswith("+ ID_UP_CHECK") for what in re.findall(r"ShowWindow\(GetDlgItem\(dlg, ([^)]*)\)", proc))
+    assert proc.count("ShowWindow") == proc.count("ShowWindow(GetDlgItem(dlg, ")
     assert "t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 240, y + 1, 55, 18, kRows[i], TRW(L\"Buy\"));" in build
     for words in ("This family member is already full of youth. No money has been deducted.",
                   "This family member already likes Running. No money has been deducted.",
