@@ -450,6 +450,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         "reconcile.source_tree", "the Family Tree in {file}: {count} person(s) in {generations} generation(s)",
         file=now.path.name, count=n, generations=g))
     sex_changed = vf2_sex_changes.changed_names(folder, slot, h.sex_changed if h is not None else ())
+    grouped: list[Seen] = []                    # everyone a "lost-many" question names
     looks_changed = {e.get("Name") for e in part if e.kind == "Appearance changed"}
 
     for k in range(len(chain) - 1):
@@ -508,6 +509,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         if len(lost) >= LOST_MANY:
             # The id names who (their keys, in order): an answer about them never answers for others lost between
             # copies of the same names.
+            grouped += lost
             who = "|".join(sorted(str(s.key) for s in lost))
             b.ask("lost", f"lost-many|{a.path.name}|{c.path.name}|{who}", lambda tr, lost=tuple(lost), a=a, c=c: tr(
                 "reconcile.lost_many", "{count} family members are in {before} but not in {after}, and no Death, Left "
@@ -576,8 +578,9 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
                      lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)],
                     rename=(n.name, n.head, n.body, n.sex, s.name))
                 continue
-            if b.has(f"lost|{s.key}|") or b.has("lost-many|"):
-                continue
+            if b.has(f"lost|{s.key}|") or any((g.name, g.head) == (s.name, s.head) and (s.sex is None or g.sex == s.sex)
+                                              for g in grouped):
+                continue                        # asked about already (a body changes as they grow, a head never does)
             b.ask("lost", f"lost|{s.key}|log", lambda tr, s=s: tr(
                 "reconcile.lost_log", "{who} is in the Family History log but nowhere in the save or its Family Tree, "
                 "and no Death, Left Home or Divorce record says what became of them: possibly lost.",
