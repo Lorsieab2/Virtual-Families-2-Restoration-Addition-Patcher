@@ -23,7 +23,7 @@ can be compared agrees (the Virtual Villagers patcher's rules, for Virtual Famil
 
 The Family History log keeps no likes or dislikes in its person records, so they are not compared. Only the records of
 the family in the save count (after the last Evict Family or Start Over). Exactly one whole name is the member's;
-several, or two living family members with the same cut name and looks, decide nothing and are listed, never guessed.
+several, or two living family members it could be (the same cut name and looks), decide nothing and are listed, never guessed.
 
 Check Saves & Logs lists what it finds; Repair Saves & Logs restores the whole names, ticked when found, in the save,
 the Up to 28 Children, outfit pictures, Revive and Skin Tones files (re-matched to the new save), the Family History
@@ -175,21 +175,26 @@ def find(folder: Path, slot: int, entries: list | None = None) -> Found:
         """Dead, unless revived after their death (under the whole name, or the cut one)."""
         return full in died and max(revived.get(full, -1), revived.get(cut, -1)) < died[full]
 
-    same: dict[tuple, int] = {}
-    for m in members:
-        same[m.key] = same.get(m.key, 0) + 1
+    def wholes(m) -> list[str]:
+        """The whole names the log keeps that could be this member's."""
+        return sorted({name for (name, head, body), seen in sexes.items()
+                       if (head, body) == (m.head, m.body) and could_be_cut(name, m.name)
+                       and (not seen or seen == {m.sex} or bool({name, m.name} & sex_changed))
+                       and not dead((name, head, body), (m.name, head, body)) and name not in living_names
+                       and names.name_problem(name) is None})
+
     for m in members:
         if m.stored != m.name or m.name.endswith(names.MARK):
             continue                                    # a short form: its whole name is the Names file's
-        found = sorted({name for (name, head, body), seen in sexes.items()
-                        if (head, body) == (m.head, m.body) and could_be_cut(name, m.name)
-                        and (not seen or seen == {m.sex} or bool({name, m.name} & sex_changed))
-                        and not dead((name, head, body), (m.name, head, body)) and name not in living_names
-                        and names.name_problem(name) is None})
+        found = wholes(m)
         if not found:
             continue
-        if same[m.key] > 1:
-            note = (f"{same[m.key]} living family members are called {m.name} ({m.sex}, head {m.head}, body "
+        # everyone living a whole name could be, by the same rule (either sex once a sex change is on record)
+        rivals = [o for o in members if (o.name, o.head, o.body) == (m.name, m.head, m.body)
+                  and set(found) & set(wholes(o))]
+        if len(rivals) > 1:
+            sex = f"{m.sex}, " if all(o.sex == m.sex for o in rivals) else ""
+            note = (f"{len(rivals)} living family members are called {m.name} ({sex}head {m.head}, body "
                     f"{m.body}), so which of them is {' or '.join(found)} cannot be told; their names are left as "
                     "they are")
             if note not in out.notes:
