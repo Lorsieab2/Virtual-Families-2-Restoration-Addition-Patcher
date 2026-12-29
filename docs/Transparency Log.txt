@@ -2801,7 +2801,11 @@ The changelog then became wrong in the OTHER direction
   phrase can disclaim it. A guard that cannot tell an assertion from its
   denial is worse than none.
 
-The stock-donor furniture route rested on a premise that is false
+WITHDRAWN: the stock-donor furniture route rested on a premise that is false
+- WITHDRAWN IN PART, kept as a record. The finding below that the donor maps
+  are indistinguishable from each other is WRONG: it came from parsing the
+  mobile files with the desktop parser. The block also breaks off unfinished.
+  The next block, "one finding stood, one was my own error", replaces it.
 - Seven added items -- Invisible Kiddie Pool (0x30A), Invisible Full-Size Pool
   (0x30B), Invisible Hammock (0x30C), Invisible Yoga Equipment (0x32A),
   Exercise Bike (0x32C), Home Gym System (0x32D) and Ping-Pong Table (0x32E)

@@ -584,7 +584,8 @@ groups:
 
 Weather names follow the owner (decision 2026-10-27): Normal (the plain sky) = type 0 `eWeather_Sunny`, Sunny (the
 grey tint with sun beams) = type 1 `eWeather_Cloudy`, Raining 2,
-Stormy 3, Foggy 4, Snowing 5 (CodeView enum `EWeather`, Weather.obj).
+Stormy 3, Foggy 4, Snowing 5 (CodeView enum `EWeather`, Weather.obj). *Superseded, wrong:* this section first said
+Sunny = type 0 and Normal = type 1. The two are the other way round.
 
 | What | Rule | Status |
 |---|---|---|

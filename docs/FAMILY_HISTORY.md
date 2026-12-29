@@ -344,7 +344,8 @@ stands.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
   emptied family at once: the Start Over stub calls 0x49AB50, Save(0) and Save(slot), right after Init). The slot's
   next family's log opens with that record, read from the slot's own log, so it also survives the game being closed
-  before the adoption.
+  before the adoption. *Superseded (2026-11-27):* the pending Start Over used to be kept in memory only, so closing
+  the game before the adoption lost the record. Do not go back to that.
 - A pending **Start Over** or **eviction** belongs to its own save slot. Start Over is read from that slot's log; the Family Tree's evicted flag counts only while the tree in memory is that slot's family (a load of
   the slot, its Start Over, eviction or new family). So after Start Over or Evict Family in Save 1, a family adopted
   in a slot whose save the game cannot load is that slot's new family (no `Start Over` record, not "after the
