@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -300,6 +301,26 @@ class CopyTests(Base):
         self.assertNotIn(b"Copied from", (logs / "Family History 2.txt").read_bytes())
         self.assertEqual((self.folder / "Virtual Families 24.ldw").read_bytes(), self.save.read_bytes())
 
+    def test_the_copys_tree_names_its_own_pasted_pictures(self):
+        """The tree's edits name a pasted picture by its whole place: the copy's name the copy's file, and a picture
+        from anywhere else stays as it is."""
+        pictures = f"{PATCHER}/Save 1/Data/Family Tree/Pictures"
+        pasted = self.put(f"{pictures}/Pasted 1.png", b"\x89PNG pasted")
+        edits = {"format": 1, "title": "My family", "background_image": str(pasted),
+                 "stickers": [{"kind": "picture", "picture": str(pasted).upper()},
+                              {"kind": "picture", "picture": "C:\\Pictures\\Mine.png"}, {"picture": "asset:Oak.png"}]}
+        name = "Data/Family Tree/Virtual Families 2 Family Tree Edits - Save {}.json"
+        source = self.put(f"{PATCHER}/Save 1/{name.format(1)}", json.dumps(edits, indent=2).encode())
+        before = source.read_bytes()
+        self.copy()
+        there = self.folder / PATCHER / "Save 4" / "Data" / "Family Tree" / "Pictures" / "Pasted 1.png"
+        copied = json.loads((self.folder / PATCHER / "Save 4" / name.format(4)).read_text(encoding="utf-8"))
+        self.assertTrue(there.is_file())
+        self.assertEqual(copied["background_image"], str(there))
+        self.assertEqual([s["picture"] for s in copied["stickers"]],
+                         [str(there), "C:\\Pictures\\Mine.png", "asset:Oak.png"])
+        self.assertEqual(source.read_bytes(), before)
+
     def test_other_slots_and_shared_files_are_untouched(self):
         before = self.snapshot()
         self.copy()
@@ -433,6 +454,30 @@ class FailureTests(Base):
                 with mock.patch.object(cs, "_write_new", flaky), self.assertRaisesRegex(cs.CopyError, "put back"):
                     self.copy()
                 self.assert_put_back(before, folders)
+
+    def test_a_file_that_does_not_read_back_is_taken_away_again(self):
+        """The file is in its place before it is read back, so a failed read-back must not leave it there."""
+        real_rename, real_read, target = os.rename, Path.read_bytes, "Virtual Families 24.ldw"
+
+        def damaging(a, b):
+            real_rename(a, b)
+            if Path(b).name == target:
+                with open(b, "r+b") as handle:
+                    handle.write(b"X")
+
+        def unreadable(path):
+            if path.name == target and self.folder.name in str(path) and "Backups" not in str(path):
+                raise OSError("read error")
+            return real_read(path)
+
+        before, folders = self.snapshot(), self.folders()
+        for patch in (mock.patch.object(os, "rename", damaging), mock.patch.object(Path, "read_bytes", unreadable)):
+            with patch, self.assertRaisesRegex(cs.CopyError, "put back"):
+                self.copy()
+            self.assertFalse((self.folder / target).exists())
+            self.assert_put_back(before, folders)
+            for backup in sb.list_backups(self.folder):
+                shutil.rmtree(backup.path)
 
     def test_a_failed_settings_write_puts_everything_back(self):
         before, folders = self.snapshot(), self.folders()
@@ -668,6 +713,23 @@ class LongNameCopyTests(unittest.TestCase):
             self.assertEqual(names.parse(entry.data), [member, names.Entry(short, names.FAMILY_ROOM, whole)])
             copy = next(f for f in plan.files if f.path == cs.save_path(folder, 2))
             self.assertEqual(r.parse_family_save(copy.data).nickname, short)
+
+    def test_a_replaced_slots_own_short_form_of_the_name_goes_with_the_copy(self):
+        """The target's Names file already holds the family name asked for: its short form is used again, and that
+        file is set aside, so the copy's own Names file must hold the whole name."""
+        import vf2_names as names
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / r.save_file_name(0)).write_bytes(fixture("settings_slot0.ldw.gz"))
+            for slot in (1, 2):
+                (folder / r.save_file_name(slot)).write_bytes(fixture("one_generation_slot3.ldw.gz"))
+            whole = "The Very Long Target Family Name"
+            short = names.short_form(whole, names.FAMILY_ROOM, {})
+            names.write(names.names_path(folder, 2), [names.Entry(short, names.FAMILY_ROOM, whole)])
+            cs.copy_slot(folder, 1, 2, whole, processes=NoGame(), now=WHEN, replace=True)
+            self.assertEqual(r.parse_family_save((folder / r.save_file_name(2)).read_bytes()).nickname, short)
+            self.assertEqual(names.Book(folder).full(2, short), whole)
+            self.assertEqual(names.read_slot(folder, 2), [names.Entry(short, names.FAMILY_ROOM, whole)])
 
 # ------------------------------------------------------------------ Choose Time Skip Amount's file
 

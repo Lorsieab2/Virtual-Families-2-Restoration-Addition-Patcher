@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -176,6 +177,24 @@ class MoveTests(Base):
         self.assertEqual(tree["slot"], 4)
         self.assertEqual(tree["family"], "Lorsieab2")                          # the same family, the same name
         self.assertEqual(len(result.updated), 3)
+
+    def test_a_picture_pasted_into_the_tree_is_still_found_after_the_move(self):
+        import vf2_family_tree as ft
+        base = f"{PATCHER}/Save 1/Data/Family Tree"
+        pasted = self.put(f"{base}/Pictures/Pasted 1.png", b"\x89PNG pasted")
+        with tempfile.TemporaryDirectory() as elsewhere:
+            mine = Path(elsewhere) / "Mine.png"
+            mine.write_bytes(b"\x89PNG mine")
+            edits = {"format": 1, "background_image": str(pasted), "page_edits": {"2": {"background_image": str(pasted)}},
+                     "stickers": [{"kind": "picture", "picture": str(p)} for p in (pasted, mine)]}
+            self.put(f"{base}/Virtual Families 2 Family Tree Edits - Save 1.json", json.dumps(edits, indent=2).encode())
+            self.move()
+            moved = self.folder / PATCHER / "Save 4" / "Data" / "Family Tree"
+            after = json.loads((moved / "Virtual Families 2 Family Tree Edits - Save 4.json").read_text(encoding="utf-8"))
+            there = moved / "Pictures" / "Pasted 1.png"
+            self.assertEqual(ft.picture_path(after["background_image"], None), there)
+            self.assertEqual(after["page_edits"]["2"]["background_image"], str(there))
+            self.assertEqual([s["picture"] for s in after["stickers"]], [str(there), str(mine)])
 
     def test_the_target_slots_leftovers_are_set_aside(self):
         leftover = self.put(f"{DATA}/Outfits/Virtual Families 24.ldw.dat", b"an earlier family's outfits")
