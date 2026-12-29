@@ -70,6 +70,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <intrin.h>
 
 #include "b200kids_sites.h"
 #include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
@@ -472,9 +473,20 @@ static int FreeSlots() {
 
 // ================================================================ hooks: the Family Tree
 // CFamilyTree::EmptyOffspringSlots (replaced). Stock: 6 - count (6 with no family).
+// The Details screen's Children row is the one caller that wants the children, not the room: it writes 6 minus this
+// (call / mov ecx, 6 / sub ecx, eax), which with 28 allowed showed "-20" for two children. It is known by those
+// instructions, since each build of the game has them at another address.
+static bool WantsChildren(const unsigned char *after) {
+    static const unsigned char row[] = { 0xB9, 6, 0, 0, 0, 0x2B, 0xC8 };
+    for (unsigned i = 0; i < sizeof(row); ++i)
+        if (after[i] != row[i]) return false;
+    return true;
+}
+
 static int __fastcall EmptyOffspringSlots(void *, void *) {
     Sweep();
     int born = StockChildren() + (int)ExtraCount;
+    if (WantsChildren((const unsigned char *)_ReturnAddress())) return 6 - born;
     int room = (int)KIDS_MAX_CHILDREN - born;
     if (room < 0) room = 0;
     int free = FreeSlots();
