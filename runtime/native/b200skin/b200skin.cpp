@@ -1769,6 +1769,13 @@ static unsigned Share(unsigned mask, unsigned alpha) {
     return s > 255 ? 255 : s;
 }
 
+// A skin pixel (mask value `mask`, its share `share`) counts in its person's percentiles, middle and frame sizes: a
+// share of SkinSolid or more, and not the skin's see-through outline, which an 8-bit mask marks with SkinOutline (it
+// is toned all the same, but never moves the colour of the rest of the skin; vf2_skin_art.Band.counted).
+static bool Counted(unsigned mask, unsigned share) {
+    return share >= SkinSolid && mask != SkinOutline;
+}
+
 // ---------------------------------------------------------------- the recoloured rows
 // A kept row: of picture `pic`, row `row` (a sheet's cell row, or a Holiday frame's index), in `tone`.
 struct Row { SdlSurface *surface; unsigned short pic, row; unsigned char tone; unsigned used; };
@@ -1852,8 +1859,9 @@ static void ToneLips(SkinWork &W, const Picture &mask, unsigned mx0, unsigned my
 #define SKIN_RGB(p) ((((p) >> rs) & 0xFF) | (((p) >> gs) & 0xFF) << 8 | (((p) >> bs) & 0xFF) << 16)
     auto pixel = [&](int i) -> unsigned { return SKIN_IN(i % w, i / w); };
     auto alpha = [&](int i) -> unsigned { return SKIN_ALPHA(pixel(i)); };
-    auto marked = [&](int i) -> bool {
-        return Share(MaskAt(mask, mx0 + (unsigned)(i % w), my0 + (unsigned)(i / w)), alpha(i)) != 0;
+    auto marked = [&](int i) -> bool {                  // the skin's outline (SkinOutline) is not skin to the lips
+        const unsigned m = MaskAt(mask, mx0 + (unsigned)(i % w), my0 + (unsigned)(i / w));
+        return m != SkinOutline && Share(m, alpha(i)) != 0;
     };
     auto lab = [&](int i, double out[3]) { Lab(SKIN_RGB(pixel(i)), out); };
     auto light = [&](int i) -> double { double v[3]; lab(i, v); return v[0]; };
@@ -2235,11 +2243,11 @@ static bool ToneCells(const Picture &mask, unsigned mx0, unsigned my0, const Sdl
         for (int y = 0; y < height; ++y) {
             const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
             for (int x = x0; x < x1; ++x) {
-                const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
-                                             f->a ? (in[x] >> as) & 0xFF : 255);
+                const unsigned m = MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y);
+                const unsigned share = Share(m, f->a ? (in[x] >> as) & 0xFF : 255);
                 if (!share) continue;
                 ++frameAll[(x - x0) / cellWidth];
-                if (share >= SkinSolid) { ++frameSolid[(x - x0) / cellWidth]; ++anySolid; }
+                if (Counted(m, share)) { ++frameSolid[(x - x0) / cellWidth]; ++anySolid; }
             }
         }
         const unsigned *frameCounted = anySolid ? frameSolid : frameAll;
@@ -2251,15 +2259,16 @@ static bool ToneCells(const Picture &mask, unsigned mx0, unsigned my0, const Sdl
             const unsigned *in = (const unsigned *)((const unsigned char *)from->pixels + (y0 + y) * from->pitch);
             for (int x = x0; x < x1; ++x) {
                 const unsigned p = in[x];
-                const unsigned share = Share(MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y),
-                                             f->a ? (p >> as) & 0xFF : 255);
+                const unsigned m = MaskAt(mask, mx0 + (unsigned)x, my0 + (unsigned)y);
+                const unsigned share = Share(m, f->a ? (p >> as) & 0xFF : 255);
                 if (!share) continue;
                 Colour *c = FindColour(W, ((p >> rs) & 0xFF) | ((p >> gs) & 0xFF) << 8 | ((p >> bs) & 0xFF) << 16, true);
                 if (!c) { ok = false; break; }
                 ++c->all;
                 ++every;
-                if (share >= SkinSolid) { ++c->count; ++solid; }
-                if (!anySolid || share >= SkinSolid) {
+                const bool counted = Counted(m, share);
+                if (counted) { ++c->count; ++solid; }
+                if (!anySolid || counted) {
                     const unsigned n = frameCounted[(x - x0) / cellWidth];
                     c->weight += 1.0 / (double)(n < SkinFrameFull ? SkinFrameFull : n);
                 }

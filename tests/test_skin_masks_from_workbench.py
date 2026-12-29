@@ -26,18 +26,31 @@ def test_the_layer_folders():
     assert C.layer_name("Holiday/Male_Body_53_portrait.png") == "Holiday_male_body53_portrait"
 
 
-def test_black_and_white_stays_1_bit_and_soft_becomes_8_bit_grey():
+def test_every_mask_is_8_bit_grey_its_skin_255_and_its_outline_254():
+    """(2026-12-13) A painted pixel is 255 where the paint is at least the art's alpha (the same share of the tone),
+    the paint where it is less (a part share; 254 would read as the outline, so it is 253), the outline MASK_OUTLINE."""
     np = pytest.importorskip("numpy")
     alpha = np.zeros((3, 10), np.uint8)
+    art_alpha = np.full((3, 10), 255, np.uint8)
     alpha[1, 2:6] = 255
-    png, pixels, soft = C.mask_bytes(alpha)
-    assert not soft and pixels == 4 and png[24:26] == bytes([1, 0])
-    assert png == C.G.mask_png([bytes(r) for r in np.packbits(alpha >= 128, axis=1)], 10)    # as always shipped
-    alpha[2, 0] = 77                                       # a soft edge
-    png, pixels, soft = C.mask_bytes(alpha)
-    assert soft and pixels == 5 and png[24:26] == bytes([8, 0])
-    w, h, values = art.read_mask(png)
-    assert (w, h) == (10, 3) and bytes(values) == alpha.tobytes()
+    alpha[0, 2], art_alpha[0, 2] = 77, 77                  # painted at the art's own (soft) alpha: wholly skin
+    alpha[0, 3], art_alpha[0, 3] = 254, 254
+    alpha[0, 4] = 254                                      # paint under the art's alpha: a part share
+    alpha[0, 5] = 100
+    outline = np.zeros((3, 10), bool)
+    outline[2, 2:4] = True                                 # the outline (never painted)
+    outline[1, 2] = True                                   # ... but a painted pixel stays painted
+    art_alpha[2, 2:4] = 60
+    values = C.mask_values(alpha, art_alpha, outline)
+    assert values[1, 2:6].tolist() == [255] * 4 and values[0, 2:6].tolist() == [255, 255, 253, 100]
+    assert values[2, 2:4].tolist() == [C.MASK_OUTLINE] * 2 and C.MASK_OUTLINE == art.MASK_OUTLINE == 254
+    assert int((values > 0).sum()) == 10
+    png, pixels, outlined = C.mask_bytes(values)
+    assert png[24:26] == bytes([8, 0]) and pixels == 10 and outlined == 2
+    w, h, read = art.read_mask(png)
+    assert (w, h) == (10, 3) and bytes(read) == values.tobytes()
+    for i in (2, 3):                                       # the outline is wholly toned
+        assert art.share(read[20 + i], 60) == 255
 
 
 def test_a_wrong_size_is_refused(tmp_path):

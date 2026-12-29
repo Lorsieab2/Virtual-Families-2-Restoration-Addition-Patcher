@@ -13,7 +13,7 @@ static const double SkinLipStandL = 0.05, SkinLipStandC = 0.03, SkinLipMargin = 
 static const int SkinLipEdge = 2, SkinLipEyeRows = 4, SkinLipPull = 3, SkinLipEyeTall = 3, SkinLipEyeGap = 1, SkinLipNear = 3;
 static const unsigned SkinLipSteps = 16, SkinHeadMin = 15;
 static const unsigned SkinPercentiles[3] = { 2, 50, 98 };
-static const unsigned SkinSolid = 128;
+static const unsigned SkinSolid = 128, SkinOutline = 254;
 static const unsigned SkinAnchorSteps = 24, SkinFrameFull = 10;
 
 // lightness, chroma, cos(hue), sin(hue) of each tone's lit mid-skin; litKeep: LIT_KEEP, the lit rise kept;

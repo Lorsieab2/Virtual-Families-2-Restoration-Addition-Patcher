@@ -4,7 +4,9 @@ light pixels are skin".
 skin_masks_from_descriptions.forehead_light finds them (from the anatomy: over the eyes, away from each eye's whole
 area, a small light piece touching the face's own skin that is not hair, a brow, a headband or an eye white), and
 skin_mask_rules.apply_rules tones them last of all.  So on the shipped masks it finds nothing left, on any head cell
-but the ones looked at by eye and listed (LIGHT_NOT_SKIN: a glasses frame).
+but the ones looked at by eye and listed (LIGHT_NOT_SKIN: a glasses frame).  The rule runs on the mask the description
+rules make, before the faint outline (254 in the shipped mask, vf2_skin_masks_from_workbench.outline_skin) is added, so
+it is checked on that mask: every pixel but 0 and the outline.
 
 Needs the game art, taken from the Skin Tones workbench (VF2_SKIN_WORKBENCH: its "VF2" folder, read only); skipped
 without it.  The drawn-head tests need no art.
@@ -46,9 +48,11 @@ def _art(Image, np, sheet):
     return np.array(Image.open(Path(WORKBENCH) / "layers" / sheet / "Game art (locked).png").convert("RGBA"))
 
 
-def _mask(np, A, sheet):
+def _mask(np, A, sheet, outline=False):
+    """The shipped mask as booleans: the description rules' skin, or with `outline` every toned pixel."""
     w, h, weights = A.read_mask((ROOT / "patcher_assets" / "skin_masks" / f"{sheet}.png").read_bytes())
-    return np.frombuffer(weights, np.uint8).reshape(h, w) > 0
+    v = np.frombuffer(weights, np.uint8).reshape(h, w)
+    return (v > 0) if outline else (v > 0) & (v != A.MASK_OUTLINE)
 
 
 def _cell(A, a, sheet, row, col):
@@ -74,6 +78,7 @@ def test_no_light_forehead_pixel_is_left_untoned(sheet):
     import skin_masks_from_descriptions as D
     import vf2_skin_art as A
     a_s, p_s, m_s = _art(Image, np, sheet), _art(Image, np, _pair(sheet)), _mask(np, A, sheet)
+    t_s = _mask(np, A, sheet, outline=True)
     name = f"{sheet}.png"
     left, whites = {}, {}
     for r in range(A.mask_info()[name]["rows"]):
@@ -84,7 +89,8 @@ def test_no_light_forehead_pixel_is_left_untoned(sheet):
                 sure, _unsure = D.forehead_light(a, p_s[sl], m, _man(sheet, c), sheet.endswith("00"))
                 if sure.any():
                     left[(r, c)] = int(sure.sum())
-            w = int((D.eye_whites(a, m) & m).sum())
+            t = t_s[sl] & (a_s[sl][..., 3] > 0)
+            w = int((D.eye_whites(a, t) & t).sum())
             if w:
                 whites[(r, c)] = w
     assert not left, f"{sheet}: light forehead pixels left untoned by cell {left}"
