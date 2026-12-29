@@ -2219,6 +2219,9 @@ class ToolsTabMixin:
             if asked and not questions_button.winfo_ismapped():
                 questions_button.pack(side="left", before=answered_button)
                 answered_button.pack_configure(padx=(8, 0))
+            elif not asked:
+                questions_button.pack_forget()
+                answered_button.pack_configure(padx=(0, 0))
 
         ttk.Label(frame, text=("A question you leave at \"Don't know\" changes nothing and is asked again; any other "
                                f"answer is kept and not asked again ({len(held)} answered before, not asked now). "
@@ -2554,9 +2557,20 @@ class ToolsTabMixin:
         body = ttk.Frame(frame)
         body.pack(anchor="w", fill="x")
         asked_again = state.setdefault("asked_again", set())
-        choices = {r.ident: tk.StringVar(master=window, value=r.shown(state["changed"].get(r.ident, r.answer)))
+
+        def pending(row) -> str:
+            """The answer Repair would keep now: one changed here, or chosen since in Answer the questions."""
+            if row.ident in asked_again:
+                return answers.get(row.live.qid, row.answer)
+            return state["changed"].get(row.ident, row.answer)
+
+        def cleared_now(row) -> bool:
+            return (answered_questions.dont_know(pending(row)) if row.ident in asked_again
+                    else row.ident in state["cleared"])
+
+        choices = {r.ident: tk.StringVar(master=window, value=r.shown(r.answer if cleared_now(r) else pending(r)))
                    for r in rows}
-        clears = {r.ident: tk.BooleanVar(master=window, value=r.ident in state["cleared"]) for r in rows}
+        clears = {r.ident: tk.BooleanVar(master=window, value=cleared_now(r)) for r in rows}
         page = {"n": 0}
         pages = max(1, (len(rows) + answered_questions.PAGE - 1) // answered_questions.PAGE)
         page_label = ttk.Label(nav)
@@ -2618,6 +2632,11 @@ class ToolsTabMixin:
                     asked_again.add(row.ident)
                     if cleared:
                         state["cleared"].add(row.ident)
+                elif row.ident in asked_again:
+                    # Back to the answer kept: no longer asked again, and nothing is pending for it.
+                    asked[:] = [q for q in asked if q.qid != row.live.qid]
+                    answers.pop(row.live.qid, None)
+                    asked_again.discard(row.ident)
                 elif cleared:
                     state["cleared"].add(row.ident)
                 elif row.options and new != row.answer:
