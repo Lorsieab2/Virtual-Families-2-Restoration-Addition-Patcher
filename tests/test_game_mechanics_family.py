@@ -10,6 +10,7 @@ work/desktop_obj_files).
 """
 from __future__ import annotations
 
+import dataclasses
 import gzip
 import os
 import re
@@ -293,6 +294,42 @@ def test_spouse_parents_and_children(tmp_path):
     assert "Parents: Elsa and Paulolo (the save's Family Tree)." in merlino
     assert "\"Joey\" is the name the game writes for the father when a try for a baby works" in merlino
     assert "a teen (14 to 17)" not in merlino and "a child (under 14)" in merlino
+
+
+def test_a_childs_recorded_death_is_said(tmp_path):
+    """ReportDeath sets a dead child's Family Tree slot to -1: "died", though no villager record is theirs any more;
+    one simply not found stays "not in the house"."""
+    data = bytearray(fixture("one_generation_slot3"))
+    rec = sr.parse_family_save(bytes(data)).family_tree.current
+    at = sr.gs_to_file(sr.GS_FAMILY_TREE) + 4 + rec.index * sr.FAMILY_RECORD_SIZE
+    for name, offset, value in ((b"Merlino\0", 0x28, -1), (b"Pierur\0", 0x20, 99)):         # 99: another head
+        child = data.index(name, at, at + sr.FAMILY_RECORD_SIZE)
+        struct.pack_into("<i", data, child + offset, value)
+    elsa = "\n".join(lines_of(fam.facts(put(tmp_path / "save", bytes(data))), "Elsa"))
+    assert "Children in the save's Family Tree: Merlino (died), Pierur (not in the house)" in elsa
+
+
+def test_generations_the_save_dropped_are_counted(tmp_path):
+    """The game keeps the latest 30 generations; the Family Tree Maker's own file remembers the earlier ones."""
+    import vf2_genealogy as gen
+    import vf2_tree_memory
+    path = put(tmp_path, fixture("ten_generations_slot4"), 4)
+    assert ", generation 10, saved " in fam.facts(path)[0].text
+    gen.load_village(tmp_path, gen.GAME, 4, remember=True)
+    file = vf2_tree_memory.tree_file(tmp_path, 4)
+    kept = vf2_tree_memory.read_tree_file(file)
+    for m in kept["members"]["list"]:
+        m["seat"] = re.sub(r"^g(\d+)\.", lambda g: f"g{int(g[1]) + 25}.", m["seat"])
+    vf2_tree_memory.write_tree_file(file, kept)
+    text = "\n".join(f.text for f in fam.facts(path))
+    assert ", generation 35, saved " in text and "the head of the family, generation 35 (the heir)" in text
+    assert "generation 10" not in text
+    # 30 kept and nothing remembered: the save alone cannot say how many came before
+    save = sr.parse_family_save(fixture("ten_generations_slot4"))
+    tree = save.family_tree
+    full = dataclasses.replace(save, family_tree=dataclasses.replace(tree, generations=tree.generations * 3))
+    assert fam.Tree(full).generation == "30 or later" and fam.Tree(full, 5).generation == "34"
+    assert fam.Tree(save).generation == "10"
 
 
 def test_the_end_to_end_checks_wording(tmp_path):

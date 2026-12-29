@@ -64,6 +64,26 @@ class PageTests(unittest.TestCase):
             if "made up" in fact.text and fact.group == gm.TIME and "31,000" in fact.text:
                 self.assertEqual(fact.label, gm.VERIFIED_E)
 
+    def test_time_away_after_playing_at_another_speed(self):
+        """The Time Controls write Normal speed into every save, so the other speeds' figures are the code's alone."""
+        said = next(f for f in self.facts if f.text.startswith("With the patcher's Time Controls this is so whatever"))
+        self.assertIn("a family is always saved at Normal speed", said.text)
+        core = next(f for f in self.facts if "38,200 seconds" in f.text)
+        self.assertIn("which no save has", core.text)
+        source = (ROOT / "runtime" / "native" / "b200time" / "b200time_time.inc").read_text(encoding="utf-8")
+        save = source[source.index("GameStateSaveSlot("):source.index("GameStateLoadSlot(")]
+        self.assertIn("*field = paused ? (int)(B200TC_PAUSED_OFFSET + B200TC_SPEED_NORMAL) : (int)B200TC_SPEED_NORMAL;",
+                      save)
+
+    def test_losing_health_while_sick_says_the_low_health_roll(self):
+        for start in ("Being sick: every age unit", "illness per check 1.007%"):
+            line = next(f for f in self.facts if f.text.startswith(start))
+            self.assertRegex(line.text, r"61% .*20 health or less|61% \(about 19% at 20 health or less\)")
+
+    def test_the_baby_wait_is_cut_only_with_more_than_an_hour_left(self):
+        self.assertNotIn("never wait more than 55 minutes", self.text)
+        self.assertIn("after a try you never wait more than 1 hour", self.text)
+
     def test_a_paused_clock_stops(self):
         line = next(f for f in self.facts if f.text.startswith("Pause stops the game clock completely"))
         self.assertEqual(line.label, gm.VERIFIED_E)

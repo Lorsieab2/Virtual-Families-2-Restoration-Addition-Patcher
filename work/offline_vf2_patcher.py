@@ -3025,15 +3025,19 @@ def planned_output_game_files(
     asset_checks: list[dict[str, Any]],
     post_asset_checks: list[dict[str, Any]],
     reconfigure_output: bool,
+    modded_exe_name: str | None = None,
 ) -> set[str]:
     """Every game file (relative to the output folder) an apply will leave there: the vanilla files a
-    separate output folder is refreshed from, plus every byte-patched, asset and post-asset target."""
+    separate output folder is refreshed from, the name enforce_modded_exe_name gives its executable, plus every
+    byte-patched, asset and post-asset target."""
     planned = {str(Path(rel)) for rel in grouped}
     planned.update(str(Path(str(check.get("output_file_path") or check["file_path"]))) for check in asset_checks)
     planned.update(str(Path(str(check["file_path"]))) for check in post_asset_checks)
     if not reconfigure_output and plain_path(long_path(output_dir).resolve()) != plain_path(long_path(game_dir).resolve()):
         # As prepare_output_dir copies it: through its links, never one back to it.
         refuse_looping_links(game_dir, output_dir)
+        if modded_exe_name:
+            planned.add(modded_exe_name)
         walk_root = long_path(game_dir)
         for source in game_folder_entries(walk_root):
             rel = source.relative_to(walk_root)
@@ -4468,6 +4472,16 @@ def verify_asset_patches(
                             "Asset output already exists without overwrite_existing=true: "
                             f"{output_file_path}"
                         )
+            if (
+                reconfigure_output
+                and asset.restore
+                and action == "replace"
+                and not executable_asset
+                and output_sha not in (*asset.known_output_sha256, asset.expected_target_sha256)
+            ):
+                # The player's own file, not one an earlier run left there: switching a setting off never takes it.
+                action = "kept"
+                emit_progress(args, f"Kept {output_file_path}: it was changed after patching.")
         except PatchError as exc:
             log_process_event(
                 process_log,
@@ -4756,6 +4770,29 @@ def apply_asset_patches(
                 total=total,
                 file_path=output_file_path,
                 index=index,
+            )
+            continue
+        if check["action"] == "kept":
+            log_process_event(
+                process_log,
+                phase="apply",
+                kind="asset_patch",
+                status="skipped",
+                index=index,
+                file_path=file_path,
+                note=str(check.get("note") or ""),
+                output_file_path=output_file_path,
+                action="kept",
+            )
+            report_record_progress(
+                args,
+                phase="Applying",
+                kind="asset patch",
+                current=current,
+                total=total,
+                file_path=output_file_path,
+                index=index,
+                status="skipped",
             )
             continue
         if check["action"] == "up_to_date":
@@ -5093,7 +5130,7 @@ def create_backup(
             backup_targets[rel_path] = True
             output_backup_paths.add(rel_path)
     for check in asset_checks:
-        if check["action"] == "up_to_date":
+        if check["action"] in {"up_to_date", "kept"}:
             continue
         output_file_path = str(check.get("output_file_path") or check["file_path"])
         if output_file_path == str(check["file_path"]) and output_dir.resolve() != game_dir.resolve():
@@ -5417,7 +5454,8 @@ def apply_manifest(args: argparse.Namespace) -> int:
         # folder must stay short enough for the game to open.
         check_game_path_lengths(
             output_dir,
-            planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output),
+            planned_output_game_files(game_dir, output_dir, grouped, asset_checks, post_asset_checks, reconfigure_output,
+                                      manifest_output_exe_name(manifest)),
         )
         kept_skin_tone_preference = read_skin_tone_preference(output_dir)
         kept_skin_tone_random = read_skin_tone_random(output_dir)

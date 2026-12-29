@@ -46,6 +46,15 @@ def test_wrap_to_fit_breaks_long_lines_and_never_a_placeholder():
     assert E.wrap_to_fit(fonts, "Short line") == "Short line"
 
 
+def test_wrap_to_fit_never_splits_any_conversion():
+    """Every conversion a translation may have (vf2_translation_format.CONVERSION_RE), wherever the break falls."""
+    fonts = {n: T.load_font(n) for n in E.DRAWN_FONTS}
+    for conversion in ("%ld", "%*d", "%-10.*f", "%I64u", "%5.2f", "%%"):
+        for n in range(28, 48):
+            wrapped = E.wrap_to_fit(fonts, "W" * n + conversion + " tail" * 20)
+            assert conversion in wrapped, (conversion, n)
+
+
 # ---------------------------------------------------------------------------------------------- the game, emulated
 @pytest.fixture(scope="module")
 def world(exe, dlls, tmp_path_factory):

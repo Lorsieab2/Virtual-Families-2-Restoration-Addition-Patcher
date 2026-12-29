@@ -2416,6 +2416,8 @@ class VF2PatcherGUI(ToolsTabMixin):
             if var.get() != tick:
                 var.set(tick)          # the trace runs _on_setting_toggled, exactly as for a click
                 changed.append(setting_id)
+            elif not tick:
+                self._auto_unticked.discard(setting_id)   # asked for off: it no longer waits for what it needs
         return changed
 
     def open_patch_selection_settings(self) -> None:
@@ -2740,9 +2742,12 @@ class VF2PatcherGUI(ToolsTabMixin):
                     show()
 
         def close() -> None:
-            for (_id, _scale, box, _note), commit in zip(rows, commits):
-                if box.instate(["!disabled"]):
-                    commit()                    # a number typed and not yet taken, as a row's window takes it
+            # Numbers typed and not yet taken, as a row's window takes them: all read first, as taking one shows
+            # every line's kept number again.
+            typed = {slider.key: slider.parse(box.get())
+                     for slider, (_id, _scale, box, _note) in zip(difficulty_sliders.SLIDERS, rows)
+                     if box.instate(["!disabled"])}
+            self.set_slider_values({key: value for key, value in typed.items() if value is not None})
             dialog.destroy()
 
         buttons = ttk.Frame(frame)
@@ -3135,14 +3140,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         # Since kit 7.1 the pane's words are the patcher's to translate: each is a `patch/preview.<key>` line of the
         # Translations template (runtime/tools/gen_vf2_patch_strings.py, preview_word_rows), shown in the translation
         # chosen in the Translations window, else in English.
-        import vf2_translations
-        preview_words = vf2_translations.patcher_text("vf2")
         ttk.Separator(box).grid(row=4, column=0, sticky="ew", pady=8)
-        self.picture_preview = filter_preview.PreviewPane(
-            box, vf2_picture_preview.preview_scene, self.upscaling_preview_settings,
-            lambda: clean_path_text(self.game_dir_var.get()),
-            text=lambda key, english: with_pip_command(preview_words(f"preview.{key}", english)))
-        self.picture_preview.frame.grid(row=5, column=0, sticky="w")
+        self.picture_preview_box = box
+        self._build_picture_preview(self._picture_preview_words())
         self.picture_preview_live = False         # drawn from the first time the tab is chosen, not before
         self.notebook.bind("<<NotebookTabChanged>>", self._picture_preview_shown, add="+")
         self.game_dir_var.trace_add("write", lambda *_args: self._picture_preview_changed())
@@ -3301,6 +3301,34 @@ class VF2PatcherGUI(ToolsTabMixin):
             with contextlib.suppress(tk.TclError):
                 radio.state(["!disabled"] if on else ["disabled"])
         self._picture_strength_state()
+        self._picture_preview_changed()
+
+    @staticmethod
+    def _picture_preview_words() -> dict[str, str]:
+        """The preview's words in the translation chosen now."""
+        import vf2_translations
+        text = vf2_translations.patcher_text("vf2")
+        return {key: text(f"preview.{key}", english) for key, english in filter_preview.TEXTS.items()}
+
+    def _build_picture_preview(self, words: dict[str, str]) -> None:
+        self.picture_preview_words = words
+        self.picture_preview = filter_preview.PreviewPane(
+            self.picture_preview_box, vf2_picture_preview.preview_scene, self.upscaling_preview_settings,
+            lambda: clean_path_text(self.game_dir_var.get()),
+            text=lambda key, english: with_pip_command(words.get(key, english)))
+        self.picture_preview.frame.grid(row=5, column=0, sticky="w")
+
+    def _translation_words_changed(self) -> None:
+        """The Translations window chose, edited or removed a translation: the preview is made again when its words are
+        other ones now (its labels are written once, when it is made)."""
+        old = getattr(self, "picture_preview", None)
+        if old is None:
+            return
+        words = self._picture_preview_words()
+        if words == self.picture_preview_words:
+            return
+        old.frame.destroy()
+        self._build_picture_preview(words)
         self._picture_preview_changed()
 
     def _picture_preview_changed(self) -> None:
@@ -3593,13 +3621,17 @@ class VF2PatcherGUI(ToolsTabMixin):
                 # Default Patches leaves No AI Icons waiting for Cheat Upgrades, and ticking
                 # Cheat Upgrades ticks it again.
                 prerequisite_map = getattr(self, "setting_prerequisites", {})
-                for other in sorted(auto_unticked):
-                    needs = prerequisite_map.get(other, frozenset())
-                    if other in self.setting_vars and all(
-                        self.setting_vars[need].get() for need in needs if need in self.setting_vars
-                    ):
-                        self.setting_vars[other].set(True)
-                        auto_unticked.discard(other)
+                restored = True
+                while restored:          # one that comes back may be what another waits for
+                    restored = False
+                    for other in sorted(auto_unticked):
+                        needs = prerequisite_map.get(other, frozenset())
+                        if other in self.setting_vars and all(
+                            self.setting_vars[need].get() for need in needs if need in self.setting_vars
+                        ):
+                            self.setting_vars[other].set(True)
+                            auto_unticked.discard(other)
+                            restored = True
             finally:
                 self._syncing_settings = False
         self._normalize_setting_selection()

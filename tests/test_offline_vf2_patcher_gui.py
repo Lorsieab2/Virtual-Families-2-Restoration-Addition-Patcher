@@ -1829,6 +1829,32 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.root.update()
         self.assertEqual(self.ticked(), {"cheat_upgrades"})
 
+    def test_settings_waiting_on_one_another_all_come_back(self):
+        # The 2nd Bathroom waits for Mobile Renovations, which waits for the patched executable.
+        needs = self.app.setting_prerequisites
+        self.addCleanup(needs.__setitem__, "mobile_renovations", needs.get("mobile_renovations", frozenset()))
+        needs["mobile_renovations"] = frozenset({"core_executable"})
+        self.app.clear_all_settings()
+        self.app.set_named_settings(["ai_generated_bathroom2_renovations"], True)
+        self.root.update()
+        before = self.ticked()
+        self.assertEqual(before, {"core_executable", "mobile_renovations", "ai_generated_bathroom2_renovations"})
+        self.app.setting_vars["core_executable"].set(False)
+        self.root.update()
+        self.assertEqual(self.ticked(), set())
+        self.app.setting_vars["core_executable"].set(True)
+        self.root.update()
+        self.assertEqual(self.ticked(), before)
+        self.app.clear_all_settings()
+
+    def test_untick_these_on_a_waiting_setting_keeps_it_off(self):
+        self.app.select_default_settings()                # No AI Icons waits for Cheat Upgrades
+        self.app.set_named_settings(["no_ai_icons"], False)
+        self.app.setting_vars["cheat_upgrades"].set(True)
+        self.root.update()
+        self.assertFalse(self.app.setting_vars["no_ai_icons"].get())
+        self.app.clear_all_settings()
+
     def test_enable_all_main_patches_never_ticks_cheat_upgrades(self):
         # A Main row that needs an Optional row: Change Sex and Gender Presentation's shape when the owner put it
         # under Main Patches (2026-12-13, #29), before #28 made it need only Fix Vanilla Game Bugs. Enable All Main

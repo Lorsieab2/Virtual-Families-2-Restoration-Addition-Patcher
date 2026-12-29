@@ -415,13 +415,14 @@ def chosen_path(game: str, choices: dict[str, str] | None = None, folder: Path |
 def patcher_text(game: str, choices: dict[str, str] | None = None, folder: Path | None = None):
     """The patcher window's own words in the translation chosen in the Translations window: a function
     text(name, english) -> the translation of the `patch/<name>` line with that English, else the English (no choice,
-    an unreadable file, an untranslated line or one whose English has changed since). The file is read once, here."""
+    an unreadable or unusable file, an untranslated line or one whose English has changed since). The file is read once, here."""
     words: dict[str, str] = {}
     path = chosen_path(game, choices, folder)
     if path is not None:
         try:
             if path.stat().st_size <= MAX_FILE:
-                words = tfmt.parse_bytes(path.read_bytes(), game).translations()
+                parsed = tfmt.parse_bytes(path.read_bytes(), game)
+                words = {} if parsed.fatal else parsed.translations()
         except (OSError, ValueError):
             words = {}
 

@@ -1190,6 +1190,26 @@ def test_a_group_folder_that_cannot_be_made_is_not_saved_and_the_rest_carry_on(t
     maker.close()
 
 
+@needs_game
+def test_no_saved_picture_is_left_when_the_games_pictures_are_gone(tk_root, tmp_path, monkeypatch):
+    maker, _said, _asked = _family_window(tk_root, monkeypatch, [_family_save(tmp_path / "saves")], str(GAME_DIR))
+    nodes = list(maker.item_nodes)
+    maker.save_tree.selection_set(nodes[0])
+    maker._show_saved()
+    assert maker.shown["save"] is not None
+    maker.art = pp.GameArt(None)
+    maker.save_tree.selection_set(nodes[1])
+    maker._show_saved()
+    assert "save" not in maker.shown and maker.save_png("save", str(tmp_path / "x.png")) is None
+    assert not (tmp_path / "x.png").exists()
+    maker.close()
+
+
+def test_a_long_folder_name_that_is_taken_keeps_its_number(tmp_path):
+    names = [pm.PictureMaker._new_folder(None, tmp_path, "n" * 100).name for _ in range(3)]
+    assert names == ["n" * 80, "n" * 76 + " (2)", "n" * 76 + " (3)"]
+
+
 # ---------------------------------------------------------------------- "Picture Studio Pictures"
 # The Virtual Villagers patcher's copy of the game's pictures (vv_picture_image.py picture_source, build_cache;
 # vv_picture_studio.py find_game): copied once from the game folder, checked against its manifest, read from there.

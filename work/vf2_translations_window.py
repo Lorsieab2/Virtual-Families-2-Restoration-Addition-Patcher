@@ -166,9 +166,10 @@ class FileDrop:
 
 class TranslationsWindow:
     def __init__(self, master, game: str | None, folders: dict[str, list], folder: Path | None = None,
-                 choices_path: Path | None = None, log=None) -> None:
+                 choices_path: Path | None = None, log=None, on_words=None) -> None:
         self.master = master
         self.log = log                              # the patcher's Run Log (text), or None
+        self.on_words = on_words                    # called when the chosen translation or its file may have changed
         self.folders = {g: [str(f) for f in v if f] for g, v in folders.items()}
         self.folder = folder or tr.TRANSLATIONS_DIR
         self.choices_path = choices_path
@@ -271,7 +272,7 @@ class TranslationsWindow:
         self.language_box.configure(values=labels)
         chosen = tr.chosen_path(game, tr.load_choices(self.choices_path), self.folder)
         index = next((n + 1 for n, i in enumerate(self.items) if chosen and i.path.resolve() == chosen.resolve()), 0)
-        self.language_var.set(labels[index])
+        self.language_box.current(index)            # by row: two translations can have the same words
         self.listbox.delete(0, "end")
         self.listbox.insert("end", f"{ENGLISH}   (part of the game)")
         for item in self.items:
@@ -283,6 +284,11 @@ class TranslationsWindow:
         else:
             self.choice_status.set(f"No modded copy of {GAMES[game]} with the Translations setting was found: "
                                    "patch the game with it on, then choose the language here.")
+        self._words_changed()
+
+    def _words_changed(self) -> None:
+        if self.on_words is not None:
+            self.on_words()
 
     def game_folders(self, game: str) -> list[str]:
         return self.folders.get(game, [])
@@ -313,8 +319,7 @@ class TranslationsWindow:
     # ---------------------------------------------------------------- choosing
     def choose(self) -> list[Path]:
         game = self.game
-        labels = list(self.language_box.cget("values"))
-        index = labels.index(self.language_var.get()) if self.language_var.get() in labels else 0
+        index = max(self.language_box.current(), 0)        # the row picked (0: English), never its words
         path = self.items[index - 1].path if index > 0 else None
         written = tr.apply_choice(game, path, self.game_folders(game), self.choices_path, self.folder)
         language = self.items[index - 1].language if index > 0 else ENGLISH
@@ -324,6 +329,7 @@ class TranslationsWindow:
         else:
             self.choice_status.set(f"Remembered: {language}. No copy of {GAMES[game]} with the Translations "
                                    "setting was found yet; the next patch uses it.")
+        self._words_changed()
         return written
 
     # ---------------------------------------------------------------- the English lines
@@ -390,7 +396,15 @@ class TranslationsWindow:
         self.open_editor(path)
 
     def open_editor(self, path: Path) -> TranslationEditor:
+        """The editor for this file: one at a time, as each saves the whole file (two would undo each other's work)."""
         game = self.game
+        self.editors = [e for e in self.editors if e.window.winfo_exists()]
+        for editor in self.editors:
+            if editor.path.resolve() == Path(path).resolve() and not editor.file.fatal:
+                editor.window.deiconify()
+                editor.window.lift()
+                editor.window.focus_set()
+                return editor
         editor = TranslationEditor(self.window, game, path, self.entries(game, ask=False),
                                    self.game_folders(game), on_save=self._saved)
         self.editors.append(editor)
@@ -404,6 +418,7 @@ class TranslationsWindow:
             info = tr.read_info(path, game)
             for copy in tr.game_copies(game, self.game_folders(game)):
                 tr.write_choice(copy, game, path, info.language if info else "")
+            self._words_changed()
 
     # ---------------------------------------------------------------- adding, checking, exporting
     def add_dialog(self) -> None:
@@ -1264,7 +1279,8 @@ def open_window(master, folders: list, hold=None) -> TranslationsWindow:
                 return existing
     # Download from GitHub... says in the patcher's Run Log why a file is not offered or was refused.
     window = TranslationsWindow(getattr(master, "root", master), GAME, {GAME: list(folders)},
-                                log=getattr(master, "_append_log", None))
+                                log=getattr(master, "_append_log", None),
+                                on_words=getattr(master, "_translation_words_changed", None))
     if hold is not None:
         hold(window.window)
     with contextlib.suppress(AttributeError):

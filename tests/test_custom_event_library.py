@@ -445,6 +445,20 @@ def test_open_edit_save_and_the_status(window, dialogs):
     assert "the patcher puts it in the game" in library.status.cget("text")
 
 
+def test_open_opens_the_event_chosen_even_when_saving_first_moves_the_list(window, dialogs):
+    """Yes to "Save them before..." may add a file that sorts first: the event chosen still opens, not the one now at
+    its place in the list."""
+    library = window.library
+    library.new()
+    dialogs.answers["yes_no_cancel"] = True
+    save_as = library.save_as
+    library.save_as = lambda: save_as("A")
+    library.event_box.current(1)
+    library.open_selected()
+    assert [e.file for e in library.library] == ["A.txt", "My Events.txt", "My Events.txt"]
+    assert library.ev.title == "The Lost Kite"
+
+
 def test_a_weight_edited_changes_the_chances(window):
     library = window.library
     library.event_box.current(1)
@@ -654,6 +668,16 @@ def test_the_buttons_carry_on_in_a_second_row_when_narrow(window):
     library._flow_buttons(300)
     assert library.button_rows > 1
     assert all(b.winfo_manager() == "pack" for b in library.buttons.values())
+
+
+def test_the_next_tab_still_opens_after_the_buttons_are_laid_out_again(window):
+    library = window.library
+    library._flow_buttons(300)                      # as the window's size changing does
+    library.event_box.current(0)
+    library.open_selected()
+    library.select_part((0,))
+    assert [w.get() for w in library.next_button_rows.winfo_children() if w.winfo_class() == "TEntry"] == \
+        ["Buy a pie", "Walk on"]
 
 
 def test_help_scrolls_and_says_what_is_left_out(window):

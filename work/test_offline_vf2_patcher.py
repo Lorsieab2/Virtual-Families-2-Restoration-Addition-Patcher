@@ -3003,6 +3003,28 @@ class OfflineVF2PatcherTests(unittest.TestCase):
             self.reconfigure(modded, manifest, "--enable", "holiday_ornaments_collection")
             self.assertEqual(target.read_bytes(), b"ornaments")
 
+    def test_reconfigure_keeps_a_file_the_player_changed_when_its_setting_goes_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            path = "Images/bird.png"
+            modded, manifest = self.reconfigure_layer_fixture(
+                tmp_path,
+                {"bird_art": True},
+                [{"path": path, "bytes": b"modded bird", "requires": ["bird_art"], "overwrite": True,
+                  "restore": b"vanilla bird"}],
+            )
+            target = modded / "Images" / "bird.png"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"the player's own bird")
+            result = self.reconfigure(modded, manifest, "--disable", "bird_art")
+            self.assertEqual(target.read_bytes(), b"the player's own bird")
+            self.assertIn("Kept Images/bird.png: it was changed after patching.", result.stdout.replace("\\", "/"))
+            # A file the patcher wrote still goes back.
+            target.write_bytes(b"modded bird")
+            result = self.reconfigure(modded, manifest, "--disable", "bird_art")
+            self.assertEqual(target.read_bytes(), b"vanilla bird")
+            self.assertNotIn("Kept ", result.stdout)
+
     def test_reconfigure_agreeing_restores_apply_once_and_disagreeing_ones_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

@@ -54,7 +54,8 @@ def test_the_screens_where_esc_does_more_than_leave():
 
 def test_the_store_corner_and_the_codes():
     corner = _line("The store's hidden Redeem Credit corner")
-    for needle in ("x 972 to 1,024 and y 0 to 51", "more than 5 seconds of game time", "never while paused"):
+    for needle in ("the game reads the mouse at x 1,084 to 1,136 and y 0 to 51", "more than 5 seconds of game time",
+                   "never while paused", "past its right edge", "the box cannot be opened"):
         assert needle in corner.text
     codes = _line("The code is sent to LDW's server")
     # LDW's server now answers with its scripts' source (the owner's crash dumps, 2026-10-31), so the page no
@@ -269,6 +270,8 @@ def test_the_store_corner_and_the_promo_code_url():
     value, sec = o.by_name["?gCreditTriggerRect@@3UldwRect@@A"]
     data, _rel = o.section(sec)
     assert struct.unpack_from("<4i", data, value) == (972, 0, 1024, 51)
+    make, start, rel, _l = o.func("??0CScrollingStoreScene@@")          # moved 0x70 right as the store is made
+    assert len(re.findall(rb"\x83\x05....\x70\x83\x05....\x70", make[start:], re.S)) == 1
     mouse, start, rel, _l = o.func("?HandleMouse@CScrollingStoreScene@@")
     assert "?gCreditTriggerRect@@3UldwRect@@A" in rel.values()
     assert bytes.fromhex("83c005c687640100000189876801") in mouse      # Seconds() + 5; +0x164 = 1; +0x168 = it
@@ -373,4 +376,6 @@ def test_the_stock_house_keys_are_the_same():
     groups = {"".join(v) for v in by.values() if len(v) < 20}
     assert {" ", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Cc", "Dd", "Ff", "MPmp", "Ss", "Tt", "Ww"} <= groups
     assert raw.find(struct.pack("<4i", 972, 0, 1024, 51)) == 0x134834
+    # CScrollingStoreScene's constructor: mov eax, 0x70; add [left], eax; add [right], eax -> x 1084 to 1136
+    assert at(0x432FCA, 17) == bytes.fromhex("b870000000 010534485300 01053c485300")
     assert b"promocode.php?code=%s&game=%s" in raw

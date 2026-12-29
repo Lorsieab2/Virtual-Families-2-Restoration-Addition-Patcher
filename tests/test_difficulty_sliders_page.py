@@ -244,6 +244,20 @@ def test_no_tcl_error_is_left_after_closing(app):
 
 
 # ===================================================================== the rows' Settings... windows and the Run Log
+def test_a_number_typed_on_any_line_is_taken_as_the_page_closes(app):
+    """Not only the first line's: taking one line's number shows every line's kept number again."""
+    for setting_id in ("prices_slider", "salary_slider"):
+        app.setting_vars[setting_id].set(True)
+    page = app.open_difficulty_sliders()
+    page.withdraw()
+    keys = [s.key for s in ds.SLIDERS]
+    box = page._vf2_rows[keys.index("salary")][2]
+    box.delete(0, "end")
+    box.insert(0, "3")
+    page._vf2_close()
+    assert app.slider_values["salary"] == 3 and saved(app)["salary_multiplier"] == 3
+
+
 def test_a_rows_window_is_grayed_with_the_note_while_its_patch_is_off(app):
     """The main PC, 2026-12-13: a row's Settings... window grays its slider and box, with the page's note, while its
     patch is not ticked, following the ticks and Load Manifest Settings."""

@@ -407,6 +407,18 @@ class LongPathTests(unittest.TestCase):
                     self.assertIn("too deep for Windows", result.stderr)
                     self.assertFalse(patcher.long_path(output).exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows MAX_PATH behaviour")
+    def test_the_modded_executable_name_counts_with_its_replacement_switched_off(self):
+        # The vanilla EXE copied over is then renamed to the longer modded name.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td).resolve()
+            exe, manifest = self.make_install(tmp, tmp / "bundle" / FOLDER)
+            output = self.deep(tmp / "Games", 259 - len(self.EXE_NAME))     # the EXE would be 260
+            result = self.run_patcher("apply", "--exe", str(exe), "--manifest", str(manifest),
+                                      "--output-dir", str(output), "--disable-all", "--dry-run")
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("too deep for Windows", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
