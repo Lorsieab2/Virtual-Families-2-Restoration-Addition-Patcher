@@ -55,6 +55,15 @@ THE FORMAT.  As vf1_custom_events (the example file explains it to players too):
     Clean yard: yes
     Presentation: other | own      the person dresses in the other sex's style, or their own again (Change Sex
                                    and Gender Presentation's choice; the recorded sex stays); F27
+    Sex change: yes                (3) the person's sex changes, as the store's Change sex does (the sex the game
+                                   keeps); F27
+    Like: running person           (3) one of the game's own likes for the event's person, the same dislike gone
+                                   (Dislike: the other way round); no free place: nothing changes
+    Age: -5 person | set 18 person (3) years added or taken (-35..+35), or an age (5..75); a grown-up stays 18 or
+                                   older, a child 5 or older
+    Hairstyle: random person       (3) another hairstyle, at random; F27
+    Collectible: yes               (3) a collectible in the yard
+    Tray item: yes                 (3) an item in the tray
     If: presentation available     (after Outcome:) the outcome can come only while Change Sex and Gender
                                    Presentation is in the game; another outcome of its choice must have no If:
 
@@ -69,6 +78,11 @@ vf2customevents_b200.dll finds with GetModuleHandle and GetProcAddress (never lo
 Presentation file is written, never the save.  When the DLL is not in the game (its row off) the change is not made
 and the outcome's line says so, as the Virtual Villagers patcher's "could not be made" line does; If: presentation
 available leaves such an outcome out instead, so another outcome of the choice comes.
+
+SEX CHANGE.  The Virtual Villagers patcher's "sex_change" effect (its number too: 22), only for the event's person: the
+same DLL's B200Gender_ChangeSex, exactly as the store's Change sex makes it (the same head and body numbers, a pregnancy
+goes on, the other companions and the Family History log told).  Without that DLL the change is not made and the
+outcome's line says so; If: presentation available fits it as well.
 
 CONTENT FILTERS.  The Virtual Villagers Fun Patcher's 28 filters.  A custom event that touches a ticked filter is left
 out; a random outcome that alone touches one is dropped and the others keep their shares.  They also apply to the
@@ -182,6 +196,10 @@ EFFECT_CODES = {
     # after More Events' own 15..19 and the event achievements' 20 (b200customevents.cpp ME_EVENT_DONE):
     # CE_PRESENTATION
     "presentation": 21,
+    # CE_SEX_CHANGE, the Virtual Villagers patcher's own number
+    "sex_change": 22,
+    # Version: 3 only; b200customevents.cpp CE_LIKE .. CE_GIVE_TRAY_ITEM (the hairstyle is More Events' own CE_HAIR)
+    "like": 23, "dislike": 24, "age": 25, "hairstyle": 28, "give_collectible": 31, "give_tray_item": 32,
 }
 TARGET_PERSON, TARGET_EVERYONE = 0, 1
 # CVillagerState::SetSymptom numbers (spec.md section 3): the Power Failure's stomach (2), the EPA Visit's skin rash
@@ -190,10 +208,10 @@ SYMPTOMS = {"upset stomach": 2, "skin rash": 5, "allergies": 6, "runny nose": 6}
 # Presentation: other (1, the other sex's style) or own (0, their own again); on / off are the same words.
 PRESENTATIONS = {"other": 1, "own": 0, "on": 1, "off": 0}
 # The sickness effect carries F08 (as the Virtual Villagers patcher's EFFECT_FILTERS "sick"); a gender presentation
-# F27, "Lasting changes to a villager" (the Virtual Villagers patcher tags its appearance outcomes so), and so does More
-# Events' new hairstyle ("hair", vf2_more_events.MORE_CODES; a player's file never has it): VV's "The Changing Hair
-# Color" (anrel30) is F27 on its hair outcomes (the main PC, 2026-12-15).
-EFFECT_FILTERS = {"sick": ("F08",), "presentation": ("F27",), "hair": ("F27",)}
+# or a sex change F27, "Lasting changes to a villager" (the Virtual Villagers patcher tags its appearance outcomes so),
+# and so does a new hairstyle ("hair" in More Events, vf2_more_events.MORE_CODES): VV's "The Changing Hair Color" (anrel30) is F27 on its hair outcomes (the main PC, 2026-12-15).
+EFFECT_FILTERS = {"sick": ("F08",), "presentation": ("F27",), "sex_change": ("F27",), "hair": ("F27",),
+                  "hairstyle": ("F27",)}
 # An outcome's If: in a player's file (More Events have these and their own: vf2_more_events.CONDITIONS), with the
 # number b200customevents.cpp reads (CE_IF_PRESENTATION, which More Events' MeConditionHolds reads too).
 CONDITIONS = {"presentation available": 5}
@@ -213,16 +231,21 @@ MAX_WEIGHT = 1000
 MAX_MESS = 15
 MAX_HEADER = 60                # an e-mail's Subject: and From:
 MAX_DRAW_WEIGHT = 10_000
+MAX_AGE_CHANGE = 35            # Age: years added or taken; the game's side keeps a grown-up 18 or more, a child 5 or more
+AGE_SET = (5, 75)              # Age: set
 
 # How an event comes, with the number of the compiled file (b200customevents.cpp CE_KIND_POPUP, CE_KIND_EMAIL).
 KINDS = {"popup": 1, "email": 2}
 _KIND_WORDS = {"popup": "popup", "email": "email", "e-mail": "email"}
 KEYWORDS = ("event", "enabled", "example", "content", "text", "page", "choice", "outcome", "result", "next", "money",
             "food", "happiness", "health", "energy", "fed", "sick", "cure", "promote", "house mess", "weeds",
-            "clean house", "clean yard", "presentation", "if", "version")
+            "clean house", "clean yard", "presentation", "sex change", "if", "version")
 # Keywords only in an event with Version: 3 (every other event reads such a line as it always did).
 HEADER_KEYWORDS_3 = ("kind", "subject", "from", "draw weight", "natural")
-EFFECT_KEYWORDS_3: tuple[str, ...] = ()
+EFFECT_KEYWORDS_3 = ("like", "dislike", "age", "rename", "hairstyle", "adopt", "child", "collectible", "tray item")
+_EFFECT_KINDS_3 = frozenset(("like", "dislike", "age", "hairstyle", "give_collectible", "give_tray_item"))
+# The Virtual Families 1 patcher's own: this game's side cannot make them, so an event with one says so and is left out.
+_VF1_ONLY = ("rename", "adopt", "child")
 KEYWORDS_3 = HEADER_KEYWORDS_3 + EFFECT_KEYWORDS_3
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z ]*?)\s*:\s?(.*)$")
 
@@ -237,6 +260,11 @@ class Effect:
     @property
     def risky(self) -> bool:
         return (self.kind == "health" and self.a < 0) or (self.kind == "food_set" and self.a == 0)
+
+    @property
+    def changes_family(self) -> bool:
+        """It changes a family member for good, so the game asks "at your own risk" first too."""
+        return self.kind in ("sex_change", "age")
 
 
 @dataclass
@@ -291,6 +319,10 @@ class CustomEvent:
     def risky(self) -> bool:
         return any(e.risky for p in self.pages for c in p.choices for o in c.outcomes for e in o.effects)
 
+    @property
+    def changes_family(self) -> bool:
+        return any(e.changes_family for p in self.pages for c in p.choices for o in c.outcomes for e in o.effects)
+
     def tags(self) -> set[str]:
         """Every filter the event can touch (its own, its outcomes', and its effects')."""
         out = set(self.content)
@@ -325,8 +357,47 @@ def _target(words: str) -> int | None:
     return None
 
 
+def like_words() -> tuple[str, ...]:
+    """The game's own words for what a family member likes or dislikes (one list for both), in its order."""
+    from vf2_game_mechanics_family import LIKE_WORDS
+    return LIKE_WORDS
+
+
+def _effect_3(key: str, value: str) -> tuple[Effect | None, str]:
+    """One of EFFECT_KEYWORDS_3's lines, or (None, the reason)."""
+    name = key.capitalize()
+    # these effects are for the event's person only: "person" may stand at the end
+    low = re.sub(r"\s+(the\s+)?person$", "", " ".join(value.lower().split()))
+    if key in _VF1_ONLY:
+        return None, f"{name}: works in Virtual Families 1 only"
+    if key in ("like", "dislike"):
+        found = next((i for i, word in enumerate(like_words()) if word.lower() == low), None)
+        if found is None:
+            return None, f"{name}: write one of the game's own words, such as running or snakes, then person"
+        return Effect(key, found), ""
+    if key == "age":
+        if low.startswith("set"):
+            n = _number(low[3:])
+            if n is None or not AGE_SET[0] <= n <= AGE_SET[1]:
+                return None, f"Age: set needs a number of years from {AGE_SET[0]} to {AGE_SET[1]}"
+            return Effect("age", n, 1), ""
+        n = _number(low)
+        if n is None or n == 0 or not -MAX_AGE_CHANGE <= n <= MAX_AGE_CHANGE:
+            return None, f"Age: needs years from -{MAX_AGE_CHANGE} to +{MAX_AGE_CHANGE} (not 0), or set and an age"
+        return Effect("age", n), ""
+    if key == "hairstyle":
+        if low != "random":
+            return None, "Hairstyle: write random person"
+        return Effect("hairstyle"), ""
+    if low not in ("yes", ""):
+        return None, f"{name}: write yes"
+    return Effect("give_" + key.replace(" ", "_")), ""
+
+
 def _effect(key: str, value: str) -> tuple[Effect | None, str]:
     """One effect line, or (None, the reason)."""
+    if key in EFFECT_KEYWORDS_3:
+        return _effect_3(key, value)
     v = value.strip()
     low = v.lower()
     if key in ("money", "food"):
@@ -387,6 +458,10 @@ def _effect(key: str, value: str) -> tuple[Effect | None, str]:
         if not words or words[0] not in PRESENTATIONS or _target(" ".join(words[1:])) != TARGET_PERSON:
             return None, "Presentation: write other or own (the event's person)"
         return Effect("presentation", PRESENTATIONS[words[0]]), ""
+    if key == "sex change":
+        if low not in ("yes", "", "person", "the person"):
+            return None, "Sex change: write yes (it is for the event's person)"
+        return Effect("sex_change"), ""
     return None, f"unknown effect {key}"
 
 
@@ -645,19 +720,20 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
         if ev.version < needed == 2:
             ev.problems.append(f"line {ev.line}: an event with Presentation: or If: starts with Version: 2 (older "
                                f"patchers then leave it out instead of misreading it)")
-        elif ev.version < needed:      # its own lines were not even read without it: only the choices are left
-            crowded = next(p for p in ev.pages if len(p.choices) > MAX_CHOICES_BEFORE_3)
-            ev.problems.append(f"line {crowded.line}: "
-                               + _needs_3(f"a page with more than {MAX_CHOICES_BEFORE_3} choices"))
+        elif ev.version < needed:      # its own lines were not even read without it: only the choices and a sex change are left
+            crowded = next((p for p in ev.pages if len(p.choices) > MAX_CHOICES_BEFORE_3), None)
+            ev.problems.append(f"line {(crowded or ev).line}: "
+                               + _needs_3(f"a page with more than {MAX_CHOICES_BEFORE_3} choices" if crowded
+                                          else "an event with Sex change:"))
     return events
 
 
 def needed_version(ev: CustomEvent) -> int:
-    """The lowest version that holds the event: 3 with an e-mail, a draw weight, Natural: no or a page of more than 4
-    choices, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
+    """The lowest version that holds the event: 3 with an e-mail, a draw weight, Natural: no, a page of more than 4
+    choices, a Sex change: or one of EFFECT_KEYWORDS_3, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
     outcomes = [o for p in ev.pages for c in p.choices for o in c.outcomes]
     kinds = {x.kind for o in outcomes for x in o.effects}
-    if (ev.kind == "email" or ev.draw_weight != 1 or not ev.natural
+    if ("sex_change" in kinds or kinds & _EFFECT_KINDS_3 or ev.kind == "email" or ev.draw_weight != 1 or not ev.natural
             or any(len(p.choices) > MAX_CHOICES_BEFORE_3 for p in ev.pages)):
         return 3
     return 2 if "presentation" in kinds or any(o.conditions for o in outcomes) else 1
@@ -892,7 +968,7 @@ def compile_events(events: list[CustomEvent], ticked: set[str] = frozenset(), no
                     for x in o.effects:
                         lines.append("\t".join(("X", str(EFFECT_CODES[x.kind]), str(x.a), str(x.b), str(x.target))))
         count += 1
-        report.append(f"{label}: ready" + (" (asks 'at your own risk' first)" if e.risky else ""))
+        report.append(f"{label}: ready" + (" (asks 'at your own risk' first)" if e.risky or e.changes_family else ""))
     lines[0] = {1: FORMAT_LINE, 2: FORMAT_LINE_2, 3: FORMAT_LINE_3}[version]
     if version >= 3:
         for at, e in heads:

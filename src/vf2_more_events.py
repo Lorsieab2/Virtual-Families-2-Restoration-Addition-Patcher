@@ -211,9 +211,9 @@ def chosen_room() -> int:
     return max(len(n) for n in FIRST_NAMES[0] + FIRST_NAMES[1])
 
 MORE_CODES = {"collectible": 15, "tray_item": 16, "remove_sock": 17, "group": 18, "weather": 19,
-              # after the event achievements' 20 and Presentation's 21 (b200customevents.cpp CE_HAIR): a new
-              # hairstyle for the person, More Events only
-              "hair": 22}
+              # b200customevents.cpp CE_HAIR: a new hairstyle for the person, More Events only (20 is the event
+              # achievements', 21 and 22 vf2_custom_events' presentation and sex change)
+              "hair": 28}
 # Hair: random (A Bold New Hair Color; the owner: "hairstyles can change. same as vv"): the Virtual Villagers patcher's
 # appearance effect with "head": "random" (VVFP-ref origin/main docs/event-collection/cie-v6-binary.md section 22):
 # the person's head row becomes any row of the game's own sheet but the current one (0-49 for each sex, every row

@@ -69,19 +69,22 @@ static bool CeWrittenPath(wchar_t *out, bool make) { return CeDataPath(out, kCeW
 
 // ---------------------------------------------------------------- the rules (src/vf2_custom_events.py)
 enum { CE_MAX_TITLE = 60, CE_MAX_CHOICE = 60, CE_MAX_TEXT = 20000, CE_MAX_WEIGHT = 1000, CE_MAX_MONEY = 1000000,
-       CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100 };
+       CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100, CE_LIKE_COUNT = 120 };
 enum { CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6 };   // vf2_custom_events.SYMPTOMS
 enum { CE_FILTER_F08 = 1u << 7 };                                          // EFFECT_FILTERS: "sick" carries F08
-enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation" carries F27
+enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation", "sex_change", "hairstyle": F27
 
-// An effect's Content Filters (bit k = F(k+1)): sickness carries F08 and a gender presentation F27 ("Lasting changes
-// to a villager"), as in the Virtual Villagers patcher.
+// An effect's Content Filters (bit k = F(k+1)): sickness carries F08, a gender presentation, a sex change and a hairstyle F27
+// ("Lasting changes to a villager"), as in the Virtual Villagers patcher.
 static unsigned CeEffectFilters(const CeEffect &x) {
-    return x.code == CE_SICK ? (unsigned)CE_FILTER_F08 : x.code == CE_PRESENTATION ? (unsigned)CE_FILTER_F27 : 0u;
+    return x.code == CE_SICK ? (unsigned)CE_FILTER_F08
+         : x.code == CE_PRESENTATION || x.code == CE_SEX_CHANGE || x.code == CE_HAIR ? (unsigned)CE_FILTER_F27 : 0u;
 }
 static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting the food to 0
     return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_FOOD_SET && x.a == 0);
 }
+// Effect.changes_family: it changes a family member for good, so the event asks "at your own risk" first too.
+static bool CeEffectForGood(const CeEffect &x) { return x.code == CE_SEX_CHANGE || x.code == CE_AGE; }
 static bool CeWeightValid(int weight) { return weight >= 1 && weight <= CE_MAX_WEIGHT; }
 // An effect as the compiler's _effect and CeEffectRead allow it (a file's line is checked again when it is read).
 static bool CeEffectValid(const CeEffect &x) {
@@ -99,6 +102,12 @@ static bool CeEffectValid(const CeEffect &x) {
     case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: return x.target == 0;
     case CE_PRESENTATION: return x.target == 0 && (x.a == 0 || x.a == 1) && x.b == 0;
+    case CE_SEX_CHANGE: case CE_HAIR: case CE_GIVE_COLLECTIBLE: case CE_GIVE_TRAY_ITEM:
+        return x.target == 0 && x.a == 0 && x.b == 0;
+    case CE_LIKE: case CE_DISLIKE: return x.target == 0 && x.a >= 0 && x.a < CE_LIKE_COUNT && x.b == 0;
+    case CE_AGE:
+        return x.target == 0 && (x.b ? x.b == 1 && x.a >= CE_AGE_SET_LOW && x.a <= CE_AGE_SET_HIGH
+                                     : x.a && x.a >= -CE_MAX_AGE_CHANGE && x.a <= CE_MAX_AGE_CHANGE);
     default: return false;
     }
 }
@@ -293,6 +302,22 @@ static bool WRisky(const WEvent &e) {
     return false;
 }
 
+static bool WForGood(const WEvent &e) {
+    for (int a = 0; a < e.answerCount; ++a)
+        for (int o = 0; o < e.answers[a].outcomeCount; ++o)
+            for (int x = 0; x < e.answers[a].outcomes[o].effectCount; ++x)
+                if (CeEffectForGood(e.answers[a].outcomes[o].effects[x])) return true;
+    return false;
+}
+static bool CeEventForGood(const CeEvent &e) {
+    for (int p = 0; p < e.pageCount; ++p)
+        for (int c = 0; c < e.pages[p].choiceCount; ++c)
+            for (int o = 0; o < e.pages[p].choices[c].outcomeCount; ++o)
+                for (int x = 0; x < e.pages[p].choices[c].outcomes[o].effectCount; ++x)
+                    if (CeEffectForGood(e.pages[p].choices[c].outcomes[o].effects[x])) return true;
+    return false;
+}
+
 // An event's effects' Content Filters, all of them (bit k = F(k+1)).
 static unsigned CeEventFilters(const CeEvent &e) {
     unsigned bits = 0;
@@ -355,8 +380,8 @@ struct CeBytes {
 // The lines of written events, exactly as src/vf2_custom_events.py compile_events writes an event of one page: an
 // answer with no outcome gets the one empty outcome the compiler gives it (the button just closes the event).
 // The version the written events need (src/vf2_custom_events.py needed_version): 3 for an e-mail, a draw weight, one that
-// never comes by itself or a page of more than 4 answers, 2 for an If: or a Presentation; a file without them stays
-// version 1, which every vf2customevents_b200.dll reads.
+// never comes by itself, a page of more than 4 answers, a Sex change or a new effect (CeIsNewEffect), 2 for an If: or a
+// Presentation; a file without them stays version 1, which every vf2customevents_b200.dll reads.
 static int CeNeededVersion(const WEvent *const *events, int n) {
     int version = 1;
     for (int e = 0; e < n; ++e) {
@@ -366,8 +391,10 @@ static int CeNeededVersion(const WEvent *const *events, int n) {
             for (int o = 0; o < v.answers[a].outcomeCount; ++o) {
                 const WOutcome &w = v.answers[a].outcomes[o];
                 if (w.condition) version = 2;
-                for (int k = 0; k < w.effectCount; ++k)
+                for (int k = 0; k < w.effectCount; ++k) {
+                    if (w.effects[k].code == CE_SEX_CHANGE || CeIsNewEffect(w.effects[k].code)) return 3;
                     if (w.effects[k].code == CE_PRESENTATION) version = 2;
+                }
             }
     }
     return version;
@@ -542,14 +569,21 @@ static int CeWrittenCount() {
 }
 
 // ---------------------------------------------------------------- words for an effect (the lists, the window's box)
-// The Effect dialog's list: the codes in order (CE_MONEY first), then the gender presentation (CE_PRESENTATION, 21),
-// as the Virtual Villagers patcher's event editor offers "A villager's gender presentation" (vv_cie_library_window.py).
-enum { CE_EFFECT_ROWS = 15 };
-static const wchar_t *const gCeEffectNames[15] = {
-    TRN(L"Money"), TRN(L"Food"), TRN(L"Food: set to"), TRN(L"Happiness"), TRN(L"Health"), TRN(L"Energy"), TRN(L"Fed"),
-    TRN(L"Sick"), TRN(L"Cure"), TRN(L"Promote"), TRN(L"House mess"), TRN(L"Weeds"), TRN(L"Clean house"),
-    TRN(L"Clean yard"), TRN(L"Presentation"),
+// The Effect dialog's list, in its order: the first version's effects, then the gender presentation, as the Virtual
+// Villagers patcher's event editor offers "A villager's gender presentation" (vv_cie_library_window.py), the sex change
+// and the effects of version 3 (CeIsNewEffect).
+static const struct { int code; const wchar_t *name; } gCeEffectRows[] = {
+    { CE_MONEY, TRN(L"Money") }, { CE_FOOD, TRN(L"Food") }, { CE_FOOD_SET, TRN(L"Food: set to") },
+    { CE_HAPPINESS, TRN(L"Happiness") }, { CE_HEALTH, TRN(L"Health") }, { CE_ENERGY, TRN(L"Energy") },
+    { CE_FED, TRN(L"Fed") }, { CE_SICK, TRN(L"Sick") }, { CE_CURE, TRN(L"Cure") }, { CE_PROMOTE, TRN(L"Promote") },
+    { CE_HOUSE_MESS, TRN(L"House mess") }, { CE_WEEDS, TRN(L"Weeds") }, { CE_CLEAN_HOUSE, TRN(L"Clean house") },
+    { CE_CLEAN_YARD, TRN(L"Clean yard") }, { CE_PRESENTATION, TRN(L"Presentation") },
+    { CE_SEX_CHANGE, TRN(L"Sex change") }, { CE_LIKE, TRN(L"Give a like") }, { CE_DISLIKE, TRN(L"Give a dislike") },
+    { CE_AGE, TRN(L"Change age (years)") }, { CE_HAIR, TRN(L"New hairstyle") },
+    { CE_GIVE_COLLECTIBLE, TRN(L"A collectible") }, { CE_GIVE_TRAY_ITEM, TRN(L"A tray item") },
 };
+enum { CE_EFFECT_ROWS = sizeof(gCeEffectRows) / sizeof(gCeEffectRows[0]) };
+static const wchar_t *CeLikeWord(int at, bool dislike);
 static const int gCeSymptoms[3] = { CE_SYMPTOM_NOSE, CE_SYMPTOM_STOMACH, CE_SYMPTOM_RASH };
 static const wchar_t *const gCeSymptomNames[3] = {
     TRN(L"runny nose (allergies)"), TRN(L"upset stomach"), TRN(L"skin rash"),
@@ -597,9 +631,21 @@ static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
         wcsncpy_s(out, cap, x.a ? TRW(L"Gender presentation: the other style")
                                 : TRW(L"Gender presentation: their own style"), _TRUNCATE);
         break;
+    case CE_SEX_CHANGE: wcsncpy_s(out, cap, TRW(L"Sex change: the person"), _TRUNCATE); break;
+    case CE_HAIR: wcsncpy_s(out, cap, TRW(L"New hairstyle: the person"), _TRUNCATE); break;
+    case CE_LIKE: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Give a like: %s, the person"), CeLikeWord(x.a, false)); break;
+    case CE_DISLIKE:
+        _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Give a dislike: %s, the person"), CeLikeWord(x.a, true));
+        break;
+    case CE_AGE:
+        if (x.b) _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Change age (years): set to %d, the person"), x.a);
+        else _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Change age (years): %s, the person"), amount);
+        break;
+    case CE_GIVE_COLLECTIBLE: wcsncpy_s(out, cap, TRW(L"A collectible"), _TRUNCATE); break;
+    case CE_GIVE_TRAY_ITEM: wcsncpy_s(out, cap, TRW(L"A tray item"), _TRUNCATE); break;
     default: _snwprintf_s(out, cap, _TRUNCATE, L"%d", x.code); break;
     }
-    if (CeEffectRisky(x)) {
+    if (CeEffectRisky(x) || CeEffectForGood(x)) {
         wcsncat_s(out, cap, L" ", _TRUNCATE);
         wcsncat_s(out, cap, TRW(L"(at your own risk)"), _TRUNCATE);
     }
@@ -656,6 +702,9 @@ static void CeDescribe(int i, CeWide &w) {
                            L"Patches."));
     if (e.risky) w.Line(TRW(L"Risky: it asks you to go on at your own risk before it is queued (it can lower health or "
                             L"set the food to 0)."));
+    if (CeEventForGood(e))
+        w.Line(TRW(L"It can change a family member or the family for good, so it asks \"at your own risk\" before it "
+                   L"plays."));
     if (CeEventFilters(e) & gContentFilters & CE_FILTER_F08)
         w.Line(TRW(L"Kept out by your Content Filters (F08 Serious illness and medical emergencies): it cannot be "
                    L"played. Edit it, or untick the filter in the patcher."));
@@ -771,24 +820,43 @@ struct CeEffectEdit { CeEffect x; };
 
 static int CeEffectKind(HWND dlg) {
     int k = (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCURSEL, 0, 0);
-    return k < 0 ? CE_MONEY : k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY;
+    return k >= 0 && k < CE_EFFECT_ROWS ? gCeEffectRows[k].code : (int)CE_MONEY;
+}
+// The row of an effect's code (Money's for one the window does not make).
+static int CeEffectRow(int code) {
+    for (int k = 0; k < CE_EFFECT_ROWS; ++k) if (gCeEffectRows[k].code == code) return k;
+    return 0;
 }
 
 // The choice box (ID_EF_SYMPTOM): the sickness, or for a gender presentation the style -- as the Virtual Villagers
-// patcher's event editor offers it, the other sex's look or their own again. Row `pick` chosen; the box remembers
-// which list it holds (GWLP_USERDATA 1 the sicknesses, 2 the styles).
-static void CeEffectChoice(HWND dlg, bool style, int pick) {
+// patcher's event editor offers it, the other sex's look or their own again --, the like or dislike, or how the age
+// changes. Row `pick` chosen; the box remembers which list it holds (GWLP_USERDATA, CeChoiceList).
+enum { CE_CHOICE_SICKNESS = 1, CE_CHOICE_STYLE, CE_CHOICE_LIKE, CE_CHOICE_DISLIKE, CE_CHOICE_AGE };
+static int CeChoiceList(int code) {
+    return code == CE_PRESENTATION ? CE_CHOICE_STYLE : code == CE_LIKE ? CE_CHOICE_LIKE
+         : code == CE_DISLIKE ? CE_CHOICE_DISLIKE : code == CE_AGE ? CE_CHOICE_AGE : CE_CHOICE_SICKNESS;
+}
+static void CeEffectChoice(HWND dlg, int list, int pick) {
     HWND box = GetDlgItem(dlg, ID_EF_SYMPTOM);
     SendMessageW(box, CB_RESETCONTENT, 0, 0);
-    if (style) {
+    if (list == CE_CHOICE_STYLE) {
         SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"The other style"));
         SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Their own style"));
+    } else if (list == CE_CHOICE_AGE) {
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Add or take years"));
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Set the age"));
+    } else if (list == CE_CHOICE_LIKE || list == CE_CHOICE_DISLIKE) {
+        for (int k = 0; k < CE_LIKE_COUNT; ++k)
+            SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)CeLikeWord(k, list == CE_CHOICE_DISLIKE));
     } else {
         for (int k = 0; k < 3; ++k) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(gCeSymptomNames[k]));
     }
     SendMessageW(box, CB_SETCURSEL, (WPARAM)pick, 0);
-    SetWindowLongPtrW(box, GWLP_USERDATA, style ? 2 : 1);
-    SetDlgItemTextW(dlg, ID_EF_CHOICE_LABEL, style ? TRW(L"Style:") : TRW(L"Sickness:"));
+    SetWindowLongPtrW(box, GWLP_USERDATA, list);
+    SetDlgItemTextW(dlg, ID_EF_CHOICE_LABEL, list == CE_CHOICE_STYLE ? TRW(L"Style:")
+                                             : list == CE_CHOICE_LIKE ? TRW(L"Like:")
+                                             : list == CE_CHOICE_DISLIKE ? TRW(L"Dislike:")
+                                             : list == CE_CHOICE_AGE ? TRW(L"How:") : TRW(L"Sickness:"));
 }
 
 // The fields the chosen effect uses, and what it takes.
@@ -796,16 +864,16 @@ static void CeEffectFields(HWND dlg) {
     int code = CeEffectKind(dlg);
     bool range = code == CE_MONEY || code == CE_FOOD;
     bool number = range || code == CE_FOOD_SET || (code >= CE_HAPPINESS && code <= CE_FED) || code == CE_HOUSE_MESS
-                  || code == CE_WEEDS;
+                  || code == CE_WEEDS || code == CE_AGE;
     bool who = (code >= CE_HAPPINESS && code <= CE_PROMOTE);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM_LABEL), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO), range);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO_LABEL), range);
-    bool style = code == CE_PRESENTATION;
-    if (GetWindowLongPtrW(GetDlgItem(dlg, ID_EF_SYMPTOM), GWLP_USERDATA) != (style ? 2 : 1))
-        CeEffectChoice(dlg, style, 0);   // the other list: its first row
-    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || code == CE_PRESENTATION);
+    const int list = CeChoiceList(code);
+    if (GetWindowLongPtrW(GetDlgItem(dlg, ID_EF_SYMPTOM), GWLP_USERDATA) != list)
+        CeEffectChoice(dlg, list, 0);    // the other list: its first row
+    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || list != CE_CHOICE_SICKNESS);
     EnableWindow(GetDlgItem(dlg, ID_EF_WHO), who);
     const wchar_t *hint = L"";
     switch (code) {
@@ -831,6 +899,30 @@ static void CeEffectFields(HWND dlg) {
                    L"stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content "
                    L"filter F27 (Lasting changes to a villager) keeps it out.");
         break;
+    case CE_SEX_CHANGE:
+        hint = TRW(L"The event's person's sex changes, as Change sex does: the same head and body numbers, and a "
+                   L"pregnancy goes on. It needs Change Sex and Gender Presentation: without it the change is not "
+                   L"made. Content filter F27 (Lasting changes to a villager) keeps it out. The event asks \"at your "
+                   L"own risk\" first.");
+        break;
+    case CE_LIKE:
+        hint = TRW(L"The event's person likes it from now on, and no longer dislikes it. With no free place among their "
+                   L"likes, nothing changes.");
+        break;
+    case CE_DISLIKE:
+        hint = TRW(L"The event's person dislikes it from now on, and no longer likes it. With no free place among their "
+                   L"dislikes, nothing changes.");
+        break;
+    case CE_AGE:
+        hint = TRW(L"From -35 to 35 years, not 0, or an age from 5 to 75. A grown-up stays 18 or older and a child 5 or "
+                   L"older. The event asks \"at your own risk\" first.");
+        break;
+    case CE_HAIR:
+        hint = TRW(L"Another hairstyle of their own sex, at random. Content filter F27 (Lasting changes to a villager) "
+                   L"keeps it out.");
+        break;
+    case CE_GIVE_COLLECTIBLE: hint = TRW(L"A collectible appears in the yard."); break;
+    case CE_GIVE_TRAY_ITEM: hint = TRW(L"An item is put in the tray. With no free place there, nothing changes."); break;
     }
     SetDlgItemTextW(dlg, ID_EF_HINT, hint);
 }
@@ -884,10 +976,21 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
         x.a = k == 1 ? 0 : 1; x.b = 0; x.target = 0;
         break;
     }
-    default: x.target = 0; break;     // the cleanings: nothing to fill in
+    case CE_LIKE: case CE_DISLIKE: {
+        int k = (int)SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_GETCURSEL, 0, 0);
+        x.a = k < 0 ? 0 : k; x.target = 0;
+        break;
+    }
+    case CE_AGE:
+        x.a = a; x.target = 0;
+        x.b = SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_GETCURSEL, 0, 0) == 1 ? 1 : 0;
+        if (!hasA || !CeEffectValid(x))
+            refused = TRW(L"Change age is a whole number of years from -35 to 35, not 0, or an age from 5 to 75.");
+        break;
+    default: x.target = 0; break;     // the cleanings and the like: nothing to fill in
     }
     if (!refused && (CeEffectFilters(x) & gContentFilters))
-        refused = x.code == CE_PRESENTATION
+        refused = CeEffectFilters(x) == (unsigned)CE_FILTER_F27
                 ? TRW(L"Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be "
                       L"used. To use it, untick that filter in the patcher's Content Filters settings and patch again.")
                 : TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so "
@@ -904,20 +1007,21 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         s = (CeEffectEdit *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)s);
         for (int k = 0; k < CE_EFFECT_ROWS; ++k)
-            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
+            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectRows[k].name));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"The event's person"));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"Everyone at home"));
         const CeEffect &x = s->x;
-        int code = (x.code >= CE_MONEY && x.code <= CE_CLEAN_YARD) || x.code == CE_PRESENTATION ? x.code : CE_MONEY;
-        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL,
-                            (WPARAM)(code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY), 0);
+        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)CeEffectRow(x.code), 0);
+        const int code = CeEffectKind(dlg);
         int symptom = 0;
         for (int k = 0; k < 3; ++k) if (gCeSymptoms[k] == x.a && code == CE_SICK) symptom = k;
-        if (code == CE_PRESENTATION) CeEffectChoice(dlg, true, x.a ? 0 : 1);   // the other style first
-        else CeEffectChoice(dlg, false, symptom);
+        CeEffectChoice(dlg, CeChoiceList(code), code == CE_PRESENTATION ? (x.a ? 0 : 1)   // the other style first
+                                                : code == CE_LIKE || code == CE_DISLIKE ? x.a
+                                                : code == CE_AGE ? x.b : symptom);
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_SETCURSEL, x.target == 1 ? 1 : 0, 0);
         if (x.code && code != CE_SICK && code != CE_CURE && code != CE_PROMOTE && code != CE_CLEAN_HOUSE
-            && code != CE_CLEAN_YARD && code != CE_PRESENTATION) {
+            && code != CE_CLEAN_YARD && code != CE_PRESENTATION && code != CE_SEX_CHANGE
+            && (code == CE_AGE || !CeIsNewEffect(code))) {
             wchar_t number[16];
             _snwprintf_s(number, 16, _TRUNCATE, L"%d", x.a);
             SetDlgItemTextW(dlg, ID_EF_FROM, number);
@@ -1352,10 +1456,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                         TRN(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies): "
                             L"remove the Sick effect, or untick that filter in the patcher."),
                         TRN(L"Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
-                            L"villager): remove the Presentation effect, or untick that filter in the patcher."),
+                            L"villager): remove the Presentation, Sex change or New hairstyle effect, or untick that filter in the patcher."),
                         TRN(L"Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious "
-                            L"illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and "
-                            L"Presentation effects, or untick those filters in the patcher."));
+                            L"illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick, "
+                            L"Presentation, Sex change and New hairstyle effects, or untick those filters in the patcher."));
             }
             if (refused) { free(title); free(text); CeRefuse(dlg, refused); return TRUE; }
             free(s->e.title); free(s->e.text);

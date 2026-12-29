@@ -122,8 +122,8 @@ def test_every_hair_outcome_has_an_if_and_a_fallback_in_its_choice():
 
 def test_the_codes_are_the_next_free_ones():
     codes = dict(me.EFFECT_CODES)
-    assert codes.pop("hair") == 22
-    assert max(codes.values()) == 21 and "enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, " \
+    assert codes.pop("hair") == 28
+    assert codes.pop("sex_change") == 22 and max(codes.values()) == 21 and "enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, " \
         "ME_WEATHER, ME_EVENT_DONE };" in DLL                              # 20: the event achievements' (host)
     assert len(set(me.EFFECT_CODES.values())) == len(me.EFFECT_CODES)
     conds = dict(me.CONDITIONS)
@@ -314,6 +314,7 @@ int wmain(int argc, wchar_t **argv) {
             printf("roll|%d|%d|%d|%d|%d\n", c, here[1], here[2], gone[1], gone[2]);
         }
     } else if (!wcscmp(what, L"make")) {
+        gMePlaying = true;
         gCompanions = 1;
         for (int i = 0; i < 12; ++i) Play(5);
     } else if (!wcscmp(what, L"nobody")) {

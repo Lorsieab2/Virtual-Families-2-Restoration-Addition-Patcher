@@ -55,6 +55,10 @@
 // Gender Presentation file is written, never the save. The DLL is found with GetModuleHandle and GetProcAddress, never
 // loaded here; without it the change is not made and the outcome's line says so (CePresentationMake).
 //
+// A SEX CHANGE (CE_SEX_CHANGE, the Virtual Villagers patcher's "sex_change", code 22: cie-v6-binary.md section 29) goes
+// through the same DLL's B200Gender_ChangeSex, as the store's Change sex does: that DLL writes the sex the game keeps,
+// tells the other companions and writes the Family History record (CeSexChangeMake).
+//
 // A NEW HAIRSTYLE (CE_HAIR, More Events' "Hair: random"; the owner: "hairstyles can change. same as vv") is the Virtual
 // Villagers patcher's appearance effect with "head": "random" (VVFP-ref origin/main docs/event-collection/
 // cie-v6-binary.md section 22; story_graph.inc CG_LOOK_RANDOM, CGE_APPEARANCE): the person's head row becomes any row
@@ -273,7 +277,8 @@ static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
 }
 
 // ---- the compiled events
-struct CeEffect { int code, a, b, target; };
+// `made` (CE_LIKE, CE_DISLIKE, CE_AGE, while their outcome is shown): 1 made, -1 not, 0 not yet; never in a file.
+struct CeEffect { int code, a, b, target, made; };
 // `condition`: its If: (0 none, CE_IF_PRESENTATION), the last field of its compiled line when it has one
 struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; int condition; };
 struct CeChoice { wchar_t *label; int outcomeCount; CeOutcome *outcomes; };
@@ -301,9 +306,21 @@ enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, C
 // ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
 // refused there while it is made). Both lists have it.
 enum { CE_PRESENTATION = 21 };
-// A new hairstyle for the event's person (src/vf2_more_events.py MORE_CODES "hair", More Events only: a player's
-// Custom Events.dat never holds it, the reader stops at it); b as CE_PRESENTATION's: 1 made, -1 refused (CeApplyAll).
-enum { CE_HAIR = CE_PRESENTATION + 1 };
+// A sex change for the event's person (EFFECT_CODES "sex_change"; Virtual Families 1's and the Virtual Villagers
+// patcher's number too): a = b = 0 in a file; b while it is made as CE_PRESENTATION's.
+enum { CE_SEX_CHANGE = 22 };
+// A new hairstyle for the event's person (src/vf2_more_events.py MORE_CODES "hair", and a player's
+// "Hairstyle: random", EFFECT_CODES "hairstyle"); b as CE_PRESENTATION's: 1 made, -1 refused (CeApplyAll).
+enum { CE_HAIR = 28 };
+// The other effects of a version 3 file (src/vf2_custom_events.py EFFECT_KEYWORDS_3), for the event's person: a like or a
+// dislike (a: its place in the game's list), the age (a: years, b 1: set); for the house: a collectible and a tray item
+// (as ME_COLLECTIBLE, ME_TRAY_ITEM). 26, 29 and 30 are the Virtual Families 1 patcher's rename, adoption and child.
+enum { CE_LIKE = 23, CE_DISLIKE, CE_AGE, CE_GIVE_COLLECTIBLE = 31, CE_GIVE_TRAY_ITEM };
+enum { CE_MAX_AGE_CHANGE = 35, CE_AGE_SET_LOW = 5, CE_AGE_SET_HIGH = 75 };
+static bool CeIsNewEffect(int code) {
+    return (code >= CE_LIKE && code <= CE_AGE) || code == CE_HAIR || code == CE_GIVE_COLLECTIBLE || code == CE_GIVE_TRAY_ITEM;
+}
+
 // An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
 // (CePresentationReady).
 enum { CE_IF_PRESENTATION = 5 };
@@ -490,7 +507,8 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
             --effects;
             x->code = atoi(field[1]); x->a = atoi(field[2]); x->b = atoi(field[3]); x->target = atoi(field[4]);
-            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2)) bad = true;
+            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2) || ((x->code == CE_SEX_CHANGE || CeIsNewEffect(x->code)) && version < 3))
+                bad = true;
             else if (ev && CeEffectRisky(*x)) ev->risky = true;   // asked at the player's own risk, whatever the file says
         } else if (n == 1 && len[0] == 0) {
             // a blank line
@@ -628,11 +646,33 @@ static int CePresentationMake(int person, int on) {
     int done = set ? set(person, on ? 1 : 0) : -1;
     return done == 1 ? 1 : done == 0 ? 0 : -1;
 }
+// ---- a sex change (CE_SEX_CHANGE): vf2gender_b200.dll's B200Gender_ChangeSex, looked up the same way
+// The sex the game keeps for `person` now (0 male, 1 female), or -1: the DLL is not in the game or not started, nobody at
+// home there, or a sex the game does not use.
+static int CeSexNow(int person) {
+    typedef int (__cdecl *NowFn)(int slot, int *sex, int *head, int *body);
+    NowFn now = (NowFn)CeGenderProc("B200Gender_Now");
+    int sex = -1, head = 0, body = 0;
+    if (person < 0 || !now || now(person, &sex, &head, &body) != 1) return -1;
+    return sex == 0 || sex == 1 ? sex : -1;
+}
+static bool CeSexChangeReady(int person) { return CeGenderProc("B200Gender_ChangeSex") && CeSexNow(person) >= 0; }
+// The person's sex changed to the other one, once. 1 made; 0 its file could not be written; -1 not ready for them.
+static int CeSexChangeMake(int person) {
+    typedef int (__cdecl *ChangeFn)(int);
+    if (!CeSexChangeReady(person)) return -1;
+    const int done = ((ChangeFn)CeGenderProc("B200Gender_ChangeSex"))(person);
+    return done == 1 ? 1 : done == 0 ? 0 : -1;
+}
 // A presentation effect's b once it was made (CeApplyAll): 1 made, or why it was not.
 enum { CE_REFUSED_NOT_READY = -1, CE_REFUSED_FILE = -2 };
 // A new hairstyle (CE_HAIR, below the Family Tree's helpers): If: hair available for `person` now, and the change made.
 static bool CeHairReady(int person);
 static bool CeHairMake(int person);
+// b200customevents_effects.inc: CE_LIKE, CE_DISLIKE and CE_AGE made (once), and their line
+static bool CeMadeHere(int code);
+static int CePersonMake(const CeEffect &x, int person);
+static void CePersonLine(const CeEffect &x, int person, wchar_t *out, int cap);
 // Why it could not be made, for the Family History only (the popup's line says "could not be made").
 static const wchar_t *CePresentationWhy(int b) {
     return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
@@ -645,8 +685,16 @@ static void CeApply(const CeEffect &x, int person) {
         if (!x.b) CePresentationMake(person, x.a);
         return;
     }
+    if (x.code == CE_SEX_CHANGE) {     // the same
+        if (!x.b) CeSexChangeMake(person);
+        return;
+    }
     if (x.code == CE_HAIR) {           // the same
         if (!x.b) CeHairMake(person);
+        return;
+    }
+    if (CeMadeHere(x.code)) {          // the same
+        if (!x.made) CePersonMake(x, person);
         return;
     }
     if (!gHost) return;
@@ -818,6 +866,14 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
             wcsncpy_s(out, cap, x.a ? TRW(L"{name} now dresses in the other style.")
                                     : TRW(L"{name} is back to their own style."), _TRUNCATE);
         return;
+    // VV's "<R> is now male." / "<R> is now female." (CG_AUTO_LINES "sex_change"); made: the sex now is the new one
+    case CE_SEX_CHANGE:
+        if (x.b < 0 || (x.b == 0 && !CeSexChangeReady(person)))
+            wcsncpy_s(out, cap, TRW(L"The change to {name}'s sex could not be made."), _TRUNCATE);
+        else
+            wcsncpy_s(out, cap, (CeSexNow(person) == 0) == (x.b > 0) ? TRW(L"{name} is now male.")
+                                                                    : TRW(L"{name} is now female."), _TRUNCATE);
+        return;
     // VV's "<R>'s head changes." (story_graph.inc CG_AUTO_LINES "head"), for a hairstyle; b as the presentation's
     case CE_HAIR:
         if (x.b < 0 || (x.b == 0 && !CeHairReady(person)))
@@ -825,6 +881,7 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
         else
             wcsncpy_s(out, cap, TRW(L"{name}'s hairstyle changes."), _TRUNCATE);
         return;
+    case CE_LIKE: case CE_DISLIKE: case CE_AGE: CePersonLine(x, person, out, cap); return;
     }
 }
 
@@ -925,7 +982,7 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
         CeEffectLine(fx[k], person, line, CE_LINE_CAP + 1);   // the amounts are drawn already (CeLinesFor)
         if (!line[0]) continue;
         CeLogAdd("Effect", line);
-        if (fx[k].code == CE_PRESENTATION && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
+        if ((fx[k].code == CE_PRESENTATION || fx[k].code == CE_SEX_CHANGE) && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
         ++written;
     }
     if (!written) CeLogAdd("Effect", L"(no effect)");
@@ -933,8 +990,8 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
-// A gender presentation or a hairstyle is made first, so the Family History says what was made (b 1 made, or why it was
-// not: CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
+// A gender presentation, a sex change, a hairstyle, a like, a dislike or an age is made first, so the Family History says
+// what was made (b, or made, 1; or why it was not: CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
 // click, as the change could be made then (CePresentationReady), so only a change that fails as it is made (its file
 // not written) differs from it, and the Family History says so, and why.
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
@@ -942,10 +999,11 @@ static void CeApplyAll(const CeEffect *fx, int n, int person) {
     if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
     for (int k = 0; k < n; ++k) {
         made[k] = fx[k];
-        if (made[k].code == CE_PRESENTATION && !made[k].b) {
-            int done = CePresentationMake(person, made[k].a);
+        if ((made[k].code == CE_PRESENTATION || made[k].code == CE_SEX_CHANGE) && !made[k].b) {
+            int done = made[k].code == CE_SEX_CHANGE ? CeSexChangeMake(person) : CePresentationMake(person, made[k].a);
             made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;
         }
+        if (CeMadeHere(made[k].code) && !made[k].made) made[k].made = CePersonMake(made[k], person);
         if (made[k].code == CE_HAIR && !made[k].b) made[k].b = CeHairMake(person) ? 1 : CE_REFUSED_NOT_READY;
     }
     CeLogEffects(made, n, person);
@@ -996,6 +1054,7 @@ static bool CeEndsNoEffect(const wchar_t *s) {
 
 // An outcome's effects, drawn: the copy CeResultText's lines were written from, made by CeApplyAll as they say.
 struct CeDrawn { int count; CeEffect fx[CE_MAX_EFFECTS]; };
+static bool CeTrayFree();   // More Events' own question (below)
 
 // The answer when no outcome of it can come (a choice with no outcome, or every If: not true and nothing else left:
 // the patcher keeps such an event out, so only a file it did not check can hold one): nothing is made, the event
@@ -1008,8 +1067,15 @@ static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L"", 0, 0 };
 // event goes on to its next page). A new string the caller frees, as long as all of it (a Result may be 20,000
 // letters: nothing here has a fixed size); 0 only when memory runs out.
 static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int person, bool ends, CeDrawn &drawn) {
-    drawn.count = o.effectCount < CE_MAX_EFFECTS ? o.effectCount : CE_MAX_EFFECTS;
-    for (int k = 0; k < drawn.count; ++k) drawn.fx[k] = o.effects[k];
+    drawn.count = 0;
+    for (int k = 0; k < o.effectCount && k < CE_MAX_EFFECTS; ++k) {
+        CeEffect x = o.effects[k];
+        // a player's collectible and tray item are More Events' own; with no free place in the tray, nothing changes
+        if (x.code == CE_GIVE_TRAY_ITEM && !CeTrayFree()) continue;
+        if (x.code == CE_GIVE_COLLECTIBLE) x.code = ME_COLLECTIBLE;
+        else if (x.code == CE_GIVE_TRAY_ITEM) x.code = ME_TRAY_ITEM;
+        drawn.fx[drawn.count++] = x;
+    }
     wchar_t *lines = CeLinesFor(drawn.fx, drawn.count, person);
     if (!words) words = L"";
     const wchar_t *tail = lines ? lines : ends && !CeEndsNoEffect(words) ? TRW(L"(no effect)") : L"";
@@ -1324,9 +1390,12 @@ static void CeDollars(int v, wchar_t *out, int cap) {
 
 // The risk question, before a risky event is queued: VV's own box (its caption, OK/Cancel, Cancel the default, on
 // top). True: go on.
-static bool CeRiskOk(HWND owner) {
+// `body`: its health or food effects; `family`: one that changes a family member for good (CeEffectForGood).
+static bool CeRiskOk(HWND owner, bool body, bool family) {
     CeWide text;
-    text.Add(TRW(L"This event can lower health or set the food to 0."));
+    if (family) text.Add(TRW(L"This event can change a family member or the family for good."));
+    if (family && body) text.Add(L"\n");
+    if (body) text.Add(TRW(L"This event can lower health or set the food to 0."));
     text.Add(L"\n\n");
     text.Add(TRW(L"Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own "
                  L"risk!"));
@@ -1348,21 +1417,21 @@ static bool CePriceOk(HWND owner) {
 // The checks in VV's order once an event is picked or queued: the Content Filters (a refusal), the risk, the price.
 // True: it goes ahead; false: the purchase ends (gCeChooseWhy says why; the executable gives the money back and logs
 // it).
-static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
+static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {
     if (filters & gContentFilters) {
         CeRefuse(owner, CeFilteredWhy(filters & gContentFilters,
             TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and "
                 L"medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back."),
-            TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a villager "
-                L"out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money "
-                L"is given back."),
-            TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 "
+            TRN(L"This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to "
+                L"a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. "
+                L"Your money is given back."),
+            TRN(L"This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 "
                 L"Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick "
                 L"those filters in the patcher. Your money is given back.")));
         gCeChooseWhy = CE_WHY_FILTERED;
         return false;
     }
-    if (risky && !CeRiskOk(owner)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
+    if ((risky || family) && !CeRiskOk(owner, risky, family)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
     if (!CePriceOk(owner)) { gCeChooseWhy = CE_WHY_PRICE_NO; return false; }
     return true;
 }
@@ -1565,24 +1634,25 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             // From the Custom Event editor: the purchase's checks in VV's order (a refusal, the risk, the price); a
             // No ends the purchase (1), and the executable gives the money back and logs why.
             if (gCeEditing) {
-                EndDialog(dlg, CeConfirm(dlg, CeEventFilters(gCustomEvents[index]), gCustomEvents[index].risky)
-                                   ? 2 + index : 1);
+                EndDialog(dlg, CeConfirm(dlg, CeEventFilters(gCustomEvents[index]), gCustomEvents[index].risky,
+                                         CeEventForGood(gCustomEvents[index])) ? 2 + index : 1);
                 return TRUE;
             }
             if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters) {
                 CeRefuse(dlg, CeFilteredWhy(blocked,
                     TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
                         L"illness and medical emergencies). Edit it, or untick that filter in the patcher."),
-                    TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a "
-                        L"villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
+                    TRN(L"This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting "
+                        L"changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
                         L"patcher."),
-                    TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both "
+                    TRN(L"This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both "
                         L"out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit "
                         L"it, or untick those filters in the patcher.")));
                 return TRUE;
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.
-            if (gCustomEvents[index].risky && !CeRiskOk(dlg)) return TRUE;
+            const bool risky = gCustomEvents[index].risky, family = CeEventForGood(gCustomEvents[index]);
+            if ((risky || family) && !CeRiskOk(dlg, risky, family)) return TRUE;
             EndDialog(dlg, 2 + index);
         } else if (id == IDCANCEL) {
             EndDialog(dlg, 0);                         // nothing played: the money is given back
@@ -1658,9 +1728,8 @@ static void CeNotInThisGame(CeWide &w) {
     w.Line(TRW(L"- Bringing someone back: that is the store's Revive row, not an event."));
     w.Line(TRW(L"- Puzzles, technologies and food sources: this game has none of them."));
     w.Line(TRW(L"- Villager skills: this game has none to raise. Promote moves someone up at work."));
-    w.Line(TRW(L"- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's "
-               L"Upgrade Me!, with Time Controls) moves the whole family forward."));
-    w.Line(TRW(L"- More than 4 buttons: the game's popup holds at most 4."));
+    w.Line(TRW(L"- A new name, an adoption or a child of the couple: only the Virtual Families 1 patcher's events have "
+               L"them."));
     w.Line(TRW(L"- Pages that branch: an event written here has one page. Pages are written in the patcher's Custom "
                L"Events folder (see the example file there)."));
 }
@@ -1675,7 +1744,7 @@ static void CeEditorHelp(CeWide &w) {
                L"Play This Event queues that one instead; Edit... and Delete change the written ones."));
     w.Line(TRW(L"Not in this game...: what the Virtual Villagers patcher's events can do that this game cannot."));
     w.Add(L"\r\n");
-    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. "
+    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. "
                L"The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the "
                L"window's X: nothing is queued, the money is given back, and what you typed waits for the next "
                L"time."));
@@ -1764,7 +1833,7 @@ static bool CeEditorQueue(HWND dlg, CeWriterEdit *s) {
             for (int x = 0; x < s->e.answers[a].outcomes[o].effectCount; ++x)
                 filters |= CeEffectFilters(s->e.answers[a].outcomes[o].effects[x]);
     s->who = CeEditorWho(dlg);
-    if (!CeConfirm(dlg, filters, WRisky(s->e))) {
+    if (!CeConfirm(dlg, filters, WRisky(s->e), WForGood(s->e))) {
         EndDialog(dlg, IDABORT);
         return false;
     }
@@ -2054,6 +2123,8 @@ static bool MeHasEffect(const MeInfo &m, int code) {
                 if (p.choices[c].outcomes[o].effects[k].code == code) return true;
     return false;
 }
+
+static bool CeTrayFree() { return MeCanQuery() && gHost->query(ME_Q_TRAY_FREE, -1) != 0; }
 
 static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first outcome in the flat (choice) order
     int flat = 0;
@@ -2392,7 +2463,7 @@ static bool CeHairMake(int person) {
     if (LastLookFn last = (LastLookFn)gCeLook(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
         last(v, oldHead, oldBody);
     if (HistLookFn changed = (HistLookFn)gCeLook(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
-        changed(person, oldHead, oldBody, head, oldBody, sex, sex, LOG_TEXT("Random Event"));
+        changed(person, oldHead, oldBody, head, oldBody, sex, sex, gMePlaying ? LOG_TEXT("Random Event") : LOG_TEXT("Custom Event"));
     return true;
 }
 
@@ -3255,6 +3326,7 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
 }
 
 #include "b200customevents_mail.inc"
+#include "b200customevents_effects.inc"
 #include "b200customevents_answers.inc"
 
 // ---------------------------------------------------------------- More Events: the executable's calls
