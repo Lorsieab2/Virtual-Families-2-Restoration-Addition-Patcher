@@ -68,6 +68,16 @@ def test_an_event_with_it_says_version_3(version):
     assert len(problems) == 1 and "Sex change:" in problems[0] and "Version: 3" in problems[0]
 
 
+@pytest.mark.parametrize("version", ["", "Version: 2\n"])
+def test_an_older_events_text_may_say_it(version):
+    """An indented line of a text was always text: an event written before the effect existed keeps its meaning."""
+    ev = one(f"Event: X\n{version}Text: A note:\n    Sex change: yes\nChoice: OK\n    Result: Then:\n    Sex change: no\n")
+    assert ev.ok, ev.problems
+    outcome = ev.pages[0].choices[0].outcomes[0]
+    assert (ev.pages[0].text, outcome.result, outcome.effects) == ("A note: Sex change: yes", "Then: Sex change: no", [])
+    assert "sex change" not in ce.keywords_for(2) and "sex change" in ce.keywords_for(3)
+
+
 def test_other_events_keep_their_version():
     plain = one("Event: X\nText: y\nMoney: +5\n")
     dressed = one("Event: X\nVersion: 2\nText: y\nPresentation: other\n")

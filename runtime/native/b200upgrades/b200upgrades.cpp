@@ -13,7 +13,7 @@
 //   Grant Youth (-35 years, min age 5;   $50,000   35 years younger, never under 5 (VV's rule); a grown-up never under
 //     grown-ups min 18)                            18 (Virtual Families 1's; the owner, 2026-12-13)
 //   Grant Running                        $40,000   "running" (like 1Dh) added to the Likes, a Running dislike removed
-//   Set Age to 18                        $50,000   the age exactly 18 (360 age units, as the game's own row writes it)
+//   Set Age to 18                        $50,000   the age exactly 18 (360 age units, as the store's own row)
 //   Change Appearance                    $5,000    the chooser: head and body with live pictures (the game's own),
 //                                                  gender presentation and skin tone (free); Change sex asks Yes / No
 //                                                  and is done at once (free), as VV's and Virtual Families 1's
@@ -39,7 +39,9 @@
 // (vv2_origins_icons.c:341-350), so here it is hidden.
 //
 // The family member's age is the only thing that sets their life stage in Virtual Families 2 (every draw reads it:
-// smaller below 14, the old head from 45), so writing the age moves the stage, as the game's own Set Age to 18 row does.
+// smaller below 14, the old head from 45), so writing the age moves the stage, as the store's own Set Age to 18 row does.
+// The age lived through and a pregnancy move with it (PersonAgeMove, ../shared/person_changes.h). The store's own row
+// writes only the age: while this DLL is installed, that write goes to the same function (FixSetAgeRow).
 // Virtual Families 2 has no running speed of its own: a family member runs (CBehavior::RunningAround, the treadmill)
 // when they like running, so Grant Running gives the like, as the Virtual Villagers patcher's Grant Running does.
 //
@@ -550,7 +552,7 @@ static int BuyAge(int slot, int row) {
     int before[5], after[5];
     PersonValues(v, before);
     Pay(price);
-    *P32(v, UP_VILLAGER_AGE) = want;
+    PersonAgeMove(v, want);
     PersonValues(v, after);
     if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
         values(slot, LogLine(row == ROW_YOUTH ? L"Grant Youth (Upgrades)" : L"Set Age to 18 (Upgrades)"), before, after);
@@ -637,14 +639,14 @@ static AllCounts AllPass(int row, bool apply) {
             if (!apply) continue;
             int before[5], after[5];
             PersonValues(v, before);
-            *P32(v, UP_VILLAGER_AGE) = UP_AGE_18_UNITS;
+            PersonAgeMove(v, UP_AGE_18_UNITS);
             PersonValues(v, after);
             if (HistValuesFn values = (HistValuesFn)Export(L"vf2history_b200.dll", "B200History_Values"))
                 values(slot, LogLine(L"All Family Members are Exactly 18 (Upgrades)"), before, after);
             continue;
         }
         int *likes = P32(v, UP_VILLAGER_LIKES), *dislikes = P32(v, UP_VILLAGER_DISLIKES);
-        if (!LikesValid(likes) || !LikesValid(dislikes)) continue;   // a record that does not look right
+        if (!PersonWordsValid(likes) || !PersonWordsValid(dislikes)) continue;   // a record that does not look right
         int has = 0, freePlace = -1, disliked = 0;
         for (int i = 0; i < 3; ++i) {
             if (likes[i] == UP_RUNNING_LIKE) has = 1;
@@ -2816,15 +2818,47 @@ __declspec(naked) static void UpgradeMeStub() {
     }
 }
 
-static bool Install() {
-    const unsigned site = gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_SOUND_CALL;
+// Makes the code at `site` a call to `to`, and the rest of its `len` bytes nothing (NOP).
+static bool WriteCall(unsigned site, const void *to, unsigned len) {
     DWORD old = 0;
-    if (!VirtualProtect((void *)site, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
-    *(volatile unsigned *)(site + 1) = (unsigned)&UpgradeMeStub - (site + 5);
+    if (!VirtualProtect((void *)site, len, PAGE_EXECUTE_READWRITE, &old)) return false;
+    *(volatile unsigned char *)site = 0xE8;
+    *(volatile unsigned *)(site + 1) = (unsigned)to - (site + 5);
+    for (unsigned i = 5; i < len; ++i) *(volatile unsigned char *)(site + i) = 0x90;
     DWORD ignored = 0;
-    VirtualProtect((void *)site, 5, old, &ignored);
-    FlushInstructionCache(GetCurrentProcess(), (void *)site, 5);
+    VirtualProtect((void *)site, len, old, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), (void *)site, len);
     return true;
+}
+
+static bool Install() {
+    return WriteCall(gUpPin[UP_PIN_VS_HANDLE_MOUSE] + UP_SOUND_CALL, (const void *)&UpgradeMeStub, 5);
+}
+
+// ---------------------------------------------------------------- the store's own Set Age to 18 row
+// It writes only the age (mov dword [eax + the age], 18 years). This in its place, on the same villager (eax), moves the
+// age lived through and a pregnancy too, as the Upgrades window's row does. Every register and flag stays.
+static void __cdecl OnSetAge18(unsigned char *villager) { PersonAgeMove(villager, UP_AGE_18_UNITS); }
+__declspec(naked) static void SetAge18Stub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push eax
+        call OnSetAge18
+        add esp, 4
+        popad
+        popfd
+        ret
+    }
+}
+static bool SetAgeRow(unsigned write) {
+    return WriteCall(write, (const void *)&SetAge18Stub, sizeof(kUpBytes_set_age_18) - UP_SET_AGE_WRITE);
+}
+static void FixSetAgeRow() {
+    unsigned at = 0;
+    if (Count(sizeof(kUpBytes_set_age_18), kUpBytes_set_age_18, kUpMask_set_age_18, 0, 0, &at) == 1)
+        SetAgeRow(at + UP_SET_AGE_WRITE);
 }
 
 static bool SettingOn() {
@@ -2864,6 +2898,7 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_Startup() {
     B200Upgrades_Status.requested = 1;
     if (!Resolve() || !Install()) return 0;
     B200Upgrades_Status.installed = 1;
+    FixSetAgeRow();
     // the Doublers: their five hooks and the file around the game's Load and Save, all or none
     if (InstallDoublerHooks()) {
         if (ChainGameState()) {
@@ -2895,6 +2930,10 @@ extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestBuy(int slot, int 
 }
 extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestNewAge(int row, int ageUnits, int grown) {
     return NewAge(row, ageUnits, grown != 0);
+}
+// The store row's own code, in memory of the harness's: its write (at `code` + UP_SET_AGE_WRITE) is replaced as in the game.
+extern "C" __declspec(dllexport) int __cdecl B200Upgrades_TestSetAgeRow(unsigned char *code) {
+    return SetAgeRow((unsigned)code + UP_SET_AGE_WRITE) ? 1 : 0;
 }
 // The store's multiplier (0: none) and Free and Guaranteed Cheats, as Resolve finds them in the game.
 extern "C" __declspec(dllexport) void __cdecl B200Upgrades_TestPrices(void *multiplier, int freeCheats) {

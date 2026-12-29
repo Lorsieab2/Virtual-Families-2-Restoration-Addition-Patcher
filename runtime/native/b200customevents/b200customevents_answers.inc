@@ -49,6 +49,7 @@ static CeAnswers *gCeAnswers;   // the popup now shown (one at a time)
 static unsigned char gCeModalStart[5];
 #ifdef B200CUSTOMEVENTS_TEST
 static bool (*gTestKey)(int key);
+static bool gTestModalLocked;   // DoModal's start cannot be changed
 #endif
 
 static bool CeKeyDown(int key) {
@@ -163,6 +164,9 @@ static bool CeAnswersArrange(CeAnswers &a) {
 static bool CeModalWrite(const unsigned char *bytes) {
     void *at = (void *)(size_t)gEvAt[EV_DO_MODAL];
     DWORD was = 0, again = 0;
+#ifdef B200CUSTOMEVENTS_TEST
+    if (gTestModalLocked) return false;
+#endif
     if (!VirtualProtect(at, 5, PAGE_EXECUTE_READWRITE, &was)) return false;
     memcpy(at, bytes, 5);
     VirtualProtect(at, 5, was, &again);
@@ -192,7 +196,8 @@ static int __fastcall CeAnswersModal(void *dialog, void *, void *scene, int flag
     return said;
 }
 
-// The executable's popup with CeAnswersModal at DoModal: what the popup said.
+// The executable's popup with CeAnswersModal at DoModal: what the popup said. When DoModal could not be changed, a popup
+// with more answers than its own is not opened (it would show only the first four, and even while they are measured).
 static int CeAnswersShow(CeAnswers &a, const VF2CustomEventsPopup &p) {
     const unsigned at = gEvAt[EV_DO_MODAL];
     unsigned char jump[5] = { 0xE9 };
@@ -204,7 +209,7 @@ static int CeAnswersShow(CeAnswers &a, const VF2CustomEventsPopup &p) {
     CeAnswers *outer = gCeAnswers;
     gCeAnswers = &a;
     const bool written = CeModalWrite(jump);
-    const int said = gHost->popup(&p);
+    const int said = written || a.count <= CE_POPUP_CHOICES ? gHost->popup(&p) : CE_UNANSWERED;
     if (written && !a.seen) CeModalWrite(gCeModalStart);
     gCeAnswers = outer;
     return said;
