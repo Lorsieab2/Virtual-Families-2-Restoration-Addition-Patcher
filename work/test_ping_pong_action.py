@@ -18,7 +18,10 @@ table's own object now rather than the Pool Table's.
 
 A stock Pool Table must keep its stock label untouched.
 """
+import ast
+import pathlib
 import re
+import tempfile
 import unittest
 
 NL = chr(10)
@@ -183,6 +186,25 @@ class TestTheEmittedCIsValid(unittest.TestCase):
             src,
             "the placeholder must be replaced when the helper source is built",
         )
+
+    def test_the_written_file_holds_no_placeholder(self):
+        """Run the generator's own statements that build and write the file.
+
+        The whole function needs the game's object files, which a checkout does
+        not have; its last part, from the label arrays to the write, does not.
+        """
+        function = next(node for node in ast.parse(_source()).body
+                        if isinstance(node, ast.FunctionDef) and node.name == "patch_spontaneous_behaviors")
+        first = next(i for i, node in enumerate(function.body)
+                     if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "behavior_label_arrays")
+        last = next(i for i, node in enumerate(function.body)
+                    if isinstance(node, ast.Expr) and "'vf2_spontaneous_behaviors.cpp').write_text" in ast.unparse(node))
+        with tempfile.TemporaryDirectory() as tmp:
+            scope = dict(vars(patcher), PATCHED=pathlib.Path(tmp))
+            exec(compile(ast.Module(function.body[first:last + 1], []), "generator", "exec"), scope)
+            written = (pathlib.Path(tmp) / "vf2_spontaneous_behaviors.cpp").read_text(encoding="ascii")
+        self.assertIn("VF2LinkedFurnitureItemIs", written)
+        self.assertEqual(re.findall(r"__VF2_\w+?__|\{[A-Z_]+:#x\}", written), [])
 
     def test_the_block_uses_single_braces(self):
         # Doubled braces are the f-string escape; in a raw string they emit as

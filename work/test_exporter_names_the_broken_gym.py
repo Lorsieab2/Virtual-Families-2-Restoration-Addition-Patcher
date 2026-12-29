@@ -121,11 +121,9 @@ class TestTheWarningReachesTheGeneratedDocuments(unittest.TestCase):
         import inspect
 
         found = {}
-        for name in ("write_runner_files", "write_transparency_log"):
-            fn = getattr(exporter, name, None)
-            if fn is not None:
-                found[name] = inspect.getsource(fn)
-        self.assertTrue(found, "neither document writer was found")
+        for name in ("write_bundle_runner_files", "write_transparency_log"):
+            # No default: a renamed writer must fail here, not go unchecked.
+            found[name] = inspect.getsource(getattr(exporter, name))
         return found
 
     def test_both_writers_embed_the_changelog(self):

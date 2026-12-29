@@ -297,6 +297,10 @@ class TheTreadmillDoesNotUseAPositionBlindQuery(unittest.TestCase):
     LinkPeepToFurniture nor FindObject -- so the wrapper's own FindFurniture
     probe already reproduces the native choice, and the override could only
     replace a correct answer with a position-blind one.
+
+    SUPERSEDED, recorded rather than deleted (AGENTS.md 11): the two machines
+    no longer share object 0x04 (the bike has 0x99), and the treadmill wrappers
+    no longer probe at all. Do not bring a probe back on the reasoning above.
     """
 
     def test_the_routed_item_machinery_is_gone(self):
@@ -308,7 +312,7 @@ class TheTreadmillDoesNotUseAPositionBlindQuery(unittest.TestCase):
             with self.subTest(symbol=symbol):
                 self.assertNotIn(symbol, code)
 
-    def test_the_wrappers_use_their_own_probe(self):
+    def test_the_stock_wrappers_classify_nothing(self):
         text = source_text()
         # SUPERSEDED, recorded rather than deleted (AGENTS.md 11): this
         # required `bool const onBike = bike;` in the TREADMILL wrappers, on the

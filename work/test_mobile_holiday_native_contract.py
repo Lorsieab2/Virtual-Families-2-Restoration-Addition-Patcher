@@ -61,7 +61,6 @@ class MobileHolidayNativeContractTests(unittest.TestCase):
 
     def test_native_drop_chain_binds_family_hotspots(self):
         self._require(self.drop, IDA_DROP)
-        self._require(self.asm, IDA_ASM)
         for token in (
             "theMainScene::DropVillager",
             "CContentMap::GetHotSpot",
@@ -77,7 +76,6 @@ class MobileHolidayNativeContractTests(unittest.TestCase):
             self.assertIn(token, self.drop)
 
     def test_native_family_handlers_call_household_manager(self):
-        self._require(self.drop, IDA_DROP)
         self._require(self.asm, IDA_ASM)
         calls = (
             ("_ZN8CHotSpot8XmasTreeER9CVillager", "1A0h"),

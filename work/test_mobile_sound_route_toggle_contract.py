@@ -10,9 +10,10 @@ CONTRACT_PATH = ROOT / "data" / "vf2" / "mobile-sound-route-toggle-contract.json
 # The mobile OGGs are unpacked from the APK/OBB into a gitignored tree, so a
 # clean checkout does not have them and never could. Their checks are skipped
 # when it is absent rather than failed: a suite that is red on every machine
-# but the analyst's is indistinguishable from a real regression. Everything
-# that does not need the extract -- the contract's own claims, the desktop WAV
-# on disk, and the literal in the shipped Sound.obj -- still runs.
+# but the analyst's is indistinguishable from a real regression. The same goes
+# for the desktop WAVs and Sound.obj, which are gitignored too. (Superseded:
+# this used to count those two as always present.) Whatever needs none of them
+# -- the contract's own claims -- always runs.
 MOBILE_EXTRACT_ROOT = ROOT / "work" / "vf2_apk_extract"
 
 EXPECTED = {
@@ -83,7 +84,12 @@ class MobileSoundRouteToggleContractTests(unittest.TestCase):
                 self.assertEqual(mobile["signature"], "OggS")
                 pc_path = ROOT / pc["path"]
                 mobile_path = ROOT / mobile["source_path"]
-                sound_obj_bytes = (ROOT / self.contract["inputs"]["sound_obj"]["path"]).read_bytes()
+                sound_obj = ROOT / self.contract["inputs"]["sound_obj"]["path"]
+                # The folders, not the files: a file missing from a folder that is there still fails.
+                for folder in (sound_obj.parent, pc_path.parent):
+                    if not folder.is_dir():
+                        self.skipTest(f"needs {folder.relative_to(ROOT).as_posix()}, which is gitignored")
+                sound_obj_bytes = sound_obj.read_bytes()
                 self.assertTrue(pc_path.is_file())
                 self.assertEqual(sound_obj_bytes[int(literal_raw_off, 16):int(literal_raw_off, 16) + len(pc_name)], pc_name.encode("ascii"))
                 self.assertEqual(pc_path.stat().st_size, pc["size"])

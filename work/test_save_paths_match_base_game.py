@@ -146,24 +146,35 @@ def _newest_matrix_exe(pattern):
     return candidates[0] if candidates else None
 
 
-# Keys of the patch manifest's dicts whose values are prose for patch-manifest.json, never code or image data.
+# Keys of the patch manifest's dicts (manifest["..."] = {...} only: other dicts' descriptions, such as the store
+# rows', do reach the game) whose values are prose for patch-manifest.json, never code or image data.
 # The Custom Save Folder entry's "redirects" text names the Documents lookups it covers ("every Documents lookup
 # of the process (shell32's SHGetSpecialFolderPathA/W, ..."): "Documents" plus the "/" of "A/W" made it look like
-# a path. Only the lines of such a value are left out; a literal anywhere else is still checked.
+# a path. Only such a value itself is left out; a literal anywhere else is still checked.
 MANIFEST_PROSE_KEYS = ("redirects", "description")
 
 
-def _manifest_prose_lines(source):
-    """The line numbers (1-based) of every value under a MANIFEST_PROSE_KEYS key in a dict literal."""
-    lines = set()
-    for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.Dict):
+def _without_manifest_prose(source):
+    """The source with every MANIFEST_PROSE_KEYS value of a manifest["..."] = {...} dict blanked out."""
+    lines = [line.encode("utf-8") for line in source.split("\n")]      # ast columns count UTF-8 bytes
+    for statement in ast.walk(ast.parse(source)):
+        if not (isinstance(statement, ast.Assign)
+                and any(isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)
+                        and target.value.id == "manifest" for target in statement.targets)):
             continue
-        for key, value in zip(node.keys, node.values):
-            if (isinstance(key, ast.Constant) and key.value in MANIFEST_PROSE_KEYS
-                    and isinstance(value, (ast.Constant, ast.JoinedStr))):
-                lines.update(range(value.lineno, value.end_lineno + 1))
-    return lines
+        for node in ast.walk(statement.value):
+            if not isinstance(node, ast.Dict):
+                continue
+            for key, value in zip(node.keys, node.values):
+                if not (isinstance(key, ast.Constant) and key.value in MANIFEST_PROSE_KEYS
+                        and isinstance(value, (ast.Constant, ast.JoinedStr))):
+                    continue
+                for number in range(value.lineno - 1, value.end_lineno):
+                    line = lines[number]
+                    start = value.col_offset if number == value.lineno - 1 else 0
+                    end = value.end_col_offset if number == value.end_lineno - 1 else len(line)
+                    lines[number] = line[:start] + b" " * (end - start) + line[end:]
+    return "\n".join(line.decode("utf-8") for line in lines)
 
 
 class TheGeneratorAddsNoSavePath(unittest.TestCase):
@@ -171,7 +182,7 @@ class TheGeneratorAddsNoSavePath(unittest.TestCase):
         """Known-bad and known-good input for the narrowing below."""
         path = "Documents" + BACKSLASH * 2 + "LDW" + BACKSLASH * 2 + "Virtual Families 2"
         source = (
-            "ENTRY = {\n"
+            "manifest['SaveFolder'] = {\n"
             '    "redirects": (\n'
             '        "every Documents lookup of the process (shell32\'s SHGetFolderPathA/W, "\n'
             '        "in memory"\n'
@@ -181,12 +192,20 @@ class TheGeneratorAddsNoSavePath(unittest.TestCase):
             "}\n"
             "cpp = '    static const char kSave[] = \"" + path + BACKSLASH * 2 + "Saves\";'\n"
         )
-        self.assertEqual(_manifest_prose_lines(source), {3, 4, 6})
+        self.assertNotIn("every Documents lookup", _without_manifest_prose(source))
+        self.assertNotIn("in memory", _without_manifest_prose(source))
+        self.assertNotIn("as always", _without_manifest_prose(source))
         offenders = _save_path_literals(source)
         # the path in generated code and the path under a non-prose key are both still caught; the prose is not
         self.assertEqual(len(offenders), 2, offenders)
         self.assertIn(path, offenders)                                   # the "path" key's value
         self.assertIn(path + BACKSLASH * 2 + "Saves", offenders)         # the literal in generated C++
+        # a neighbour on the prose value's own line is still checked
+        forward = "Documents/LDW/Virtual Families 2"
+        self.assertEqual(_save_path_literals(
+            'manifest["A"] = {"description": "saves stay in Documents/LDW", "path": "%s"}' % forward), [forward])
+        # and so is a description outside the manifest: the store rows' descriptions are the game's own text
+        self.assertEqual(_save_path_literals('CHEAT_UPGRADE_ITEMS = [{"description": "%s"}]' % forward), [forward])
         # the narrowing must not blind the check: a real constant still counts
         self.assertTrue(_looks_like_a_path(
             "Documents" + BACKSLASH + "LDW" + BACKSLASH + "Virtual Families 2"))
@@ -240,12 +259,11 @@ def _looks_like_a_path(lit):
 def _save_path_literals(source):
     """The string literals in generator source that look like a save path, sorted.
 
-    Comment lines and the lines of a manifest prose value (MANIFEST_PROSE_KEYS) are left out.
+    Comment lines and the manifest's prose values (MANIFEST_PROSE_KEYS) are left out.
     """
-    prose = _manifest_prose_lines(source)
     code = "\n".join(
-        line for number, line in enumerate(source.splitlines(), 1)
-        if not line.lstrip().startswith("#") and number not in prose
+        line for line in _without_manifest_prose(source).splitlines()
+        if not line.lstrip().startswith("#")
     )
     # Only C string literals reach the patched image. Python-side names
     # like CCollectableItem::SaveState are engine symbols, not paths.
