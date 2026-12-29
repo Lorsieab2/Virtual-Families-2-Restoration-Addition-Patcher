@@ -353,9 +353,10 @@ def test_a_failing_patcher_window_never_stops_the_choice(tmp_path):
         raise RuntimeError("no preview")
     window = types.SimpleNamespace(               # TranslationsWindow.choose's own fields, without a Tk window
         game="vf2", items=[], folder=tmp_path, choices_path=tmp_path / "c.json", log=said.append, on_choice=broken,
-        language_box=types.SimpleNamespace(cget=lambda _name: (trw.ENGLISH,)),
+        language_box=types.SimpleNamespace(cget=lambda _name: (trw.ENGLISH,), current=lambda: 0),
         language_var=types.SimpleNamespace(get=lambda: trw.ENGLISH),
-        choice_status=types.SimpleNamespace(set=status.append), game_folders=lambda _game: [])
+        choice_status=types.SimpleNamespace(set=status.append), game_folders=lambda _game: [],
+        _words_changed=lambda: None)
     assert trw.TranslationsWindow.choose(window) == []
     assert said == ["The patcher's window could not follow the new language: no preview\n"]
     assert trs.load_choices(tmp_path / "c.json")["vf2"] == "" and status

@@ -76,8 +76,11 @@ __declspec(naked) static void CandidateSex() {
     }
 }
 
-static const wchar_t *CandidatesLogWords(int choice) {   // the Family History log's own English
-    return choice == CANDIDATES_OPPOSITE ? L"Opposite sex" : choice == CANDIDATES_EITHER ? L"Either" : L"Same sex";
+// The Family History log's own English (a file read back, never shown in the game): LogLine marks those words.
+static const wchar_t *LogLine(const wchar_t *english) { return english; }
+static const wchar_t *CandidatesLogWords(int choice) {
+    if (choice == CANDIDATES_EITHER) return LogLine(L"Either");
+    return choice == CANDIDATES_OPPOSITE ? LogLine(L"Opposite sex") : LogLine(L"Same sex");
 }
 static const wchar_t *CandidatesMessage(int choice) {
     switch (choice) {
@@ -124,8 +127,8 @@ static unsigned char __cdecl StepCandidates(int item) {
     if (CheatFn cheat = (CheatFn)StoryHistory("B200History_Cheat")) {
         wchar_t detail[120];
         const wchar_t *args[2] = { CandidatesLogWords(was), CandidatesLogWords(now) };
-        FormatW(detail, 120, L"Marriage candidates: %s -> %s", args, 2);
-        cheat(-1, L"Marriage Candidates", detail);
+        FormatW(detail, 120, LogLine(L"Marriage candidates: %s -> %s"), args, 2);
+        cheat(-1, LogLine(L"Marriage Candidates"), detail);
     }
     ShowCandidates(now);
     return 1;
@@ -291,11 +294,9 @@ static void StartStoryGame() {
     if (started) return;
     started = true;
     if (!InstallMarriageCandidates())
-        Log("Marriage Candidates: this executable's code is not the one it knows. Nothing was changed; the store row is "
-            "Enable Same-Sex Marriage, as before.");
+        Log("Marriage Candidates: not the code it knows, nothing changed; the row is Enable Same-Sex Marriage as before");
     if (!InstallAddChildren())
-        Log("Add children: this executable's code is not the one it knows. Nothing was changed; its area on the page is "
-            "grayed out.");
+        Log("Add children: not the code it knows, nothing changed; its area on the page is grayed out");
 }
 
 #ifdef B200STORY_TEST

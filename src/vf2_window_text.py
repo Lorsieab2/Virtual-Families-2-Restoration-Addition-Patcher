@@ -49,7 +49,8 @@ _VARIABLE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 # (tests/test_window_text.py; the words not converted yet are runtime/tools/vf2_window_strings.LATER).
 WINDOW_MODULES = (
     "offline_vf2_patcher_gui.py", "vf2_tools_gui.py", "vf2_backup_details_window.py", "vf2_close_check.py",
-    "vf2_custom_event_library.py", "vf2_family_tree_window.py", "vf2_game_mechanics_window.py", "vf2_member_info.py",
+    "vf2_custom_event_library.py", "vf2_custom_stuff_window.py", "vf2_family_tree_window.py",
+    "vf2_game_mechanics_window.py", "vf2_member_info.py",
     "vf2_my_pictures_tab.py", "vf2_picture_maker.py", "vf2_relationships.py", "vf2_save_folder_window.py",
     "vf2_scrollbars.py", "vf2_text_tool.py", "vf2_translations_window.py", "vf2_tree_editor_tools.py",
     "vf2_unicode_font.py", "vf2_family_tree.py", "vf2_how_to_use.py",

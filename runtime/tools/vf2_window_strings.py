@@ -278,7 +278,7 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     # the GitHub repository and client name
     "vf2_translations_github.py": ("OWNER_REPO", "USER_AGENT"),
     "vf2_my_pictures.py": ("PATCHER_FOLDER", "IMAGES", "LIBRARY_NAME", "EARLIER", "REMOVED", "RECORD_DIR"),
-    "vf2_people_pictures.py": ("OUTFITS_KIND", "OUTFITS_FOLDER",),
+    "vf2_people_pictures.py": ("OUTFITS_KIND",),
     # the game's own words, quoted as the game shows them
     "vf2_game_mechanics_family.py": ("WANTS_KIDS", "FATHER_STAND_IN"),
     # codes, the statistics file's header and the English kept for the logs and records
@@ -286,7 +286,7 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
                          "DEATH_NOTE", "LOST_KIND",
                          "LOST_WHAT", "LOST_NOTE"),
     # file and folder names, a backup's reasons (part of its folder name) and the Family History record word
-    "vf2_save_backup.py": ("GAME_TITLE", "BACKUPS_FOLDER", "BACKUP_PREFIX", "DATA_FOLDER", "BEFORE_RESTORE",
+    "vf2_save_backup.py": ("GAME_TITLE", "BACKUPS_FOLDER", "BACKUP_PREFIX", "BEFORE_RESTORE",
                            "BEFORE_RENAME", "BEFORE_SPEED_CHANGE", "BEFORE_COPY", "BEFORE_MOVE", "BEFORE_SKIN_TONES",
                            "BEFORE_LAST_NAMES", "BEFORE_REPAIR", "IN_PROGRESS", "SIDECAR_FOLDERS", "PATCHER_FOLDER",
                            "LONG_PATHS", "LONG_PATHS_INDEX", "RESTORED"),
@@ -298,13 +298,13 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     "vf2_copy_slot.py": ("TIME_SKIP_FOLDER", "PATCHER_FOLDER", "SIDECAR_FOLDERS", "EXPORTS_FOLDER", "REGENERATED",
                          "TREE_FORMAT",
                          "REPLACED", "REPLACED_MOVE", "_SAVE_WORD"),
-    "vf2_revive.py": ("FOLDER", "DATA_FOLDER", "BEFORE_BACKFILL"),
+    "vf2_revive.py": ("FOLDER", "BEFORE_BACKFILL"),
     # the Family History record's words (the logs stay English)
     "vf2_retro_renames.py": ("RENAMED_LABEL", "RENAMED", "BACKFILLED", "SAME"),
     "vf2_tree_last_names.py": ("RULES_KIND", "LOGS_ONLY_SKIP", "PARENT_FIELDS", "WINDOW_HOW", "RANDOM_HOW",
                                "GIVEN_KIND"),
     # the game's name, folder names, the game's own words and the roman numerals
-    "vf2_genealogy.py": ("CHILDREN_KIND", "GAME_TITLE", "PATCHER_FOLDER", "CHILDREN_FOLDER", "NATURAL_BIRTH_FATHER",
+    "vf2_genealogy.py": ("CHILDREN_KIND", "GAME_TITLE", "PATCHER_FOLDER", "NATURAL_BIRTH_FATHER",
                          "ROMAN"),
     # the name of one of the game's fonts
     "vf2_cut_names.py": ("DETAILS_FONT",),
@@ -359,6 +359,9 @@ LATER: dict[str, tuple[str, ...]] = {
                                     "_weight_changed", "delete", "duplicate", "export_event", "import_event",
                                     "load_event", "log", "refresh_now", "show_button_rows", "show_effects", "show_fit",
                                     "show_help", "show_next", "show_problems", "show_status", "show_tree"),
+    "vf2_custom_stuff_window.py": ("AI_HELP", "INTRO", "LIKES_NOTE", "PATCH_ROW_NOTE", "TITLE", "__init__", "_ai_tab",
+                                   "_effect_row", "_list_editor", "_write", "close", "copy_prompt", "export_file",
+                                   "import_file", "save", "save_prompt", "save_template"),
     "vf2_family_tree_window.py": ("_write_roster", "_link_refused", "CONTROLS", "CUSTOM_MARK", "EVERYONE",
                                   "IDENTITY_DONT_KNOW", "__init__", "_add_here",
                                   "_add_page_break", "_add_preset_mark", "_add_status_labels", "_align", "_ask_looks",

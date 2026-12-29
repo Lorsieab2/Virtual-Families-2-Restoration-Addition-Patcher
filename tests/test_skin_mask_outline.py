@@ -198,7 +198,7 @@ def test_b200skin_counts_as_the_recolour_does():
     src = (ROOT / "runtime" / "native" / "b200skin" / "b200skin.cpp").read_text(encoding="utf-8")
     assert re.search(r"static bool Counted\(unsigned mask, unsigned share\) \{\s*"
                      r"return share >= SkinSolid && mask != SkinOutline;\s*\}", src)
-    make = src[src.index("static SdlSurface *MakeRow("):]
+    make = src[src.index("static bool ToneCells("):]
     make = make[:make.index("\n}\n")]
     assert make.count("Counted(m, share)") == 2 and "share >= SkinSolid" not in make
     assert "if (Counted(m, share)) { ++frameSolid[" in make and "if (counted) { ++c->count; ++solid; }" in make
