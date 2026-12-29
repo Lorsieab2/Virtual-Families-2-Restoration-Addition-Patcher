@@ -1053,7 +1053,7 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
         else:
             current["items"].append((int(part[1]), int(part[2]), *map(int, part[3:7]), int(part[7]), part[8]))
     assert set(dialogs) == {"list", "writer", "answer", "outcome", "effect", "editor", "text"}
-    expected = {"list": 9, "writer": 14, "answer": 11, "outcome": 13, "effect": 13, "editor": 20, "text": 2}
+    expected = {"list": 9, "writer": 21, "answer": 11, "outcome": 13, "effect": 13, "editor": 27, "text": 2}
     for name, d in dialogs.items():
         w, h = d["size"]
         assert d["count"] == len(d["items"]) == expected[name], name
@@ -1081,6 +1081,13 @@ def test_the_dialogs_fit_and_hold_ok_and_cancel(writer_harness):
     for words in ("Event title:", "Description:", "Family member in the picture:", "Not in this game...",
                   "From the library...", "?", "Queue event", "Cancel"):
         assert words in texts, words
+    for name in ("writer", "editor"):                                   # how it comes: two radio buttons, two boxes
+        items = dialogs[name]["items"]
+        popup, email = (next(i for i in items if i[7] == word) for word in ("Popup", "Email"))
+        assert [i[6] & 0xF for i in (popup, email)] == [9, 9]            # BS_AUTORADIOBUTTON
+        assert popup[6] & 0x20000 and not email[6] & 0x20000             # WS_GROUP: one group, then Subject: starts another
+        assert next(i for i in items if i[7] == "Subject:")[6] & 0x20000
+        assert [i[0] for i in items if i[1] == 0x81][1:3] == [915, 916]  # Subject and From, between the title and the text
     queue = next(i for i in editor if i[7] == "Queue event")
     assert queue[0] == 1 and queue[6] & 0xF == 1                         # IDOK, BS_DEFPUSHBUTTON
     assert sum(1 for i in editor if i[1] == 0x80 and i[6] & 0xF == 1) == 1
@@ -1212,7 +1219,7 @@ def test_a_division_never_meets_a_zero():
     amount = DLL.split("static int CeAmount(const CeEffect &x) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (span <= 1 || span > 0xFFFFFFFFLL) return x.a;" in amount
     assert "return n ? gCeSeed % n : 0;" in DLL
-    pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person) {", 1)[1].split("\n}\n", 1)[0]
+    pages = DLL.split("static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
     assert pages.count(": kCeNoOutcome;") == 2                  # a choice with no outcome says "(no effect)"
 
 

@@ -445,6 +445,7 @@ NAMES_THE_FOLDER: dict[str, str] = {}
 # Modules that may call older_place (the older layout's path, never routed), each with the reason:
 OLDER_PLACE = {
     "src/vf2_revive.py": "Revive\\Before backfill <date>",         # several saves' copies in one folder: never moves
+    "src/vf2_rename_family.py": "Custom Events\\mail.dat",                      # one file for every save, as the DLL's: never moves
     "src/vf2_tools_gui.py": "the folder's name in the Back Up Saves window's words",   # shown, never opened
 }
 

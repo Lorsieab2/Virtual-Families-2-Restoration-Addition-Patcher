@@ -45,11 +45,12 @@ static void CeMakeFolder(const wchar_t *plain) {
     if (CeLongName(plain, name)) CreateDirectoryW(name, 0);
 }
 
-static bool CeWrittenPath(wchar_t *out, bool make) {
+// Every file this DLL keeps beside the save is in that one folder (`name`: "Written Events.dat", mail.dat).
+static bool CeDataPath(wchar_t *out, const wchar_t *name, bool make) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (!gTestWrittenFolder) return false;
     if (make) CeMakeFolder(gTestWrittenFolder);
-    return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
+    return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, name) > 0;
 #else
     // the game's own save folder, then two of ours (written as one path, made one at a time).
     wchar_t path[CE_PATH_ROOM];
@@ -59,10 +60,12 @@ static bool CeWrittenPath(wchar_t *out, bool make) {
         if (wcscat_s(path, CE_PATH_ROOM, parts[k]) != 0) return false;
         if (make) CeMakeFolder(path);
     }
-    if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, kCeWrittenFile) != 0) return false;
+    if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, name) != 0) return false;
     return wcscpy_s(out, CE_PATH_ROOM, path) == 0;
 #endif
 }
+
+static bool CeWrittenPath(wchar_t *out, bool make) { return CeDataPath(out, kCeWrittenFile, make); }
 
 // ---------------------------------------------------------------- the rules (src/vf2_custom_events.py)
 enum { CE_MAX_TITLE = 60, CE_MAX_CHOICE = 60, CE_MAX_TEXT = 20000, CE_MAX_WEIGHT = 1000, CE_MAX_MONEY = 1000000,
@@ -216,6 +219,7 @@ static bool CeDrawable(const wchar_t *s) {
 }
 static bool CeEventDrawable(const wchar_t *title, const wchar_t *text, const WEvent &e) {
     if (!CeDrawable(title) || !CeDrawable(text)) return false;
+    if (e.email && (!CeDrawable(e.subject) || !CeDrawable(e.from))) return false;
     for (int a = 0; a < e.answerCount; ++a) {
         if (!CeDrawable(e.answers[a].label)) return false;
         for (int o = 0; o < e.answers[a].outcomeCount; ++o)
@@ -631,10 +635,22 @@ struct CeWide {
 
 // What the window shows beside the list for event `i`: where it comes from, whether it asks first or is kept out,
 // its text, and each answer's outcomes (chance, Result text, effects). Never shown in the game: only here.
+// An event's title row: its title, or an e-mail's subject.
+static const wchar_t *CeTitleRow(const CeEvent &ev, bool email) {
+    return email && ev.subject && ev.subject[0] ? ev.subject : ev.title;
+}
+static const wchar_t *CeSender(const CeEvent &ev) {
+    return ev.from && ev.from[0] ? ev.from : TRW(L"Your Neighbors");
+}
+
 static void CeDescribe(int i, CeWide &w) {
     const CeEvent &e = gCustomEvents[i];
     wchar_t line[CE_LINE_CAP + 1];
     w.Line(e.title);
+    if (CeIsEmail(e)) {
+        w.Add(TRW(L"Subject:")); w.Add(L" "); w.Line(CeTitleRow(e, true));
+        w.Add(TRW(L"From:")); w.Add(L" "); w.Line(CeSender(e));
+    }
     w.Line(e.written ? TRW(L"Written in the game: Edit... and Delete change it.")
                      : TRW(L"From the patcher's Custom Events folder: change it there, then click Enable/Disable "
                            L"Patches."));
@@ -691,7 +707,8 @@ static void CeDescribe(int i, CeWide &w) {
 enum {
     ID_CE_ABOUT = 880, ID_CE_WRITE, ID_CE_EDIT, ID_CE_DELETE, ID_CE_NOT_OFFERED,
     ID_WR_TITLE = 900, ID_WR_TITLE_COUNT, ID_WR_TEXT, ID_WR_TEXT_COUNT, ID_WR_ANSWERS, ID_WR_ADD, ID_WR_CHANGE,
-    ID_WR_REMOVE, ID_WR_NOTE, ID_WR_WHO, ID_WR_OMITTED, ID_WR_LIBRARY, ID_WR_HELP,
+    ID_WR_REMOVE, ID_WR_NOTE, ID_WR_WHO, ID_WR_OMITTED, ID_WR_LIBRARY, ID_WR_HELP, ID_WR_POPUP,
+    ID_WR_EMAIL, ID_WR_SUBJECT, ID_WR_FROM,
     ID_AN_LABEL = 930, ID_AN_LABEL_COUNT, ID_AN_OUTCOMES, ID_AN_ADD, ID_AN_CHANGE, ID_AN_REMOVE, ID_AN_NOTE,
     ID_OC_CHANCE = 950, ID_OC_RESULT, ID_OC_RESULT_COUNT, ID_OC_EFFECTS, ID_OC_ADD, ID_OC_CHANGE, ID_OC_REMOVE,
     ID_EF_KIND = 970, ID_EF_FROM, ID_EF_TO, ID_EF_SYMPTOM, ID_EF_WHO, ID_EF_HINT, ID_EF_FROM_LABEL, ID_EF_TO_LABEL,
@@ -1227,6 +1244,29 @@ static void CeWriterRows(HWND dlg, CeWriterEdit *s, int select) {
     CeListRows(dlg, ID_WR_ANSWERS, select, ID_WR_CHANGE, ID_WR_REMOVE);
 }
 
+// "How it comes:": the subject and the sender only with Email (their words stay in the boxes), and the editor's note.
+static void CeHowItComes(HWND dlg, bool purchase) {
+    const bool email = IsDlgButtonChecked(dlg, ID_WR_EMAIL) == BST_CHECKED;
+    EnableWindow(GetDlgItem(dlg, ID_WR_SUBJECT), email);
+    EnableWindow(GetDlgItem(dlg, ID_WR_FROM), email);
+    if (!purchase) return;
+    SetDlgItemTextW(dlg, ID_WR_NOTE,
+        email ? TRW(L"It comes as an e-mail: drop a family member on the computer to read it. Queue event also keeps it "
+                    L"on this computer (From the library... lists it); Cancel keeps what you typed for the next time.")
+              : TRW(L"It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on "
+                    L"this computer (From the library... lists it); Cancel keeps what you typed for the next time."));
+}
+
+// How it comes, its subject and its sender, from the boxes to the event being written. False when memory runs out.
+static bool CeKeepHeader(HWND dlg, WEvent &e) {
+    wchar_t *subject = CeControlText(dlg, ID_WR_SUBJECT), *from = CeControlText(dlg, ID_WR_FROM);
+    if (!subject || !from) { free(subject); free(from); return false; }
+    free(e.subject); free(e.from);
+    e.subject = subject; e.from = from;
+    e.email = IsDlgButtonChecked(dlg, ID_WR_EMAIL) == BST_CHECKED;
+    return true;
+}
+
 static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     CeWriterEdit *s = (CeWriterEdit *)GetWindowLongPtrW(dlg, DWLP_USER);
     switch (msg) {
@@ -1238,6 +1278,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         SetDlgItemTextW(dlg, ID_WR_TEXT, s->e.text);
         CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE);
         CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT);
+        CheckRadioButton(dlg, ID_WR_POPUP, ID_WR_EMAIL, s->e.email ? ID_WR_EMAIL : ID_WR_POPUP);
+        SetDlgItemTextW(dlg, ID_WR_SUBJECT, s->e.subject ? s->e.subject : L"");
+        SetDlgItemTextW(dlg, ID_WR_FROM, s->e.from ? s->e.from : L"");
+        CeHowItComes(dlg, s->purchase);
         CeWriterRows(dlg, s, 0);
         if (s->purchase) CeEditorInit(dlg, s);
         CeTestStep(dlg, s->purchase ? CE_DLG_EDITOR : CE_DLG_WRITER);
@@ -1249,6 +1293,7 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             CeEditorCommand(dlg, s, id);
             return TRUE;
         }
+        if ((id == ID_WR_POPUP || id == ID_WR_EMAIL) && HIWORD(wp) == BN_CLICKED) { CeHowItComes(dlg, s->purchase); return TRUE; }
         if (id == ID_WR_TITLE && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE); return TRUE; }
         if (id == ID_WR_TEXT && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT); return TRUE; }
         if (id == ID_WR_ANSWERS && HIWORD(wp) == LBN_SELCHANGE) { CeListRows(dlg, ID_WR_ANSWERS, CeListPick(dlg, ID_WR_ANSWERS), ID_WR_CHANGE, ID_WR_REMOVE); return TRUE; }
@@ -1284,8 +1329,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == IDOK) {
             wchar_t *title = CeControlText(dlg, ID_WR_TITLE), *text = CeControlText(dlg, ID_WR_TEXT);
             const wchar_t *refused = 0;
-            if (!title || !text) refused = TRW(L"There is not enough memory to save the event.");
+            if (!title || !text || !CeKeepHeader(dlg, s->e)) refused = TRW(L"There is not enough memory to save the event.");
             else if (!title[0] || CeLength(title) > CE_MAX_TITLE) refused = TRW(L"The title must be 1 to 60 characters long.");
+            else if (s->e.email && CeLength(s->e.subject) > CE_MAX_HEADER) refused = TRW(L"The subject is longer than 60 characters.");
+            else if (s->e.email && CeLength(s->e.from) > CE_MAX_HEADER) refused = TRW(L"The sender is longer than 60 characters.");
             else if (!text[0] || CeLength(text) > CE_MAX_TEXT) refused = TRW(L"The text must be 1 to 20,000 characters long.");
             else if (s->e.answerCount > 1 && CeOtherIsOk(s->e, -1))
                 refused = TRW(L"Only an event's one answer can be left without words. Write the button's words.");
@@ -1342,27 +1389,39 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
+// The two rows under the title: how the event comes, and an e-mail's subject and sender.
+static void CeHeaderItems(Template &t) {
+    t.Item(STATIC, SS_LEFT, 10, 28, 86, 10, -1, TRW(L"How it comes:"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 98, 27, 100, 12, ID_WR_POPUP, TRW(L"Popup"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 204, 27, 100, 12, ID_WR_EMAIL, TRW(L"Email"));
+    t.Item(STATIC, SS_LEFT | WS_GROUP, 10, 44, 50, 10, -1, TRW(L"Subject:"));
+    t.Item(EDIT, kCeLine, 62, 42, 148, 13, ID_WR_SUBJECT, L"");
+    t.Item(STATIC, SS_LEFT, 218, 44, 40, 10, -1, TRW(L"From:"));
+    t.Item(EDIT, kCeLine, 262, 42, 148, 13, ID_WR_FROM, L"");
+}
+
 static Template &CeWriterTemplate() {
     static Template t;
-    t.Begin(TRW(L"Write an Event"), 420, 330);
+    t.Begin(TRW(L"Write an Event"), 420, 362);
     t.Item(STATIC, SS_LEFT, 10, 12, 40, 10, -1, TRW(L"Title:"));
     t.Item(EDIT, kCeLine, 52, 10, 244, 13, ID_WR_TITLE, L"");
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 30, 400, 10, -1,
+    CeHeaderItems(t);
+    t.Item(STATIC, SS_LEFT, 10, 62, 400, 10, -1,
            TRW(L"Text (what the popup says; {name} is the event's person's first name):"));
-    t.Item(EDIT, kCeMultiline, 10, 42, 400, 110, ID_WR_TEXT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 154, 400, 10, ID_WR_TEXT_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 170, 400, 10, -1,
+    t.Item(EDIT, kCeMultiline, 10, 74, 400, 110, ID_WR_TEXT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
            TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
-    t.Item(LISTBOX, kCeList, 10, 182, 316, 80, ID_WR_ANSWERS, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 182, 76, 16, ID_WR_ADD, TRW(L"Add..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 202, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 222, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
-    t.Item(STATIC, SS_LEFT, 10, 268, 400, 30, ID_WR_NOTE,
+    t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 254, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
+    t.Item(STATIC, SS_LEFT, 10, 300, 400, 30, ID_WR_NOTE,
            TRW(L"An event written here has one page. Pages that branch are written in the patcher's Custom Events "
                L"folder. OK saves the event on this computer; Cancel keeps nothing of what you changed here."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 276, 306, 64, 16, IDOK, TRW(L"OK"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 306, 64, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 276, 338, 64, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 338, 64, 16, IDCANCEL, TRW(L"Cancel"));
     return t;
 }
 
@@ -1371,31 +1430,30 @@ static Template &CeWriterTemplate() {
 // in the picture, "Not in this game...", "From the library...", Queue event (the default) and Cancel.
 static Template &CeEditorTemplate() {
     static Template t;
-    t.Begin(TRW(L"Custom Event"), 420, 350);
+    t.Begin(TRW(L"Custom Event"), 420, 382);
     t.Item(STATIC, SS_LEFT, 10, 12, 86, 10, -1, TRW(L"Event title:"));
     t.Item(EDIT, kCeLine, 98, 10, 198, 13, ID_WR_TITLE, L"");
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 28, 400, 10, -1, TRW(L"Description:"));
-    t.Item(STATIC, SS_LEFT, 10, 39, 400, 10, -1, TRW(L"(what the popup says; {name} is the first name of the family "
+    CeHeaderItems(t);
+    t.Item(STATIC, SS_LEFT, 10, 60, 400, 10, -1, TRW(L"Description:"));
+    t.Item(STATIC, SS_LEFT, 10, 71, 400, 10, -1, TRW(L"(what the popup says; {name} is the first name of the family "
                                                      L"member in the picture)"));
-    t.Item(EDIT, kCeMultiline, 10, 51, 400, 101, ID_WR_TEXT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 154, 400, 10, ID_WR_TEXT_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 170, 400, 10, -1,
+    t.Item(EDIT, kCeMultiline, 10, 83, 400, 101, ID_WR_TEXT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
            TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
-    t.Item(LISTBOX, kCeList, 10, 182, 316, 80, ID_WR_ANSWERS, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 182, 76, 16, ID_WR_ADD, TRW(L"Add..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 202, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 222, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
-    t.Item(STATIC, SS_LEFT, 10, 270, 120, 10, -1, TRW(L"Family member in the picture:"));
-    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 132, 268, 194, 120, ID_WR_WHO, L"");
-    t.Item(STATIC, SS_LEFT, 10, 288, 400, 30, ID_WR_NOTE,
-           TRW(L"It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on "
-               L"this computer (From the library... lists it); Cancel keeps what you typed for the next time."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 324, 84, 16, ID_WR_OMITTED, TRW(L"Not in this game..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 100, 324, 100, 16, ID_WR_LIBRARY, TRW(L"From the library..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 206, 324, 16, 16, ID_WR_HELP, L"?");
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 266, 324, 74, 16, IDOK, TRW(L"Queue event"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 324, 64, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 254, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
+    t.Item(STATIC, SS_LEFT, 10, 302, 120, 10, -1, TRW(L"Family member in the picture:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 132, 300, 194, 120, ID_WR_WHO, L"");
+    t.Item(STATIC, SS_LEFT, 10, 320, 400, 30, ID_WR_NOTE, L"");   // CeHowItComes
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 356, 84, 16, ID_WR_OMITTED, TRW(L"Not in this game..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 100, 356, 100, 16, ID_WR_LIBRARY, TRW(L"From the library..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 206, 356, 16, 16, ID_WR_HELP, L"?");
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 266, 356, 74, 16, IDOK, TRW(L"Queue event"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 356, 64, 16, IDCANCEL, TRW(L"Cancel"));
     return t;
 }
 

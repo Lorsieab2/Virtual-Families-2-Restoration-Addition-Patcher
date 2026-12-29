@@ -63,6 +63,8 @@ The copy, and how each file stays valid for the copied, renamed save
       name changes, a "Family Renamed" record (Rename Family's) is added to the newest file. The Family Tree
       Maker's tree files (".tree") get the new slot and family name; file names that say "Save <N>" say the
       target's number.
+    * The family's Custom Events e-mails waiting on its computer (vf2_rename_family.MAIL_FILE) wait for the copy too,
+      as it has the money that was paid for them; a replaced family's go with it.
     * Not copied: "Save <N>\\Family Tree" (made again each time) and "Save <N>\\Logs\\Reconciliation" (the read-only
       reconciliation's report, vf2_reconcile: written again the next time a family window shows the slot; a copy
       would name the source's slot). Each report file left out is listed (CopyResult.skipped).
@@ -518,6 +520,7 @@ class CopyPlan:
     stored_name: str = ""           # the name as the copy's save stores it: new_name, or its short form (vf2_names)
     aside_folder: Path | None = None    # Backups\Replaced by copy <date>, where the target's files go
     links: list[Path] = field(default_factory=list)     # links met: never entered, copied or moved through
+    mail: rename.FileChange | None = None   # the waiting Custom Events e-mails: the copy has the family's too
 
 
 _UNSAFE = re.compile(r'[\\/:*?"<>|]')
@@ -895,6 +898,8 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
     flag = FLAG_FIRST + target - 1
     updated = updated[:flag] + b"\x01" + updated[flag + 1:]
     plan.settings = rename.FileChange(settings_file, settings, updated)
+    plan.mail = rename.mail_change(folder, emptied=target, source=source, name=old, target=target,
+                                   new_name=rename.save_name(copy), keep=True)
     replacing = not slot_is_empty(folder, target)
     if replacing:
         plan.replaced = lp.long_path(save_path(folder, target)).read_bytes()
@@ -1024,6 +1029,8 @@ def verify(plan: CopyPlan) -> None:
         sidecar = read_sidecar(entry.path.parent.name, lp.long_path(entry.path).read_bytes())
         if save is None or sidecar is None or sidecar.save_hash != fnv1a64(save) or sidecar.save_size != len(save):
             raise CopyError(f"{entry.path.name} ({entry.path.parent.name}) does not describe the copied save.")
+    if plan.mail is not None and lp.long_path(plan.mail.path).read_bytes() != plan.mail.updated:
+        raise CopyError(f"{plan.mail.path.name} does not hold what was written.")
     settings = reader.parse_settings(lp.long_path(rename.settings_path(plan.folder)).read_bytes())
     if (settings.player_names[plan.target - 1] != (plan.stored_name or plan.new_name)
             or not settings.slot_in_use[plan.target - 1]):
@@ -1034,11 +1041,7 @@ def _roll_back(plan: CopyPlan, created: list[Path], folders: list[Path], moved: 
                settings_written: bool, aside_folders: list[Path] | None = None) -> list[str]:
     problems: list[str] = []
     if settings_written and plan.settings is not None:
-        try:
-            if lp.long_path(plan.settings.path).read_bytes() != plan.settings.original:
-                rename._write_atomically(plan.settings.path, plan.settings.original)
-        except (OSError, rename.RenameError) as exc:
-            problems.append(f"{plan.settings.path.name}: {exc}")
+        problems += rename._restore([plan.settings] + ([plan.mail] if plan.mail is not None else []))
     for path in reversed(created):
         try:
             lp.long_path(path).unlink()
@@ -1107,6 +1110,8 @@ def copy_slot(
             raise CopyError("The family's save changed while it was being copied.")
         if lp.long_path(plan.settings.path).read_bytes() != plan.settings.original:
             raise CopyError(f"{plan.settings.path.name} changed while the family was being copied.")
+        if plan.mail is not None and lp.long_path(plan.mail.path).read_bytes() != plan.mail.original:
+            raise CopyError(f"{plan.mail.path.name} changed while the family was being copied.")
         for original, aside in plan.set_aside:
             if lp.long_path(aside).exists():
                 raise CopyError(f"{aside} is already there; nothing was moved over it.")
@@ -1118,6 +1123,8 @@ def copy_slot(
             _write_new(entry.path, entry.data)
             created.append(entry.path)
         settings_written = True
+        if plan.mail is not None:
+            rename._write_atomically(plan.mail.path, plan.mail.updated)
         rename._write_atomically(plan.settings.path, plan.settings.updated)
         verify(plan)
     except (OSError, CopyError, rename.RenameError, reader.SaveFormatError) as exc:

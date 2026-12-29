@@ -571,6 +571,34 @@ def test_yes_saves_before_leaving_and_a_save_not_made_stays(window, dialogs, mon
     assert window.winfo_exists() and library.dirty and library.ev.title == "Not kept"
 
 
+def test_how_an_event_comes_is_picked_and_saved(window, dialogs):
+    library = window.library
+    library.event_box.current(0)
+    library.open_selected()
+    states = lambda: [str(entry.cget("state")) for entry in library.email_entries]   # noqa: E731
+    assert library.kind_var.get() == "popup" and states() == ["disabled"] * 2 and not library.dirty
+    library.kind_var.set("email")
+    library._header_changed()
+    library.subject_var.set("Cakes!")
+    library.from_var.set("The school")
+    assert states() == ["normal"] * 2 and library.dirty
+    library.save()
+    text = (library.folder / "My Events.txt").read_text(encoding="utf-8")
+    assert "Version: 3\nKind: email\nSubject: Cakes!\nFrom: The school\n" in text and text.count("Version: 3") == 1
+    # a popup again: no e-mail lines, the words still in the boxes for the next time
+    library.kind_var.set("popup")
+    library._header_changed()
+    assert states() == ["disabled"] * 2 and library.subject_var.get() == "Cakes!"
+    assert library.ev.subject == library.ev.sender == "" and lib.check_event(library.ev) == []
+    library.kind_var.set("email")
+    library._header_changed()
+    assert (library.ev.subject, library.ev.sender) == ("Cakes!", "The school")
+    library.subject_var.set("s" * 61)
+    assert any("60" in p.words for p in lib.check_event(library.ev))
+    library.new()
+    assert library.kind_var.get() == "popup" and library.subject_var.get() == ""
+
+
 def test_save_keeps_a_backup_and_every_change_is_logged(window, dialogs, monkeypatch):
     library = window.library
     path = library.folder / "My Events.txt"
@@ -765,7 +793,7 @@ def test_a_button_in_custom_events_settings_and_a_tools_link_each_with_its_guide
 # When VF1's patcher windows go through its window-text lookup (its translatable windows), VF1's copy pins its own hash
 # and records this one as VF2_LAST_SYNCED_SHA256. After changing this pin, port the change to VF1 and update
 # VF2_LAST_SYNCED_SHA256 there, until VF2 gets the same lookup and the two are twins again.
-TWIN_SHA256 = "69593aa6d25dc9c723a2d2846bc1d2ac3691e6e2538a191ecf97ea0ce20745c8"
+TWIN_SHA256 = "99c11cdec83fa3db4c9cec2e9cfd64e4fded7908bb82fd215971e266797eb98a"
 
 
 def twin_text(text: str) -> str:

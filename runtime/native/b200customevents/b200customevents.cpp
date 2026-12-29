@@ -312,6 +312,7 @@ enum { CE_FILE_VERSION = 3 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
+static bool CeDataPath(wchar_t *out, const wchar_t *name, bool make);   // a file of ours beside the save, and
 static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' file (b200customevents_writer.inc)
 static bool CeLongName(const wchar_t *plain, wchar_t *out);   // its name for a file call (past MAX_PATH: long form)
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
@@ -1347,6 +1348,16 @@ static void CeKeepWho(int index, int slot) {
     if (slot >= 0) PersonName(slot, w.name, 64);
 }
 
+// `slot` when it is still at home under that name, else -1.
+static int CeStillHome(int slot, const wchar_t *name) {
+    int slots[30];
+    int n = slot >= 0 && gHost ? gHost->people(slots, 30) : 0;
+    wchar_t now[64];
+    for (int i = 0; i < n && i < 30; ++i)
+        if (slots[i] == slot && !wcscmp(PersonName(slot, now, 64), name)) return slot;
+    return -1;
+}
+
 // The member picked for event `index` when still at home under the same name (that pick is used up), else -1.
 static int CeTakeWho(int index) {
     if (index < 0 || index >= gCustomEventCount) return -1;
@@ -1357,16 +1368,15 @@ static int CeTakeWho(int index) {
         CeWho &w = gCeWho[(gCeWhoNext + k) % 32];       // the one bought first
         if (!w.check || w.check != check || w.family != family) continue;
         w.check = 0;
-        if (w.slot < 0) return -1;
-        int slots[30];
-        int n = gHost ? gHost->people(slots, 30) : 0;
-        wchar_t now[64];
-        for (int i = 0; i < n && i < 30; ++i)
-            if (slots[i] == w.slot && !wcscmp(PersonName(w.slot, now, 64), w.name)) return w.slot;
-        return -1;
+        return CeStillHome(w.slot, w.name);
     }
     return -1;
 }
+
+// An e-mail event's carrying (b200customevents_mail.inc).
+static bool CeMailCan(HWND owner);                  // one can be queued now; if not, why was said
+static bool CeMailBuy(int index, int paid);         // the event just chosen is kept in mail.dat
+static wchar_t *CeMailText(const CeEvent &ev, const wchar_t *text);
 
 // The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now (an
 // event two Content Filters keep out has a line for each: F08 its Sick effect, F27 its Presentation effect).
@@ -1429,8 +1439,8 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
     case WM_INITDIALOG:
         SetDlgItemTextW(dlg, ID_CE_NOTE,
             TRW(L"Events from the patcher's Custom Events folder, and events written here (kept on this computer; "
-                L"only those can be edited or deleted here). The picked one pops up in the game once the store is "
-                L"closed. Cancel plays none."));
+                L"only those can be edited or deleted here). A picked Popup Event comes once the store is closed; an "
+                L"Email Event waits on the computer. Cancel plays none."));
         SendMessageW(dlg, CE_REFILL, (WPARAM)-1, 0);
         CeTestStep(dlg, CE_DLG_LIST);
         scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
@@ -1441,10 +1451,12 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
         int select = 0;
         for (int i = 0; i < gCustomEventCount; ++i) {
-            wchar_t line[CE_LINE_CAP + 1];
+            wchar_t line[CE_LINE_CAP + 1], title[CE_LINE_CAP + 1];
             const CeEvent &e = gCustomEvents[i];
-            if (e.written) _snwprintf_s(line, CE_LINE_CAP + 1, _TRUNCATE, TRW(L"%s (written in the game)"), e.title);
-            else wcsncpy_s(line, CE_LINE_CAP + 1, e.title ? e.title : L"", _TRUNCATE);
+            _snwprintf_s(title, CE_LINE_CAP + 1, _TRUNCATE, L"%s: %s",
+                         CeIsEmail(e) ? TRW(L"Email Event") : TRW(L"Popup Event"), e.title ? e.title : L"");
+            if (e.written) _snwprintf_s(line, CE_LINE_CAP + 1, _TRUNCATE, TRW(L"%s (written in the game)"), title);
+            else wcscpy_s(line, CE_LINE_CAP + 1, title);
             if (CeEventFilters(e) & gContentFilters) {
                 wcsncat_s(line, CE_LINE_CAP + 1, kCeDash, _TRUNCATE);
                 wcsncat_s(line, CE_LINE_CAP + 1, TRW(L"kept out by your Content Filters"), _TRUNCATE);
@@ -1498,6 +1510,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             CeTestStep(dlg, CE_DLG_LIST_BACK);
         } else if (id == ID_CE_PLAY || id == IDOK || (id == ID_CE_LIST && HIWORD(wp) == LBN_DBLCLK)) {
             if (index < 0) return TRUE;
+            if (CeIsEmail(gCustomEvents[index]) && !CeMailCan(dlg)) return TRUE;
             // From the Custom Event editor: the purchase's checks in VV's order (a refusal, the risk, the price); a
             // No ends the purchase (1), and the executable gives the money back and logs why.
             if (gCeEditing) {
@@ -1647,7 +1660,13 @@ static void CeEditorKeep(HWND dlg, CeWriterEdit *s) {
     } else {
         free(title); free(text);
     }
+    CeKeepHeader(dlg, s->e);
     s->who = CeEditorWho(dlg);
+}
+
+static void CeNotKept(HWND dlg) {
+    CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so it was not queued. Check that the folder "
+                      L"can be written to, then click Queue event again."));
 }
 
 static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id) {
@@ -1667,6 +1686,12 @@ static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id) {
         if (picked >= 2) {
             s->pick = (int)picked - 2;
             CeKeepWho(s->pick, s->who);
+            if (CeIsEmail(gCustomEvents[s->pick]) && !CeMailBuy(s->pick, gCePaid)) {
+                s->pick = -1;
+                CeNotKept(dlg);
+                CeTestStep(dlg, CE_DLG_EDITOR_BACK);
+                return;
+            }
         }
         EndDialog(dlg, picked >= 2 ? IDOK : IDABORT);
     }
@@ -1681,6 +1706,7 @@ static bool CeEditorQueue(HWND dlg, CeWriterEdit *s) {
         CeRefuse(dlg, TRW(L"At most 200 events can be written here. Delete one first (From the library...)."));
         return false;
     }
+    if (s->e.email && !CeMailCan(dlg)) return false;
     unsigned filters = 0;
     for (int a = 0; a < s->e.answerCount; ++a)
         for (int o = 0; o < s->e.answers[a].outcomeCount; ++o)
@@ -1693,12 +1719,16 @@ static bool CeEditorQueue(HWND dlg, CeWriterEdit *s) {
     }
     int at = CeCommit(-1, &s->e);
     if (at < 0) {
-        CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so it was not queued. Check that "
-                          L"the folder can be written to, then click Queue event again."));
+        CeNotKept(dlg);
+        return false;
+    }
+    CeKeepWho(at, s->who);
+    if (s->e.email && !CeMailBuy(at, gCePaid)) {
+        CeCommit(at, 0);                // clicked again, it is saved again
+        CeNotKept(dlg);
         return false;
     }
     s->saved = at;
-    CeKeepWho(at, s->who);
     return true;
 }
 
@@ -1718,6 +1748,8 @@ static int CeRunEditor(HWND owner) {
     } else {
         s.e.title = CeDup(L"");
         s.e.text = CeDup(L"");
+        s.e.subject = CeDup(L"");
+        s.e.from = CeDup(L"");
     }
     if (!s.e.title || !s.e.text) { WFreeEvent(s.e); gCeChooseWhy = CE_WHY_NO_WINDOW; return 0; }
     gCeChooseWhy = CE_WHY_CANCEL;
@@ -1769,17 +1801,17 @@ static void CeLogPrepend(const char *label, const wchar_t *value) {
     gCeLog[gCeLogUsed] = 0;
 }
 
-static bool PlayCustomPages(const CeEvent &ev, int person);
-static bool PlayCustomEvent(int index) {
+// `email`: in the game's e-mail look, its first page under the letter's head (CeMailText).
+static bool PlayCustomPages(const CeEvent &ev, int person, bool email);
+static bool PlayCustomEventFor(int index, int person, bool email) {
     if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
-    int person = CeTakeWho(index);            // the editor's "Family member in the picture:", when still at home
     if (person < 0) person = CePickPerson();
     CeLogReset();
     CeWide choices;
     gCeChoices = &choices;
     gCeLogging = true;
-    bool happened = PlayCustomPages(ev, person);
+    bool happened = PlayCustomPages(ev, person, email);
     gCeLogging = false;
     gCeChoices = 0;
     if (happened && choices.p && choices.p[0]) CeLogPrepend("Choice", choices.p);
@@ -1787,19 +1819,26 @@ static bool PlayCustomEvent(int index) {
     return happened;
 }
 
-static bool PlayCustomPages(const CeEvent &ev, int person) {
+// A bought event, now: with the editor's "Family member in the picture:", when still at home.
+static bool PlayCustomEvent(int index) { return PlayCustomEventFor(index, CeTakeWho(index), false); }
+
+static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {
     int page = 0;
+    const wchar_t *title = CeTitleRow(ev, email);
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
         const CePage &p = ev.pages[page];
         int shownPage = page;
         page = -1;
+        wchar_t *letter = email && steps == 0 ? CeMailText(ev, p.text) : 0;
+        const wchar_t *words = letter ? letter : p.text;
         int count = p.choiceCount < CE_MAX_CHOICES ? p.choiceCount : CE_MAX_CHOICES;
         if (count <= 0) {
             // no choices: the event ends here with nothing changed, and its popup says so as the log does ("(no
             // effect)", never after a text that already ends with it; the VV-to-VF porting audit, 2026-12-10)
-            wchar_t *said = CeEndsNoEffect(p.text) ? 0 : CeWithResult(p.text, TRW(L"(no effect)"));
-            int shownNone = CeAsk(ev.title, said ? said : p.text, person, false, 0, 0, 0);
+            wchar_t *said = CeEndsNoEffect(p.text) ? 0 : CeWithResult(words, TRW(L"(no effect)"));
+            int shownNone = CeAsk(title, said ? said : words, person, email, 0, 0, 0);
             free(said);
+            free(letter);
             if (shownNone == CE_NOT_SHOWN && steps == 0) return false;
             break;
         }
@@ -1818,11 +1857,12 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             results[c] = shown[c] ? shown[c] : L"";
         }
         // A page with only OK: its result in the same popup, under its text (CeWithResult).
-        wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
-        int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
-                            : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
+        wchar_t *joined = labelled ? 0 : CeWithResult(words, results[0]);
+        int pick = labelled ? CeAsk(title, words, person, email, count, labels, results)
+                            : CeAsk(title, joined ? joined : words, person, email, 0, 0, 0);
         if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // not shown, or not answered: none of its effects
             free(joined);
+            free(letter);
             for (int c = 0; c < count; ++c) free(shown[c]);
             return pick == CE_UNANSWERED || steps > 0;
         }
@@ -1836,8 +1876,9 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
         if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
         free(joined);
+        free(letter);
         for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
     }
@@ -3158,10 +3199,14 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
     return false;
 }
 
+#include "b200customevents_mail.inc"
+
 // ---------------------------------------------------------------- More Events: the executable's calls
 // A natural event is due (kind 1: the player opened an Email Event's e-mail; 2: a Popup Event). 1 when an added event
-// was played instead (the executable then skips the game's own call), 0 when the game's own event comes.
+// was played instead (the executable then skips the game's own call), 0 when the game's own event comes. An e-mail event
+// the player bought comes first, whatever More Events is (CeMailOpen).
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {
+    if (kind == 1 && CeMailOpen()) return 1;
     if (!gHost || !gMoreOn || (kind != 1 && kind != 2)) return 0;
     if ((int)CeRandom(100) >= gMeReplacePercent) return 0;
     int which[ME_ALL], who[ME_ALL], n = 0;
@@ -3258,6 +3303,7 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2C
     gContentFilters = ReadContentFilters();
     ReadMoreEvents();
     ApplyStockContentFilters(host->eventList, host->eventListEnd, gContentFilters);
+    CeMailStart();
     return 1;
 }
 
@@ -3283,6 +3329,7 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseFor(int paid
     gCeChooseWhy = CE_WHY_NOT_STARTED;
     gCePaid = paid;
     gCeWhoNew = 0;
+    gCeMailNew = false;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
@@ -3304,9 +3351,15 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int
     if (!gHost) return 0;
     if (what == 0 && gCeWhoNew) gCeWhoNew->check = 0;   // chosen, but it could not be queued: its member goes with it
     if (what != 2) gCeWhoNew = 0;
+    const bool email = gCeMailNew;
+    if (what == 0) CeMailUnbuy();
+    if (what != 2) gCeMailNew = false;
     wchar_t text[400], dollars[24];
     CeDollars(paid, dollars, 24);
-    if (what == 1)
+    if (what == 1 && email)
+        wcsncpy_s(text, 400, TRW(L"Your custom event is on its way. It comes as an e-mail: drop a family member on the "
+                                 L"computer to read it."), _TRUNCATE);
+    else if (what == 1)
         wcsncpy_s(text, 400, TRW(L"Your custom event is on its way."), _TRUNCATE);
     else if (what == 3 && paid > 0)
         _snwprintf_s(text, 400, _TRUNCATE, TRW(L"32 bought events are already waiting to happen, so no more can be "
@@ -3380,14 +3433,21 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int che
     LoadCustomEvents();
     for (int i = 0; i < gCustomEventCount; ++i)
         if (B200CustomEvents_CustomCheck(i) == check) return i;
+    CeMailGone(check);                  // the executable gives its money back
     return -1;
 }
 
-// The picked custom event, now (the store is closed): 1 when it was played.
+// The picked custom event, now (the store is closed): 1 when it was played, or its e-mail is on the computer.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomPlay(int index) {
     if (!gHost) return 0;
     LoadCustomEvents();
     if (index < 0 || index >= gCustomEventCount) return 0;
+    const int check = B200CustomEvents_CustomCheck(index), posted = CeMailPost(check);
+    if (posted >= 0) return posted;
+    for (int i = index; CeIsEmail(gCustomEvents[index]); ++i) {   // bought as a popup: one with the same words
+        if (i >= gCustomEventCount) return 0;                     // an e-mail is never shown as a popup
+        if (!CeIsEmail(gCustomEvents[i]) && B200CustomEvents_CustomCheck(i) == check) index = i;
+    }
     return PlayCustomEvent(index) ? 1 : 0;   // 0: the game's popup could not show it
 }
 
