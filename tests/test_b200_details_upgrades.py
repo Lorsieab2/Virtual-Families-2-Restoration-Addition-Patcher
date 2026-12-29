@@ -81,14 +81,17 @@ def test_the_header_is_a_fresh_render_and_every_offset_is_proved():
     assert hm[S.CLICK_TAIL:] == bytes.fromhex("5F5E32C05B5DC20C00")               # the function's own tail
 
 
-def test_the_dll_holds_no_game_address_and_writes_one_call():
+def test_the_dll_holds_no_game_address_and_writes_two_calls():
     code = _c(SOURCE)
     found = [x for x in re.findall(r"0x[0-9A-Fa-f]{5,8}\b", code) if int(x, 16) >= 0x400000]
     assert not found, found
     for word in ("VirtualAlloc", "HeapAlloc", "WriteProcessMemory"):
         assert word not in code, word
-    assert code.count("VirtualProtect(") == 2                  # the call's 5 bytes, then the old protection back
-    assert "*(volatile unsigned *)(site + 1) =" in code        # its displacement, nothing else
+    assert code.count("VirtualProtect(") == 2                  # one writer: a call's bytes, then the old protection back
+    assert "*(volatile unsigned *)(site + 1) =" in code
+    calls = re.findall(r"WriteCall\((.*?), \(const void \*\)&(\w+), (.*?)\);", code)
+    assert [c[1:] for c in calls] == [("UpgradeMeStub", "5"),  # the Upgrade Me! call, and the store's Set Age to 18 write
+                                      ("SetAge18Stub", "sizeof(kUpBytes_set_age_18) - UP_SET_AGE_WRITE")]
     assert "if (!InExe(gPlay)) return false;" in code          # a call another DLL already took is left alone
 
 
@@ -270,6 +273,13 @@ def test_every_stock_pin_is_found_once_in_the_executable(exe):
     assert sites["sound_call"] == sites["handle_mouse"] + S.SOUND_CALL
 
 
+@pytest.mark.skipif(not matrix_executables(), reason="the patcher's own row: proved on the published executables")
+@pytest.mark.parametrize("exe", matrix_executables())
+def test_the_stores_own_set_age_to_18_is_found_once_in_the_executable(exe):
+    assert len(G.set_age_sites(Path(exe))) == 1
+    assert "    FixSetAgeRow();" in SOURCE.split("B200Upgrades_Startup()")[1]
+
+
 @pytest.mark.skipif(not matrix_executables(),
                     reason="calc_price is the patcher's generated price code: it is proved on the patched matrix "
                            "executables only (VF2_B200_MATRIX_GLOB); the stock B200 core has none")
@@ -325,7 +335,8 @@ def results(lines):
 def dump(lines):
     d = [x for x in lines if x.startswith("DUMP")][-1].split()
     return {"age": int(d[4]), "likes": [int(x) for x in d[6:9]], "dislikes": [int(x) for x in d[10:13]],
-            "head": int(d[14]), "body": int(d[16]), "sex": int(d[18]), "money": int(d[20]), "spends": int(d[22])}
+            "head": int(d[14]), "body": int(d[16]), "sex": int(d[18]), "money": int(d[20]), "spends": int(d[22]),
+            "lived": int(d[24]), "pregnant": int(d[26])}
 
 
 def test_cancel_at_the_question_changes_and_pays_nothing(harness):
@@ -411,6 +422,28 @@ def test_set_age_to_18_and_its_log_line(harness):
     assert results(out) == [OK] and dump(out)["age"] == 360
     assert "LOG Values slot 0 how Set Age to 18 (Upgrades) old 65 100 80 70 60 new 18 100 80 70 60" in out
     assert "BOX [Villager Upgrades] Set Age to 18 completed." in out
+
+
+@pytest.mark.parametrize("row, age, lived, pregnant, then", [
+    (YOUTH, 1500, 1497, 0, (800, 797, 0)),
+    (YOUTH, 1100, 1100, 1090, (400, 400, 390)),        # born 10 units on, as before
+    (YOUTH, 101, 101, 0, (100, 100, 0)),
+    (AGE18, 700, 699, 695, (360, 359, 355)),
+    (AGE18, 200, 200, 0, (360, 360, 0)),               # older: no year of hunger at once
+    (AGE18, 700, 300, 310, (360, 0, 1)),               # never under 0, and a pregnancy never becomes none
+])
+def test_the_age_lived_through_and_a_pregnancy_move_with_the_age(harness, row, age, lived, pregnant, then):
+    """The game's upkeep lives through every unit between the two ages: left behind, someone made younger had no hunger,
+    salary or birth until they passed their old age."""
+    was = ("set", "0", "age", str(age), "set", "0", "lived", str(lived), "set", "0", "pregnant", str(pregnant))
+    d = dump(harness("yy", "money", "50000", *was, "buy", "0", str(row), "dump", "0"))
+    assert (d["age"], d["lived"], d["pregnant"]) == then and d["spends"] == 1
+    if row == AGE18:                                   # the store's own row, its write replaced: the same
+        out = harness("", *was, "store18", "0", "dump", "0")
+        d = dump(out)
+        assert (d["age"], d["lived"], d["pregnant"]) == then and "KEPT 1" in out
+        d = dump(harness("", *was, "store18raw", "0", "dump", "0"))
+        assert (d["age"], d["lived"], d["pregnant"]) == (360, lived, pregnant)      # the executable's own: the age only
 
 
 def test_grant_youth_rules(harness):

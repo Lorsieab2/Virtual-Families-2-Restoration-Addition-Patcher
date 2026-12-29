@@ -5801,7 +5801,15 @@ After B220: Custom Events: Popup or Email, 7 answers, own draw, new effects
   Screen Upgrades). More Events' own hairstyle effect has the number 28, not
   22, in the DLL's own table.
 - An age change moves CVillager +0x6A54, the age unit lived through (+0x6AFC)
-  and a pregnancy's start together.
+  and a pregnancy's start together (PersonAgeMove). Details Screen Upgrades'
+  Grant Youth and Set Age to 18 wrote only the age; they use the same function
+  now. The executable's own Set Age to 18 row writes only the age too: while
+  vf2upgrades_b200.dll is installed, that one instruction calls the DLL
+  (set_age_18 in runtime/b200_upgrades_sites.py, found once in each of the 32
+  published executables). The Story and Cheat page's age still writes only the
+  age.
+- Unicode Text replaces the start of ldwFont::GetWidth, so the DLL takes any
+  bytes there (ENTRY_TAKEN in runtime/b200_events_sites.py).
 - Tests: tests/test_custom_events_v3.py, test_custom_events_email.py,
   test_custom_events_answers.py, test_custom_events_natural.py,
   test_vf2_sex_change_effect.py, test_vf2_new_event_effects.py. Not live tested.

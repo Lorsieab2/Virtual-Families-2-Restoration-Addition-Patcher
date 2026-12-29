@@ -1335,8 +1335,14 @@ B212 (PREVIEW) release build (2026-12-05; not live tested)
   change, a like, a dislike, the age, a hairstyle, a collectible and a tray
   item. Old event files and events written in the game work as before. No
   executable changes; only the Custom Events DLL, the Details Screen Upgrades
-  DLL (rebuilt from shared code, nothing new in it) and the patcher. Tested
-  with its own tests; never tested in a running game.
+  DLL and the patcher. Tested with its own tests; never tested in a running
+  game.
+- After B220 (a fix): Grant Youth and Set Age to 18 changed only the age, so a
+  person made younger had no hunger, salary or birth until they passed their
+  old age. The Details Screen Upgrades rows now move the age already lived
+  through and a pregnancy too, and while Details Screen Upgrades is on, so
+  does the store's own Set Age to 18. Someone already made younger is not
+  changed. No executable changes.
 
 Have fun! -Lorsieab2 :)
 

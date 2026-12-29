@@ -6,12 +6,13 @@
 //
 //   vf2upgrades_harness.exe <answers> <command> ...
 //     answers: one letter for each message box, in order: y OK, n Cancel (once used up: Cancel)
-//     set <slot> <field> <value>   age, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
+//     set <slot> <field> <value>   age, lived, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
 //     money <dollars>      buy <slot> <row>      chooser <slot> <keys>      newage <row> <units>      dump <slot>
 //     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
 //     noprices <free>           no generated price code (no multiplier: the base prices)
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 //     appearance <slot>         Change Appearance's Buy: the price question (RESULT 1: the chooser opens)
+//     store18 <slot>            the store's own Set Age to 18 row, its write replaced by the DLL's (store18raw: as it is)
 //     gender fail               Change Sex's file cannot be written   orig <sex> <head> <body>   Original Looks knows it
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
@@ -152,7 +153,8 @@ typedef int (__cdecl *AppearanceFn)(int);
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
-        { "age", UP_VILLAGER_AGE }, { "health", UP_VILLAGER_STATE + UP_STATE_HEALTH },
+        { "age", UP_VILLAGER_AGE }, { "lived", UP_VILLAGER_STATE + UP_STATE_LIVED },
+        { "health", UP_VILLAGER_STATE + UP_STATE_HEALTH },
         { "career", UP_VILLAGER_CAREER }, { "pregnant", UP_VILLAGER_STATE + UP_STATE_PREGNANT },
         { "like0", UP_VILLAGER_LIKES }, { "like1", UP_VILLAGER_LIKES + 4 }, { "like2", UP_VILLAGER_LIKES + 8 },
         { "dislike0", UP_VILLAGER_DISLIKES }, { "dislike1", UP_VILLAGER_DISLIKES + 4 },
@@ -165,11 +167,60 @@ static unsigned Field(const char *name) {
 }
 
 static void Dump(int slot) {
-    printf("DUMP slot %d age %d likes %d %d %d dislikes %d %d %d head %d body %d sex %d money %.0f spends %u\n", slot,
+    printf("DUMP slot %d age %d likes %d %d %d dislikes %d %d %d head %d body %d sex %d money %.0f spends %u lived %d pregnant %d\n", slot,
            *F(slot, UP_VILLAGER_AGE), *F(slot, UP_VILLAGER_LIKES), *F(slot, UP_VILLAGER_LIKES + 4),
            *F(slot, UP_VILLAGER_LIKES + 8), *F(slot, UP_VILLAGER_DISLIKES), *F(slot, UP_VILLAGER_DISLIKES + 4),
            *F(slot, UP_VILLAGER_DISLIKES + 8), *F(slot, LOOKS_VILLAGER_HEAD), *F(slot, LOOKS_VILLAGER_BODY),
-           *F(slot, LOOKS_VILLAGER_GENDER), Money[0], Spends);
+           *F(slot, LOOKS_VILLAGER_GENDER), Money[0], Spends,
+           *F(slot, UP_VILLAGER_STATE + UP_STATE_LIVED), *F(slot, UP_VILLAGER_STATE + UP_STATE_PREGNANT));
+}
+
+// The store's own Set Age to 18 row as the executable has it (its pinned run, for villager `slot`), first as it is or
+// with its write replaced by the DLL; then whether every register and the flags came back.
+static bool StoreAge18(HMODULE dll, int slot, bool replaced) {
+    typedef int (__cdecl *RowFn)(unsigned char *);
+    RowFn row = (RowFn)GetProcAddress(dll, "B200Upgrades_TestSetAgeRow");
+    unsigned char *code = (unsigned char *)VirtualAlloc(0, 4096, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    if (!row || !code) return false;
+    const unsigned n = sizeof(kUpBytes_set_age_18);
+    memcpy(code, kUpBytes_set_age_18, n);
+    *(unsigned *)(code + 7) = (unsigned)(size_t)Villagers;         // add eax, the villagers; its je goes nowhere
+    code[n] = 0xC3;
+    DWORD was;
+    VirtualProtect(code, 4096, PAGE_EXECUTE_READ, &was);
+    if (replaced && !row(code)) return false;
+    unsigned got[6], flags[2];
+    __asm {
+        push ebx
+        push esi
+        push edi
+        mov eax, slot
+        mov ecx, 11h
+        mov edx, 22h
+        mov ebx, 33h
+        mov esi, 44h
+        mov edi, 55h
+        call code
+        pushfd
+        pop dword ptr [flags]
+        mov dword ptr [got], eax
+        mov dword ptr [got + 4], ecx
+        mov dword ptr [got + 8], edx
+        mov dword ptr [got + 12], ebx
+        mov dword ptr [got + 16], esi
+        mov dword ptr [got + 20], edi
+        mov eax, slot
+        imul eax, eax, LOOKS_VILLAGER_STRIDE
+        add eax, Villagers
+        pushfd
+        pop dword ptr [flags + 4]
+        pop edi
+        pop esi
+        pop ebx
+    }
+    printf("KEPT %d\n", got[0] == (unsigned)(size_t)V(slot) && got[1] == 0x11 && got[2] == 0x22 && got[3] == 0x33
+           && got[4] == 0x44 && got[5] == 0x55 && flags[0] == flags[1] ? 1 : 0);
+    return true;
 }
 
 int main(int argc, char **argv) {
@@ -258,6 +309,8 @@ int main(int argc, char **argv) {
             printf("RESULT %d\n", skip());
         } else if (!strcmp(c, "appearance") && i + 1 < argc) {
             printf("RESULT %d\n", appearance(atoi(argv[++i])));
+        } else if ((!strcmp(c, "store18") || !strcmp(c, "store18raw")) && i + 1 < argc) {
+            if (!StoreAge18(dll, atoi(argv[++i]), !strcmp(c, "store18"))) { printf("NO ROW\n"); return 7; }
         } else if (!strcmp(c, "gender") && i + 1 < argc) {
             GenderFails = !strcmp(argv[++i], "fail");
         } else if (!strcmp(c, "orig") && i + 3 < argc) {

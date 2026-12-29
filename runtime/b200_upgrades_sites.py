@@ -118,6 +118,18 @@ CALC_PRICE = Pin(
     "multiplier stub at +8Ch: push eax; call VF2ApplyPriceMultiplier (+8Dh); add esp, 4.",
 )
 
+# The patcher's own store row Set Age to 18 (VF2SetSelectedVillagerAge(360), inside the purchase): the villager selected is
+# manager + 30-place index * 1CC0Ch in eax, and only the age is written. The DLL replaces the write (+11h, 10 bytes) by a
+# call to its own, which moves the age lived through and a pregnancy too. Not found once, it is left as it is and
+# everything else still installs, so it is not one of PINS.
+SET_AGE_18 = Pin(
+    "set_age_18",
+    "69C00CCC0100" "0500000000" "0F8400000000" "C780546A000068010000",
+    (7, 13),
+    "The patcher's Set Age to 18 row: imul eax, eax, 1CC0Ch; add eax, the villagers; je; mov dword [eax+6A54h], 168h.",
+)
+SET_AGE_WRITE = 0x11                    # set_age_18: C7 80 imm32 imm32, the 10 bytes replaced
+
 PINS = [HANDLE_MOUSE, PURCHASE_SPEND, MONEY_SPEND_WRAPPER, CALC_PRICE]
 # calc_price is the patcher's own generated code, not stock: the stock B200 core has no multiplier stub. It must be
 # found once in every patched (matrix) executable; where it is not found once, the DLL still installs and charges the
@@ -139,8 +151,9 @@ MONEY_CALL = 0x24                       # purchase_spend: E8 rel32 to the money 
 # The member (CVillager, runtime/b200_looks_sites.py and docs/vf2-save-format.md).
 VILLAGER_AGE = 0x6A54                   # age units, 20 a year (theVillagerScene shows age / 20)
 VILLAGER_STATE = 0x6AF4                 # CVillagerState
+STATE_LIVED = 0x08                      # the age unit lived through so far (the upkeep counts it up to the age)
 STATE_HEALTH = 0x0C                     # 0: dead
-STATE_PREGNANT = 0x24
+STATE_PREGNANT = 0x24                   # the age at conception, 0 none
 STATE_ENERGY = 0x34
 STATE_HAPPINESS = 0x38
 STATE_HUNGER = 0x40                     # Fed = 100 - hunger

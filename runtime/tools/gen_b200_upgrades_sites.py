@@ -55,7 +55,10 @@ def check() -> None:
         if cp[j] != 0xE9 or j + 1 not in S.CALC_PRICE.wild \
                 or j + 5 + int.from_bytes(cp[j + 1:j + 5], "little", signed=True) != S.PRICE_STUB:
             raise SiteError(f"calc_price: +{j:#x} is not a jmp to the stub")
-    for p in S.PINS:
+    sa = S.SET_AGE_18.bytes
+    if sa[S.SET_AGE_WRITE:] != b"\xC7\x80" + struct.pack("<II", S.VILLAGER_AGE, S.AGE_18_UNITS):
+        raise SiteError("set_age_18: +11h is not mov dword [eax + the age], 18 years")
+    for p in [*S.PINS, S.SET_AGE_18]:
         for off in p.wild:
             if off + 4 > len(p.bytes):
                 raise SiteError(f"{p.name}: wildcard {off:#x} past the end")
@@ -92,8 +95,10 @@ def render_header() -> str:
         f"#define UP_PRICE_CALL 0x{S.PRICE_CALL:X}",
         f"#define UP_PRICE_JUMP0 0x{S.PRICE_JUMPS[0]:X}",
         f"#define UP_PRICE_JUMP1 0x{S.PRICE_JUMPS[1]:X}",
+        f"#define UP_SET_AGE_WRITE 0x{S.SET_AGE_WRITE:X}",
         f"#define UP_VILLAGER_AGE 0x{S.VILLAGER_AGE:X}",
         f"#define UP_VILLAGER_STATE 0x{S.VILLAGER_STATE:X}",
+        f"#define UP_STATE_LIVED 0x{S.STATE_LIVED:X}",
         f"#define UP_STATE_HEALTH 0x{S.STATE_HEALTH:X}",
         f"#define UP_STATE_PREGNANT 0x{S.STATE_PREGNANT:X}",
         f"#define UP_STATE_ENERGY 0x{S.STATE_ENERGY:X}",
@@ -124,7 +129,7 @@ def render_header() -> str:
     for p in S.PINS:
         out.append(f"    UP_PIN_{p.name.upper()},")
     out += ["    UP_PIN_COUNT", "};", ""]
-    for p in S.PINS:
+    for p in [*S.PINS, S.SET_AGE_18]:
         out.append(f"// {p.name}: {p.note}")
         out.append(f"static const unsigned char kUpBytes_{p.name}[{len(p.bytes)}] = {{")
         out.append(_c_bytes(p.bytes))
@@ -209,6 +214,12 @@ def resolve(exe: Path) -> dict[str, int | None]:
         at(multiplier, 1)                                # inside a code section
     return {"handle_mouse": hm, "sound_call": hm + S.SOUND_CALL, "money": money, "money_spend": wrapper,
             "price_multiplier": multiplier}
+
+
+def set_age_sites(exe: Path) -> list[int]:
+    """Where the patcher's own Set Age to 18 row writes the age: the DLL changes it when there is exactly one."""
+    data = exe.read_bytes()
+    return [va + S.SET_AGE_WRITE for va in _find(data, _code_ranges(data), S.SET_AGE_18)]
 
 
 def main() -> int:

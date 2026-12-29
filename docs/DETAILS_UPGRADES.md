@@ -55,7 +55,7 @@ is stock and required.
 | --- | --- | --- |
 | Grant Youth (-35 years, min age 5) | $50,000 | 700 age units younger, never under 100 (5 years). 5 or younger: "already full of youth", nothing paid. |
 | Grant Running | $40,000 | Running (like 1Dh) goes in the first empty Likes place (CLikeList::Add's rule); a Running dislike is always removed (free when nothing else changes). Likes full: nothing paid. |
-| Set Age to 18 | $50,000 | The age becomes 360 age units, as the game's own Set Age to 18 row writes it. Already 360: nothing paid. |
+| Set Age to 18 | $50,000 | The age becomes 360 age units, as in the store's own Set Age to 18 row. Already 360: nothing paid. |
 | Change Appearance | $5,000 | The chooser (below). |
 | Upgrade Me! (the store) | - | The game's own Upgrade Me! page, exactly as before. |
 
@@ -68,6 +68,14 @@ Likes or age do not look right is left untouched.
 **Life stages:** Virtual Families 2 takes every life stage from the age at every draw (smaller below 280 units,
 the old head from 900, college at 380 without a career), so writing the age moves the stage, as the game's own
 Set Age to 18 row does.
+
+**The age lived through:** the game keeps two ages, the age and the age unit lived through so far (state +8), and its
+upkeep lives through every unit between them: hunger, salary, sickness, birthdays. Both rows move the two together, and
+a pregnancy's age at conception with them (`PersonAgeMove`, `runtime/native/shared/person_changes.h`, shared with Custom
+Events' `Age:`). Before, only the age was written, so someone made younger had no hunger, salary or birth until they
+passed their old age. The store's own Set Age to 18 row is in the executable and writes only the age; while this DLL is
+installed, that one write (`set_age_18`, found once in every published executable) goes to the same function. With Details Screen
+Upgrades off, the store's row still writes only the age.
 
 **Grant Running:** Virtual Families 2 has no running speed of its own per person (a walk's speed is the
 animation's). A family member runs (`CBehavior::RunningAround`, the treadmill) when they like running, so Grant

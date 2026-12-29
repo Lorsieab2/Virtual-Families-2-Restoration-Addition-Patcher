@@ -159,7 +159,7 @@ static void Put(const wchar_t *s) {
 }
 static int &At(unsigned at) { return *(int *)(gV + at); }
 static void State() {
-    printf("state|%d|%d|%d|", At(UP_VILLAGER_AGE), At(UP_VILLAGER_STATE + CE_STATE_LIVED),
+    printf("state|%d|%d|%d|", At(UP_VILLAGER_AGE), At(UP_VILLAGER_STATE + UP_STATE_LIVED),
            At(UP_VILLAGER_STATE + UP_STATE_PREGNANT));
     for (int i = 0; i < 6; ++i) printf("%d%s", At(UP_VILLAGER_LIKES + 4 * i), i < 5 ? "," : "\n");
 }
@@ -215,7 +215,7 @@ int wmain(int argc, wchar_t **argv) {
         return 0;
     }
     At(UP_VILLAGER_AGE) = _wtoi(argv[1]);
-    At(UP_VILLAGER_STATE + CE_STATE_LIVED) = _wtoi(argv[2]);
+    At(UP_VILLAGER_STATE + UP_STATE_LIVED) = _wtoi(argv[2]);
     At(UP_VILLAGER_STATE + UP_STATE_PREGNANT) = _wtoi(argv[3]);
     wchar_t *s = argv[4];
     for (int i = 0; i < 6 && wcscmp(argv[4], L"-"); ++i) { At(UP_VILLAGER_LIKES + 4 * i) = wcstol(s, &s, 10); if (*s) ++s; if (!*s) break; }

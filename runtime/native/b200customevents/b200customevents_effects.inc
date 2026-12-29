@@ -13,11 +13,11 @@
 // (AllVillagersRealtimePhysiologyAndProductivityUpkeep) lives through every unit between them, one at a time: hunger,
 // salary, sickness, birthdays. So both move together: with the age alone, five years more would be a hundred units of
 // hunger at once, and five years fewer a hundred units with none. A pregnancy's age at conception (state +24h, the
-// birth comes 20 units later on the second one) moves with them, so a pregnancy goes on.
+// birth comes 20 units later on the second one) moves with them, so a pregnancy goes on
+// (PersonAgeMove, ../shared/person_changes.h).
 #include "../b200upgrades/b200upgrades_sites.h"
 #include "../shared/person_changes.h"
 
-enum { CE_STATE_LIVED = 8 };                       // the villager's state: the age unit lived through so far
 enum { CE_STRING_LIKES = 0x7AF, CE_STRING_DISLIKES = 0x7B0 };   // the game's comma lists of the words
 
 // ---- the words
@@ -93,14 +93,6 @@ static int CeAgeNew(const unsigned char *v, const CeEffect &x) {
     const int age = PersonI32(v, UP_VILLAGER_AGE);
     return age < 0 ? age : CeAgeTarget(age, PersonGrown(v), x.a, x.b == 1);
 }
-static void CeAgeMove(unsigned char *v, int target) {
-    int *age = (int *)(v + UP_VILLAGER_AGE), *lived = (int *)(v + UP_VILLAGER_STATE + CE_STATE_LIVED);
-    int *conceived = (int *)(v + UP_VILLAGER_STATE + UP_STATE_PREGNANT);
-    const int moved = target - *age;
-    *age = target;
-    *lived = *lived + moved < 0 ? 0 : *lived + moved;
-    if (*conceived) *conceived = *conceived + moved < 1 ? 1 : *conceived + moved;   // 0 would be no pregnancy
-}
 
 // ---- making one, and its line
 static bool CeMadeHere(int code) { return code == CE_LIKE || code == CE_DISLIKE || code == CE_AGE; }
@@ -122,7 +114,7 @@ static int CePersonMake(const CeEffect &x, int person) {
         typedef void (__cdecl *ValuesFn)(int slot, const wchar_t *how, const int before[5], const int after[5]);
         int before[5], after[5];
         PersonValues(v, before);
-        CeAgeMove(v, CeAgeNew(v, x));
+        PersonAgeMove(v, CeAgeNew(v, x));
         PersonValues(v, after);
         if (ValuesFn values = (ValuesFn)gCeLook(L"vf2history_b200.dll", "B200History_Values"))
             values(person, LOG_TEXT(L"Custom Event"), before, after);
