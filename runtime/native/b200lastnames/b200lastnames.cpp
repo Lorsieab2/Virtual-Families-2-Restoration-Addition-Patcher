@@ -1620,7 +1620,8 @@ static bool Apply(Plan &plan) {
         HookWrite &w = plan.writes[i];
         for (unsigned j = 0; j < 5; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w.va, w.bytes)) {
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original);
             B200LastNames_Status.writeMask = 0;
             return false;
         }

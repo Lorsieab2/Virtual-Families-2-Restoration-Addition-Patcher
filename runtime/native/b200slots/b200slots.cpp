@@ -1143,7 +1143,8 @@ static bool Apply(Plan &plan) {
         for (unsigned j = 0; j < w.len; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w, w.bytes)) {
             Log("write %u failed; restoring the earlier writes", i);
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
             B200Slots_Status.writeMask = 0;
             return false;
         }

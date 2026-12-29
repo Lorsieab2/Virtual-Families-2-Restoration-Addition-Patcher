@@ -45,17 +45,22 @@ int main() {
 """
 
 
-@pytest.mark.parametrize("dll", ["b200kids", "b200history"])
+# every DLL whose Apply() leaves the failed write to its rollback loop; False: its writes are always 5 bytes
+DLLS = {"b200kids": False, "b200details": False, "b200lastnames": False,
+        "b200history": True, "b200outfits": True, "b200skin": True, "b200slots": True}
+
+
+@pytest.mark.parametrize("dll", DLLS)
 def test_a_write_that_failed_after_its_bytes_went_in_is_put_back(dll, tmp_path):
     if os.name != "nt" or not VCVARS or not Path(VCVARS).is_file():
         pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
     source = (NATIVE / dll / f"{dll}.cpp").as_posix()
     text = PROBE.replace("@SOURCE@", source)
-    text = text.replace("@LEN@", "plan.writes[i].len = 5;" if dll == "b200history" else "")   # b200kids: always 5
+    text = text.replace("@LEN@", "plan.writes[i].len = 5;" if DLLS[dll] else "")
     (tmp_path / "probe.cpp").write_text(text, encoding="utf-8")
     (tmp_path / "build.bat").write_text(
         f'@echo off\r\ncall "{VCVARS}" >nul || exit /b 1\r\ncl /nologo /O2 /MT /EHsc /W4 /WX /wd4505 /GS '
-        f'/D{dll.upper()}_TEST /I "{NATIVE / "b200unicode"}" probe.cpp /link kernel32.lib || exit /b 1\r\n',
+        f'/D{dll.upper()}_TEST /I "{NATIVE / "b200unicode"}" probe.cpp /link kernel32.lib user32.lib || exit /b 1\r\n',
         encoding="ascii")
     built = subprocess.run(["cmd.exe", "/d", "/c", str(tmp_path / "build.bat")], cwd=tmp_path, capture_output=True,
                            text=True)
