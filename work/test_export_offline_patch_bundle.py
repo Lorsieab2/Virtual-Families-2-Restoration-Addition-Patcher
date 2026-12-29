@@ -3514,12 +3514,6 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
                 lenient = exporter.assign_reconfigure_undo_sources(bundle, base, again, strict=False)
             self.assertEqual(lenient["restore_unavailable"], ["Images/bird.png"])
             self.assertNotIn("restore_source_path", again[0])
-            # A wrong restore already on the record goes too, rather than ship.
-            wrong = [record("Images/bird.png", b"white bird", restore_source_path="payload/o.png",
-                            restore_source_sha256=sha(b"not the clean bird"), restore_source_size=18)]
-            with mock.patch.object(exporter, "clean_base_game_index", return_value=clean):
-                exporter.assign_reconfigure_undo_sources(bundle, base, wrong, strict=False)
-            self.assertFalse([key for key in wrong[0] if key.startswith("restore_source")])
 
             # No clean index at all: a release export must refuse rather than
             # ship every Images/Assets record with no undo; a development

@@ -5861,7 +5861,8 @@ def assign_reconfigure_undo_sources(
 
     A release bundle (strict) refuses to export when the base payload cannot
     supply a clean original; a development export lists those paths in the
-    summary instead, and a reconfigure then leaves them as they are.
+    summary instead, and a reconfigure then leaves them as they are, or uses
+    the record's own restore where it has one (an art pack's own originals).
     """
     index = {key.casefold(): (key, entry) for key, entry in clean_base_game_index().items()}
     if not index:
@@ -5908,10 +5909,6 @@ def assign_reconfigure_undo_sources(
                     f"Cannot ship the clean-install original of {clean_rel} as a restore source: "
                     f"{original} is missing or does not match the clean index."
                 )
-            # A wrong restore this could not correct must not ship either:
-            # with none, a reconfigure leaves the file as it is.
-            for key in ("restore_source_path", "restore_source_sha256", "restore_source_size"):
-                record.pop(key, None)
             restore_unavailable.append(clean_rel)
             continue
         restore_rel = CLEAN_INSTALL_RESTORE_DIR / clean_rel
