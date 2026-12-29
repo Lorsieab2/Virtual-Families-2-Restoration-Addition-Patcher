@@ -51,15 +51,20 @@ static bool CeWrittenPath(wchar_t *out, bool make) {
     if (make) CeMakeFolder(gTestWrittenFolder);
     return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
 #else
-    // the game's own save folder, then two of ours (written as one path, made one at a time).
+    // the game's own save folder, then two of ours.
     wchar_t path[CE_PATH_ROOM];
     if (!vf_save_folder_w(path, CE_PATH_ROOM, make ? 1 : 0)) return false;
     const wchar_t *parts[2] = { L"\\Virtual Families 2 Patcher Data", L"\\Custom Events" };
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < 2; ++k)
         if (wcscat_s(path, CE_PATH_ROOM, parts[k]) != 0) return false;
-        if (make) CeMakeFolder(path);
-    }
     if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, kCeWrittenFile) != 0) return false;
+    vf2_layout_file_w(path, CE_PATH_ROOM);          // or its short place, "Patcher\Events\Written.dat"
+    wchar_t *last = wcsrchr(path, L'\\'), *above = last;
+    while (make && above > path && *--above != L'\\') {}
+    if (make && last && above > path) {
+        *above = 0; CeMakeFolder(path); *above = L'\\';
+        *last = 0; CeMakeFolder(path); *last = L'\\';
+    }
     return wcscpy_s(out, CE_PATH_ROOM, path) == 0;
 #endif
 }

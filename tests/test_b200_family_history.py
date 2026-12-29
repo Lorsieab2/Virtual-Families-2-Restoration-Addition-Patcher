@@ -624,7 +624,7 @@ def _start_over_harness(build: Path) -> Path:
         "    if (argc != 3) return 2;\n"
         "    char path[MAX_PATH + 64], lines[1024];\n"
         "    lstrcpynA(path, argv[1], MAX_PATH);\n"
-        "    SetAsideLastNames(path, argv[2][0] - '0');\n"
+        "    SetAsideLastNames(path, argv[2][0] - '0', false);\n"
         "    Zero(&Wiped, sizeof(Wiped));\n"
         "    DeleteTree(path, Length(path), sizeof(path));\n"
         "    Text t;\n"
@@ -676,10 +676,10 @@ def test_start_over_sets_the_last_names_record_aside_before_the_wipe_by_its_sour
     assert "if (e != ERROR_FILE_NOT_FOUND) KeepLastNames(slot, e);" in mine
     assert "if (error) { KeepLastNames(slot, error); return; }" in mine
     assert "LiveLastNamesKept = slot;" in mine and "LastNamesNotSetAside = error" in mine
-    assert 'if (!WideAscii(path, room, n, "\\\\Data\\\\Last Names"))' in mine
+    assert 'if (!shorter && !WideAscii(path, room, n, "\\\\Data\\\\Last Names"))' in mine
     assert 'const unsigned folders[] = { r + 5, r + 16 };' in mine
     assert "if (at & FILE_ATTRIBUTE_REPARSE_POINT) return;" in mine
-    assert '"\\\\Virtual Families 2 Last Names - Save "' in mine
+    assert 'shorter ? "\\\\Last Names" : "\\\\Virtual Families 2 Last Names - Save "' in mine
     assert '" (earlier family).dat"' in mine
     assert hook.index("WipedLines(t);") < hook.index("SetAsideLines(t);") < hook.index('Write(slot, "Start Over"')
 
@@ -1006,17 +1006,21 @@ def test_the_wipe_asks_about_links_by_fps_rule_by_its_source():
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     wipe = text[text.index("static void WipeSlot("):]
     wipe = wipe[:wipe.index("\n}\n")]
-    assert "WipeFolder(path, len, keep, sizeof(path));" in wipe and "DeleteTree(" not in wipe
+    assert "DeleteTree(" not in wipe
+    # both slot folders are asked before either is wiped (the short layout's too): refused, nothing goes
+    assert "if (!WipeRefused(shorter, shortLen, keep) && WipeFolder(path, len, keep, sizeof(path))) {" in wipe
+    assert "WipeFolder(shorter, shortLen, keep, sizeof(shorter));" in wipe
     assert "keep = t.n - (unsigned)(sizeof(kSaves) - 1) - 1;" in text
     check = text[text.index("static bool IsLinkFolder("):text.index("static unsigned LinkOnTheWay(")]
     assert "if (!LongPath(path, n, WipePath, room)) return true;" in check
     assert "GetFileAttributesW(WipePath)" in check and "FindFirstFileW(WipePath, &found)" in check
     assert "(found.dwReserved0 & kNameSurrogate) != 0" in check and "kNameSurrogate = 0x20000000u" in text
-    folder = text[text.index("static bool WipeFolder("):text.index("static void WipeSlot(")]
-    assert folder.index("LinkOnTheWay(path, len, keep)") < folder.index("Log(") < folder.index("DeleteTree(")
+    folder = text[text.index("static bool WipeRefused("):text.index("static void WipeSlot(")]
+    assert folder.index("LinkOnTheWay(path, len, keep)") < folder.index("Log(") < folder.index(
+        "if (WipeRefused(path, len, keep)) return false;") < folder.index("DeleteTree(")
     aside = text[text.index("static void SetAsideLastNamesOf("):]
     aside = aside[:aside.index("\n}\n")]
-    assert aside.index("LinkOnTheWay(root, len, keep)") < aside.index("SetAsideLastNames(root, slot);")
+    assert aside.index("LinkOnTheWay(root, len, keep)") < aside.index("SetAsideLastNames(root, slot, false);")
     body = text[text.index("static void DeleteTree("):text.index("static void WipeSlot(")]
     assert "if (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;" in body
 
@@ -1278,9 +1282,85 @@ def test_a_waiting_file_past_max_path_still_keeps_the_record_at_a_new_familys_wi
 def test_the_waiting_file_is_looked_for_by_the_long_path_form_by_its_source():
     text = (SRC / "b200history.cpp").read_text(encoding="utf-8")
     waits = text[text.index("static bool LastNamesWaiting("):text.index("static bool WipeForNewFamily(")]
-    assert "unsigned n = LongPath(root, t.n, path, room), error = 0;" in waits
+    assert "unsigned n = LongPath(root, len, path, room);" in waits
     assert "DWORD at = AttributesW(path, error);" in waits and "Exists(" not in waits
-    assert "return error != 0 || at != INVALID_FILE_ATTRIBUTES;" in waits
+    assert "if (error != 0 || at != INVALID_FILE_ATTRIBUTES) return true;" in waits
+
+
+SHORT_KEPT = ["Children.dat", "Children 23.dat", "Outfits.unreadable-1.dat", "Names.txt", "Time Skip.dat",
+              "Last Names (earlier family).dat", "Last Names (earlier family) 2.dat",
+              "Last Names (waiting).dat", "Number Names (earlier family).dat",
+              "NUMBER NAMES (EARLIER FAMILY) 3.DAT", "Original Looks.other-1.dat", "Gender.other-12.dat",
+              "Statistics.previous-123-0.dat", "Statistics.previous-123-0.txt", "Statistics.unreadable-42-1.dat",
+              "Backups/b.txt", "Family Tree/Tree.png", "Pictures/a.gif"]
+SHORT_GONE = ["Logs/Roster.txt", "Logs/Reconciliation.txt", "Statistics.dat", "Statistics.txt", "Daily Changes.dat",
+              "Original Looks.dat", "Gender.dat", "Head Look.dat", "Custom Likes.dat", "Sex Changes.txt",
+              "Number Names.dat", "Log Decisions.json", "Family Tree.tree", "Tree Edits.json", "Family Tree/Tree.html",
+              "Last Names (earlier family) 02.dat", "Last Names (earlier family).dat.tmp", "Original Looks.other-0.dat",
+              "Statistics.previous-1x-0.dat", "Logs/Children.dat", "Exports/Last Names (earlier family).dat"]
+
+
+@pytest.mark.parametrize("waiting", [False, True], ids=["record set aside before", "record still waiting"])
+def test_a_new_familys_wipe_with_the_short_names(tmp_path, waiting):
+    """The slot's folder under the short names ("Patcher\\Save 3", docs/per-save-folders.md) is wiped with the older one
+    and keeps the same files by their short names; what the older layout keeps outside the slot's folder (Children and
+    the other kinds) stays, and so does every other save's folder."""
+    harness = _new_family_harness(tmp_path / "build")
+    save = tmp_path / "save"
+    slot, older = save / "Patcher" / "Save 3", save / "Virtual Families 2 Patcher" / "Save 3"
+    kept = [k for k in SHORT_KEPT if waiting or "waiting" not in k]
+    for name in kept + SHORT_GONE + ["Last Names.dat"]:
+        (slot / name).parent.mkdir(parents=True, exist_ok=True)
+        (slot / name).write_bytes(name.encode())
+    elsewhere = [save / "Patcher" / "Save 2" / "Statistics.dat", save / "Patcher" / "Events" / "Written.dat"]
+    for path in elsewhere + [older / "Statistics" / "Family Statistics.txt"]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    r = subprocess.run([str(harness), str(save), "3", "new-family"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(r.stdout) == ["new"], r.stdout
+    left = {p.relative_to(slot).as_posix(): p.read_bytes() for p in slot.rglob("*") if p.is_file()}
+    assert left == {k: k.encode() for k in kept + (["Last Names.dat"] if waiting else [])}
+    assert not [p for p in older.rglob("*") if p.is_file()] and all(p.read_bytes() == b"x" for p in elsewhere)
+
+
+def test_start_over_with_the_short_names_sets_the_last_names_aside_and_writes_its_record_there(tmp_path):
+    harness = _new_family_harness(tmp_path / "build")
+    save = tmp_path / "save"
+    slot = save / "Patcher" / "Save 3"
+    (slot / "Logs").mkdir(parents=True)
+    (slot / "Last Names.dat").write_bytes(b"used\tBaker\r\n")
+    (slot / "Logs" / "History 1.txt").write_bytes(b"Family: Baker (Save 3)\r\n")
+    (slot / "Children.dat").write_bytes(b"kids")
+    r = subprocess.run([str(harness), str(save), "3", "start-over"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (slot / "Last Names (earlier family).dat").read_bytes() == b"used\tBaker\r\n"
+    assert not (slot / "Last Names.dat").exists() and (slot / "Children.dat").read_bytes() == b"kids"
+    log = (slot / "Logs" / "History 1.txt").read_text(encoding="utf-8")
+    assert "] Start Over 1" in log and "Baker" not in log.splitlines()[0]
+    assert not (save / "Virtual Families 2 Patcher").exists()
+
+
+@pytest.mark.parametrize("linked", ["Patcher", "Patcher/Save 3", "Virtual Families 2 Patcher/Save 3"])
+def test_a_link_at_either_slot_folder_refuses_the_whole_wipe(tmp_path, linked):
+    harness = _new_family_harness(tmp_path / "build")
+    save, outside = tmp_path / "save", tmp_path / "outside"
+    files = [save / "Patcher/Save 3/Statistics.txt", save / "Virtual Families 2 Patcher/Save 3/Statistics/x.txt"]
+    link = save / linked
+    outside.mkdir()
+    link.parent.mkdir(parents=True, exist_ok=True)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+    if made.returncode:
+        pytest.skip("mklink /J is not available here")
+    try:
+        for path in files:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
+        r = subprocess.run([str(harness), str(save), "3", "new-family"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert all(p.read_bytes() == b"x" for p in files)
+    finally:
+        os.rmdir(link)
 
 
 def test_each_load_and_save_tries_the_last_names_set_aside_again_by_its_source():

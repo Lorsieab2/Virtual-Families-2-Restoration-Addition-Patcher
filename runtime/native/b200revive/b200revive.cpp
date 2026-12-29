@@ -638,6 +638,14 @@ static bool LogFolder(int slot, char *out, unsigned cap) {
     return true;
 }
 
+// The slot's k-th log file: its longer place (`base`, LogFolder's, and "<k>.txt"), or its short name (save_layout.h).
+static void LogFile(const char *base, unsigned k, char *path, unsigned cap) {
+    unsigned n = AppendText(path, 0, base);
+    n = AppendNum(path, n, (int)k);
+    AppendText(path, n, ".txt");
+    vf2_layout_file(path, cap);
+}
+
 static unsigned Highest(const char *text, unsigned len, const char *kind) {
     unsigned best = 0, m = Length(kind);
     for (unsigned i = 0; i < len; ++i) {
@@ -683,9 +691,7 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
     if (!LogFolder(slot, base, sizeof(base))) return;
     unsigned revived = 0, newest = 0;
     for (unsigned k = 1; k < 1000; ++k) {
-        unsigned n = AppendText(path, 0, base);
-        n = AppendNum(path, n, (int)k);
-        AppendText(path, n, ".txt");
+        LogFile(base, k, path, sizeof(path));
         if (!Exists(path)) break;
         newest = k;
         unsigned got = 0;
@@ -695,9 +701,7 @@ static void LogRevived(int slot, const unsigned char *e, int ageUnits, const cha
         }
     }
     if (!newest) return;                         // no Family History log for this slot: nothing is started here
-    unsigned n = AppendText(path, 0, base);
-    n = AppendNum(path, n, (int)newest);
-    AppendText(path, n, ".txt");
+    LogFile(base, newest, path, sizeof(path));
     SYSTEMTIME now;
     GetLocalTime(&now);
     unsigned k = 0;
