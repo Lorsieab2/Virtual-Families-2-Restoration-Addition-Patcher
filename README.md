@@ -1082,7 +1082,7 @@ release bundle, like almost everything else)
   Virtual Villagers patcher's Custom Island Events, content filters and notes, and Scrolling Popups. Players write
   events in plain text files in the patcher's **Custom Events** folder (in "Virtual Families 2 Fun Patcher Files"; the
   one example file there is marked as an example and off); `src/vf2_custom_events.py` is Virtual Families 1's format,
-  checks and compiler (a file works in both games): a title, text, up to 4 choices, weighted random outcomes and pages
+  checks and compiler (a file works in both games, but for `Rename:`, `Adopt:` and `Child:`, which are Virtual Families 1's only): a title, text, up to 7 answers, weighted random outcomes and pages
   that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
   "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
   promotion, house mess, weeds, cleaning), plus the Virtual Villagers patcher's gender presentation: `Presentation:
@@ -1091,14 +1091,24 @@ release bundle, like almost everything else)
   that row the change is not made and the outcome says so; Content Filter F27 drops such an outcome). An outcome with
   `If: presentation available` comes only while that row is on, and another outcome of its choice comes otherwise.
   An event with either line has `Version: 2` under its `Event:` line, so an older patcher leaves it out instead of
-  reading it wrongly.
+  reading it wrongly. `Version: 3` (the owner, 2026-12: Virtual Villagers' choice of Popup or Email) allows `Kind:
+  email` with `Subject:` and `From:`, 5 to 7 answers on a page, `Draw weight:` and `Natural: no`, and the effects
+  `Sex change: yes` (as Change sex, with the same row, filter and `If:` as the presentation), `Like:`, `Dislike:`,
+  `Age:` and `Hairstyle:` for the event's person, `Collectible:` and `Tray item:`. All of it is in the companion DLL,
+  which finds the places it needs in the running game by their bytes, each exactly once
+  (`runtime/b200_events_sites.py`, proved on every executable of the release); where one is not found, a picked e-mail
+  is refused with its reason, and 5 to 7 answers come on two popups. An e-mail waits on the computer among the game's
+  own letters and opens in the game's own e-mail look with its answers. An `Age:` change moves the age the game has
+  lived through and a pregnancy's start with it. With More Events on, **My custom events also come by themselves**
+  (the row's Settings... window, ticked at first; `--custom-events-natural on` on the command line, where it is off
+  until set) puts the folder's events in More Events' own draw, each as likely as its draw weight (1 to 10,000).
   The patcher compiles the accepted ones into `Custom Events.dat` and, while
   Content Filters is on, the ticked filters into `Content Filters.ini`, both beside the companion DLL
   `vf2customevents_b200.dll`, which holds **no game address**: the Time Controls wrapper loads it while the `.vf2cuev`
   byte is 1 and hands it `VF2CustomEventsHost` (the event list, the members at home, a name, and one effect made of the
   cheats' own calls). The Special Upgrades row **Custom Events** (item 0x15E, Pick an Event's price and rules, the
   Lucky Rock's icon) opens the DLL's **Custom Event** editor first, as Virtual Villagers' Custom Island Event does
-  (`B200CustomEvents_ChooseFor`, handed the price the store took): Event title and Description with live counters, the
+  (`B200CustomEvents_ChooseFor`, handed the price the store took): Event title and Description with live counters, **Popup** or **Email**, the
   answers (Answer, Outcome, Effect windows), **Family member in the picture:** (Random or someone at home, kept in
   memory for that queued event), **Not in this game...** (a scrolling list of what VV's events can do that this game
   cannot, and why), **From the library...**, a **?** help, **Queue event** (the default) and Cancel. What was typed is
@@ -1115,12 +1125,13 @@ release bundle, like almost everything else)
   rules. Written events have one page and are saved in the compiled line format to
   `Documents\LDW\<the game>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (outside the folder
   patching rewrites; a temporary file then a replace). Delete asks first (No the default) and copies the file to
-  `Written Events.dat.before delete.bak` (over any older copy) before deleting. As in Virtual Villagers, a custom event happens
-  only when picked, so the game's
-  own events keep exactly their odds. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
+  `Written Events.dat.before delete.bak` (over any older copy) before deleting. An event written in the game
+  happens only when picked, and the game's own events keep their odds among themselves. Content Filters (the Virtual Villagers patcher's 28, ticked in the row's
   Settings... window) also keep 13 of the game's 96 events out (their `mEventList` entries emptied once at start; the
   game's scan skips them), and drop the custom events and outcomes that touch them. Content Notes start a custom event
-  that can show a noted subject with "Content note: ...". Tests: `tests/test_b200_custom_events.py`; **not live
+  that can show a noted subject with "Content note: ...". Tests: `tests/test_b200_custom_events.py`,
+  `test_custom_events_v3.py`, `test_custom_events_email.py`, `test_custom_events_answers.py`,
+  `test_custom_events_natural.py`, `test_vf2_sex_change_effect.py` and `test_vf2_new_event_effects.py`; **not live
   tested**.
 - **Difficulty Sliders** (`.vf2sldr`, eleven Optional patches, **off by default**, all ticked by Owner's Defaults and
   never by Select All Patches or Enable all Optional Content; new after B210, **needs the executable rebuilt**; the

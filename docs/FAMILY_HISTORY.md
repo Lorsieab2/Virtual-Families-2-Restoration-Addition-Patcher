@@ -447,7 +447,8 @@ two women marry, divorce and one remarries.
   alive, never with health 0; someone who
   came starts their day then, `(arrived)`. Never twice: a change a feature made and wrote in its own record is not
   the day's: a `Values changed` record's health, a `Cheat` record's (its details: the bars, the cures), a More
-  Events or Custom Events record's (its `Effect` lines: health and sickness). The day ends where the feature found
+  Events or Custom Events record's (its `Effect` lines: health and sickness; a like, dislike or age change of a
+  custom event also has its own `Values changed` record, `How: Custom Event`). The day ends where the feature found
   them and goes on from where it left them (`Health: 90 -> 85` then `Health: 50 -> 48`, and
   so on for each later one, up to seven between the first and the last); a sickness a feature
   started or ended is never written as `Became sick` or `Recovered`. A game Random Event's record has no effect

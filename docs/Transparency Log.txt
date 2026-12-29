@@ -4834,7 +4834,8 @@ Custom Events written in the game (next release; after B212)
   Delete already confirmed.
 - Not ported: VV's draft kept between openings (it would keep what Cancel
   discards), the Popup / Email kind (the custom events format has no
-  e-mail; every custom event shows in the game's popup), pages that branch
+  e-mail; every custom event shows in the game's popup; no longer so after
+  B220: see "Custom Events: Popup or Email" below), pages that branch
   (written events have one page; the folder keeps them), the villager in
   the picture and resizable windows.
 - The rules are exactly src/vf2_custom_events.py's (title and answers up to
@@ -5781,3 +5782,26 @@ After B217: Custom Stuff: Your Own Likes and Dislikes
   Revive. The Game Mechanics window's family pages show the words.
 - Tests: tests/test_custom_likes.py (the rules, the window, the DLL run
   against a stand-in game, every supported executable's bytes).
+
+After B220: Custom Events: Popup or Email, 7 answers, own draw, new effects
+---------------------------------------------------------------------------
+- Request: the owner, "Please change the custom events functionality to be
+  identical to the Virtual Villagers one. AND ADD THE ABILITY TO CHOOSE EITHER
+  EMAIL OR NORMAL POPUP EVENTS!!! With multiple choices too!!!!".
+- Format version 3 (src/vf2_custom_events.py): Kind:, Subject:, From:, Draw
+  weight:, Natural:, 5 to 7 answers and the effects 22 to 25, 28, 31 and 32. An
+  event without any of these compiles to the bytes it did before.
+- No executable change. vf2customevents_b200.dll finds what it needs in the
+  running game by its bytes, each exactly once (runtime/b200_events_sites.py);
+  what is not found is not offered.
+- Where: runtime/native/b200customevents (b200customevents_mail.inc, the
+  e-mails; b200customevents_answers.inc, 5 to 7 answers and the keys;
+  b200customevents_effects.inc, the new effects) and
+  runtime/native/shared/person_changes.h (the rules shared with the Details
+  Screen Upgrades). More Events' own hairstyle effect has the number 28, not
+  22, in the DLL's own table.
+- An age change moves CVillager +0x6A54, the age unit lived through (+0x6AFC)
+  and a pregnancy's start together.
+- Tests: tests/test_custom_events_v3.py, test_custom_events_email.py,
+  test_custom_events_answers.py, test_custom_events_natural.py,
+  test_vf2_sex_change_effect.py, test_vf2_new_event_effects.py. Not live tested.
