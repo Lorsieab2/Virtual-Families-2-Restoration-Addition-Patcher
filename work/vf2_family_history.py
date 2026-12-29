@@ -328,6 +328,8 @@ def _rename(h: History, old: str, new: str, sex: str) -> None:
     if not old or not new or old == new:
         return
     h.renamed.append((old, new, sex))
+    if old in h.sex_changed:
+        h.sex_changed.add(new)             # the same person: their sex change goes with the new name
     swap = lambda name, s="": new if name == old and (  # noqa: E731
         not s or not sex or s == sex or old in h.sex_changed) else name
     h.marriages = [Marriage(m.again, swap(m.head, m.head_sex), m.head_sex, swap(m.spouse, m.spouse_sex), m.spouse_sex,

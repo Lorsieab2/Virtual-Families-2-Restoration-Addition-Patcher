@@ -110,6 +110,7 @@ class Person:
     # what their tree edits' key adds to "name|head|body" while they have a namesake (vf2_family_tree.entry_key).
     namesake_rank: int = 0
     marker: str = ""
+    former_seat: str = ""               # the seat the tree file remembers them by, when it is another one
     edit_suffix: str = ""
     # The skin tone the Skin Tones patch draws them in (vf2_skin_tones): 1..10, or 0 for none kept or the game's own
     # (Default/Base Game).  Read from the save's Skin Tones file as vf2skin_b200.dll finds them; never guessed.
@@ -478,26 +479,30 @@ def load_village(folder: Path, game: int = GAME, slot: int = 1, full_names: bool
     except (reader.SaveFormatError, ValueError, IndexError, struct.error) as exc:
         raise GenealogyError(f"{path.name} is not a Virtual Families 2 save the patcher can read: {exc}") from exc
     import vf2_sex_changes
-    # a member whose sex changed is one person whichever sex a record shows (the Sex Changes file holds stored names)
-    changed = vf2_sex_changes.changed_names(folder, slot)
+    # names longer than their save field: the save holds short forms, the slot's Names file the whole names
+    # (vf2_names); the log names people as the save does, so both are made whole before they are matched
+    import vf2_names
+    book = vf2_names.Book(folder)
+    history = vf2_family_history.read(folder, slot)
+    if history is not None:
+        vf2_family_history.whole_names(history, book, slot)
+    # a member whose sex changed is one person whichever sex a record shows: the Sex Changes file holds stored names;
+    # the log's whole names are read as the save stores them too
+    logged = set(history.sex_changed) if history is not None else set()
+    logged |= {e.short for e in book.slots.get(slot, []) if e.full in logged}
+    changed = vf2_sex_changes.changed_names(folder, slot, logged)
     first = vf2_tree_memory.first_generation(folder, slot, save, changed) if remember else 1
     family = build_family(save, slot, data=data, sidecar=_sidecar(folder, slot), first_generation=first,
                           sex_changed=changed)
     family.sources.insert(0, str(path))
     if remember:
         vf2_tree_memory.remember(folder, slot, save, family, write=write_memory)
-    # names longer than their save field: the save holds short forms, the slot's Names file the whole names
-    # (vf2_names); the log names people as the save does, so both are made whole before they are matched
-    import vf2_names
-    book = vf2_names.Book(folder)
     for person in family.people.values():
         if isinstance(person.name, str):
             person.name = book.full(slot, person.name)
     family.tribe = book.full(slot, family.tribe)
     family.sex_changed |= {book.full(slot, n) for n in changed}
-    history = vf2_family_history.read(folder, slot)
     if history is not None:
-        vf2_family_history.whole_names(history, book, slot)
         vf2_family_history.apply(family, history)
     finish(family)
     read_skin_tones(folder, slot, data, save, family, first)

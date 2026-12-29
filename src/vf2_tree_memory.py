@@ -152,6 +152,10 @@ def same_family(old: dict, new: dict, sex_changed=frozenset()) -> bool:
     if old.get("spouse") and new.get("founder") and old["spouse"] == new["founder"][:2]:
         return True                      # the founder died childless; the spouse took their place (ReportDeath)
     a, b = old.get("children") or [], new.get("children") or []
+    if not a and old.get("spouse") and old["spouse"] == new.get("spouse"):
+        # no child to know the family by: the same spouse beside a founder given a new name, or a new look (never both)
+        (name, *look), (new_name, *new_look) = old.get("founder") or [None], new.get("founder") or [None]
+        return look == new_look or (name, look[:1]) == (new_name, new_look[:1])
     return bool(a) and a == b[:len(a)]
 
 
@@ -289,6 +293,8 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
                 m["parents"] = [mid_of[q] for q in (p.father, p.mother) if q in mid_of]
         else:
             _record(m, p, now)
+            if m["seat"] != seat:
+                p.former_seat = m["seat"]        # an heir whose generation before is no longer in the save
         mid_of[p.id] = m["mid"]
 
     # A spouse the save's tree no longer holds at all (parent 2 zeroed: Divorce Spouse).
