@@ -239,6 +239,23 @@ def test_a_load_reads_the_file_and_a_damaged_one_is_set_aside(built, tmp_path, d
     assert any("load 3" in line for line in out)
 
 
+def test_a_new_family_keeps_its_deaths_before_any_load(built, tmp_path):
+    """A new family is the game's Init and a save, never a load: its first session's deaths are kept as any other's."""
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "kill", "1", "2", "save", "1")
+    assert g.describes(1) and {s.name_text for s in g.snapshots(1).entries} == {"Bob"}
+    out = g.run("load", "1", "cands")
+    assert "cands 1" in out and cands(out)[0][1] == "Bob"
+
+
+def test_a_new_family_does_not_take_the_deaths_of_the_family_loaded_before(built, tmp_path):
+    g = Game(built, tmp_path)
+    g.run("family", "save", "1", "load", "1", "kill", "1", "2", "save", "1",
+          "family", "otherheir", "7", "kill", "3", "0", "save", "2")          # another Ann, in slot 2
+    assert {s.name_text for s in g.snapshots(1).entries} == {"Bob"}
+    assert {s.name_text for s in g.snapshots(2).entries} == {"Fay"}
+
+
 # ---- a set-aside that fails is never silent (the main PC's ruling): REAL failing renames on the real file system
 ASIDE_WORDS = {32: "The process cannot access the file because it is being used by another process",
                183: "Cannot create a file when that file already exists"}
@@ -495,6 +512,21 @@ def test_an_unknown_age_at_death_is_offered_and_brought_back_at_20(built, tmp_pa
     text = GEN.read_text(encoding="utf-8")
     assert "VF2ReviveAppendNumber(text, sizeof(text), list[i].ageUnits / 20);" in text   # the box shows c.ageUnits
     assert "VillagerManager.SpawnSpecificPeep(1, (EGender)c.sex, c.ageUnits)" in text
+
+
+def test_a_revival_is_numbered_after_a_log_past_1_mib(built, tmp_path):
+    """A Family History file ends at 2000 records, not at a size: long names take it past the DLL's 1 MiB buffer."""
+    g = Game(built, tmp_path)
+    logs = g.saves / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History"
+    logs.mkdir(parents=True)
+    long = b"".join(b"[2026-11-01 10:00:00] Revived %d\r\n  Name: %s\r\n\r\n" % (n, b"x" * 1200) for n in range(1, 1900))
+    assert len(long) > 2 << 20
+    (logs / "Family History 1.txt").write_bytes(b"Family: Test (Save 1)\r\n\r\n" + long)
+    out = g.run("family", "save", "1", "load", "1", "kill", "1", "2", "cands", "done", "0", "5", "Parent")
+    assert "cands 1" in out
+    import vf2_family_history as fh
+    last = fh.entries((logs / "Family History 1.txt").read_text(encoding="utf-8"))[-1]
+    assert (last.kind, last.number) == ("Revived", 1900)
 
 
 def test_a_revival_leaves_the_list_and_is_logged_in_the_family_history(built, tmp_path):
