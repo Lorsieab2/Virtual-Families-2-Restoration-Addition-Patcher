@@ -113,10 +113,9 @@ def _validate_furniture(image: LinkedPE, manifest: dict, furniture_enabled: bool
     # same mistake is recorded a few lines below, where a candidate count
     # pinned at 12 "rejected every otherwise-valid build".
     #
-    # The status STRING is not a usable cross-check either: it hardcodes
-    # "35-row" and the manifest it describes reports 39 items and 18
-    # families, so it does not count either field. Requiring the two to agree
-    # would fail every real build for a third time.
+    # The status STRING is not cross-checked either. SUPERSEDED reason: it
+    # used to hardcode "35-row" while the manifest reported 39 items. It now
+    # carries the real item count, but older builds still say 35.
     #
     # What can be checked without going stale is that the manifest is
     # SELF-CONSISTENT and non-empty: the declared counts match the ids
