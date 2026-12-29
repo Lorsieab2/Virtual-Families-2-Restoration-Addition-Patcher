@@ -2081,11 +2081,15 @@ def _append_records(w: HistoryWorld, *records):
 
 
 def scenario_a_namesake_childs_death_is_not_the_divorced_spouses(w: HistoryWorld):
-    """Ana divorces Ben; their son, also Ben, dies; Ana remarries. The earlier spouse left by divorce: the son's
-    Death (Family role: Child) is never read as the earlier spouse's."""
+    """Ana and Ben's son, also Ben, dies; Ana divorces Ben; another son Ben dies; Ana remarries. The earlier spouse left
+    by divorce: a son's Death (Family role: Child), before the divorce or after it, is never read as the earlier
+    spouse's."""
     founded(w)
-    w.divorce()
     _append_records(w, [STAMP + "Death 1", "  Name: Ben", "  Age at death: 6", "  Sex: Male",
+                        "  Cause of death: Illness", "  Head: 3", "  Body: 4", "  Family role: Child",
+                        "  Generation: 1"])
+    w.divorce()
+    _append_records(w, [STAMP + "Death 2", "  Name: Ben", "  Age at death: 4", "  Sex: Male",
                         "  Cause of death: Illness", "  Head: 3", "  Body: 4", "  Family role: Child",
                         "  Generation: 1"])
     w.set_villager(2, "Dan", MALE, age=640)
@@ -2168,7 +2172,7 @@ def scenario_whole_names_in_the_log(w: HistoryWorld):
     out = w.e.alloc(4 * 12)
     w.e.call(w.e.dll_export("B200History_TestBuffers"), (out,))
     line, body, size = (w.e.r32(out + 4 * i) for i in range(3))
-    assert size == 0x10000 and {(line, size), (body, size)} <= set(w.fs.heap), "the record buffers are heap buffers"
+    assert size == 0x20000 and {(line, size), (body, size)} <= set(w.fs.heap), "the record buffers are heap buffers"
     # the patcher's reader: the whole names, as they are (nothing left to expand); after Evict Family nothing is the
     # family's, so the records before it are read on their own
     h = FH.parse(FH.log_text(w.fs.read(w.history_path(1))))
