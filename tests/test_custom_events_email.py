@@ -280,7 +280,7 @@ int wmain(int argc, wchar_t **argv) {
             gTestExe = Lay(v + 1);
             if (!gTestExe) return 5;
             if (EvFind()) **(unsigned char ***)(size_t)(gEvAt[EV_GAME_STATE] + EV_GAME_STATE_FIELD) = gState;
-            printf("FOUND|%d|%d\n", EvFind() ? 1 : 0, CeGameState() == gState ? 1 : 0);
+            printf("FOUND|%d|%d|%d\n", EvFind() ? 1 : 0, CeGameState() == gState ? 1 : 0, EvFindGroup(1) ? 1 : 0);
         }
         else if (!wcsncmp(a, L"choose=", 7)) {
             gPlan = n;
@@ -540,7 +540,7 @@ def test_with_another_game_file_e_mail_is_refused_before_anything_is_asked(dll):
 def test_the_dll_finds_and_runs_the_games_own_queue(dll):
     core_exe()
     out = dll(f"exe={CORE_EXE}", *MAILED, "letters", "tick", "letters", "open", "letters")
-    assert out[0] == "FOUND|1|1" and [line for line in out if line.startswith("LETTERS")] == [
+    assert out[0] == "FOUND|1|1|1" and [line for line in out if line.startswith("LETTERS")] == [
         "LETTERS|1", "LETTERS|1", "LETTERS"]
 
 
@@ -552,5 +552,6 @@ def test_the_dll_refuses_a_changed_executable(dll, tmp_path):
         changed[exe.pe.get_offset_from_rva(va - exe.base) + 1] ^= 1
         path = tmp_path / f"{name}.exe"
         path.write_bytes(changed)
-        assert dll(f"exe={path}")[0] == "FOUND|0|0", name
+        mail = name in [p.name for p in S.PINS[:S.MAIL_PIN_COUNT]]     # the others are only the answers'
+        assert dll(f"exe={path}")[0] == ("FOUND|0|0|1" if mail else "FOUND|1|1|0"), name
         path.unlink()

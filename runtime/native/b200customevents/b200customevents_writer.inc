@@ -1298,7 +1298,7 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_WR_TEXT && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT); return TRUE; }
         if (id == ID_WR_ANSWERS && HIWORD(wp) == LBN_SELCHANGE) { CeListRows(dlg, ID_WR_ANSWERS, CeListPick(dlg, ID_WR_ANSWERS), ID_WR_CHANGE, ID_WR_REMOVE); return TRUE; }
         if (id == ID_WR_ADD) {
-            if (s->e.answerCount >= CE_MAX_CHOICES) { CeRefuse(dlg, TRW(L"An event can have at most 4 answers.")); return TRUE; }
+            if (s->e.answerCount >= CE_MAX_CHOICES) { CeRefuse(dlg, TRW(L"An event has at most 7 answers.")); return TRUE; }
             WAnswer a;
             memset(&a, 0, sizeof(a));
             a.label = CeDup(L"");
@@ -1412,7 +1412,7 @@ static Template &CeWriterTemplate() {
     t.Item(EDIT, kCeMultiline, 10, 74, 400, 110, ID_WR_TEXT, L"");
     t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
     t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
-           TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
+           TRW(L"Answers (up to 7 buttons; none: one OK button; double-click to edit):"));
     t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
@@ -1441,7 +1441,7 @@ static Template &CeEditorTemplate() {
     t.Item(EDIT, kCeMultiline, 10, 83, 400, 101, ID_WR_TEXT, L"");
     t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
     t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
-           TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
+           TRW(L"Answers (up to 7 buttons; none: one OK button; double-click to edit):"));
     t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
     t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));

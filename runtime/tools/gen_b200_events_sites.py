@@ -48,6 +48,8 @@ def _open_bytes(exe: G.Exe, va: int, raw: bytes, name: str) -> bytes:
             open_[at - 4:at] = b"\1" * 4
     if at != len(raw):
         raise SiteError(f"{name}: the pattern is not whole instructions")
+    for at in S.OPEN_NUMBERS.get(name, ()):
+        open_[at:at + 4] = b"\1" * 4
     return bytes(open_)
 
 

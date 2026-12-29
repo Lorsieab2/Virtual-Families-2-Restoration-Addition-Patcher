@@ -1145,11 +1145,14 @@ static const int CE_NOT_SHOWN = -2;   // CeAsk: the game's popup could not show 
 // popup says -3): no choice's effects are made, and the event was shown (the VV-to-VF porting audit, 2026-12-10)
 static const int CE_UNANSWERED = -3;
 
-// One question: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
+static int CeAnswersKeys(const VF2CustomEventsPopup &p);
+static int CeAnswersInOne(const VF2CustomEventsPopup &question, int count, const char *const *labels);
+
+// One popup: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
 // is one popup (the result replaces the text after the click, as in the game's own events); without it, this DLL's
 // window asks and then shows the result in a second window, as before. The choice made (0 with no choices).
-static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
-                 const wchar_t *const *labels, const wchar_t *const *results) {
+static int CeAskFour(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                     const wchar_t *const *labels, const wchar_t *const *results) {
     if (count < 0) count = 0;
     if (count > CE_POPUP_CHOICES) count = CE_POPUP_CHOICES;
     bool game = gHost && gHost->version >= 3 && gHost->popup;
@@ -1181,7 +1184,7 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
             if (gTestGamePopup) pick = gTestGamePopup(&p);
             else
 #endif
-            pick = gHost->popup(&p);
+            pick = CeAnswersKeys(p);
         }
         for (int k = 0; k < 2 + 2 * CE_MAX_CHOICES; ++k) free(owned[k]);
         if (pick >= 0) return count ? (pick < count ? pick : 0) : 0;
@@ -1206,6 +1209,53 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
     if (pick < 0 || pick >= count) pick = 0;
     if (count && results && results[pick] && results[pick][0]) CeShowPopup(title, results[pick], person, 0);
     return pick;
+}
+
+// 5 to 7 answers in one of the game's popups (b200customevents_answers.inc), then the chosen one's result in a second.
+// CE_NOT_SHOWN: they do not fit in one.
+static int CeAskInOne(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                      const wchar_t *const *labels, const wchar_t *const *results) {
+    char *owned[2 + CE_MAX_CHOICES] = { 0 };
+    owned[0] = CeGameText(title, -1);
+    owned[1] = CeGameText(text, person);
+    bool ok = owned[0] && owned[1];
+    for (int k = 0; k < count && ok; ++k) ok = (owned[2 + k] = CeGameText(labels[k], person)) != 0;
+    int pick = CE_NOT_SHOWN;
+    if (ok) {
+        VF2CustomEventsPopup p;
+        memset(&p, 0, sizeof(p));
+        p.size = (int)sizeof(p);
+        p.email = email ? 1 : 0;
+        p.person = person;
+        p.title = owned[0];
+        p.text = owned[1];
+        p.choices = CE_POPUP_CHOICES;
+        for (int k = 0; k < CE_POPUP_CHOICES; ++k) { p.labels[k] = owned[2 + k]; p.results[k] = ""; }
+        pick = CeAnswersInOne(p, count, owned + 2);
+    }
+    for (int k = 0; k < 2 + CE_MAX_CHOICES; ++k) free(owned[k]);
+    if (pick >= 0 && results && results[pick] && results[pick][0]) CeAskFour(title, results[pick], person, email, 0, 0, 0);
+    return pick;
+}
+
+// One question with up to CE_MAX_CHOICES answers: the choice made (0 with no choices), CE_NOT_SHOWN or CE_UNANSWERED.
+// More than the popup's four that do not fit in one go on two: the first three and "More answers...", then the others
+// under the same text. A second popup that is not answered, or not shown, is a question not answered.
+static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                 const wchar_t *const *labels, const wchar_t *const *results) {
+    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    if (count <= CE_POPUP_CHOICES) return CeAskFour(title, text, person, email, count, labels, results);
+    int pick = CeAskInOne(title, text, person, email, count, labels, results);
+    if (pick != CE_NOT_SHOWN) return pick;
+    const int first = CE_POPUP_CHOICES - 1;
+    const wchar_t *names[CE_POPUP_CHOICES], *says[CE_POPUP_CHOICES];
+    for (int k = 0; k < first; ++k) { names[k] = labels[k]; says[k] = results ? results[k] : L""; }
+    names[first] = TRW(L"More answers...");
+    says[first] = TRW(L"(The other answers come next.)");
+    pick = CeAskFour(title, text, person, email, CE_POPUP_CHOICES, names, says);
+    if (pick != first) return pick;
+    pick = CeAskFour(title, text, person, email, count - first, labels + first, results ? results + first : 0);
+    return pick < 0 ? CE_UNANSWERED : first + pick;
 }
 
 // One of the choice's outcomes whose If: holds now for the event's person (CeConditionHolds), by their chances
@@ -1615,7 +1665,7 @@ static void CeNotInThisGame(CeWide &w) {
 }
 
 static void CeEditorHelp(CeWide &w) {
-    w.Line(TRW(L"Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have "
+    w.Line(TRW(L"Write your own event here: its title, what the popup says, and up to 7 answers. Each answer can have "
                L"outcomes (each with its chance) and each outcome its effects."));
     w.Add(L"\r\n");
     w.Line(TRW(L"Family member in the picture: Random, or the family member the event is about ({name} in the "
@@ -3200,6 +3250,7 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
 }
 
 #include "b200customevents_mail.inc"
+#include "b200customevents_answers.inc"
 
 // ---------------------------------------------------------------- More Events: the executable's calls
 // A natural event is due (kind 1: the player opened an Email Event's e-mail; 2: a Popup Event). 1 when an added event

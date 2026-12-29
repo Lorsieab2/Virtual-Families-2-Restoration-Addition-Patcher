@@ -57,11 +57,12 @@ static const unsigned char *gTestExe;   // or an executable laid out in memory, 
 
 // ---- the executable's places (runtime/b200_events_sites.py)
 static unsigned gEvAt[EV_PIN_COUNT];
-static int gEvFound;                    // 0 not looked for yet, 1 every one found, -1 not
+enum { EV_GROUP_MAIL, EV_GROUP_ANSWERS, EV_GROUP_STRING, EV_GROUPS };
+static int gEvFound[EV_GROUPS];         // the e-mail's, the answers', the words': 0 not looked for yet, 1 every one found, -1 not
 
-static bool EvFind() {
-    if (gEvFound) return gEvFound > 0;
-    gEvFound = -1;
+static bool EvFindGroup(int group) {
+    if (gEvFound[group]) return gEvFound[group] > 0;
+    gEvFound[group] = -1;
     const unsigned char *exe = (const unsigned char *)GetModuleHandleW(0);
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestExe) exe = gTestExe;
@@ -69,7 +70,8 @@ static bool EvFind() {
     if (!exe) return false;
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
     const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    for (int p = 0; p < EV_PIN_COUNT; ++p) {
+    static const int first[EV_GROUPS + 1] = { 0, EV_MAIL_PIN_COUNT, EV_MAIL_PIN_COUNT + EV_ANSWER_PIN_COUNT, EV_PIN_COUNT };
+    for (int p = first[group]; p < first[group + 1]; ++p) {
         const LnPin pin = { EV_PINS[p].name, EV_PINS[p].len, EV_PINS[p].bytes, EV_PINS[p].mask };
         unsigned hits = 0;
         for (unsigned k = 0; k < nt->FileHeader.NumberOfSections && hits < 2; ++k) {
@@ -81,15 +83,18 @@ static bool EvFind() {
         }
         if (hits != 1) return false;
     }
-    for (unsigned c = 0; c < sizeof(EV_CALLS) / sizeof(EV_CALLS[0]); ++c) {
+    for (unsigned c = 0; !group && c < sizeof(EV_CALLS) / sizeof(EV_CALLS[0]); ++c) {
         const unsigned at = gEvAt[EV_CALLS[c].pin] + EV_CALLS[c].offset;
         if (at + 5 + *(const unsigned *)(size_t)(at + 1) != gEvAt[EV_CALLS[c].target]) return false;
     }
-    const unsigned field = *(const unsigned *)(size_t)(gEvAt[EV_GAME_STATE] + EV_GAME_STATE_FIELD);
-    if (field - (unsigned)(size_t)exe >= nt->OptionalHeader.SizeOfImage - 4) return false;
-    gEvFound = 1;
+    if (!group) {
+        const unsigned field = *(const unsigned *)(size_t)(gEvAt[EV_GAME_STATE] + EV_GAME_STATE_FIELD);
+        if (field - (unsigned)(size_t)exe >= nt->OptionalHeader.SizeOfImage - 4) return false;
+    }
+    gEvFound[group] = 1;
     return true;
 }
+static bool EvFind() { return EvFindGroup(0); }      // the e-mail's
 
 // The game state (0: none yet, or the places were not found).
 static unsigned char *CeGameState() {
