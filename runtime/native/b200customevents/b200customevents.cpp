@@ -279,11 +279,21 @@ struct CeChoice { wchar_t *label; int outcomeCount; CeOutcome *outcomes; };
 struct CePage { wchar_t *text; int choiceCount; CeChoice *choices; };
 // `written`: an event the player wrote in the game (the Custom Events window's Write a New Event...), read from
 // CeWrittenPath's file after the patcher's compiled ones; only those can be edited or deleted in the game.
-struct CeEvent { wchar_t *title; bool risky; int pageCount; CePage *pages; bool written; };
+// `kind`: CE_KIND_POPUP or CE_KIND_EMAIL; `subject` and `from`: an e-mail's ("" or 0: the title, "Your Neighbors");
+// `drawWeight` and `natural`: how it comes by itself. A version 1 or 2 file has none of these: a popup, weight 1, natural.
+struct CeEvent {
+    wchar_t *title; bool risky; int pageCount; CePage *pages; bool written;
+    int kind; wchar_t *subject, *from; int drawWeight; bool natural;
+};
+enum { CE_KIND_POPUP = 1, CE_KIND_EMAIL = 2 };   // the compiled file's numbers (src/vf2_custom_events.py KINDS)
+static bool CeIsEmail(const CeEvent &ev) { return ev.kind == CE_KIND_EMAIL; }
 // CE_MAX_EVENTS: the patcher's compiled events (src/vf2_custom_events.py MAX_EVENTS); CE_MAX_WRITTEN more written in
 // the game.
-enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOICES = 4, CE_MAX_OUTCOMES = 8,
+enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOICES = 7, CE_MAX_OUTCOMES = 8,
        CE_MAX_EFFECTS = 16 };
+// CE_CHOICES_BEFORE_3: a page's most answers in a version 1 or 2 file. CE_POPUP_CHOICES: the most the executable's popup
+// takes at once (VF2CustomEventsPopup's own arrays; it leaves out any more), so no more are ever passed to it.
+enum { CE_CHOICES_BEFORE_3 = 4, CE_POPUP_CHOICES = 4, CE_MAX_HEADER = 60, CE_MAX_DRAW_WEIGHT = 10000 };
 enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, CE_FED, CE_SICK, CE_CURE, CE_PROMOTE,
        CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };
 // The gender presentation (src/vf2_custom_events.py EFFECT_CODES "presentation", after More Events' 15..19 and
@@ -296,8 +306,9 @@ enum { CE_HAIR = CE_PRESENTATION + 1 };
 // An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
 // (CePresentationReady).
 enum { CE_IF_PRESENTATION = 5 };
-// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_2): 1, and 2 (If: and Presentation).
-enum { CE_FILE_VERSION = 2 };
+// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_3): 1, 2 (If: and Presentation) and 3 (E lines
+// of 9 fields: the kind, subject, from, draw weight and natural; up to 7 answers on a page).
+enum { CE_FILE_VERSION = 3 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
@@ -357,6 +368,35 @@ static int CeFields(char *line, char **field, int *len, int max) {
 static bool CeEffectValid(const CeEffect &x);
 static bool CeEffectRisky(const CeEffect &x);
 static bool CeWeightValid(int weight);
+static int CeLength(const wchar_t *s);
+
+// A field that is only digits, `low` to `high`; else false.
+static bool CeFieldNumber(const char *s, int n, int low, int high, int *out) {
+    if (n < 1 || n > 9) return false;
+    int v = 0;
+    for (int i = 0; i < n; ++i) {
+        if (s[i] < '0' || s[i] > '9') return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return v >= low && v <= high;
+}
+
+// A version 3 E line's fields past the page count (src/vf2_custom_events.py compile_events): kind, subject, from, draw
+// weight and natural. False when one is not what the patcher writes; only an e-mail has a subject or a sender.
+static bool CeReadHeader(CeEvent &ev, char **field, const int *len) {
+    int natural = 0;
+    if (!CeFieldNumber(field[4], len[4], CE_KIND_POPUP, CE_KIND_EMAIL, &ev.kind)
+        || !CeFieldNumber(field[7], len[7], 1, CE_MAX_DRAW_WEIGHT, &ev.drawWeight)
+        || !CeFieldNumber(field[8], len[8], 0, 1, &natural))
+        return false;
+    ev.natural = natural == 1;
+    ev.subject = CeText(field[5], len[5]);
+    ev.from = CeText(field[6], len[6]);
+    if (!ev.subject || !ev.from) return false;
+    if (!CeIsEmail(ev) && (ev.subject[0] || ev.from[0])) return false;
+    return CeLength(ev.subject) <= CE_MAX_HEADER && CeLength(ev.from) <= CE_MAX_HEADER;
+}
 
 // One file's events (its whole text, `data`, changed in place), after those already read, up to `limit` events in
 // all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay). True when the whole
@@ -366,10 +406,11 @@ static bool CeWeightValid(int weight);
 // cg_load).
 static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
     const int first = gCustomEventCount;
-    char *line = data, *field[6];
-    int len[6];
+    enum { FIELDS = 10 };                 // one more than the longest line has (E in version 3: 9)
+    char *line = data, *field[FIELDS];
+    int len[FIELDS];
     bool header = false;
-    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:
+    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:, 3 more
     *newer = false;
     CeEvent *ev = 0;
     CePage *page = 0;
@@ -381,7 +422,7 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
         char *end = strchr(line, '\n');
         char *next = end ? end + 1 : line + strlen(line);
         if (end) { *end = 0; if (end > line && end[-1] == '\r') end[-1] = 0; }
-        int n = CeFields(line, field, len, 6);
+        int n = CeFields(line, field, len, FIELDS);
         char kind = len[0] == 1 ? field[0][0] : 0;
         if (!header) {
             version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;
@@ -391,7 +432,7 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             }
             header = version >= 1;
             if (!header) bad = true;
-        } else if (kind == 'E' && n == 4 && !pages && !choices && !outcomes && !effects
+        } else if (kind == 'E' && n == (version >= 3 ? 9 : 4) && !pages && !choices && !outcomes && !effects
                    && gCustomEventCount < limit) {
             int count = atoi(field[3]);
             if (count < 1 || count > CE_MAX_PAGES) { bad = true; break; }
@@ -400,13 +441,16 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             ev->written = written;
             ev->title = CeText(field[1], len[1]);
             ev->risky = field[2][0] == '1';
+            ev->kind = CE_KIND_POPUP;
+            ev->drawWeight = 1;
+            ev->natural = true;
             ev->pageCount = 0;
             ev->pages = (CePage *)calloc(count, sizeof(CePage));
             pages = count;
-            if (!ev->title || !ev->pages) bad = true;
+            if (!ev->title || !ev->pages || (version >= 3 && !CeReadHeader(*ev, field, len))) bad = true;
         } else if (kind == 'P' && n == 3 && ev && pages && !choices && !outcomes && !effects) {
             int count = atoi(field[2]);
-            if (count < 0 || count > CE_MAX_CHOICES) { bad = true; break; }
+            if (count < 0 || count > (version >= 3 ? CE_MAX_CHOICES : CE_CHOICES_BEFORE_3)) { bad = true; break; }
             page = &ev->pages[ev->pageCount++];
             --pages;
             page->text = CeText(field[1], len[1]);
@@ -1106,7 +1150,7 @@ static const int CE_UNANSWERED = -3;
 static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
                  const wchar_t *const *labels, const wchar_t *const *results) {
     if (count < 0) count = 0;
-    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    if (count > CE_POPUP_CHOICES) count = CE_POPUP_CHOICES;
     bool game = gHost && gHost->version >= 3 && gHost->popup;
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestGamePopup) game = true;

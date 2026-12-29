@@ -373,16 +373,17 @@ def test_one_popup_and_the_family_history_says_what_was_made():
 
 # 5. Versions. VV's .cieg has a header version (cie-v6-binary.md section 1, story_graph.inc cg_load refuses a version
 #    it does not know) and its text a Version: line (vv_player_events.py TOP_KEYS). An event that uses Presentation:
-#    or If: is version 2: its file says "Version: 2" (a line every released patcher refuses as unknown, so it never
+#    or If: is version 2 (version 3 is tests/test_custom_events_v3.py's): its file says "Version: 2" (a line every
+#    released patcher refuses as unknown, so it never
 #    reads the event in part), and its compiled lines "VF2CE 2" (which every released DLL refuses whole).
 NEWER = "This event file was written by a newer patcher; update to use it."
 
 
 @pytest.mark.parametrize("more", [None, me.MoreSyntax], ids=["player file", "More Events"])
 def test_a_newer_version_is_refused_with_the_plain_message(more):
-    assert one("Event: X\nVersion: 3\nText: y\n", more).problems == [f"line 2: {NEWER}"]
+    assert one("Event: X\nVersion: 4\nText: y\n", more).problems == [f"line 2: {NEWER}"]
     assert one("Event: X\nVersion: 2\nText: y\n", more).ok and one("Event: X\nVersion: 1\nText: y\n", more).ok
-    assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1 or 2"]
+    assert one("Event: X\nVersion: two\nText: y\n", more).problems == ["line 2: Version: write 1, 2 or 3"]
     assert one("Event: X\n    Version: 2\nText: y\n", more).problems == \
         ["line 2: Version: write it at the start of its line"]
 
@@ -393,7 +394,7 @@ def test_a_version_in_other_digits_is_a_problem_and_the_next_event_is_still_read
     # "²".isdigit() is True but int("²") raises (as VF1's #313): only 0-9 are a version, and the next event is read
     events = ce.parse(f"Event: X\nVersion: {version}\nText: y\nEvent: Z\nVersion: 2\nText: w\n", "t.txt", more=more)
     assert [e.title for e in events] == ["X", "Z"]
-    assert events[0].problems == ["line 2: Version: write 1 or 2"]
+    assert events[0].problems == ["line 2: Version: write 1, 2 or 3"]
     assert events[1].ok and events[1].version == 2
 
 
@@ -425,12 +426,12 @@ def test_the_dll_reads_versions_1_and_2_and_refuses_a_newer_one_plainly():
         .split("\n}\n", 1)[0]
     assert 'version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;' in reader
     assert "if (version > CE_FILE_VERSION) {" in reader and "*newer = true;" in reader
-    assert "enum { CE_FILE_VERSION = 2 };" in DLL
+    assert "enum { CE_FILE_VERSION = 3 };" in DLL
     assert "(n == 6 && (version < 2 || outcome->condition != CE_IF_PRESENTATION))" in reader
     assert "(x->code == CE_PRESENTATION && version < 2)" in reader
     note = DLL.split("static void CeNotOffered(CeWide &w) {", 1)[1].split("\n}\n", 1)[0]
     assert f'TRW(L"{NEWER}")' in note
-    assert 'b.Str(CeNeedsVersion2(events, n) ? "VF2CE\\t2" : "VF2CE\\t1"); b.End();' in WRITER
+    assert 'b.Str("VF2CE\\t"); b.Int(version); b.End();' in WRITER and "static int CeNeededVersion(" in WRITER
 
 
 # ===================================================================== in a process built from b200customevents.cpp
@@ -665,7 +666,7 @@ def test_a_change_whose_file_write_fails_is_one_popup_and_the_family_history_say
 def test_a_newer_compiled_file_is_refused_with_the_plain_message(built, tmp_path):
     exe = tmp_path / built[0].name
     exe.write_bytes(built[0].read_bytes())
-    (tmp_path / ce.COMPILED_NAME).write_bytes(b"VF2CE\t3\r\nE\tX\t0\t1\r\nP\ty\t0\r\n")
+    (tmp_path / ce.COMPILED_NAME).write_bytes(b"VF2CE\t4\r\nE\tX\t0\t1\r\nP\ty\t0\r\n")
     run = subprocess.run([str(exe)], capture_output=True, timeout=60)
     assert run.returncode == 0, run.stderr
     assert run.stdout.decode("utf-8").splitlines()[2:] == [
