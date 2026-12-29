@@ -282,6 +282,7 @@ int wmain(int argc, wchar_t **argv) {
             if (EvFind()) **(unsigned char ***)(size_t)(gEvAt[EV_GAME_STATE] + EV_GAME_STATE_FIELD) = gState;
             printf("FOUND|%d|%d|%d\n", EvFind() ? 1 : 0, CeGameState() == gState ? 1 : 0, EvFindGroup(1) ? 1 : 0);
         }
+        else if (!wcsncmp(a, L"risk=", 5)) printf("RISK|%d\n", CeRiskOk(0, (n & 1) != 0, (n & 2) != 0) ? 1 : 0);
         else if (!wcsncmp(a, L"choose=", 7)) {
             gPlan = n;
             printf("CHOSEN|%d\n", B200CustomEvents_ChooseFor(2000));
@@ -536,6 +537,15 @@ def test_with_another_game_file_e_mail_is_refused_before_anything_is_asked(dll):
     assert not any("Do you want to buy" in line for line in out) and out[-1] == "CHOSEN|0"
 
 
+def test_the_at_your_own_risk_question_keeps_its_sentences_apart(dll):
+    """Whatever the event can change, a line break stands between any two of the question's sentences."""
+    body, family = "This event can lower health or set the food to 0.", \
+        "This event can change a family member or the family for good."
+    for which, first in ((1, body), (2, family), (3, family + "\n" + body)):
+        text = "\n".join(dll(f"risk={which}"))
+        assert text.startswith("MSG|" + first + "\n\nRecommended to make a backup of the save.") and "RISK|1" in text
+
+
 # ---- the executable's own functions
 def test_the_dll_finds_and_runs_the_games_own_queue(dll):
     core_exe()
@@ -549,7 +559,7 @@ def test_the_dll_refuses_a_changed_executable(dll, tmp_path):
     exe = G.G.Exe(data)
     for name, va in G.prove(data).items():
         changed = bytearray(data)
-        changed[exe.pe.get_offset_from_rva(va - exe.base) + 1] ^= 1
+        changed[exe.pe.get_offset_from_rva(va - exe.base) + S.ENTRY_TAKEN.get(name, 0) + 1] ^= 1
         path = tmp_path / f"{name}.exe"
         path.write_bytes(changed)
         at = [p.name for p in S.PINS].index(name)                      # the e-mail's, the answers', the words'
@@ -557,3 +567,15 @@ def test_the_dll_refuses_a_changed_executable(dll, tmp_path):
             else "FOUND|1|1|1"
         assert dll(f"exe={path}")[0] == want, name
         path.unlink()
+
+
+def test_the_answers_are_found_while_unicode_text_has_the_games_text_width(dll, tmp_path):
+    """Unicode Text puts a jump at the start of ldwFont::GetWidth before the first popup comes: 5 to 7 answers in one
+    popup and the number keys must still work with it."""
+    unicode_source = (RUNTIME / "native" / "b200unicode" / "b200unicode.cpp").read_text(encoding="utf-8")
+    assert f"PlanJump(plan, SITE(GET_WIDTH), (const void *)&UniGetWidth, {S.ENTRY_TAKEN['ev_text_width']});" in unicode_source
+    data = core_exe()
+    at = G.G.Exe(data).pe.get_offset_from_rva(G.prove(data)["ev_text_width"] - G.G.Exe(data).base)
+    path = tmp_path / "unicode.exe"
+    path.write_bytes(data[:at] + b"\xE9\x11\x22\x33\x04" + data[at + 5:])
+    assert dll(f"exe={path}")[0] == "FOUND|1|1|1"

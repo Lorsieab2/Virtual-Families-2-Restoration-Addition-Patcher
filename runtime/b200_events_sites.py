@@ -105,6 +105,10 @@ GLOBALS = (("ev_game_state", 0x24, (0x4F, 0x65)),)
 
 MAIL_PIN_COUNT = 3            # the first pins are the e-mail's, the next ones the answers', the last one the words'
 ANSWER_PIN_COUNT = 6
+# Bytes at a function's start that another of the patcher's DLLs may have replaced with a jump to its own function before
+# the pattern is looked for (Unicode Text: ldwFont::GetWidth, runtime/b200_unicode_sites.py). The DLL takes any bytes
+# there, and then calls that function through it; an executable file must hold the exact bytes of the pattern.
+ENTRY_TAKEN = {"ev_text_width": 5}
 OPEN_NUMBERS = {"ev_get_string": (0x17,)}   # numbers inside a pattern that differ between the patcher's executables
 GAME_STATE_FIELD = 0x24       # in ev_game_state
 MAIL_QUEUE = 0x261D4          # theGameState: the letters waiting (ten 32-bit types, 0 none)
