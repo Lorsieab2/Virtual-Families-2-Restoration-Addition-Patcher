@@ -166,7 +166,10 @@ def run_one(unit: dict, tag: str, out: Path, short: Path, release: bool) -> dict
 
 
 def failed(result: dict) -> bool:
-    return result["rc"] not in (0, 5)          # 5: no tests collected
+    # The counts too: pytest has exited 0 here with failures in its summary (AGENTS.md section 6).
+    counts = result["counts"]
+    return (result["rc"] not in (0, 5)          # 5: no tests collected
+            or any(counts.get(key) for key in ("failed", "errors", "subtests failed")))
 
 
 def total(results: list) -> dict:

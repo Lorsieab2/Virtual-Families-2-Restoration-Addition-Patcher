@@ -1587,11 +1587,11 @@ def _is_persisted_byte_flag(runtime_flag: dict[str, Any]) -> bool:
     """
     if not isinstance(runtime_flag.get("storage"), str):
         return False
-    if runtime_flag.get("size") != 1:
+    # type() and not isinstance(): JSON true equals 1 in Python. The two byte
+    # values are exact, so a typo ("0O") is refused instead of skipped over.
+    if type(runtime_flag.get("size")) is not int or runtime_flag["size"] != 1:
         return False
-    return isinstance(runtime_flag.get("default"), str) and isinstance(
-        runtime_flag.get("enabled"), str
-    )
+    return runtime_flag.get("default") == "00" and runtime_flag.get("enabled") == "01"
 
 
 # The one-byte runtime-flag PE section each setting's post-asset toggle flips.
@@ -5908,6 +5908,10 @@ def assign_reconfigure_undo_sources(
                     f"Cannot ship the clean-install original of {clean_rel} as a restore source: "
                     f"{original} is missing or does not match the clean index."
                 )
+            # A wrong restore this could not correct must not ship either:
+            # with none, a reconfigure leaves the file as it is.
+            for key in ("restore_source_path", "restore_source_sha256", "restore_source_size"):
+                record.pop(key, None)
             restore_unavailable.append(clean_rel)
             continue
         restore_rel = CLEAN_INSTALL_RESTORE_DIR / clean_rel

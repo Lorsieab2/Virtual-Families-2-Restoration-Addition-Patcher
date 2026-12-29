@@ -733,8 +733,27 @@ class EveryRecordIsVerifiedTests(unittest.TestCase):
             ["core_executable", "custom_events"], self.files))
         self.manifest["settings"] += [{"id": "custom_events"}, {"id": "more_events"}]
         runner, lines, _through = verifier.RUNNER_WRITTEN_SETTINGS["more_events"]
-        self.files[runner] = ("\n".join(lines) + "\n").encode()
+        self.files[runner] = "\n".join(lines + verifier.RUNNER_WRITTEN_CODE["more_events"]).encode()
         return runner, lines
+
+    def test_a_runner_written_setting_fails_when_nothing_acts_on_it(self):
+        runner, _lines = self._with_runner_written_setting()
+        whole = self.files[runner]
+        for line in verifier.RUNNER_WRITTEN_CODE["more_events"]:
+            with self.subTest(line):
+                self.files[runner] = whole.replace(line.encode(), b"")
+                self.assertNotEqual(self.files[runner], whole)
+                with self.assertRaisesRegex(ValueError, "does not act on it"):
+                    self.verify()
+
+    def test_the_real_runner_carries_every_line_the_verifier_asks_for(self):
+        self.assertEqual(set(verifier.RUNNER_WRITTEN_CODE), set(verifier.RUNNER_WRITTEN_SETTINGS))
+        for setting, (runner, lines, _through) in verifier.RUNNER_WRITTEN_SETTINGS.items():
+            for name, wanted in ((runner, lines), ("offline_vf2_patcher.py", verifier.RUNNER_WRITTEN_CODE[setting])):
+                text = (ROOT / "work" / name).read_text(encoding="utf-8")
+                for line in wanted:
+                    with self.subTest(setting=setting, line=line):
+                        self.assertIn(line, text)
 
     def test_a_runner_written_setting_passes_when_the_runner_carries_it(self):
         self._with_runner_written_setting()
