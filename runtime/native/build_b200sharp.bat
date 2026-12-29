@@ -44,6 +44,9 @@ for %%E in (ps_tex ps_color ps_box ps_tint ps_sdl ps_ex) do (
     "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_hd_%%E /Fh "%SHADERS%\hd_%%E.h" "%SRC%\hd\hd_shaders.hlsl" >nul || exit /b 1
 )
 "%FXC%" /nologo /T ps_3_0 /E ps_derive /O3 /Vn g_hd_ps_derive /Fh "%SHADERS%\hd_ps_derive.h" "%SRC%\hd\hd_vf2_shaders.hlsl" >nul || exit /b 1
+for %%E in (ps_soft_tex ps_soft_sdl ps_soft_ex ps_soft_tint) do (
+    "%FXC%" /nologo /T ps_3_0 /E %%E /O3 /Vn g_hd_%%E /Fh "%SHADERS%\hd_%%E.h" "%SRC%\hd\hd_vf2_shaders.hlsl" >nul || exit /b 1
+)
 cl /nologo /O2 /MT /W4 /WX /LD /GS /I "%SHADERS%" /I "%COMMON%" /I "%SRC%" /I "%SRC%\hd" "%SRC%\b200sharp.c" /Fo"%OUTDIR%\vf2sharp_b200.obj" /Fe"%OUTDIR%\vf2sharp_b200.dll" /link user32.lib kernel32.lib /DYNAMICBASE /NXCOMPAT /SAFESEH:NO || exit /b 1
 if not exist "%OUTDIR%\vf2sharp_b200.dll" exit /b 1
 if /i not "%~1"=="harness" exit /b 0

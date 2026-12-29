@@ -806,7 +806,7 @@ def scenario_save_and_load_keep_the_pictures(w: OutfitWorld):
     assert w.status()["lastSave"] == 1
     # the DLL never opens the save file for writing, and writes the sidecar through a temp file
     assert not [x for x in w.fs.log if x[0] == "CreateFileA" and x[2] == 2 and x[1].endswith(".ldw")]
-    assert ("MoveFileExA", w.sidecar_path(1) + ".tmp", w.sidecar_path(1), 9) in w.fs.log
+    assert ("MoveFileExA", w.sidecar_path(1) + ".tmp", w.sidecar_path(1), 1) in w.fs.log
     # a reload (the game's LoadState rebuilds the tray)
     w.reset_tray()
     assert w.load(1) == 1

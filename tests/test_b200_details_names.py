@@ -9,7 +9,7 @@ is no live test):
 * with the B200 core executable (VF2_B200_CORE_EXE): capstone + pefile prove every pin, the sites header is a fresh
   render, a damaged executable is refused, and every executable of VF2_B200_MATRIX_GLOB resolves;
 * with Visual Studio as well (VF2_VCVARS32): the DLL builds with /W4 /WX, and the REAL compiled test DLL runs inside
-  unicorn over the REAL executable: it plans exactly the four call retargets at the derived sites (at the link
+  unicorn over the REAL executable: it plans exactly the eleven call retargets at the derived sites (at the link
   address and relocated); and with them written, the game's own theVillagerScene::Activate, ::HandleMessage (Done),
   ::UpdateSelection, ldwTextControl::SetText / GetText, ldwTextControlImpl::SetText and ldwTextControlImpl::Draw run
   for real (the scene's other calls are seams; text widths are the game's own Segoe32Bold through
@@ -20,8 +20,11 @@ is no live test):
   box Draw is not the stock one at the first fill (the Unicode long names), only the box is made wider.
 * the Family Tree screen (owner, 2026-12-08: the last name on a new line below the first name): the three name calls
   of CFamilyTreeScene::DrawFamily go to the DLL, which draws the first word and the rest of the name on two lines with
-  the game's own DrawString / DrawStringCentered and ldwFont::GetHeight (both run for real), half a line above and
-  below where the one line was; a name without a last name is drawn as before.
+  the game's own DrawString / DrawStringCentered and ldwFont::GetHeight (both run for real); a name without a last
+  name is drawn as before. A child's two lines are below the portrait, on a plate drawn 7 pixels taller (owner,
+  2026-12-28: the portraits hid the children's first names).
+* the household bar's "name, age" is drawn over the frame beside it, whole, and a Bank window label stays inside the
+  window (owner, 2026-12-28).
 """
 from __future__ import annotations
 
@@ -216,7 +219,7 @@ class World:
                 return 0, 4
             return module(em)
         e.imports["GetModuleHandleW"] = no_unicode_dll
-        out, sites = e.alloc(4 * 16), e.alloc(4 * 32)
+        out, sites = e.alloc(4 * 64), e.alloc(4 * 64)
         self.planned = e.call(e.dll_export("B200Details_TestPlan"), [out, sites])
         model = DG.validate(core_exe_bytes())
         self.sites = {name: e.r32(sites + 4 * i) for i, name in enumerate(model.sites)}
@@ -354,7 +357,7 @@ class World:
 
 
 @pytest.mark.parametrize("delta", DELTAS)
-def test_the_plan_is_the_seven_calls(built, widths, delta):
+def test_the_plan_is_the_eleven_calls(built, widths, delta):
     w = World(built["test"], widths, delta, hooked=False)
     assert w.planned == 1
     want = DG.resolve(DG.G.Exe(core_exe_bytes()), DG.validate(core_exe_bytes()))
@@ -362,8 +365,9 @@ def test_the_plan_is_the_seven_calls(built, widths, delta):
         assert w.sites[name] == va + delta, name              # every site, relocated with the image
     assert [va for va, _h in w.writes] == [w.sites[name] for name in S.CALL_HOOKS]
     handlers = [h for _va, h in w.writes]
-    assert len(handlers) == 7
-    assert all(0x30000000 <= h < 0x31000000 for h in handlers) and len(set(handlers)) == 4   # Fill, Keep, the tree's 2
+    assert len(handlers) == 11
+    # Fill, Keep, the tree's parent, child, frame and shade, the bar's name, the Bank's label
+    assert all(0x30000000 <= h < 0x31000000 for h in handlers) and len(set(handlers)) == 8
 
 
 LONG = b"Maximilianus Fitzgerald1"                            # 24 bytes: the field's full size
@@ -529,13 +533,11 @@ def tree(built, widths):
     (b"Bartholomew  Christopherson", b"Bartholomew", b"Christopherson"),
 ])
 def test_the_last_name_is_drawn_on_the_line_below(tree, widths, name, first, last):
-    top = 226 - TREE_HEIGHT // 2
-    # a parent: DrawString, left-aligned, both lines at the same x
-    assert tree.draw(tree.parent, name, 206, 226) == [(first, 206, top), (last, 206, top + TREE_HEIGHT)]
+    # a parent: DrawString, left-aligned, both lines at the same x, 15 pixels apart around the one line's place
+    assert tree.draw(tree.parent, name, 206, 226) == [(first, 206, 219), (last, 206, 234)]
     # a child: DrawStringCentered, each line centered on the same x
     got = tree.draw(tree.child, name, 585, 242)
-    top = 242 - TREE_HEIGHT // 2
-    assert got == [(first, 585 - widths(first) // 2, top), (last, 585 - widths(last) // 2, top + TREE_HEIGHT)]
+    assert got == [(first, 585 - widths(first) // 2, 238), (last, 585 - widths(last) // 2, 251)]
     assert all(b"..." not in t for t, _x, _y in got)
     assert tree.w.status()["treeNames"] == 2
 
@@ -547,9 +549,185 @@ def test_a_name_without_a_last_name_is_one_line_as_before(tree, widths, name):
     assert tree.w.status()["treeNames"] == 0
 
 
-def test_a_child_s_second_line_stays_above_the_next_row():
-    """The tree's own layout (the scene's constructor and DrawScene emulated): a child's frame is 94 x 74, its name
-    drawn at the frame's top + 53, the next row of children 80 lower with its portrait oval from row 5 (the frame's +85
-    here). Two lines centered where the one was end at + 53 - 9 + 38 = + 82, above + 85."""
-    name_y, height, next_oval = 53, TREE_HEIGHT, 80 + 5
-    assert name_y - height // 2 + 2 * height < next_oval
+# ---- the child's plate: the frame picture is 94 x 74, the next row's frame starts 80 lower
+FRAME_ROWS, ROW_PITCH, PORTRAIT_LAST_ROW = 74, 80, 46
+VIEW = (110, 215, 914, 760)                                 # the scene's clip rectangle
+
+
+@pytest.fixture()
+def plate(tree):
+    """The two frame draws of DrawFamily for one child, with the clip rectangle they were made under."""
+    from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESP
+    w, e = tree.w, tree.w.e
+    clip, made = [None], []
+
+    def set_clip(em):
+        clip[0] = tuple(em.rs32(em.reg(UC_X86_REG_ESP) + 4 + 4 * i) for i in range(4))
+        return 0, 16
+    e.seam(S.CORE_VALUES["SET_CLIP"], set_clip)
+
+    def seam(site, kind, count):
+        def drawn(em):
+            made.append((kind, em.ecx, tuple(em.arg(i) for i in range(count)), clip[0]))
+            return 0, 4 * count
+        e.seam(S.CORE_VALUES[site], drawn)
+    seam("DRAW_IMAGE", "frame", 5)
+    seam("DRAW_SHADE", "shade", 7)
+    handlers = dict(zip(S.CALL_HOOKS, (h for _va, h in w.writes)))
+    scene, record, frame = e.alloc(0x40), e.alloc(0x800), e.alloc(0x40)
+    for i, v in enumerate(VIEW):
+        e.w32(scene + S.SCENE_VIEW + 4 * i, v)
+    e.w32(frame + 0x10, record)
+
+    def draw(child: int, name: bytes, y: int):
+        made.clear()
+        clip[0] = VIEW                                      # DrawFamily sets it just before each of the two draws
+        e.write(record + S.CHILD_NAME + child * S.CHILD_SIZE, name.ljust(25, b"\0"))
+        e.setreg(UC_X86_REG_EBP, frame)
+        e.call(handlers["CALL_TREE_OUTLINE"], (0x269, 540, y, 0x3F800000, 100), ecx=0x7777, esi=scene, edi=child)
+        e.call(handlers["CALL_TREE_SHADE"], (0x8888, 540, y, 0x80808080, 0x3E99999A, 0x3F800000, 0), ecx=0x5000)
+        assert clip[0] == VIEW, "the screen's own clip rectangle is back"
+        return list(made)
+    return draw
+
+
+def _rows(made, kind, y):
+    """(screen row -> the picture's row shown there) of one kind of draw."""
+    shown = {}
+    for what, _this, args, clip in made:
+        if what != kind:
+            continue
+        assert args[1] == 540 and clip[0] == VIEW[0] and clip[2] == VIEW[2]
+        for row in range(FRAME_ROWS):
+            at = args[2] + row
+            if clip[1] <= at < clip[3]:
+                assert at not in shown, "no row is drawn twice (the plate is half clear)"
+                shown[at] = row
+    return {at - y: row for at, row in shown.items()}
+
+
+@pytest.mark.parametrize("child", [0, 5])
+def test_a_child_with_a_last_name_has_a_taller_plate(plate, child):
+    made = plate(child, b"Margania Jegging", 300)
+    for kind in ("frame", "shade"):
+        rows = _rows(made, kind, 300)
+        assert sorted(rows) == list(range(FRAME_ROWS + 7)), "no gap"
+        assert [rows[i] for i in range(69)] == list(range(69))
+        assert all(66 <= rows[i] <= 69 for i in range(69, 76)), "the plate's plain inside, again"
+        assert [rows[i] for i in range(76, 81)] == list(range(69, 74)), "then its lower edge"
+    assert {m[1] for m in made if m[0] == "frame"} == {0x7777} and {m[1] for m in made if m[0] == "shade"} == {0x5000}
+    assert {m[2][0] for m in made if m[0] == "frame"} == {0x269} and all(m[2][3:] == (0x3F800000, 100)
+                                                                       for m in made if m[0] == "frame")
+    assert all(m[2][0] == 0x8888 and m[2][3:] == (0x80808080, 0x3E99999A, 0x3F800000, 0)
+               for m in made if m[0] == "shade")
+
+
+def test_a_child_without_a_last_name_has_the_stock_plate(plate):
+    assert plate(2, b"Popy", 300) == [("frame", 0x7777, (0x269, 540, 300, 0x3F800000, 100), VIEW),
+                                      ("shade", 0x5000, (0x8888, 540, 300, 0x80808080, 0x3E99999A, 0x3F800000, 0), VIEW)]
+
+
+def test_the_taller_plate_stays_inside_the_screen_s_view(plate):
+    """Scrolled half out of the view at the top and at the bottom."""
+    for y in (VIEW[1] - 72, VIEW[3] - 72):
+        rows = _rows(plate(1, b"Franco Richards", y), "frame", y)
+        assert sorted(rows) == [r for r in range(81) if VIEW[1] <= y + r < VIEW[3]]
+    assert plate(1, b"Franco Richards", VIEW[3] + 5) == []
+
+
+def test_a_child_s_two_lines_are_between_the_portrait_and_the_next_row(tree):
+    """The name is drawn at the frame's top + 53. Segoe24Bold's letters start 1 row down and the lowest (g, y) end by
+    row 18 of 19; the portrait's own last row is 46 and the taller plate's lower edge is at row 78."""
+    got = tree.draw(tree.child, b"Margania Jegging", 585, 53)
+    first, second = got[0][2], got[1][2]
+    assert first > PORTRAIT_LAST_ROW and second - first == 13
+    assert second + 18 <= ROW_PITCH
+
+
+# ===================================================================== the household bar and the Bank window
+class Labels:
+    made = None
+
+    def __init__(self, world):
+        self.w, self.e = world, world.e
+        self.handlers = dict(zip(S.CALL_HOOKS, (h for _va, h in world.writes)))
+        e = self.e
+        self.label = e.r32(world.scene + S.SCENE_NAME_BOX)  # a label made as the box, but not editable
+        e.write(world.impl + S.TEXT_EDITABLE, b"\x00\x00")
+        # a screen whose list holds four controls; the label is the second
+        self.screen, scene_impl = e.alloc(0x200), e.alloc(0x40)
+        e.w32(self.screen + S.SCENE_IMPL, scene_impl)
+        self.nodes = [e.alloc(0x10) for _ in range(4)]
+        e.w32(scene_impl + S.SCENE_CONTROL_LIST, self.nodes[0])
+        for i, control in enumerate((0x1111, self.label, 0x2222, 0x3333)):
+            e.w32(self.nodes[i], control)
+            e.w32(self.nodes[i] + S.NODE_NEXT, self.nodes[i + 1] if i < 3 else 0)
+
+    def raw(self, text: bytes) -> int:
+        at = self.e.alloc(len(text) + 8)
+        self.e.write(at, text + b"\0")
+        return at
+
+    def status(self, text: bytes) -> bytes:
+        self.e.call(self.handlers["CALL_STATUS_NAME"], (self.raw(text),), ecx=self.label, ebx=self.screen)
+        return self.w.text()
+
+    def order(self) -> list:
+        return [self.e.r32(n) for n in self.nodes]
+
+    def bank(self, text: bytes) -> tuple:
+        if self.made is None:                                   # one stand-in for the game's function, however many calls
+            self.made = []
+
+            def make(em):
+                self.made.append((em.ecx, em.arg(0), em.arg(1), em.arg(2),
+                                  em.cstr(em.arg(3)).encode("latin-1"), em.arg(4), em.arg(5), em.arg(6)))
+                return em.ecx, 28
+            self.e.seam(S.CORE_VALUES["MAKE_TEXT"], make)
+        made = self.made
+        made.clear()
+        got = self.e.call(self.handlers["CALL_BANK_ROW"],
+                          (0x1234, 585, 329, self.raw(text), 2, 0x6000, 0x3F800000), ecx=0x4321)
+        assert got == 0x4321 and len(made) == 1
+        assert made[0][:4] == (0x4321, 0x1234, 585, 329) and made[0][5:] == (2, 0x6000, 0x3F800000)
+        return made[0][4]
+
+
+@pytest.fixture()
+def labels(fixed):
+    return Labels(fixed)
+
+
+def test_the_bar_s_name_is_drawn_last_so_its_age_is_over_the_frame(labels):
+    assert labels.status(b"Al Bo, 35") == b"Al Bo, 35"
+    assert labels.order() == [0x1111, 0x2222, 0x3333, labels.label]
+    assert labels.status(b"Al Bo, 36") == b"Al Bo, 36"
+    assert labels.order() == [0x1111, 0x2222, 0x3333, labels.label], "and stays there"
+
+
+def test_a_label_that_is_not_in_the_list_changes_nothing(labels):
+    labels.e.w32(labels.nodes[1], 0x5555)
+    assert labels.status(b"Al, 3") == b"Al, 3"
+    assert labels.order() == [0x1111, 0x5555, 0x2222, 0x3333]
+
+
+def _longest(widths, name, tail, room):
+    """The longest cut of the name, with "..." and the tail, that fits (never ending in a space)."""
+    return next(c for c in (name[:k] + b"..." + tail for k in range(len(name) - 1, 0, -1) if name[k - 1:k] != b" ")
+                if widths(c) <= room)
+
+
+@pytest.mark.parametrize("name", [b"Maximilianus Fitzgerald1", b"Sophella Valiant-Fitzge"])
+def test_a_very_long_name_loses_its_end_never_the_age(labels, widths, name):
+    got = labels.status(name + b", 34")
+    assert widths(name + b", 34") > S.STATUS_NAME_ROOM >= widths(got)
+    assert got == _longest(widths, name, b", 34", S.STATUS_NAME_ROOM) and got.endswith(b"..., 34")
+
+
+def test_a_bank_label_stays_inside_the_window(labels, widths):
+    for text in (b"Current Balance:  ", b"Projections are based on zero spending during the week.", b"No mark " * 9):
+        assert labels.bank(text) == text                     # it fits, or has no name before a ":"
+    name = b"Approx. daily income from Maximilianus Fitzgerald1"
+    got = labels.bank(name + b":  ")
+    assert widths(name + b":  ") > S.BANK_LABEL_ROOM >= widths(got)
+    assert got == _longest(widths, name, b":  ", S.BANK_LABEL_ROOM) and got.endswith(b"...:  ")

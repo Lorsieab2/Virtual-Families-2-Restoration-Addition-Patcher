@@ -143,17 +143,27 @@ REACH_SPAN = 0x40       # a thunk or wrapper calls (or jumps to) the function wi
 
 def reaches(exe: Exe, target: int, function: int) -> bool:
     """A call to `target` reaches `function`: it is the function, or a thunk or small wrapper that calls or jumps to
-    it within its first REACH_SPAN bytes (B209's `jmp` thunk; Cheat Upgrades' VF2ImpregnateAndClearForce). The DLL
-    applies the same rule (b200skin.cpp Reaches)."""
+    it within its first REACH_SPAN bytes (B209's `jmp` thunk; VF2ImpregnateAndClearForce). Byte for byte the DLL's own
+    walk (b200skin.cpp Reaches), so a wrapper the DLL would refuse is refused here too: B213's wrapper began with a
+    `mov edx, ecx` that only this prover took, and Skin Tones installed nothing until B220."""
     if target == function:
         return True
-    code = exe.read(target, REACH_SPAN)
-    for i in _md().disasm(code, target):
-        if i.mnemonic in ("call", "jmp") and i.size == 5 and i.operands and i.operands[0].type == X86_OP_IMM:
-            if i.operands[0].imm & 0xFFFFFFFF == function:
+    p = exe.read(target, REACH_SPAN)
+    k = 0
+    while k + 5 <= REACH_SPAN:
+        op, nxt = p[k], p[k + 1]
+        if op in (0xE8, 0xE9):                                      # call / jmp rel32
+            if (target + k + 5 + int.from_bytes(p[k + 1:k + 5], "little")) & 0xFFFFFFFF == function:
                 return True
-        if i.mnemonic in ("ret", "int3"):
-            break
+            k += 5
+        elif op == 0xFF and nxt == 0x74 and p[k + 2] == 0x24:       # push dword ptr [esp + n]
+            k += 4
+        elif (op == 0x84 and nxt == 0xC0) or (op == 0x8B and nxt >= 0xC0) or op in (0x74, 0x75):
+            k += 2                                                  # test al, al; mov reg, reg; je / jne short
+        elif op == 0x81 and nxt == 0x25:                            # and dword ptr [abs], imm32
+            k += 10
+        else:
+            return False
     return False
 
 

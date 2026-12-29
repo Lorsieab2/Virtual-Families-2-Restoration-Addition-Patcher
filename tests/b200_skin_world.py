@@ -104,11 +104,12 @@ def f32(v: float) -> int:
 _PROVED: dict = {}
 
 
-def proved(exe_path):
+def proved(exe_path, core_path=None):
+    """core_path: the B209 core executable that `exe_path`, a later one, is resolved against."""
     key = str(exe_path)
     if key not in _PROVED:
         data = Path(key).read_bytes()
-        model = G.validate(data)
+        model = G.validate(Path(core_path or key).read_bytes())
         _PROVED[key] = (model, G.resolve(G.Exe(data), model))
     return _PROVED[key]
 
@@ -301,12 +302,12 @@ class SkinWorld:
     """One emulated process: the B209 core executable + the test DLL, the DLL installed (unless install=False)."""
 
     def __init__(self, exe, dll, images, built, delta=0, setting=1, install=True, native_scan=False, preferred=None,
-                 random=None, twins=None, save_dir=SAVE_DIR):
+                 random=None, twins=None, save_dir=SAVE_DIR, core=None):
         self.save_dir = save_dir             # the game's save folder (a deep one: test_a_deep_save_folder_keeps_its_file)
         self.exe_path = Path(exe)
         self.e = Emu(exe, dll, delta)
         self.delta = delta
-        self.model, self.sites = proved(exe)
+        self.model, self.sites = proved(exe, core)
         self.seam_fns: dict = {}
         self.fs = Files(images, built)
         self.fs.bind(self.e)

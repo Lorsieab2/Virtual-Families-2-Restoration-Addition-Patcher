@@ -577,7 +577,8 @@ def test_every_call_works_past_max_path(long_calls, tmp_path):
                       f"read\t{file}", f"append\t{file}\t+", f"read\t{file}") == ["ok", "ok", "ok", "ok new", "ok",
                                                                                    "ok new+"]
     assert not lp.long_path(temp).exists() and lp.long_path(file).read_bytes() == b"new+"
-    assert long_calls(f"attributes\t{deep}", f"find\t{file}")[0] == "ok 16"
+    said = long_calls(f"attributes\t{deep}", f"find\t{file}")[0].split()
+    assert said[0] == "ok" and int(said[1]) & 16               # a folder; some disks add the archive bit
     assert long_calls(f"move\t{file}\t{deep / 'aside.dat'}\t0", f"delete\t{deep / 'aside.dat'}",
                       f"read\t{file}") == ["ok", "ok", "error 2"]
     assert long_calls(f"mkdir\t{deep}") == ["error 183"]                  # ERROR_ALREADY_EXISTS, as it is

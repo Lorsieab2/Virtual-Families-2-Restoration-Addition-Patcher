@@ -101,7 +101,11 @@ def _cross_checks():
         # the Family Tree's names: parent 1 at record + 4, parent 2 at record + 0DCh (y + 1Fh); each child at
         # record + 1B8h + k * 0D8h, centred on slot x + 20h
         "df_parents": {0x4, 0xDC, 0x1F},
-        "df_child": {0x1B8, 0xD8, 0x20},
+        "df_child": {S.CHILD_NAME, S.CHILD_SIZE, 0x20, S.SCENE_VIEW, 0x269},
+        "df_child_shade": {S.SCENE_VIEW, 0x269},
+        "status_name": {S.SCENE_STATUS_NAME, S.VILLAGER_AGE},
+        "draw_controls": {S.SCENE_IMPL, S.SCENE_CONTROL_LIST, S.NODE_NEXT},
+        "bank_row": {0x2, 0x50},
     }
 
 
@@ -166,7 +170,7 @@ def render_header(model: Model) -> str:
         "struct DnPin { const char *name; unsigned len; const unsigned char *bytes; const unsigned char *mask; };",
         "struct DnEvidence { unsigned char site; char kind; unsigned char pin; unsigned offset; };   // L place, "
         "C call target",
-        "struct DnCallHook { unsigned char site; unsigned char function; char kind; };   // f fill, k keep",
+        "struct DnCallHook { unsigned char site; unsigned char function; char kind; };   // f fill, k keep, p c o h tree, s status, r row",
         "",
     ]
     skip = set(S.CORE_ONLY_CONSTANTS)

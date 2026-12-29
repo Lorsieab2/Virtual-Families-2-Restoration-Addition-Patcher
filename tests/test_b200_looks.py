@@ -58,8 +58,8 @@ def test_the_header_is_the_specs_and_proves_on_the_core():
     import gen_b200_looks_sites as G
     core = _core().read_bytes()
     G.validate(core)
-    header = (NATIVE / "b200looks" / "b200looks_sites.h").read_bytes()
-    assert header == G.render_header(core).encode("ascii")
+    header = (NATIVE / "b200looks" / "b200looks_sites.h").read_bytes().replace(b"\r\n", b"\n")
+    assert header == G.render_header(core).encode("ascii").replace(b"\r\n", b"\n")   # the checkout decides the line endings
 
 
 def test_the_stubs_repeat_the_registers_the_pins_hold():

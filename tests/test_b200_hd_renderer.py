@@ -43,6 +43,8 @@ import b200_hd_sites as S  # noqa: E402
 SHARP_SRC = RUNTIME / "native" / "b200sharp"
 HD = SHARP_SRC / "hd"
 RENDER = (HD / "hd_render_vf2.h").read_text(encoding="utf-8")
+SHADERS = HD / "hd_vf2_shaders.hlsl"
+BUILD_BAT = ROOT / "runtime" / "native" / "build_b200sharp.bat"
 SHARP = (SHARP_SRC / "b200sharp.c").read_text(encoding="utf-8").replace("\r\n", "\n")
 SKIN = (RUNTIME / "native" / "b200skin" / "b200skin.cpp").read_text(encoding="utf-8").replace("\r\n", "\n")
 SITES_H = (SHARP_SRC / "b200hd_sites.h").read_text(encoding="utf-8")
@@ -538,3 +540,49 @@ def test_the_release_ships_the_install_step_and_the_art():
     # where the patcher looks for it in the download: hd_art/<k>x beside its modules
     assert patcher.HD_ART_FOLDERS[0] == Path(patcher.__file__).resolve().parent / "hd_art"
     assert patcher.HD_ART_FOLDERS[1] == ROOT / "assets" / "hd_art" / "vf2"
+
+
+# ---- the owner's pictures of 2026-12-28 --------------------------------------------------------------------------
+
+def test_a_toned_row_is_never_made_from_a_sheet_that_was_released():
+    """Black boxes, or no body, where the people are: a sheet released for the memory budget keeps its scale (tex_k),
+    so only its texture says it is loaded; a toned row made without it was empty, and kept."""
+    body = RENDER[RENDER.index("static IDirect3DTexture9 *hd_derive_row("):]
+    body = body[:body.index("\n}\n")]
+    wait = body.index("if ((sheet->tex == NULL || !HD_ART_LOADED(sheet)) && !hd_source_ready(sheet)) return NULL;")
+    still = body.index("if (sheet->tex == NULL || !HD_ART_LOADED(sheet) || sheet->tex_k != k) return NULL;")
+    assert wait < still < body.index("hd_upload_rows(") < body.index("hd_art_draw(")
+
+
+def test_an_enlarged_picture_is_filtered_inside_its_own_box_and_by_its_alpha():
+    """Thin lines through panels and gray outlines around icons: the card's own LINEAR filter also took the texels
+    beside the drawn part, and the (often black or white) color under clear pixels."""
+    draw = RENDER[RENDER.index("static void hd_draw_cmd("):]
+    draw = draw[:draw.index("\n}\n")]
+    soft = draw[draw.index("if (filter == D3DTEXF_LINEAR) {"):]
+    assert "s->tex_w, s->tex_h, D3DTEXF_POINT);" in soft[:soft.index("break;")]
+    source = SHADERS.read_text(encoding="utf-8")
+    fn = source[source.index("hd_soft"):]
+    assert "clamp(" in fn and ".a" in fn
+    names = ("ps_soft_tex", "ps_soft_sdl", "ps_soft_ex", "ps_soft_tint")
+    bat = BUILD_BAT.read_text(encoding="utf-8")
+    for name in names:
+        assert re.search(r"float4 %s\(" % name, source), name
+        assert name in bat and f"g_hd_{name}, &hd_{name})" in RENDER and f"SP_RELEASE(hd_{name});" in RENDER, name
+
+
+def test_a_big_picture_needs_no_single_large_piece_of_memory():
+    """People who were only a head: the sheet of bodies is 50 MB, and the game (2 GB of addresses, HD art and toned
+    people in it) had no free piece that long, so the dynamic texture could not be written and nothing was drawn."""
+    body = RENDER[RENDER.index("static IDirect3DTexture9 *hd_upload_bands("):]
+    body = body[:body.index("\n}\n")]
+    assert "hd_art_create(w, h, made)" in body and "hd_art_fill(t, w, made, pixels, pitch, y, n)" in body
+    assert "D3DUSAGE_DYNAMIC" not in body and "hd_upload_pixels" not in body
+    assert body.index("IDirect3DTexture9_Release(t);") < body.rindex("return t;")
+    pick = RENDER[RENDER.index("static IDirect3DTexture9 *hd_upload_picture("):]
+    pick = pick[:pick.index("\n}\n")]
+    assert "big ? hd_upload_bands(s->surface) : hd_upload_pixels(s->surface)" in pick
+    assert "if (t == NULL) t = big ?" in pick and "hd_log(" in pick, "the other way next, and never silent"
+    ready = RENDER[RENDER.index("static int hd_source_ready(hd_surf *s) {"):]
+    ready = ready[:ready.index("\n}\n")]
+    assert "hd_upload_picture(s)" in ready and "hd_upload_pixels(" not in ready
