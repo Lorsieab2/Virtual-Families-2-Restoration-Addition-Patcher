@@ -9076,6 +9076,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.32_bought_e_mails_are_already_waiting_on",
+   "english": "32 bought e-mails are already waiting on the computer, so no more can be queued now. Read one first, or choose Popup.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 351 letters",
+   "max_length": 351,
+   "is_format": null
+  },
+  {
    "name": "customevents.32_bought_events_are_already_waiting_to",
    "english": "32 bought events are already waiting to happen, so no more can be queued now. Your %s was given back.",
    "wide": true,
@@ -9123,6 +9132,15 @@
   {
    "name": "customevents.a_close_friend",
    "english": "A Close Friend",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_collectible",
+   "english": "A collectible",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -9319,6 +9337,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_new_name_an_adoption_or_a_child_of_the",
+   "english": "- A new name, an adoption or a child of the couple: only the Virtual Families 1 patcher's events have them.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 321 letters",
+   "max_length": 321,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_new_name_at_last",
    "english": "A New Name at Last",
    "wide": true,
@@ -9418,6 +9445,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_tray_item",
+   "english": "A tray item",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_tropical_island",
    "english": "a tropical island",
    "wide": true,
@@ -9456,6 +9492,15 @@
   {
    "name": "customevents.add_family_photos",
    "english": "Add Family Photos",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.add_or_take_years",
+   "english": "Add or take years",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -9508,12 +9553,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.an_event_can_have_at_most_4_answers",
-   "english": "An event can have at most 4 answers.",
+   "name": "customevents.an_event_has_at_most_7_answers",
+   "english": "An event has at most 7 answers.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 108 letters",
-   "max_length": 108,
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
    "is_format": null
   },
   {
@@ -9532,6 +9577,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 81 letters",
    "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "customevents.an_item_is_put_in_the_tray_with_no_free",
+   "english": "An item is put in the tray. With no free place there, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
    "is_format": null
   },
   {
@@ -9562,6 +9616,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.another_hairstyle_of_their_own_sex_at_ra",
+   "english": "Another hairstyle of their own sex, at random. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 333 letters",
+   "max_length": 333,
+   "is_format": null
+  },
+  {
    "name": "customevents.answer",
    "english": "Answer",
    "wide": true,
@@ -9580,8 +9643,8 @@
    "is_format": true
   },
   {
-   "name": "customevents.answers_up_to_4_buttons_none_one_ok_butt",
-   "english": "Answers (up to 4 buttons; none: one OK button; double-click to edit):",
+   "name": "customevents.answers_up_to_7_buttons_none_one_ok_butt",
+   "english": "Answers (up to 7 buttons; none: one OK button; double-click to edit):",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 207 letters",
@@ -9839,6 +9902,42 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "customevents.change_age_is_a_whole_number_of_years_fr",
+   "english": "Change age is a whole number of years from -35 to 35, not 0, or an age from 5 to 75.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 252 letters",
+   "max_length": 252,
+   "is_format": null
+  },
+  {
+   "name": "customevents.change_age_years",
+   "english": "Change age (years)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.change_age_years_s_the_person",
+   "english": "Change age (years): %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters; the %s places are filled with the words shown",
+   "max_length": 102,
+   "is_format": true
+  },
+  {
+   "name": "customevents.change_age_years_set_to_d_the_person",
+   "english": "Change age (years): set to %d, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 123 letters; the %s places are filled with the words shown",
+   "max_length": 123,
+   "is_format": true
   },
   {
    "name": "customevents.change_only_the_clothing_color",
@@ -10210,6 +10309,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.dislike",
+   "english": "Dislike:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.do_you_want_to_buy_custom_event_for_s_pr",
    "english": "Do you want to buy Custom Event for %s?\n\nPress OK to confirm, or Cancel.",
    "wide": true,
@@ -10246,6 +10354,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.e_mail_events_are_not_available_with_thi",
+   "english": "E-mail events are not available with this game file, so no event was queued. Choose Popup instead.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 294 letters",
+   "max_length": 294,
+   "is_format": null
+  },
+  {
    "name": "customevents.edit",
    "english": "Edit...",
    "wide": true,
@@ -10279,6 +10396,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 123 letters",
    "max_length": 123,
+   "is_format": null
+  },
+  {
+   "name": "customevents.email",
+   "english": "Email",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -10337,7 +10463,7 @@
   },
   {
    "name": "customevents.events_from_the_patcher_s_custom_events",
-   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). The picked one pops up in the game once the store is closed. Cancel plays none.",
+   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). A picked Popup Event comes once the store is closed; an Email Event waits on the computer. Cancel plays none.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -10849,6 +10975,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.from",
+   "english": "From:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.from_100_000_to_100_000_not_0_fill_in_to",
    "english": "From -100,000 to 100,000 (not 0). Fill in To for a random amount from Amount to To; leave To empty for that exact amount. The food never goes below 0.",
    "wide": true,
@@ -10882,6 +11017,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 375 letters",
    "max_length": 375,
+   "is_format": null
+  },
+  {
+   "name": "customevents.from_35_to_35_years_not_0_or_an_age_from",
+   "english": "From -35 to 35 years, not 0, or an age from 5 to 75. A grown-up stays 18 or older and a child 5 or older. The event asks \"at your own risk\" first.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 438 letters",
+   "max_length": 438,
    "is_format": null
   },
   {
@@ -10948,6 +11092,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.give_a_dislike",
+   "english": "Give a dislike",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_a_dislike_s_the_person",
+   "english": "Give a dislike: %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
    "name": "customevents.give_a_fair_answer",
    "english": "Give a Fair Answer",
    "wide": true,
@@ -10955,6 +11117,24 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "customevents.give_a_like",
+   "english": "Give a like",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_a_like_s_the_person",
+   "english": "Give a like: %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
   },
   {
    "name": "customevents.give_it_time",
@@ -11389,6 +11569,24 @@
    "is_format": true
   },
   {
+   "name": "customevents.how",
+   "english": "How:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.how_it_comes",
+   "english": "How it comes:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.hug_your_child_first",
    "english": "Hug Your Child First",
    "wide": true,
@@ -11431,6 +11629,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_can_change_a_family_member_or_the_fam",
+   "english": "It can change a family member or the family for good, so it asks \"at your own risk\" before it plays.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 300 letters",
+   "max_length": 300,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_comes_as_an_e_mail_drop_a_family_memb",
+   "english": "It comes as an e-mail: drop a family member on the computer to read it. Queue event also keeps it on this computer (From the library... lists it); Cancel keeps what you typed for the next time.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 579 letters",
+   "max_length": 579,
    "is_format": null
   },
   {
@@ -11749,6 +11965,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.like",
+   "english": "Like:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.listen_and_learn",
    "english": "Listen and Learn",
    "wide": true,
@@ -11857,15 +12082,6 @@
    "is_format": null
   },
   {
-   "name": "customevents.making_someone_older_an_event_cannot_add",
-   "english": "- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's Upgrade Me!, with Time Controls) moves the whole family forward.",
-   "wide": true,
-   "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 483 letters",
-   "max_length": 483,
-   "is_format": null
-  },
-  {
    "name": "customevents.maybe_another_day",
    "english": "Maybe Another Day",
    "wide": true,
@@ -11920,12 +12136,12 @@
    "is_format": true
   },
   {
-   "name": "customevents.more_than_4_buttons_the_game_s_popup_hol",
-   "english": "- More than 4 buttons: the game's popup holds at most 4.",
+   "name": "customevents.more_answers",
+   "english": "More answers...",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 168 letters",
-   "max_length": 168,
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -12577,6 +12793,33 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_now_d_years_old",
+   "english": "{name} is now %d years old.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_is_now_female",
+   "english": "{name} is now female.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_is_now_male",
+   "english": "{name} is now male.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_promoted",
    "english": "{name} is promoted.",
    "wide": true,
@@ -12721,6 +12964,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_now_dislikes_s",
+   "english": "{name} now dislikes %s.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.name_now_dresses_in_the_other_style",
    "english": "{name} now dresses in the other style.",
    "wide": true,
@@ -12728,6 +12980,15 @@
    "note": "a dialog's text, at most 114 letters",
    "max_length": 114,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_now_likes_s",
+   "english": "{name} now likes %s.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_packed_up_his_old_stuffed_animals_f",
@@ -12808,6 +13069,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 591 letters",
    "max_length": 591,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_s_age_could_not_be_changed",
+   "english": "{name}'s age could not be changed.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters",
+   "max_length": 102,
    "is_format": null
   },
   {
@@ -13182,6 +13452,24 @@
   {
    "name": "customevents.neighborhood_yard_sale",
    "english": "Neighborhood Yard Sale",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.new_hairstyle",
+   "english": "New hairstyle",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.new_hairstyle_the_person",
+   "english": "New hairstyle: the person",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -13666,6 +13954,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.popup",
+   "english": "Popup",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.popup_event",
    "english": "Popup Event",
    "wide": true,
@@ -13784,7 +14081,7 @@
   },
   {
    "name": "customevents.queue_event_risky_events_lowering_health",
-   "english": "Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
+   "english": "Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -14037,6 +14334,33 @@
   {
    "name": "customevents.send_a_thank_you_note",
    "english": "Send a Thank-You Note",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.set_the_age",
+   "english": "Set the age",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sex_change",
+   "english": "Sex change",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sex_change_the_person",
+   "english": "Sex change: the person",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14379,6 +14703,15 @@
   {
    "name": "customevents.style",
    "english": "Style:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject",
+   "english": "Subject:",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14899,6 +15232,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_change_to_name_s_sex_could_not_be_ma",
+   "english": "The change to {name}'s sex could not be made.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 135 letters",
+   "max_length": 135,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_change_to_name_s_style_could_not_be",
    "english": "The change to {name}'s style could not be made.",
    "wide": true,
@@ -15088,8 +15430,35 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_event_s_person_dislikes_it_from_now",
+   "english": "The event's person dislikes it from now on, and no longer likes it. With no free place among their dislikes, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 375 letters",
+   "max_length": 375,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_event_s_person_dresses_in_the_other",
    "english": "The event's person dresses in the other sex's style, or in their own again; the recorded sex stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_likes_it_from_now_on",
+   "english": "The event's person likes it from now on, and no longer dislikes it. With no free place among their likes, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 366 letters",
+   "max_length": 366,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_s_sex_changes_as_chan",
+   "english": "The event's person's sex changes, as Change sex does: the same head and body numbers, and a pregnancy goes on. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out. The event asks \"at your own risk\" first.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -15283,6 +15652,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_file_of_waiting_e_mail_events_mail_d",
+   "english": "The file of waiting e-mail events (mail.dat) could not be read, so no event was queued. Choose Popup instead.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 327 letters",
+   "max_length": 327,
    "is_format": null
   },
   {
@@ -15628,6 +16006,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_other_answers_come_next",
+   "english": "(The other answers come next.)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_other_style",
    "english": "The other style",
    "wide": true,
@@ -15772,6 +16159,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_sender_is_longer_than_60_characters",
+   "english": "The sender is longer than 60 characters.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 120 letters",
+   "max_length": 120,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_shade_comes_out_differently_than_exp",
    "english": "The shade comes out differently than expected, and {name} plans to try again later.\n\n(no effect)",
    "wide": true,
@@ -15814,6 +16210,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 267 letters",
    "max_length": 267,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_subject_is_longer_than_60_characters",
+   "english": "The subject is longer than 60 characters.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 123 letters",
+   "max_length": 123,
    "is_format": null
   },
   {
@@ -16609,6 +17014,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.this_event_can_change_a_family_member_or",
+   "english": "This event can change a family member or the family for good.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 183 letters",
+   "max_length": 183,
+   "is_format": null
+  },
+  {
    "name": "customevents.this_event_can_lower_health_or_set_the_f",
    "english": "This event can lower health or set the food to 0.",
    "wide": true,
@@ -16627,8 +17041,8 @@
    "is_format": null
   },
   {
-   "name": "customevents.this_event_has_a_presentation_effect_and",
-   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money is given back.",
+   "name": "customevents.this_event_has_a_presentation_sex_change",
+   "english": "This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16636,17 +17050,17 @@
    "is_format": null
   },
   {
-   "name": "customevents.this_event_has_a_presentation_effect_and_2",
-   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher.",
+   "name": "customevents.this_event_has_a_presentation_sex_change_2",
+   "english": "This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 555 letters",
-   "max_length": 555,
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {
    "name": "customevents.this_event_has_a_sick_effect_and_a_prese",
-   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher. Your money is given back.",
+   "english": "This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher. Your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16655,7 +17069,7 @@
   },
   {
    "name": "customevents.this_event_has_a_sick_effect_and_a_prese_2",
-   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher.",
+   "english": "This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16737,6 +17151,24 @@
   {
    "name": "customevents.to",
    "english": "To:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.to_the_s_family",
+   "english": "To: The %s Family",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.to_your_family",
+   "english": "To: Your Family",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -17069,7 +17501,7 @@
   },
   {
    "name": "customevents.write_your_own_event_here_its_title_what",
-   "english": "Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
+   "english": "Write your own event here: its title, what the popup says, and up to 7 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 486 letters",
@@ -17141,16 +17573,16 @@
   },
   {
    "name": "customevents.your_content_filters_keep_out_lasting_ch_2",
-   "english": "Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager): remove the Presentation effect, or untick that filter in the patcher.",
+   "english": "Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager): remove the Presentation, Sex change or New hairstyle effect, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 498 letters",
-   "max_length": 498,
+   "note": "a dialog's text, at most 585 letters",
+   "max_length": 585,
    "is_format": null
   },
   {
    "name": "customevents.your_content_filters_keep_sickness_and_l",
-   "english": "Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and Presentation effects, or untick those filters in the patcher.",
+   "english": "Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick, Presentation, Sex change and New hairstyle effects, or untick those filters in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -17212,8 +17644,44 @@
    "is_format": null
   },
   {
+   "name": "customevents.your_custom_event_is_on_its_way_it_comes",
+   "english": "Your custom event is on its way. It comes as an e-mail: drop a family member on the computer to read it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 312 letters",
+   "max_length": 312,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_e_mail_event_could_not_happen_so_it",
+   "english": "Your e-mail event could not happen, so it was not played. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 243 letters; the %s places are filled with the words shown",
+   "max_length": 243,
+   "is_format": true
+  },
+  {
+   "name": "customevents.your_e_mail_event_could_not_happen_so_it_2",
+   "english": "Your e-mail event could not happen, so it was not played. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 234 letters",
+   "max_length": 234,
+   "is_format": null
+  },
+  {
    "name": "customevents.your_manager",
    "english": "- your manager",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_neighbors",
+   "english": "Your Neighbors",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",

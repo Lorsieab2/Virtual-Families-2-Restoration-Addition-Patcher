@@ -274,8 +274,32 @@
    ]
   },
   {
+   "name": "gui.custom_events.natural",
+   "english": "My custom events also come by themselves",
+   "room": 120,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_events.natural_note",
+   "english": "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. Patch again after a change.",
+   "room": 723,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.custom_events.needs_more_events",
+   "english": "Needs More Events.",
+   "room": 80,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
    "name": "gui.custom_events_intro",
-   "english": "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\nYou can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this folder, and are not listed below.",
+   "english": "Write your own events in plain text files (.txt) in this folder: {folder}\n\nThe example file there (off) shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\nYou can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are kept with your saves (Documents\\LDW\\<the game>\\Patcher\\Events), not in this folder, and are not listed below.",
    "room": 1000,
    "where": [
     "src/offline_vf2_patcher_gui.py"
@@ -1005,6 +1029,14 @@
    "name": "gui.save_compatibility_note",
    "english": "Vanilla Virtual Families 2 saves are compatible with the modded version!",
    "room": 216,
+   "where": [
+    "src/offline_vf2_patcher_gui.py"
+   ]
+  },
+  {
+   "name": "gui.save_files_there",
+   "english": "The patcher's files there: {note}",
+   "room": 99,
    "where": [
     "src/offline_vf2_patcher_gui.py"
    ]
@@ -2019,7 +2051,7 @@
   },
   {
    "name": "setting.custom_events.description.2",
-   "english": "An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. An event can also change a family member's gender presentation (Presentation: other or own; the recorded sex stays) while Change Sex and Gender Presentation is on: without it the change is not made and the outcome says so, and Content Filter F27 drops such an outcome.",
+   "english": "An event has a title, its text, up to 7 answers, random outcomes, and pages that branch, and comes as a popup or as an e-mail read on the computer. It can change money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning, and a like, a dislike, the age or the hairstyle of the event's person, and bring a collectible or a tray item.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"
@@ -2027,7 +2059,7 @@
   },
   {
    "name": "setting.custom_events.description.3",
-   "english": "The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut.",
+   "english": "An event can also change a family member's gender presentation (Presentation: other or own; the recorded sex stays) or their sex (Sex change: yes) while Change Sex and Gender Presentation is on: without it the change is not made and the outcome says so, and Content Filter F27 drops such an outcome. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"
@@ -2035,7 +2067,7 @@
   },
   {
    "name": "setting.custom_events.description.4",
-   "english": "Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds.",
+   "english": "You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. A popup shows in the game's own event popup once you close the store, and an e-mail waits on the computer with its answers; the text scrolls, so long text is never cut. The keys 1 to 7 pick an answer, and Enter or Esc is OK.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"
@@ -2043,7 +2075,23 @@
   },
   {
    "name": "setting.custom_events.description.5",
-   "english": "An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+   "english": "Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires:",
+   "room": 546,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.6",
+   "english": "Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** With More Events on, the events of the folder also come by themselves while \"My custom events also come by themselves\" is ticked in this row's Settings... window; the game's own Random Events keep their odds among themselves, and events written in the game come only when you pick them.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.custom_events.description.7",
+   "english": "An event that lowers health, sets the food to 0, or changes a family member's age or sex asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"

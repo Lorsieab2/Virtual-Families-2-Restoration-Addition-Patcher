@@ -687,12 +687,12 @@ CUSTOM_EVENTS_INTRO = W(
 # Custom Events' own switch, in its Settings... window: on by default, as the Virtual Villagers patcher's "Install my
 # player events when patching"; kept in the settings file. Works while More Events is on.
 CUSTOM_EVENTS_NATURAL_KEY = "custom_events_natural"
-CUSTOM_EVENTS_NATURAL = "My custom events also come by themselves"
-CUSTOM_EVENTS_NATURAL_NOTE = (
+CUSTOM_EVENTS_NATURAL = W("gui.custom_events.natural", "My custom events also come by themselves")
+CUSTOM_EVENTS_NATURAL_NOTE = W("gui.custom_events.natural_note",
     "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes "
     "more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. Patch "
     "again after a change.")
-NEEDS_MORE_EVENTS = "Needs More Events."
+NEEDS_MORE_EVENTS = W("gui.custom_events.needs_more_events", "Needs More Events.")
 
 
 def load_saved_custom_events_natural(settings_path: Path | None = None) -> bool:
@@ -3740,10 +3740,10 @@ class VF2PatcherGUI(ToolsTabMixin):
 
         check()
         more_on = MORE_EVENTS_SETTING_ID in self.setting_vars and bool(self.setting_vars[MORE_EVENTS_SETTING_ID].get())
-        natural = ttk.Checkbutton(frame, text=CUSTOM_EVENTS_NATURAL, variable=self.custom_natural_var,
+        natural = ttk.Checkbutton(frame, text=T(CUSTOM_EVENTS_NATURAL), variable=self.custom_natural_var,
                                   state="normal" if more_on else "disabled")
         natural.pack(anchor="w", pady=(10, 0))
-        ttk.Label(frame, text=CUSTOM_EVENTS_NATURAL_NOTE if more_on else NEEDS_MORE_EVENTS, wraplength=520,
+        ttk.Label(frame, text=T(CUSTOM_EVENTS_NATURAL_NOTE if more_on else NEEDS_MORE_EVENTS), wraplength=520,
                   justify="left", foreground="#555555").pack(anchor="w", padx=(20, 0))
         dialog._vf2_natural = natural
         # The Virtual Villagers patcher's Custom Island Event Library button, with its "?", in the patch's Settings

@@ -793,7 +793,7 @@ def test_a_button_in_custom_events_settings_and_a_tools_link_each_with_its_guide
 # When VF1's patcher windows go through its window-text lookup (its translatable windows), VF1's copy pins its own hash
 # and records this one as VF2_LAST_SYNCED_SHA256. After changing this pin, port the change to VF1 and update
 # VF2_LAST_SYNCED_SHA256 there, until VF2 gets the same lookup and the two are twins again.
-TWIN_SHA256 = "8b3fad8ff7bb51652bcff28eb9824598040f85f3208209af7f2f2a6709d90c36"
+TWIN_SHA256 = "a03dd6a5e6dff4f70268e4ed54521ea80a333114dc75f78db7b894b0cdf11beb"
 
 
 def twin_text(text: str) -> str:

@@ -288,7 +288,7 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     # file and folder names, a backup's reasons (part of its folder name) and the Family History record word
     "vf2_save_backup.py": ("GAME_TITLE", "BACKUPS_FOLDER", "BACKUP_PREFIX", "BEFORE_RESTORE",
                            "BEFORE_RENAME", "BEFORE_SPEED_CHANGE", "BEFORE_COPY", "BEFORE_MOVE", "BEFORE_SKIN_TONES",
-                           "BEFORE_LAST_NAMES", "BEFORE_REPAIR", "IN_PROGRESS", "SIDECAR_FOLDERS", "PATCHER_FOLDER",
+                           "BEFORE_LAST_NAMES", "BEFORE_REPAIR", "BEFORE_SHORT_NAMES", "IN_PROGRESS", "SIDECAR_FOLDERS", "PATCHER_FOLDER",
                            "LONG_PATHS", "LONG_PATHS_INDEX", "RESTORED"),
     # the game's own text for an empty slot (string 0xA34), matched in a save
     "vf2_rename_family.py": ("EMPTY_SLOT_TEXT",),
@@ -321,7 +321,8 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
                                   "PRESETS_INTRO"),
     # the folder and file names, the ini section, the compiled file's first line, the note written into the game's
     # own event text, and the events' own keywords
-    "vf2_custom_events.py": ("FORMAT_LINE_2", "FOLDER_NAME", "COMPILED_NAME", "FILTERS_SECTION", "FORMAT_LINE",
+    "vf2_custom_events.py": ("FORMAT_LINE_2", "FORMAT_LINE_3", "HEADER_KEYWORDS_3", "EFFECT_KEYWORDS_3",
+                             "FOLDER_NAME", "COMPILED_NAME", "FILTERS_SECTION", "FORMAT_LINE",
                              "NOTE_PREFIX",
                              "KEYWORDS"),
     # the Save Folder companion's own notice (its patch/save_folder lines) and file and folder names
@@ -339,6 +340,7 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
 # tests/test_window_text.py fails on a name with no words left behind it; the last pull request leaves it empty.
 LATER: dict[str, tuple[str, ...]] = {
     "vf2_tools_gui.py": ("write_family_roster", "_show_roster_dialog", "_repair_questions",
+                         "MOVE_FILES_TITLE", "move_files", "_move_files_in", "_run_move_files",
                          "_answered_questions_dialog", "ALL_GENERATIONS", "BACKUP_SPEED_INTRO", "CHECK_LOGS_LABEL",
                          "CHECK_LOGS_OFF_STATUS",
                          "CHECK_LOGS_ON_STATUS", "REVIVE_EARLIER_TITLE", "TOOLS_TITLE", "UNPAUSE_WARNING",
@@ -352,7 +354,7 @@ LATER: dict[str, tuple[str, ...]] = {
                          "rename_family", "restore_saves", "revive_records", "show_how_to_use_guide", "skin_tones"),
     "vf2_backup_details_window.py": ("INTRO", "TITLE", "show_backup_details"),
     "vf2_close_check.py": ("HOW_TO_STOP", "SETTING", "TITLE", "build_prompt"),
-    "vf2_custom_event_library.py": ("ENDS", "EVERYONE", "HELP_TEXT", "INTRO", "NOT_SAVED", "NO_EVENTS", "OK_WORDS",
+    "vf2_custom_event_library.py": ("CHANGES_FAMILY", "ENDS", "EVERYONE", "HELP_TEXT", "INTRO", "NOT_SAVED", "NO_EVENTS", "OK_WORDS",
                                     "PERSON", "SCROLLING", "TITLE", "_build_bottom", "_build_top", "_build_tree",
                                     "_count_chars", "_effect_form", "_label_count", "_saved", "_show_text",
                                     "_tab_check", "_tab_effects", "_tab_event", "_tab_next", "_tab_text",
