@@ -80,7 +80,7 @@ Running gives the like, exactly as the Virtual Villagers patcher's Grant Running
 
 ## Change Appearance
 
-VV's dialog 218, without what Virtual Families 2 does not have (masks, hair-color heads):
+VV's dialog 218, without what Virtual Families 2 does not have (masks):
 
 - **Body** and **Head** pictures with < and >, drawn live from the game's own pictures in the game folder
   (`Images\highrez_bodies_final2.png`: one column per sex; `Images\bigheads00.png` / `bigheads10.png`: the

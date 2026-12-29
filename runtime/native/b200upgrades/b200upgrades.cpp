@@ -2326,34 +2326,13 @@ static void ShowChooser(HWND owner, int slot) {
 // Family Tree, Revive's heir and Last Names; Head Look's file; Skin Tones' file) and no file of its own. VV2's window
 // (vv2_origins_icons.rc:280-373, vv2_origins_icons.c:3204-3760) without its masks (Virtual Families 2 has none): for
 // men and for women a Body and a Head cycler, each with VV2's "No change" before the first; the family-wide Heads (Off,
-// Random, All Black / Brown / Red / Ginger / Blonde / Other hair) and Bodies (Off, Random) that gray the cyclers they
+// Random, All Black / Brown / Red / Ginger / Blonde / Other hair: kHair) and Bodies (Off, Random) that gray the cyclers they
 // replace; the Head look rows (Leave as is, Auto, Young, Old, Random); the Skin tone list (a skin tone alone is free,
 // VV's SKIN_TONE_FOR_ALL_FREE); Undo changes and Reset to original. VV's price question first, as every row here; OK
 // pays once and only when someone's head, body or head look changed. Each family member changed has one record of
 // their own ("Appearance changed", or a "Cheat" record for a head look alone; a skin tone is Skin Tones' own record),
 // and the purchase one more.
 enum { ALL_NONE = -1, ALL_HEADS_RANDOM = 1, ALL_HEADS_HAIR = 2, ALL_LOOK_RANDOM = 3 };
-// The hair groups: Change Appearance's Head by hair color groups (the game's 50 heads of each sex sorted by the hair in
-// bigheads00.png: men column 0, women column 3), Black, Brown, Red / Ginger, Blonde, Other.
-enum { ALL_HAIRS = 5, ALL_HAIR_MAX = 16 };
-static const unsigned char kAllHair[2][ALL_HAIRS][ALL_HAIR_MAX] = {
-    {   // men
-        { 0, 1, 2, 4, 5, 6, 7, 8, 9 },
-        { 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25 },
-        { 18, 31, 32, 33, 34, 35, 36, 37 },
-        { 26, 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45 },
-        { 3, 30, 46, 47, 48, 49 },
-    },
-    {   // women
-        { 0, 1, 2, 4, 5, 6, 7 },
-        { 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25, 26 },
-        { 17, 18, 22, 31, 32, 33, 34, 35, 36, 37 },
-        { 27, 28, 29, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47 },
-        { 3, 30, 48, 49 },
-    },
-};
-static const unsigned char kAllHairN[2][ALL_HAIRS] = { { 9, 15, 8, 12, 6 }, { 7, 16, 10, 13, 4 } };
-
 struct AllPick {
     int body[2], head[2];        // [0] men, [1] women (the sex drawn); ALL_NONE: No change
     int headMode, bodyMode;      // 0 Off; heads ALL_HEADS_RANDOM or ALL_HEADS_HAIR + the color; bodies 1 Random
@@ -2416,9 +2395,9 @@ static int AllPlanFamily(const AllPick &p, AllPlan *out, int cap) {
         if (p.body[s] >= 0) m.body = p.body[s];
         if (p.headMode == ALL_HEADS_RANDOM) {
             m.head = (int)AllRoll(UP_HEAD_COUNT);
-        } else if (p.headMode >= ALL_HEADS_HAIR && p.headMode < ALL_HEADS_HAIR + ALL_HAIRS) {
+        } else if (p.headMode >= ALL_HEADS_HAIR && p.headMode < ALL_HEADS_HAIR + HAIRS) {
             const int c = p.headMode - ALL_HEADS_HAIR;
-            m.head = kAllHair[s][c][AllRoll(kAllHairN[s][c])];
+            m.head = kHair[s][c][AllRoll(kHairN[s][c])];
         }
         if (p.bodyMode) m.body = (int)AllRoll(UP_BODY_COUNT);
         if (m.look >= 0 && p.look[s] == ALL_LOOK_RANDOM)
@@ -2588,7 +2567,7 @@ struct AllChooser {
 // A family-wide group (VV2's caf_set_group): its radio checked; any but Off grays the cyclers it replaces and clears
 // them.
 static void AllSetMode(HWND dlg, AllChooser &c, int part, int mode) {
-    const int first = part ? ID_ALL_HEADS : ID_ALL_BODIES, count = part ? ALL_HEADS_HAIR + ALL_HAIRS : 2;
+    const int first = part ? ID_ALL_HEADS : ID_ALL_BODIES, count = part ? ALL_HEADS_HAIR + HAIRS : 2;
     CheckRadioButton(dlg, first, first + count - 1, first + mode);
     (part ? c.pick.headMode : c.pick.bodyMode) = mode;
     for (int s = 0; s < 2; ++s) {
@@ -2704,7 +2683,7 @@ static INT_PTR CALLBACK AllChooserProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
             if (v < ALL_NONE) v = count - 1;
             if (v >= count) v = ALL_NONE;
             InvalidateRect(GetDlgItem(dlg, ID_ALL_PREVIEW + k), 0, FALSE);
-        } else if (id >= ID_ALL_HEADS && id < ID_ALL_HEADS + ALL_HEADS_HAIR + ALL_HAIRS) {
+        } else if (id >= ID_ALL_HEADS && id < ID_ALL_HEADS + ALL_HEADS_HAIR + HAIRS) {
             AllSetMode(dlg, *c, 1, id - ID_ALL_HEADS);
         } else if (id >= ID_ALL_BODIES && id < ID_ALL_BODIES + 2) {
             AllSetMode(dlg, *c, 0, id - ID_ALL_BODIES);
@@ -2776,7 +2755,7 @@ static void ShowAllChooser(HWND owner) {
                    : k == 3 ? TRW(L"Old") : TRW(L"Random"));
     }
     t.Item(BUTTON, BS_GROUPBOX, 310, 4, 170, 100, -1, TRW(L"Family-wide Heads"));
-    for (int k = 0; k < ALL_HEADS_HAIR + ALL_HAIRS; ++k)
+    for (int k = 0; k < ALL_HEADS_HAIR + HAIRS; ++k)
         t.Item(BUTTON, BS_AUTORADIOBUTTON | (k ? 0 : WS_GROUP | WS_TABSTOP), 318, 16 + k * 12, 156, 10,
                ID_ALL_HEADS + k,
                k == 0 ? TRW(L"Off (use Head selectors at left)") : k == 1 ? TRW(L"Random (by sex)")
