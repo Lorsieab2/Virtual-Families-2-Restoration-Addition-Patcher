@@ -1159,13 +1159,18 @@ static const wchar_t *FaceForRun(const unsigned *cps, unsigned n) {
 // The run's cell (alpha, width x lineHeight) into a new buffer; returns the width (its extent), or -1.
 static int RenderRun(const wchar_t *face, const FontRec &f, const wchar_t *text, int units, unsigned char **cell) {
     const UniFont &font = UNI_FONTS[f.index];
-    int h = f.lineHeight, pad = f.px > 1 ? f.px : 1;
+    // Unifont as RenderRuntime draws it: a fallback at the game's letter height, thickened for a bold game font
+    bool unifont = IsUnifont(face);
+    int px = unifont && face != OverrideFace ? UnifontPx(f.px) : f.px;
+    int bold = unifont && font.weight >= 600 ? (px + 7) / 14 : 0;
+    int h = f.lineHeight, pad = px > 1 ? px : 1;
     HDC dc = CreateCompatibleDC(0);
     if (!dc) return -1;
-    HFONT hf = MakeFont(face, f.px, WeightFor(face, font.weight));
+    HFONT hf = MakeFont(face, px, WeightFor(face, font.weight));
     HGDIOBJ oldFont = SelectObject(dc, hf);
     SIZE size = { 0, 0 };
     int adv = GetTextExtentPoint32W(dc, text, units, &size) ? size.cx : 0;
+    if (adv > 0) adv += bold;
     int out = -1;
     if (adv > 0 && adv <= f.sheetW) {
         int width = adv + 2 * pad;
@@ -1190,7 +1195,14 @@ static int RenderRun(const wchar_t *face, const FontRec &f, const wchar_t *text,
             ExtTextOutW(dc, pad, f.base, 0, 0, text, (UINT)units, 0);
             GdiFlush();
             for (int y = 0; y < h; ++y)
-                for (int x = 0; x < adv; ++x) (*cell)[y * adv + x] = font.alpha[b[(y * width + pad + x) * 4 + 1]];
+                for (int x = 0; x < adv; ++x) {
+                    unsigned char m = 0;
+                    for (int k = 0; k <= bold && k <= pad + x; ++k) {
+                        unsigned char v = b[(y * width + pad + x - k) * 4 + 1];
+                        if (v > m) m = v;
+                    }
+                    (*cell)[y * adv + x] = font.alpha[m];
+                }
             SelectObject(dc, oldBmp);
             out = adv;
         }

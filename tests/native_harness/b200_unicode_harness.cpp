@@ -134,6 +134,40 @@ int main(int argc, char **argv) {
         UniDrawJustified(TestSelf, 0, (const char *)text, 0, 0, 0, 0xFFFFFFFF, TestFont, 0, 0, 0);
         return 0;
     }
+    if (argc > 6 && !strcmp(argv[1], "shaped")) {                    // <font> <chosen face or -> <em> <fonts folder> <hex>
+        FontRec f;
+        memset(&f, 0, sizeof(f));
+        while (strcmp(UNI_FONTS[f.index].name, argv[2])) ++f.index;
+        const UniFont &font = UNI_FONTS[f.index];
+        for (const wchar_t *file : kBundledFonts) {
+            wchar_t path[MAX_PATH];
+            swprintf_s(path, L"%hs\\%ls", argv[5], file);
+            AddFontResourceExW(path, FR_PRIVATE, 0);
+        }
+        if (strcmp(argv[3], "-")) {
+            Mode = 2;
+            swprintf_s(OverrideFace, L"%hs", argv[3]);
+        }
+        f.px = atoi(argv[4]);
+        f.lineHeight = font.lineHeight;
+        f.sheetW = 512;
+        f.base = font.top + FaceMeasure(L"Segoe UI", font.px, font.weight, 0, true);
+        static unsigned cps[256];
+        static wchar_t wide[512];
+        unsigned count = ut::Decode(text, Bytes(argv[6], text, sizeof(text) - 1), cps, 256);
+        int units = 0;
+        for (unsigned i = 0; i < count; ++i) {
+            unsigned c = cps[i];
+            if (c >= 0x10000) { wide[units++] = (wchar_t)(0xD7C0 + (c >> 10)); c = 0xDC00 + (c & 0x3FF); }
+            wide[units++] = (wchar_t)c;
+        }
+        const wchar_t *face = FaceForRun(cps, count);
+        unsigned char *cell = 0;
+        int w = face ? RenderRun(face, f, wide, units, &cell) : -1;
+        printf("%ls|%d|", face ? face : L"", w);
+        if (w > 0) Print(cell, (unsigned)(w * f.lineHeight));
+        return 0;
+    }
     if (argc > 3 && !strcmp(argv[1], "store")) {                     // <names held already> <name's bytes as hex>
         static const char other[] = "Another Quite Long Family Name";
         for (int i = 0; i < atoi(argv[2]); ++i) {

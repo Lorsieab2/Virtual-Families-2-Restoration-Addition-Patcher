@@ -14,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import vf2_game_text as T  # noqa: E402
+import vf2_glyph_render as R  # noqa: E402
 
 VCVARS = os.environ.get("VF2_VCVARS32")
 HARNESS = ROOT / "tests" / "native_harness" / "b200_unicode_harness.cpp"
@@ -98,3 +99,44 @@ def test_past_128_runs_no_character_is_drawn_as_a_whole_run(built):
     got = [x for x in drawn(built, "\n".join(words)) if x[1] != "\n"]
     assert got[:128] == [("run", w) for w in words[:128]]
     assert got[128:] == [("char", "?")] * (12 * 3), "a character with no place left is a question mark"
+
+
+# ---------------------------------------------------------------- shaped runs drawn with Unifont (VF2-97)
+RUNS = {"Limbu": "\u1900\u1901\u1902", "Mende Kikakui": "\U0001e800\U0001e801\U0001e802",
+        "Hebrew": "\u05e9\u05dc\u05d5\u05dd"}
+
+
+@pytest.mark.parametrize("chosen", [None, "Segoe UI", "Unifont"])
+@pytest.mark.parametrize("name", ["Segoe24", "Segoe24Bold", "Segoe36Bold"])
+@pytest.mark.parametrize("script", RUNS)
+def test_the_dll_and_the_patcher_draw_a_run_alike(built, script, name, chosen):
+    if not R.available():
+        pytest.skip("needs Windows' GDI")
+    font = T.load_font(name)
+    if chosen:
+        font = T.with_unicode_font(font, chosen)
+    px = font.override[1] if chosen else font.gdi["px"]
+    text = RUNS[script]
+    face, width, cell = run(built / "text.exe", "shaped", name, chosen or "-", str(px), str(ROOT / "runtime" / "fonts"),
+                            text.encode("utf-8").hex())[0].split("|")
+    glyph = font.run_glyph(text)
+    assert glyph is not None and (face, int(width)) == (glyph.source, glyph.width)
+    assert bytes.fromhex(cell) == bytes(glyph.alpha) and any(glyph.alpha)
+    assert (face in R.UNIFONT_FACES) == (script != "Hebrew" or chosen == "Unifont")
+
+
+def test_a_run_drawn_with_unifont_has_the_size_and_strokes_of_its_single_characters():
+    """The game's letter height, and thicker strokes for a bold game font: a run's letters, which do not change shape
+    here, are the ones drawn one at a time (runtime_glyph)."""
+    if not R.available():
+        pytest.skip("needs Windows' GDI")
+
+    def rows(glyph, h):
+        return [y for y in range(h) if any(glyph.alpha[y * glyph.width:(y + 1) * glyph.width])]
+    text = RUNS["Mende Kikakui"]
+    for name in ("Segoe24", "Segoe36Bold"):
+        font = T.load_font(name)
+        run_, singles = font.run_glyph(text), [font.glyph(u) for u in T.units(T.encode(text))]
+        thick = (R.unifont_px(font.gdi["px"]) + 7) // 14 if font.gdi["weight"] >= 600 else 0
+        assert run_.width == sum(s.width - thick for s in singles) + thick
+        assert rows(run_, font.line_height) == sorted({y for s in singles for y in rows(s, font.line_height)})
