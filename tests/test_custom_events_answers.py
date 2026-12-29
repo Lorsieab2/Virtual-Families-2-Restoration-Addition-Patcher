@@ -170,6 +170,7 @@ int wmain(int argc, wchar_t **argv) {
         else if (!wcsncmp(a, L"window=", 7)) gWindow = _wtoi(v + 1);
         else if (!wcscmp(a, L"lines")) text = L"1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30";
         else if (!wcscmp(a, L"other")) found = false;
+        else if (!wcscmp(a, L"locked")) gTestModalLocked = true;
         else if (!wcscmp(a, L"email")) email = true;
         else if (!wcscmp(a, L"long")) longOne = true;
         else return 9;
@@ -256,7 +257,7 @@ def test_on_a_low_screen_the_buttons_come_closer(built):
     assert (gap(wide), gap(close)) == (60, 44) and wide["pick"] == close["pick"] == 6
 
 
-@pytest.mark.parametrize("why", [["other"], ["lines"], ["long"], ["window=400"]])
+@pytest.mark.parametrize("why", [["other"], ["locked"], ["lines"], ["long"], ["window=400"]])
 def test_what_does_not_fit_goes_on_two_popups(built, why):
     out = ask(built, 7, *why, "click=5")
     first, second = out["shown"][:2]
@@ -284,7 +285,7 @@ def test_the_number_keys_pick_an_answer(built):
 
 
 def test_up_to_four_answers_are_the_games_own_popup(built):
-    for more in ([], ["other"]):
+    for more in ([], ["other"], ["locked"]):
         out = ask(built, 4, "click=4", *more)
         assert out["pick"] == 2 and out["results"] == ["r3"] and len(out["shown"]) == 1
         assert [b[1] for b in out["shown"][0][1]] == ["One", "Two", "Three", "Four"] and out["shown"][0][0] == 1
