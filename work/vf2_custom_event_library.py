@@ -1244,8 +1244,8 @@ class Library:
         ttk.Label(self.buttons_frame, justify="left", wraplength=500, text=(
             f"The buttons of this page, up to {ce.MAX_CHOICES}. With no button of your own, the popup has one OK "
             "button. Click a button in the tree to give it outcomes.")).pack(anchor="w")
-        self.button_rows = ttk.Frame(self.buttons_frame)
-        self.button_rows.pack(fill="x", pady=(6, 0))
+        self.next_button_rows = ttk.Frame(self.buttons_frame)
+        self.next_button_rows.pack(fill="x", pady=(6, 0))
         actions = ttk.Frame(self.buttons_frame)
         actions.pack(fill="x", pady=(6, 0))
         self.add_button_button = ttk.Button(actions, text="Add a button", command=self.add_button)
@@ -1662,17 +1662,17 @@ class Library:
             self.chance_label.configure(text=f"Chance: {percent(chance(c, self.part[2]))}")
 
     def show_button_rows(self) -> None:
-        for child in self.button_rows.winfo_children():
+        for child in self.next_button_rows.winfo_children():
             child.destroy()
         page = self.ev.pages[self.part[0]]
         labelled = [c for c in page.choices if c.label or len(page.choices) > 1]
         if not labelled:
-            ttk.Label(self.button_rows, text="No buttons of your own: the popup has one OK button.").grid(
+            ttk.Label(self.next_button_rows, text="No buttons of your own: the popup has one OK button.").grid(
                 row=0, column=0, sticky="w")
         for i, c in enumerate(labelled):
-            ttk.Label(self.button_rows, text=f"Button {i + 1}:").grid(row=i, column=0, sticky="w", pady=2)
+            ttk.Label(self.next_button_rows, text=f"Button {i + 1}:").grid(row=i, column=0, sticky="w", pady=2)
             var = tk.StringVar(master=self.window, value=c.label)
-            ttk.Entry(self.button_rows, textvariable=var, width=40).grid(row=i, column=1, sticky="w", padx=4)
+            ttk.Entry(self.next_button_rows, textvariable=var, width=40).grid(row=i, column=1, sticky="w", padx=4)
             var.trace_add("write", lambda *_a, c=c, var=var: self._button_label(c, var))
         self.add_button_button.configure(state="normal" if len(labelled) < ce.MAX_CHOICES else "disabled")
         self.remove_button_button.configure(state="normal" if labelled else "disabled")
@@ -2142,9 +2142,9 @@ class Library:
         if index < 0 or index >= len(self.library):
             SHOW_INFO(TITLE, "Choose an event in the library first.", parent=self.window)
             return
+        entry = self.library[index]             # before the question: a Save made there lists the library anew
         if not self._leave_changes():
             return
-        entry = self.library[index]
         try:
             ev, source = read_event(self.folder, entry.file, entry.index)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
