@@ -222,6 +222,8 @@ def test_line_breaking_matches_the_game(rig, fonts):
                         name, raw, max_chars, max_w, keep)
                 else:
                     assert mine == game, (name, raw, max_chars, max_w, keep)
+                assert T.next_justified_line(T.stock_font(f), raw, max_chars, max_w, keep) == game, (
+                    name, raw, max_chars, max_w, keep)
 
 
 def test_a_word_wider_than_the_line_is_cut_between_characters_not_lost(fonts):
@@ -238,6 +240,16 @@ def test_a_word_wider_than_the_line_is_cut_between_characters_not_lost(fonts):
     # one character is the least: a line narrower than any letter still moves on
     line, used, _ = T.next_justified_line(f, b"WW", 200, 1, False)
     assert (line, used) == (b"W", 1)
+
+
+def test_the_stock_preview_loses_a_word_wider_than_the_line_as_the_stock_game_does(fonts):
+    stock = T.stock_font(fonts["Segoe24"])
+    assert T.next_justified_line(stock, b"WW", 200, 1, False) == (b"", 1, False)
+    assert T.next_justified_line(stock, b"  WW", 200, 1, False) == (b"", 3, False)      # spaces are skipped first
+    assert T.wrap(stock, b"WW", 1) == [b"", b""]
+    # a word that fits is laid out as in the patched game
+    text = b"the Smith family is happy"
+    assert T.wrap(stock, text, 120) == T.wrap(fonts["Segoe24"], text, 120)
 
 
 def _lines(f, text: str, width: int, max_bytes: int = 0x3FF) -> list[str]:

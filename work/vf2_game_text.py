@@ -609,7 +609,7 @@ def next_justified_line(font: GameFont, raw: bytes, max_bytes: int, max_width: i
       (ideographs, kana, Hangul, Thai ...; vf2_line_break: no line starts with a closing mark or ends with an
       opening one); the nearest of that and a space wins;
     * a word wider than the whole line is cut after its longest start of whole characters (at least one), where the
-      stock function gave an empty line and lost the letters one by one.
+      stock function gave an empty line and lost the letters one by one (a stock_font still does).
     Text without such a letter whose every word fits is the stock function exactly (tests/test_vf2_game_text.py runs
     the game's own code to prove it)."""
     import struct as _s
@@ -648,6 +648,8 @@ def next_justified_line(font: GameFont, raw: bytes, max_bytes: int, max_width: i
                 return line(b), offs[src[b]], False             # UAX #14
             if buf[b - 1].text == " ":
                 return line(b - 1), offs[p - (esi - (b - 1))], False       # the stock walk back
+        if font.stock:
+            return b"", offs[p - esi], False                     # the stock walk back to nothing: one letter is lost
         # no place: one word wider than the line. Its longest start of whole characters that fits, at least one.
         n = esi + 1 if written else esi
         best, w, nbytes = 0, 0, 0

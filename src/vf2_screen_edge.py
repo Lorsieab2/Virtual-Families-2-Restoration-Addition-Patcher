@@ -182,13 +182,15 @@ def wrap_to_fit(fonts: dict, text: str, screen_w: int = SCREEN_W) -> str:
     breaks it (GetNextJustifiedLine at the screen's width: spaces, and the places UAX #14 allows), never inside a
     {placeholder} or a %-conversion."""
     import re
+    import vf2_translation_format as tfmt
+    kept = re.compile(r"\{[^{}]*\}|%%|" + tfmt.CONVERSION_RE.pattern)
     font = max((fonts[n] for n in DRAWN_FONTS if n in fonts), key=lambda f: f.line_height)
     out = []
     for line in text.split("\n"):
         if width(font, line) <= screen_w:
             out.append(line)
             continue
-        protected = [(m.start(), m.end()) for m in re.finditer(r"\{[^{}]*\}|%[-+ #0]*\d*(?:\.\d+)?[a-zA-Z%]", line)]
+        protected = [(m.start(), m.end()) for m in kept.finditer(line)]
         pieces = [T.decode(p) for p in T.wrap(font, T.encode(line), screen_w)]
         # join pieces back where a break would fall inside a protected span
         merged, at = [], 0
