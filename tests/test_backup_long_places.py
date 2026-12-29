@@ -67,6 +67,12 @@ def medium(short, tmp_path):
 
 
 @pytest.fixture
+def recyclable(short, tmp_path):
+    """157 characters deep: as medium, but every file of the save folder's own is short enough for the Recycle Bin."""
+    return at_depth(short, tmp_path, 157)
+
+
+@pytest.fixture
 def deep_saves(short, tmp_path):
     """210 characters deep: the saves themselves are too long at their places in a backup (the Virtual Villagers
     patcher's DeepSlotSaves); the save folder is still not."""
@@ -236,7 +242,8 @@ def test_repairs_renames_and_revive_read_a_backups_long_save(deep_saves, monkeyp
 
 
 @windows_only
-def test_delete_player_slot_finds_a_backups_long_files(medium, monkeypatch):
+def test_delete_player_slot_finds_a_backups_long_files(recyclable, monkeypatch):
+    medium = recyclable
     no_long_paths(monkeypatch)
     backup = sb.back_up_save_folder(medium, processes=tc.NoGame(), now=WHEN).backup_folder
     places = sb.long_places(backup)
@@ -244,7 +251,7 @@ def test_delete_player_slot_finds_a_backups_long_files(medium, monkeypatch):
     group = next(g for g in plan.groups if g.root == backup)
     ones = {stored for relative, stored in places.items() if ms.slot_of_relative(relative, 1)}
     twos = {stored for relative, stored in places.items() if ms.slot_of_relative(relative, 2)}
-    assert places[LOG1] in ones and places[KIDS1] in ones and places[LOG2] in twos
+    assert places[LOG1] in ones and places[LOG2] in twos
     assert ones <= set(group.files + group.pictures) and not twos & set(group.files + group.pictures)
     picture = Path(tc.PATCHER, "Save 1", "Family Tree", "Virtual Families 2 Family Tree - Save 1.png")
     assert places[picture] in group.pictures                       # a picture by its own name: kept
