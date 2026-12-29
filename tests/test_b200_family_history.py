@@ -88,7 +88,7 @@ def test_appearance_changed_waits_for_the_next_save():
     assert write.index("HoldUntilSave") < write.index("WriteNow(")
     save = _function(text, "static bool __fastcall SaveHook")
     assert save.index("ReleaseHeld(slot, true);") < save.index("DailySaved(slot);")
-    assert "ReleaseHeld(slot, false);" in _function(text, "static void WipeSlot(int slot)")
+    assert "ReleaseHeld(slot, false);" in _function(text, "static void WipeSlot(int slot, bool readable = true)")
     release = _function(text, "static void ReleaseHeld(int slot, bool write)")
     assert "WriteNow(slot, kLooksKind, lines, false);" in release, "written at the save, never held again"
     scen = (Path(__file__).resolve().parent / "b200_history_scenarios.py").read_text(encoding="utf-8")
