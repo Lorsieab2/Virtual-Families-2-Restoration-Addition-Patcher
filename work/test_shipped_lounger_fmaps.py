@@ -263,6 +263,15 @@ class TestShippedLoungerMapsAreDesktopSafe(unittest.TestCase):
         if not self.builds:
             _refuse_or_skip(self)
 
+    def test_every_build_ships_every_lounger_map(self):
+        """The checks below skip a map that is not there; this one does not."""
+        for build in self.builds:
+            if not _release_has_widening(build.name):
+                continue                        # B179 and earlier had no Spa Loungers
+            with self.subTest(build=build.name):
+                self.assertEqual(
+                    [n for n in LOUNGERS if not (build / "Assets" / n).is_file()], [])
+
     def test_no_lounger_carries_the_untranslated_mobile_anchor(self):
         for build in self.builds:
             for name in LOUNGERS:
@@ -581,6 +590,17 @@ class TestStockDonorBorrowersMatchTheirDonors(unittest.TestCase):
         self.builds = list(_finished_builds())
         if not self.builds:
             _refuse_or_skip(self)
+
+    def test_every_build_ships_every_borrower_and_donor(self):
+        """The comparisons below skip a pair that is not there; this one does not."""
+        names = set(self.BORROWERS) | set(self.BORROWERS.values()) | set(self.RETARGETED_BORROWERS)
+        names |= {donor for donor, _old, _own in self.RETARGETED_BORROWERS.values()}
+        for build in self.builds:
+            if not _release_has_widening(build.name):
+                continue
+            with self.subTest(build=build.name):
+                self.assertEqual(
+                    sorted(n for n in names if not (build / "Assets" / n).is_file()), [])
 
     def test_each_borrower_is_byte_identical_to_its_donor(self):
         checked = 0
