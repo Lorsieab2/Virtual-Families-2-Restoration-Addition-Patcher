@@ -25,9 +25,11 @@ What belongs to save slot N (1-5)
       same purchase, lived again and never paid for. Each one left out is listed (CopyResult.skipped, with why), so
       the copy's message and the Run Log say so; a damaged one, which b200time never reads, is listed the same way.
     * Each "Virtual Families 2 Patcher Data\\<kind>" file above may instead be in the save's own folder, "Virtual
-      Families 2 Patcher\\Save <N>\\Data\\<kind>" (src/vf2_save_layout.py, docs/per-save-folders.md): each is read
+      Families 2 Patcher\\Save <N>\\Data\\<kind>", or have its short name, "Patcher\\Save <N>\\<kind>.dat"
+      (src/vf2_save_layout.py, docs/per-save-folders.md): each is read
       where the router reads it, its copy written in the same place for the target (Save <target>\\Data\\<kind>
-      for one in Save <N>\\Data), and a stale copy in the other place is listed and left out.
+      for one in Save <N>\\Data), and a stale copy in another place is listed and left out. So are the files of the
+      next folder, whose short names are in "Patcher\\Save <N>".
     * "Virtual Families 2 Patcher\\Save <N>\\": the Family History log (Logs\\Family History\\Family History
       <k>.txt, runtime/native/b200history/b200history.cpp HistoryFile) and the Family Tree Maker's tree file and
       edits (Data\\Family Tree, vf2_tree_memory.tree_file and vf2_family_tree.data_folder), and anything else kept
@@ -80,12 +82,12 @@ Safety
       a slot that holds a family is written only when the caller passes replace=True, after a Yes to a prompt that
       names the family replaced (confirmation_text, in the words all the patchers share).
     * Before anything is written the whole save folder is backed up with Back Up Saves' own copier, as
-      "Backups\\Backup <YYYY-MM-DD HH-MM-SS> (before copy)".
+      "Backups\\<YYYY-MM-DD HH-MM-SS> Before Copy".
     * The target's own files are never overwritten or deleted, and none stays attached to the copy: the replaced
       family's save, or a deleted family's leftovers in an empty slot, and in both cases the previous save, the
-      sidecars (and those a DLL set aside), the Time Skip file and the patcher's Save <N> folder are moved, keeping
-      their paths, into "Backups\\Replaced by copy <YYYY-MM-DD HH-MM-SS> - Save <N> - <old name>". Nothing reads
-      that folder (see aside_folder) and Restore Saves never offers it; a failure moves everything back.
+      sidecars (and those a DLL set aside), the Time Skip file and the patcher's Save <N> folders are moved, keeping
+      their paths, into "Backups\\<YYYY-MM-DD HH-MM-SS> Replaced Save <N>". Nothing reads that folder
+       (see aside_folder) and Restore Saves never offers it; a failure moves everything back.
     * Every file is written to a temporary file first, then moved into place; a new file never replaces one that
       is there, and the settings file is replaced as Rename Family replaces it. Every file is read back. Any
       failure removes every file the copy made, puts the settings file and every set-aside file back, and so
@@ -101,7 +103,6 @@ import json
 import os
 import re
 import struct
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -131,7 +132,7 @@ TIME_SKIP_WHY = ("the time skip under way, years lived {done} of {years}: it goe
 TIME_SKIP_DAMAGED = "its Time Skip file is damaged; its DLL never reads it"
 # A file in both places (the older layout's folder and the save's own, src/vf2_save_layout.py): only the one the
 # router reads is copied
-OTHER_PLACE_WHY = "a second copy of the file, in the other place: its DLL reads the one written last"
+OTHER_PLACE_WHY = "a second copy of the file, in another place: its DLL reads the one written last"
 EXPORTS_FOLDER = "Family Tree"                          # Save <N>\Family Tree: made again each time; not copied
 # Save <N>\Logs\Reconciliation: the read-only reconciliation's report (vf2_reconcile, "Logs\\" + REPORT_FOLDER),
 # written again whenever a family window shows the slot. Neither copied nor moved.
@@ -139,8 +140,7 @@ REGENERATED = ("Logs", "Reconciliation")
 REGENERATED_WHY = "the read-only reconciliation's report, written again the next time a family window shows the slot"
 TREE_FORMAT = "Virtual Families 2 Patcher family tree"   # vf2_tree_memory.FORMAT
 FLAG_FIRST = reader.HEADER_SIZE + 0x79                   # the settings file's in-use flag of slot 1 (gs+0x25B99)
-REPLACED = "replaced by copy"
-REPLACED_MOVE = "replaced by move"         # Move Player Slot (vf2_move_slot) sets a target's files aside under this
+REPLACED = "Replaced Save"                 # Backups\<date> Replaced Save <N>: what was in the slot (a move's too)
 
 # The two sidecar formats (runtime/native/b200kids/b200kids.cpp and b200outfits.cpp, "the sidecar"): magic, version 1
 # at +8, "VF2B200\0" at +12, the file's size at +20, the save file's FNV-1a 64 at +24 and its size at +32, and the
@@ -480,7 +480,7 @@ def confirmation_text(folder: Path, source: int, name: bytes | None, target: int
     time the copy will be given (copy_slot's ``now``), so the folder named here is the one made."""
     when = when or datetime.now()
     old = target_family_name(folder, target)
-    aside = f"{save_backup.BACKUPS_FOLDER}\\{aside_name(when, target, old)}"
+    aside = f"{save_backup.BACKUPS_FOLDER}\\{when:%Y-%m-%d %H-%M-%S} {REPLACED} {target}"
     tail = f"The whole save folder ({folder}) is backed up first"
     if not slot_is_empty(folder, target):
         return (f"Save {target} holds the {old} family. It will be replaced by a copy of {rename.shown(name)} "
@@ -518,29 +518,23 @@ class CopyPlan:
     skipped: list[tuple[Path, str]] = field(default_factory=list)
     replaced: bytes | None = None   # the target's own save as it was read, when a family is replaced
     stored_name: str = ""           # the name as the copy's save stores it: new_name, or its short form (vf2_names)
-    aside_folder: Path | None = None    # Backups\Replaced by copy <date>, where the target's files go
+    aside_folder: Path | None = None    # Backups\<date> Replaced Save <N>, where the target's files go
     links: list[Path] = field(default_factory=list)     # links met: never entered, copied or moved through
     mail: rename.FileChange | None = None   # the waiting Custom Events e-mails: the copy has the family's too
 
 
-_UNSAFE = re.compile(r'[\\/:*?"<>|]')
-
-
-def aside_name(when: datetime, target: int, old_name: str, kind: str = REPLACED) -> str:
-    """"Replaced by copy <YYYY-MM-DD HH-MM-SS> - Save <N> - <old name>" (the name all the patchers share; Move
-    Player Slot's ``kind`` is REPLACED_MOVE, "Replaced by move ...")."""
-    shown = _UNSAFE.sub("_", old_name).strip(" .") or "(no name)"
-    return f"{kind.capitalize()} {when:%Y-%m-%d %H-%M-%S} - Save {target} - {shown}"
-
-
-_ASIDE_SLOT = re.compile(r"^Replaced by (?:copy|move) \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2} - Save ([1-5]) - ", re.I)
+# aside_folder's names, "<YYYY-MM-DD HH-MM-SS> Replaced Save <N>", and the ones made before the short names, "Replaced by
+# copy|move <YYYY-MM-DD HH-MM-SS> - Save <N> - <old name>".
+_STAMP = r"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}"
+_ASIDE_SLOT = re.compile(rf"^(?:Replaced by (?:copy|move) {_STAMP} - Save (?P<old>[1-5]) - |"
+                         rf"{_STAMP}(?: \d+)? {REPLACED} (?P<new>[1-5])$)", re.I)
 
 
 def aside_slot(name: str) -> int | None:
-    """The slot whose files a "Replaced by copy/move <date> - Save <N> - <name>" folder holds (only the FIRST
-    "- Save <N> -" is the slot: a family may be named "A - Save 1 - B"), or None for any other folder."""
+    """The slot whose files a set-aside folder holds, or None for any other folder (of an older name, only the FIRST
+    "- Save <N> -" is the slot: a family may be named "A - Save 1 - B")."""
     match = _ASIDE_SLOT.match(name or "")
-    return int(match.group(1)) if match else None
+    return int(match["old"] or match["new"]) if match else None
 
 
 def target_family_name(folder: Path, target: int) -> str:
@@ -556,15 +550,15 @@ def target_family_name(folder: Path, target: int) -> str:
     return "(no name)"
 
 
-def aside_folder(folder: Path, when: datetime, target: int, old_name: str, kind: str = REPLACED) -> Path:
-    """<save folder>\\Backups\\<aside_name> (" (2)", ... when taken): where a replaced family's files and an empty
+def aside_folder(folder: Path, when: datetime, target: int) -> Path:
+    """<save folder>\\Backups\\<date> Replaced Save <N> ("<date> 2 ..." when taken): where a replaced family's files and an empty
     slot's leftovers go, keeping their paths. Nothing reads it: the game opens only exact save names in the save
     folder, the DLLs only their own sidecar paths, Back Up Saves copies everything but Backups and offers only
-    "Backup <date>" folders for a restore, and the patcher's readers look only at the slot's own paths."""
-    base = folder / save_backup.BACKUPS_FOLDER / aside_name(when, target, old_name, kind)
-    candidate, k = base, 2
+    the backups for a restore, and the patcher's readers look only at the slot's own paths."""
+    backups, stamp = folder / save_backup.BACKUPS_FOLDER, f"{when:%Y-%m-%d %H-%M-%S}"
+    candidate, k = backups / f"{stamp} {REPLACED} {target}", 2
     while lp.long_path(candidate).exists():
-        candidate = base.with_name(f"{base.name} ({k})")
+        candidate = backups / f"{stamp} {k} {REPLACED} {target}"
         k += 1
     return candidate
 
@@ -607,13 +601,13 @@ def merged_links(*lists: list[Path]) -> list[Path]:
 def leftovers(folder: Path, target: int, replace: bool = False, links: list[Path] | None = None) -> list[Path]:
     """The target slot's own files, which the copy would otherwise write over or leave attached to it: the save
     (only when a family is replaced), the previous save, the sidecars (and the ones a DLL set aside), the Time Skip
-    file and the patcher's folder for the slot. In an empty slot they are what a deleted family left (the game's
+    file and the patcher's folders for the slot. In an empty slot they are what a deleted family left (the game's
     delete removes only the save itself). A linked folder is never listed (each link met is added to ``links``
     when given); a link among them is set aside as the link, never the place it names."""
     previous = target + reader.PREVIOUS_SAVE_OFFSET
     found = [save_path(folder, target)] if replace else []
     found.append(save_path(folder, previous))
-    # the older layout's files; those in the save's own folder (vf2_save_layout) go with its Save <N>, below
+    # the older layout's files; those in the save's own folders (vf2_save_layout) go with its Save <N>, below
     for kind in SLOT_DATA_FOLDERS:
         for number in (target, previous):
             found += _older_only(folder, layout.places(folder, kind, sidecar_name(number)))
@@ -624,7 +618,7 @@ def leftovers(folder: Path, target: int, replace: bool = False, links: list[Path
                                 if lp.long_path(p).is_file() and p.name.casefold().startswith(prefix) and p.suffix.casefold() == ".dat")
     # the whole names of the family that was there
     found += _older_only(folder, layout.places(folder, names.FOLDER, names.file_name(target)))
-    found.append(slot_root(folder, target))
+    found += layout.slot_roots(folder, target)
     return [path for path in found if os.path.lexists(lp.long_path(path))]
 
 
@@ -727,21 +721,42 @@ def picture_place(path) -> str:
     return os.path.normcase(os.path.normpath(str(path)))
 
 
+def _slot_files(plan: CopyPlan) -> list[tuple[Path, Path]]:
+    """Every file of the source's folders but its data files (copied under the target's numbers, _plan_sidecars):
+    (where it is, its long name inside "Save <N>"). One in two places: only the one the router reads
+    (vf2_save_layout.route); the other is listed as left out."""
+    folder, long_root = plan.folder, slot_root(Path(), plan.source)
+    found: dict[str, list[tuple[Path, Path]]] = {}
+    for root in layout.slot_roots(folder, plan.source):
+        for relative in _patcher_files(root, plan.links):
+            place = root.relative_to(folder) / relative
+            if layout.data_kind(place) is None:
+                inner = layout.key(place).relative_to(long_root)
+                found.setdefault(str(inner).casefold(), []).append((root / relative, inner))
+    out = []
+    for places in found.values():
+        read = places[0]
+        if len(places) > 1:
+            routed = picture_place(layout.route(folder / long_root / read[1]))
+            read = next((p for p in places if picture_place(p[0]) == routed), read)
+            plan.skipped += [(path, OTHER_PLACE_WHY) for path, _inner in places if path != read[0]]
+        out.append(read)
+    return out
+
+
 def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
     folder, source, target = plan.folder, plan.source, plan.target
-    root = slot_root(folder, source)
-    out = slot_root(folder, target)
     history: list[NewFile] = []
     edits: list[NewFile] = []
     places: dict[str, Path] = {}
-    for relative in _patcher_files(root, plan.links):
-        if layout.data_kind(root.relative_to(folder) / relative) is not None:
-            continue            # a file of Save <N>\Data\<kind>: copied under the target's numbers (_plan_sidecars)
+    for path, relative in _slot_files(plan):
         if regenerated(relative):
-            plan.skipped.append((root / relative, REGENERATED_WHY))
+            plan.skipped.append((path, REGENERATED_WHY))
             continue
-        data = lp.long_path(root / relative).read_bytes()
-        moved = Path(*[_retarget_name(part, source, target) for part in relative.parts])
+        data = lp.long_path(path).read_bytes()
+        moved = slot_root(Path(), target).joinpath(*[_retarget_name(part, source, target) for part in relative.parts])
+        if layout.is_short(path.relative_to(folder)):                   # where the source's is: by its short name
+            moved = layout.short(moved) or moved
         what = "patcher file"
         if _history_file(relative):
             what = "Family History log"
@@ -762,9 +777,11 @@ def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
                 data = json.dumps(tree, indent=1).encode("utf-8")       # as vf2_tree_memory.write_tree_file
             else:
                 plan.notes.append(f"{relative} is not a tree file the Family Tree Maker reads; copied as it is.")
-        entry = NewFile(out / moved, data, root / relative, what)
+        entry = NewFile(folder / moved, data, path, what)
         plan.files.append(entry)
-        places[picture_place(root / relative)] = out / moved
+        # by its long place too: the tree names a pasted picture as it was when it was pasted
+        for place in (path, folder / slot_root(Path(), source) / relative):
+            places[picture_place(place)] = folder / moved
         if tree_edits_file(relative):
             edits.append(entry)
         if what == "Family History log":
@@ -777,7 +794,7 @@ def _plan_patcher_folder(plan: CopyPlan, when: datetime) -> None:
         for entry in history:
             text = family_history.log_text(entry.data)
             number = max([number] + [int(n) + 1 for n in rename._RENAMED.findall(text)])
-        newest = max(history, key=lambda item: _history_number(item.path.relative_to(out)))
+        newest = max(history, key=lambda item: _history_number(item.path))
         prefix = b"" if not newest.data or newest.data.endswith(b"\n") else b"\r\n"
         newest.data = newest.data + prefix + history_record(old, plan.new_name, source, when, number)
 
@@ -905,7 +922,7 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
         plan.replaced = lp.long_path(save_path(folder, target)).read_bytes()
     found = leftovers(folder, target, replace=replacing, links=plan.links)
     if found:
-        plan.aside_folder = aside_folder(folder, when, target, target_family_name(folder, target))
+        plan.aside_folder = aside_folder(folder, when, target)
         plan.set_aside = [(path, plan.aside_folder / path.relative_to(folder)) for path in found]
     # Nothing set aside, nor written, through a link (a "Save <N>" that is a link is set aside whole, as the link).
     refuse_links_in_the_way(folder, found)
@@ -926,7 +943,7 @@ def _write_new(path: Path, data: bytes) -> None:
     move itself refuses an existing file). Read back: a file that does not read back as written is taken away again."""
     if lp.long_path(path).exists():
         raise CopyError(f"{path.name} appeared while copying; it was not written over.")
-    temporary = path.with_name(f"{path.name}.copy-{uuid.uuid4().hex[:12]}.tmp")
+    temporary = lp.temporary_beside(path)
     try:
         with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
@@ -978,7 +995,7 @@ class CopyResult:
     set_aside: list[tuple[Path, Path]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     skipped: list[tuple[Path, str]] = field(default_factory=list)
-    aside_folder: Path | None = None     # Backups\Replaced by copy <date> - Save <N> - <old name>, when made
+    aside_folder: Path | None = None     # Backups\<date> Replaced Save <N>, when made
     replaced: bool = False               # a family was replaced
     links: list[Path] = field(default_factory=list)     # links met (the backup's too): skipped, never followed
 
@@ -1026,9 +1043,10 @@ def verify(plan: CopyPlan) -> None:
         if entry.describes is None:
             continue                # not a sidecar, or one that describes no save of the slot (copied unchanged)
         save = copies.get(entry.describes)
-        sidecar = read_sidecar(entry.path.parent.name, lp.long_path(entry.path).read_bytes())
+        kind = layout.data_kind(entry.path.relative_to(plan.folder)) or ""
+        sidecar = read_sidecar(kind, lp.long_path(entry.path).read_bytes())
         if save is None or sidecar is None or sidecar.save_hash != fnv1a64(save) or sidecar.save_size != len(save):
-            raise CopyError(f"{entry.path.name} ({entry.path.parent.name}) does not describe the copied save.")
+            raise CopyError(f"{entry.path.name} ({kind}) does not describe the copied save.")
     if plan.mail is not None and lp.long_path(plan.mail.path).read_bytes() != plan.mail.updated:
         raise CopyError(f"{plan.mail.path.name} does not hold what was written.")
     settings = reader.parse_settings(lp.long_path(rename.settings_path(plan.folder)).read_bytes())
@@ -1081,8 +1099,8 @@ def copy_slot(
     An empty target (no save) always; one that holds a family only with ``replace`` (the player said Yes to
     confirmation_text's "Replace it?"). Refused (CopyError, nothing changed) when the game is running, the target holds
     a family and ``replace`` is not given, the name breaks the game's rule, or the saves cannot be read. Otherwise the
-    folder is backed up first ("(before copy)"), the target's own files are moved into Backups\\Replaced by copy
-    <date> - Save <N> - <old name>, every file is written through a temporary file and read back, and any failure
+    folder is backed up first ("Before Copy"), the target's own files are moved into Backups\\<date>
+    Replaced Save <N>, every file is written through a temporary file and read back, and any failure
     puts the folder back as it was.
     """
     controller = processes if processes is not None else save_backup.WindowsProcesses()

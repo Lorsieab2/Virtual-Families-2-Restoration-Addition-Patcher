@@ -58,15 +58,15 @@ class GuideContentTests(unittest.TestCase):
         for key in ("back_up_saves", "restore_saves", "rename_family", "how_to_use", "check_updates", "restore_backup",
                     "dry_run", "apply"):
             self.assertIn(key, guides.keys())
-        self.assertIn("(before restore)", guides.guide("restore_saves").text)
-        self.assertIn("(before rename)", guides.guide("rename_family").text)
+        self.assertIn("Before Restore", guides.guide("restore_saves").text)
+        self.assertIn("Before Rename", guides.guide("rename_family").text)
         self.assertIn("19", guides.guide("rename_family").text)
         self.assertIn("game_speed", guides.keys())
-        self.assertIn("(before speed change)", guides.guide("game_speed").text)
+        self.assertIn("Before Speed", guides.guide("game_speed").text)
         self.assertIn("game_mechanics", guides.keys())
         self.assertIn("UNCONFIRMED", guides.guide("game_mechanics").text)
         self.assertIn("changes nothing", guides.guide("game_mechanics").text)
-        self.assertIn("Patcher Data", guides.guide("back_up_saves").text)
+        self.assertIn("the Patcher folder", guides.guide("back_up_saves").text)
 
     def test_the_family_history_setting_is_covered(self):
         self.assertIn("family_history", guides.keys())
@@ -87,7 +87,7 @@ class GuideContentTests(unittest.TestCase):
         self.assertNotIn("Experimental", text)        # a normal row, on by default (owner, 2026-10-26)
         for needle in ("on by default", "Family History", "remarriage", "divorce", "Twins and triplets",
                        "Email Event", "Popup Event", "current spouse", "backfilled, no date", "head and body",
-                       "Virtual Families 2 Patcher\\Save N\\Logs\\Family History", "back up your saves"):
+                       "Patcher\\Save N\\Logs", "back up your saves"):
             self.assertIn(needle, text)
 
     def test_the_every_event_guide_says_what_it_lifts_and_what_stays(self):
@@ -127,7 +127,7 @@ class GuideContentTests(unittest.TestCase):
     def test_the_fix_vanilla_game_bugs_setting_is_covered(self):
         text = guides.guide("fix_vanilla_game_bugs").text
         for needle in ("on by default", "Start Over", "Male Outfit and Female Outfit", "last one bought",
-                       "Virtual Families 2 Patcher Data\\Outfits", "save itself is not changed",
+                       "Patcher\\Save N\\Outfits.dat", "save itself is not changed",
                        "not yet tested in a running game"):
             self.assertIn(needle, text)
     def test_the_rows_with_a_virtual_families_1_guide_have_one_here_too(self):

@@ -56,6 +56,7 @@
 #include "b200lastnames_staff.h"      // the Maid's and the Gardener's site (runtime/b200_staff_sites.py)
 #include "b200unicode_text.h"    // the stored form (Encode / Decode), as every B200 companion reads names
 #include "../common/long_path.h"   // a file past MAX_PATH (a deep save folder) by its long form
+#include "../common/save_layout.h"  // where the file is: its longer place or its short name
 
 // ---------------------------------------------------------------- status
 struct LnStatus {
@@ -466,7 +467,9 @@ static bool DataPath(int slot, const char *what, char *out, unsigned cap) {
     at = Append(out, at, cap, " - Save ");
     at = Append(out, at, cap, digit);
     at = Append(out, at, cap, ".dat");
-    return at + 1 < cap;
+    if (at + 1 >= cap) return false;
+    vf2_layout_file(out, cap);              // or its short name, "Patcher\Save <N>\<what>.dat"
+    return true;
 }
 
 // ---------------------------------------------------------------- vf2lastnames.log
@@ -551,6 +554,7 @@ static void LogEnd() {
 // alone, for as long as the game stays open; each Last Names line that could not be kept is logged) or is removed
 // (by hand: it is written again, never the earlier family's file). Everything is logged in vf2lastnames.log.
 static const char kAsideTail[] = " (earlier family).dat", kWaitingTail[] = " (waiting to be set aside).dat";
+static const char kShortWaitingTail[] = " (waiting).dat";          // beside its short name, "Patcher\Save <N>\<what>.dat"
 static const char kHeader[] = "VF2 LAST NAMES v1\n", kNumbersHeader[] = "VF2 NUMBER NAMES v1\n";
 // The two kinds of file set aside: 0 the Last Names record, 1 the Number Names file (DataPath's `what`).
 static const char *const kKindHeader[2] = { kHeader, kNumbersHeader };
@@ -578,8 +582,12 @@ static bool Beside(const char *path, const char *tail, char *out, unsigned cap) 
 
 static bool SidePaths(int slot, const char *what, char *path, unsigned pcap, char *aside, unsigned acap, char *waiting,
                       unsigned wcap) {
-    return slot >= 1 && slot <= 5 && DataPath(slot, what, path, pcap) && Beside(path, kAsideTail, aside, acap)
-        && Beside(path, kWaitingTail, waiting, wcap);
+    if (slot < 1 || slot > 5 || !DataPath(slot, what, path, pcap) || !Beside(path, kAsideTail, aside, acap)) return false;
+    unsigned name = Len(path, pcap), n = Len(what, 32);
+    while (name && path[name - 1] != '\\') --name;
+    const bool shorter = Len(path + name, pcap) > n
+        && Same((const unsigned char *)path + name, n, (const unsigned char *)what, n);
+    return Beside(path, shorter ? kShortWaitingTail : kWaitingTail, waiting, wcap);
 }
 
 // "... (earlier family) <k>.dat" beside the file, the first k from 2 with no file there.

@@ -47,7 +47,7 @@ the game or the patcher explains is a NOTE. Questions:
 Notes: looks changed with no Appearance changed record, an older copy of another family, departures from before the
 log began, and each question answered before.
 
-The report goes to "Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\Virtual Families 2 Reconciliation -
+The report goes to "Patcher\\Save <N>\\Logs\\Reconciliation.txt", or the longer "Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\Virtual Families 2 Reconciliation -
 Save <N>.txt" (the patcher's own folder for the slot, never a game file), written whole each time through a temporary
 file moved into place: the only file this module writes, and only through `export`. Its lines are in English, as the
 logs are; each is built with tr(name, english, ...) (here `en`, the English), so a window-text lookup like the Virtual
@@ -66,10 +66,10 @@ from pathlib import Path
 from typing import Callable
 
 import vf2_family_history as history
-import vf2_genealogy as gen
 import vf2_long_paths as lp
 import vf2_names
 import vf2_retro_renames as retro
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 import vf2_sex_changes
 
@@ -327,14 +327,13 @@ def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path], int
     first number missing). A file that is a link is left out of the log (history.files) but is no gap: the files after
     it are still read, so the gap is the first number with neither a file nor a link."""
     read = history.files(folder, slot)
-    base = history.history_folder(folder, slot)
     missing = 1
-    while lp.is_link(base / f"Family History {missing}.txt") or lp.long_path(
-            base / f"Family History {missing}.txt").is_file():
+    while history.is_link_number(folder, slot, missing) or lp.long_path(
+            history.history_path(folder, slot, missing)).is_file():
         missing += 1
     stranded = []
     for p in history.every_file(folder, slot):         # never through a link, as history.files
-        m = re.fullmatch(r"Family History (\d+)\.txt", p.name)
+        m = history.HISTORY_FILE.match(p.name)
         if m and int(m.group(1)) > missing and p not in read:
             stranded.append(p)
     return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0))), missing
@@ -623,8 +622,9 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
 # ---------------------------------------------------------------------------
 
 def report_path(folder: Path, slot: int) -> Path:
-    """<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\<REPORT_NAME>."""
-    return gen.slot_root(Path(folder), slot) / "Logs" / REPORT_FOLDER / REPORT_NAME.format(slot=slot)
+    """<save folder>\\Patcher\\Save <N>\\Logs\\Reconciliation.txt, or its longer place "Virtual Families 2 Patcher\\
+    Save <N>\\Logs\\Reconciliation\\<REPORT_NAME>" (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Logs", REPORT_FOLDER, REPORT_NAME.format(slot=slot))
 
 
 # Every report write, from its temporary file to its move into place, is made under this gate (the family pickers'

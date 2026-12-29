@@ -46,7 +46,7 @@ What this tool writes, in the slot save "Virtual Families 2<N>.ldw" only (the ga
       or this PC's clock is earlier than the save.
     Nothing else changes. Any other combination is shown with its raw values and refused.
 
-Safety: the game must be closed; the save folder is backed up first ("(before speed change)"); the save is written
+Safety: the game must be closed; the save folder is backed up first ("Before Speed"); the save is written
 atomically, read back, checked field by field (every other byte unchanged) and put back on any failure. No log is
 written. Nothing here touches Tk.
 
@@ -365,7 +365,7 @@ def set_speed(
         for sidecar, old, new in sidecars:
             written.append((sidecar, old))
             _write_atomically(sidecar, new)
-            if not rename_family.sidecar_matches(sidecar, data):
+            if not rename_family.sidecar_matches(folder, sidecar, data):
                 raise SpeedError(f"{sidecar.name} does not match the changed save.")
     except (OSError, SpeedError) as exc:
         problems = []
@@ -438,7 +438,7 @@ def backup_slot_saves(backup: Path) -> list[tuple[int, Path]]:
 def _own_name(path: Path) -> str:
     """A backup's file's own name: a long one kept under a short name in the backup's Long Paths folder is named by
     its index (vf2_save_backup.long_places); any other file by its name."""
-    if path.parent.name == save_backup.LONG_PATHS:
+    if save_backup.in_long_paths(path):
         try:
             for relative, stored in save_backup.long_places(path.parent.parent).items():
                 if os.path.normcase(str(stored)) == os.path.normcase(str(lp.plain_path(path))):
@@ -469,7 +469,7 @@ def read_backup_slots(backup: Path) -> list[SlotSpeed]:
 def _backup_holding(path: Path) -> tuple[Path, Path] | None:
     """(save folder, backup folder) of a save directly in one of a save folder's backups, or in its Long Paths
     folder (vf2_save_backup.long_places); None for any other."""
-    backup = path.parent.parent if path.parent.name == save_backup.LONG_PATHS else path.parent
+    backup = path.parent.parent if save_backup.in_long_paths(path) else path.parent
     backups = backup.parent
     if backups.name.casefold() != save_backup.BACKUPS_FOLDER.casefold() \
             or save_backup._parse_backup_name(backup.name) is None:

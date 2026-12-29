@@ -390,7 +390,7 @@ def test_the_checklist_shows_the_addition_unticked_under_its_heading(folder, tmp
         for fix_id, var in checklist._vf2_ticks:
             var.set(fix_id == "tree_last_names")
         checklist._vf2_start()
-        assert "(before repair)" in shown[-1][1]
+        assert "Before Repair" in shown[-1][1]
         assert "Jessiana" not in {p.name for p in people(folder).values()}
     finally:
         root.destroy()

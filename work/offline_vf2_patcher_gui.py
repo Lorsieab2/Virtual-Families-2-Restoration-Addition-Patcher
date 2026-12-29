@@ -600,7 +600,7 @@ CUSTOM_EVENTS_INTRO = (
     "shows how. Every time you click Enable/Disable Patches the patcher checks each file and puts the events it "
     "accepts in the game: the store's Special Upgrades, Custom Events. Below is what it will do with each one.\n\n"
     "You can also write, edit and delete one-page events in the game, in the store's Custom Events window. Those are "
-    "kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events), not in this "
+    "kept with your saves (Documents\\LDW\\<the game>\\Patcher\\Events), not in this "
     "folder, and are not listed below.")
 # Custom Events' own switch, in its Settings... window: on by default, as the Virtual Villagers patcher's "Install my
 # player events when patching"; kept in the settings file. Works while More Events is on.
@@ -3964,6 +3964,7 @@ class VF2PatcherGUI(ToolsTabMixin):
             if not dry_run and hasattr(self, "_apply_translation_choice"):
                 self._apply_translation_choice()
             if summary and not dry_run:
+                self._move_files_after_patch(summary)
                 self._show_apply_success(summary)
         else:
             self.status_var.set(f"{label} failed.")
@@ -4137,6 +4138,9 @@ class VF2PatcherGUI(ToolsTabMixin):
         self._path_link_row(paths, 0, "Vanilla Game Folder Path", vanilla_dir)
         self._path_link_row(paths, 1, "Modified Game Folder Path", output_dir)
         self._path_link_row(paths, 2, "Modified Game Saves Folder Path", save_dir)
+        if summary.get("save_files_note"):
+            ttk.Label(paths, text=f"The patcher's files there: {summary['save_files_note']}", wraplength=720,
+                      justify="left").grid(row=3, column=0, columnspan=2, sticky="w")
 
         ttk.Label(body, text="Modified file log:", style="Section.TLabelframe.Label").grid(row=6, column=0, sticky="w", pady=(12, 0))
         log_frame = ttk.Frame(body)

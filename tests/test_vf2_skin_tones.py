@@ -456,7 +456,7 @@ class SetTonesTests(Base):
         backups = sb.list_backups(self.folder)
         self.assertEqual(len(backups), 1)
         self.assertTrue(backups[0].before_skin_tones)
-        self.assertTrue(backups[0].path.name.endswith("(before skin tones)"))
+        self.assertTrue(backups[0].path.name.endswith("Before Tones"))
         self.assertTrue(backups[0].label.endswith("(before skin tones)"))
         self.assertEqual((result.backup.backup_folder / DATA / "Skin Tones" / self.tones.name).read_bytes(), original)
 

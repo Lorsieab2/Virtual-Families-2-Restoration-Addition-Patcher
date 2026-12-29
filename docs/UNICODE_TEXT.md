@@ -17,7 +17,7 @@ to 1,200 bytes (the owner's decision of 2026-11-03, "All games: up to 1,200"; B2
 > with its skin tone or a family emoji is one), and Backspace removes one whole character. A long name scrolls in
 > its box while you type it. The save itself is not changed: a name that fits its field is kept there exactly as
 > before; a longer one is kept there as its short form (its start and "...", or "2...", "3..." when two would
-> start alike) and the whole name is kept beside the save, in `Virtual Families 2 Patcher Data\Names`. The game
+> start alike) and the whole name is kept beside the save, in `Patcher\Save <N>\Names.txt`. The game
 > shows the whole name wherever it shows that name, fitted with an ellipsis (…) only where the game leaves room
 > for a name's usual length; the Family Tree Maker, the Family History reader, Rename Family and Copy Player Slot
 > use the whole name. Back Up Saves, Restore Saves and Copy Player Slot carry the Names files with the saves. With
@@ -118,7 +118,7 @@ Tree's records, their death), through Copy Player Slot, Back Up / Restore Saves 
 set into a box (SetText) and the player did not change is given back unchanged: the stock rule of
 `tests/test_name_boxes.py` (a name too long for its box is never cut by viewing it) still holds.
 
-**The Names file**: `<saves>\Virtual Families 2 Patcher Data\Names\Virtual Families 2<N>.ldw.txt` (the save file's
+**The Names file**: `<saves>\Patcher\Save <N>\Names.txt` (the save file's
 name + ".txt", from the game's own MakeGameStatePath), UTF-8 lines `VF2 Names 2`, then
 `short<TAB>room<TAB>whole name<TAB>CRC` (room: the field's bytes it was made for; CRC: the CRC-32 (zlib) of every
 byte of the line before its last tab, 8 upper-case hex digits). A line whose CRC does not match, or that is cut short

@@ -1141,7 +1141,7 @@ def _write_all(folder: Path, slot: int, controller, when, renamed: dict[tuple, s
     (ln.BACKUP_LABEL) and the game checked again; every file compared with what was planned from, replaced atomically
     and read back; the save checked to hold each renamed member's new name; any failure puts every changed file back
     (LastNamesError). ``doing`` / ``during`` word the errors. ``backup``: the backup Repair Saves & Logs made first
-    ("(before repair)", a vf2_save_backup.BackupResult), used as this one and no other made: one backup per Repair, as
+    ("Before Repair", a vf2_save_backup.BackupResult), used as this one and no other made: one backup per Repair, as
     the Virtual Villagers patcher's. Returns the backup (None: nobody renamed)."""
     import vf2_save_backup as save_backup
     if not renamed:

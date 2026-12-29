@@ -191,6 +191,12 @@ static int CeMailParse(const unsigned char *data, size_t size) {
     return 1;
 }
 
+// `name` beside the e-mails' file (`plain`, as CeDataPath gave it): its temporary and its set-aside copies.
+static bool CeMailBeside(const wchar_t *plain, const wchar_t *name, wchar_t *out) {
+    const wchar_t *last = wcsrchr(plain, L'\\');
+    return last && _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%.*s%s", (int)(last + 1 - plain), plain, name) > 0;
+}
+
 static void CeMailRead() {
     gCeMailCount = 0;
     gCeMailHeld = true;                 // until it is known to be read, or not there
@@ -212,7 +218,7 @@ static void CeMailRead() {
     for (int k = 1; k <= 99; ++k) {     // damaged: set aside, never written over
         wchar_t plainAside[CE_PATH_ROOM], aside[CE_PATH_ROOM], name[16];
         _snwprintf_s(name, 16, _TRUNCATE, L"mail.b%d", k);
-        if (!CeDataPath(plainAside, name, false) || !CeLongName(plainAside, aside)) return;
+        if (!CeMailBeside(plain, name, plainAside) || !CeLongName(plainAside, aside)) return;
         if (MoveFileExW(path, aside, 0)) {
             gCeMailHeld = false;
             CeMailLog(1, 0, 0, 0, "The file of waiting e-mail events could not be read, so it was set aside.");
@@ -244,7 +250,7 @@ static bool CeMailSave() {
     if (gTestMailSaveFails) { --gTestMailSaveFails; return false; }
 #endif
     wchar_t plain[CE_PATH_ROOM], plainTemp[CE_PATH_ROOM], path[CE_PATH_ROOM], temp[CE_PATH_ROOM];
-    if (gCeMailHeld || !CeDataPath(plain, L"mail.dat", true) || !CeDataPath(plainTemp, L"mail.tmp", false)
+    if (gCeMailHeld || !CeDataPath(plain, L"mail.dat", true) || !CeMailBeside(plain, L"mail.tmp", plainTemp)
         || !CeLongName(plain, path) || !CeLongName(plainTemp, temp))
         return false;
     if (!gCeMailCount) {

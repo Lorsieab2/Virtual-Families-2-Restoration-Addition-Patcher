@@ -28,7 +28,7 @@ several, or two living family members it could be (the same cut name and looks),
 Check Saves & Logs lists what it finds; Repair Saves & Logs restores the whole names, ticked when found, in the save,
 the Up to 28 Children, outfit pictures, Revive and Skin Tones files (re-matched to the new save), the Family History
 log, the Family Tree Maker's files, the Names file and the Last Names file (vf2_tree_last_names.plan_everyone), with
-Repair's own safety: the game closed, the save folder backed up first ("Backup <date> (before repair)"), every file
+Repair's own safety: the game closed, the save folder backed up first ("<date> Before Repair"), every file
 written through a temporary file and read back, every file put back if anything fails, and a "Renamed" record per
 family member in the Family History log. Only reads here.
 """

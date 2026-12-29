@@ -2,8 +2,8 @@
 
 Ported from the Virtual Villagers Fun Patcher (src/vv_save_backup.py copy_save_folder, backup_contents and long_places;
 its tests/test_long_paths.py DeepSlotSaves): a file whose place in a backup would run past 259 characters is kept
-under "<n> <its name, at most 40 letters>" in the backup's "Long Paths (Fun Patcher)" folder, its own place named in
-that folder's "Long Paths Index.txt". Every reader of a backup finds it there: the list, Restore Saves (and a failed
+under "<n> <its name, at most 30 letters>" in the backup's "Patcher Long" folder, its own place named in
+that folder's "Index.txt". Every reader of a backup finds it there: the list, Restore Saves (and a failed
 restore's roll-back), the backup's game speed and details, Delete Player Slot, Revive's backfill and Repair's renames.
 
 Every test runs on Copy Player Slot's fake save folder (tests/test_copy_slot.py Base), moved deep, as on a machine
@@ -61,9 +61,15 @@ def at_depth(folder: Path, tmp_path: Path, length: int) -> Path:
 
 @pytest.fixture
 def medium(short, tmp_path):
-    """150 characters deep: the saves fit at their own places in a backup, the logs, sidecars and tree files do not
+    """160 characters deep: the saves fit at their own places in a backup, the logs, sidecars and tree files do not
     -- and each of those fits in the Long Paths folder."""
-    return at_depth(short, tmp_path, 150)
+    return at_depth(short, tmp_path, 160)
+
+
+@pytest.fixture
+def recyclable(short, tmp_path):
+    """157 characters deep: as medium, but every file of the save folder's own is short enough for the Recycle Bin."""
+    return at_depth(short, tmp_path, 157)
 
 
 @pytest.fixture
@@ -91,7 +97,7 @@ def test_a_long_file_is_kept_under_a_short_name_with_the_index(medium, monkeypat
     before = own(medium)
     result = sb.back_up_save_folder(medium, processes=tc.NoGame(), now=WHEN)
     backup = result.backup_folder
-    # Measured where the backup is made, under its "... (in progress)" name (longer than the name it ends with, so
+    # Measured where the backup is made, under its "... tmp" name (longer than the name it ends with, so
     # every file fits at its final place too).
     staging = backup.with_name(backup.name + sb.IN_PROGRESS)
     long_ones = {Path(k) for k in before if lp.too_long(staging / k)}
@@ -121,11 +127,11 @@ def test_a_long_file_is_kept_under_a_short_name_with_the_index(medium, monkeypat
     assert info.size == sum(len(v) for v in held(backup).values())
 
 
-def test_the_short_name_drops_the_games_name_and_keeps_40_letters():
+def test_the_short_name_drops_the_games_name_and_keeps_30_letters():
     assert sb._long_path_name(3, "Virtual Families 2 Family Tree - Save 1.tree") == "3 Family Tree - Save 1.tree"
     assert sb._long_path_name(1, "Virtual Families 21.ldw") == "1 Virtual Families 21.ldw"
-    assert sb._long_path_name(12, "Virtual Families - x " + "y" * 60) == "12 x " + "y" * 38
-    assert sb._long_path_name(2, "a" * 39 + " .txt") == "2 " + "a" * 39
+    assert sb._long_path_name(12, "Virtual Families - x " + "y" * 60) == "12 x " + "y" * 28
+    assert sb._long_path_name(2, "a" * 39 + " .txt") == "2 " + "a" * 30
 
 
 @windows_only
@@ -236,7 +242,8 @@ def test_repairs_renames_and_revive_read_a_backups_long_save(deep_saves, monkeyp
 
 
 @windows_only
-def test_delete_player_slot_finds_a_backups_long_files(medium, monkeypatch):
+def test_delete_player_slot_finds_a_backups_long_files(recyclable, monkeypatch):
+    medium = recyclable
     no_long_paths(monkeypatch)
     backup = sb.back_up_save_folder(medium, processes=tc.NoGame(), now=WHEN).backup_folder
     places = sb.long_places(backup)
@@ -244,7 +251,7 @@ def test_delete_player_slot_finds_a_backups_long_files(medium, monkeypatch):
     group = next(g for g in plan.groups if g.root == backup)
     ones = {stored for relative, stored in places.items() if ms.slot_of_relative(relative, 1)}
     twos = {stored for relative, stored in places.items() if ms.slot_of_relative(relative, 2)}
-    assert places[LOG1] in ones and places[KIDS1] in ones and places[LOG2] in twos
+    assert places[LOG1] in ones and places[LOG2] in twos
     assert ones <= set(group.files + group.pictures) and not twos & set(group.files + group.pictures)
     picture = Path(tc.PATCHER, "Save 1", "Family Tree", "Virtual Families 2 Family Tree - Save 1.png")
     assert places[picture] in group.pictures                       # a picture by its own name: kept

@@ -315,6 +315,8 @@ HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/
 //   aside <file> <name>       the DLLs' set-aside rename, vf2_long_MoveFileEx(file, name, 0): "moved", or "kept" <tab>
 //                             Windows' error <tab> the line the DLL then logs (vf2_layout_aside_note)
 //   asidenote <file> <error>  that line for this error number
+//   file <path>               a file with one long place (vf2_layout_file): where it is; "" when the wide form disagrees
+//   keeps <name>              1 when a slot's wipe leaves this short name alone (vf2_layout_wipe_keeps), else 0
 #include "save_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -360,6 +362,17 @@ int main() {
         } else if (!lstrcmpA(field[0], "asidenote") && count == 3) {
             char note[VF2_LAYOUT_ASIDE_NOTE];
             printf("%s\n", vf2_layout_aside_note(field[1], (DWORD)strtoul(field[2], 0, 10), note, sizeof(note)));
+        } else if (!lstrcmpA(field[0], "file") && count == 2) {
+            wchar_t wide[VF2_LAYOUT_CAP];
+            char narrow[VF2_LAYOUT_CAP];
+            lstrcpynA(out, field[1], sizeof(out));
+            vf2_layout_file(out, sizeof(out));
+            MultiByteToWideChar(CP_ACP, 0, field[1], -1, wide, VF2_LAYOUT_CAP);
+            vf2_layout_file_w(wide, VF2_LAYOUT_CAP);
+            WideCharToMultiByte(CP_ACP, 0, wide, -1, narrow, sizeof(narrow), 0, 0);
+            printf("%s\n", lstrcmpA(out, narrow) ? "" : out);
+        } else if (!lstrcmpA(field[0], "keeps") && count == 2) {
+            printf("%d\n", vf2_layout_wipe_keeps(field[1]));
         } else if (!lstrcmpA(field[0], "kinds")) {
             for (int k = 0; k < VF2_KIND_COUNT; ++k)
                 printf("%d\t%s\t%s\n", k, vf2_layout_kind_name(k), vf2_layout_kind_ext(k));

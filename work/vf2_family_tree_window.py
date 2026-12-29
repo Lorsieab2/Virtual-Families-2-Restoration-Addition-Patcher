@@ -5,8 +5,8 @@ main 9e709a80 on 2026-12-08, every later tree change that applies), by way of th
 Virtual Families 1 Patcher's (vf1_family_tree_window.py): the same canvas,
 panels, toolbar, shortcuts, hover tips, marks, descriptors, text boxes, per-group settings, pages, export and
 .tree files.  Not ported: the Village Matchmaker, the Heathens and "started over" filters and the renamed-villager
-questions (Virtual Villagers only).  The tree's edits and .tree file go to Virtual Families 2 Patcher\\Save
-<N>\\Data\\Family Tree beside the save; the save and the logs are written only when the player says yes to Number
+questions (Virtual Villagers only).  The tree's edits and .tree file go to Patcher\\Save <N> (vf2_save_layout)
+beside the save; the save and the logs are written only when the player says yes to Number
 duplicate names' question, through Repair Saves & Logs (vf2_number_names).
 
 The Virtual Villagers description, which still holds:
@@ -471,7 +471,7 @@ EVERYWHERE
   Reset buttons (under every tab) Reset Portrait Shapes, Portrait Places, Lines, Everything --
                                   each asks first
   Ctrl+S                          Save to Save Folder: the editable tree file, in the save folder's
-                                  Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree (File, Open Tree
+                                  Patcher\\Save <N> (File, Open Tree
                                   File... opens one); closing asks whether to save changes
   Ctrl+Shift+S                    Export as Picture: a PNG or JPG anywhere (every page)
   F5                              Update Family Tree from the Save (every edit kept)
@@ -789,8 +789,8 @@ def open_family_tree(app, build=None, folders: list[Path] | None = None):
         "generation, and children 7 to 28 when Up to 28 Children keeps them), and the Family History log when "
         "there is one, and lets you mark and edit "
         "it.  The save is only read unless you ask Number duplicate names to number them there too (it asks first, and "
-        "backs the save folder up): your marks and edits, and the .tree file, are kept in Virtual Families 2 "
-        "Patcher\\Save <N>\\Data\\Family Tree beside the save.  Export as Picture saves the tree where you choose.",
+        "backs the save folder up): your marks and edits, and the .tree file, are kept in "
+        "Patcher\\Save <N> beside the save.  Export as Picture saves the tree where you choose.",
         "Open Family Tree Maker", lambda dialog, folder, game, info, title, images:
         _open_editor(app, dialog, folder, game, info, title, images),
         ask_game_folder=True, folders=folders)
@@ -4802,7 +4802,7 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                 f"Duplicate names are numbered on the tree, {order} (change it under \"Number duplicates in this "
                 "order\" on the Faces & Text tab).\n\nAlso number them in the game's save and logs?  The game must be "
                 "closed; the tree is saved and the save folder is backed up first, as Repair Saves & Logs does "
-                "(\"Backup <date> (before repair)\").\n\nCancel leaves the save and the logs as they are.",
+                "(\"<date> Before Repair\").\n\nCancel leaves the save and the logs as they are.",
                 parent=self):
             self.status.set(tree_only)
             return
@@ -5919,8 +5919,8 @@ class TreeEditor(CanvasTools, tk.Toplevel):
                 pass
 
     def _trees_folder(self) -> Path | None:
-        """The patcher's own folder for this save's tree, Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree
-        beside the save (made when first needed); None when it cannot be made, or a link is on the way to it (no
+        """The patcher's own folder for this save's exported trees, vf2_family_tree.data_folder, beside the save
+        (made when first needed); None when it cannot be made, or a link is on the way to it (no
         folder is ever made through one: vf2_long_paths.link_in_the_way)."""
         folder = ft.data_folder(self.folder, self.slot)
         if lp.link_in_the_way(self.folder, [folder]) is not None:
@@ -5933,13 +5933,20 @@ class TreeEditor(CanvasTools, tk.Toplevel):
 
     def _tree_name(self) -> str:
         tribe = "".join(ch for ch in (self.village.tribe or "Family") if ch not in '\\/:*?"<>|')
-        return f"{tribe} (Save {self.slot}) family tree {datetime.now():%Y-%m-%d %H-%M-%S}"
+        return f"{tribe[:12].strip()} {datetime.now():%Y-%m-%d %H-%M-%S}"       # short: the whole path has a limit
 
     def _tree_file(self) -> Path | None:
-        """The editable tree file, one per save: Virtual Families 2 Family Tree - Save <N>.tree in the patcher's
-        own folder for the save (it also keeps every member the tree has seen: vf2_tree_memory)."""
-        folder = self._trees_folder()
-        return vf2_tree_memory.tree_file(self.folder, self.slot) if folder else None
+        """The editable tree file, one per save, in the patcher's own folder for the save, made when first needed (it
+        also keeps every member the tree has seen: vf2_tree_memory); None when that folder cannot be made, or a link is
+        on the way to it."""
+        path = vf2_tree_memory.tree_file(self.folder, self.slot)
+        if lp.link_in_the_way(self.folder, [path.parent]) is not None:
+            return None
+        try:
+            lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+        return path
 
     def _link_refused(self, paths: list[Path | None]) -> bool:
         """True (and the player told) when a link is on the way to the tree file or the edits file: neither is written

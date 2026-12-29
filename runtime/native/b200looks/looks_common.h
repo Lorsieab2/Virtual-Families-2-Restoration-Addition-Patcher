@@ -39,6 +39,7 @@
 #include <windows.h>
 #include "b200looks_sites.h"
 #include "../common/long_path.h"   // a file past MAX_PATH (a deep save folder) by its long form
+#include "../common/file_place.h"  // a file kept under its short name, or its longer place
 
 // ================================================================ the game in the live image
 static unsigned gPin[LOOKS_PIN_COUNT];
@@ -221,7 +222,7 @@ static bool SaveFolder(char *out, unsigned cap) {
     return true;
 }
 
-// <save folder>\Virtual Families 2 Patcher\Save <S>\Data\<kind>\<kind> - Save <S><ext>
+// <save folder>\Virtual Families 2 Patcher\Save <S>\Data\<kind>\<kind> - Save <S><ext>, or its short place (file_place)
 static bool DataPath(int slot, const char *kind, const char *ext, char *out, unsigned cap) {
     char folder[MAX_PATH];
     if (slot < 1 || slot > 5 || !SaveFolder(folder, sizeof(folder))) return false;
@@ -229,7 +230,9 @@ static bool DataPath(int slot, const char *kind, const char *ext, char *out, uns
     t.Init(out, cap);
     t.S(folder).S("Virtual Families 2 Patcher\\Save ").I(slot).S("\\Data\\").S(kind).S("\\").S(kind).S(" - Save ")
      .I(slot).S(ext);
-    return !t.Full() && t.n + 24 < cap;
+    if (t.Full() || t.n + 24 >= cap) return false;
+    file_place(out, cap);
+    return true;
 }
 
 static void MakeParents(const char *path) {
@@ -546,15 +549,17 @@ static bool Bind(Store &st) {
     st.founder = founder;
     for (int k = 0; k < 3; ++k) st.founderLook[k] = look[k];
     st.sawNoFamily = false;
-    char path[kLooksPathCap];
-    if (!DataPath(slot, st.kind, ".dat", path, sizeof(path))) return false;
-    unsigned got = 0;
-    if (Exists(path)) {
+    // a file can be in a longer place and under its short name too: the one left is asked again, so an earlier
+    // family's never comes back from the other place
+    for (int place = 0; place < 3; ++place) {
+        char path[kLooksPathCap];
+        if (!DataPath(slot, st.kind, ".dat", path, sizeof(path))) return false;
+        unsigned got = 0;
+        if (!Exists(path)) break;
         bool read = ReadAll(path, gReadText, sizeof(gReadText), &got);
-        if (!read || !ParseStore(st, gReadText, founder, look)) {
-            st.count = 0;
-            if (!RenameAside(path)) return false;    // never overwritten: the store stays unbound
-        }
+        if (read && ParseStore(st, gReadText, founder, look)) break;
+        st.count = 0;
+        if (!RenameAside(path)) return false;        // never overwritten: the store stays unbound
     }
     st.bound = true;
     st.lastWrite = GetTickCount();

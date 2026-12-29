@@ -101,7 +101,7 @@ def test_repair_backs_up_first_and_says_what_it_did(folder):
     assert not [fix for fix in lt.check(folder, 1).repairs if fix.id == "end_cut_records"]
     backups = sb.list_backups(folder)
     assert len(backups) == 1 and backups[0].before_repair
-    assert messages and messages[0][0] is False and "(before repair)" in messages[0][1]
+    assert messages and messages[0][0] is False and "Before Repair" in messages[0][1]
 
 
 def test_a_game_started_again_meanwhile_is_never_repaired(folder):
@@ -383,7 +383,7 @@ def test_check_and_repair_from_the_tools_tab(app, folder, monkeypatch):
                                                                             ("missing_joins", True),
                                                                             ("tree_last_names", False)]
     checklist._vf2_start()
-    assert sb.list_backups(folder)[0].before_repair and "(before repair)" in infos[-1][1]
+    assert sb.list_backups(folder)[0].before_repair and "Before Repair" in infos[-1][1]
     assert [fix.id for fix in lt.check(folder, 1).repairs] == ["tree_last_names"]
     dialog.destroy()
 

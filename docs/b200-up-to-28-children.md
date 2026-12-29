@@ -83,7 +83,7 @@ the 28, like a stock child whose record keeps counting). A child who is inactive
 
 ## 3. The sidecar
 
-`<save folder>\Virtual Families 2 Patcher Data\Children\<save file>.dat`, beside the save file the
+`<save folder>\Patcher\Save <N>\Children[ <n>].dat`, beside the save file the
 game itself writes (`ldwGameState::MakeGameStatePath`, the path the game saves to), one per save
 file. Format (little-endian): `VF2KIDS\0`, version 1, game tag `VF2B200\0`, file size, the FNV-1a 64
 of the save file it was written with and that file's size, the generation count, parent 1's slot and

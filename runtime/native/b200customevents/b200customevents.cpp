@@ -78,7 +78,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include "../common/long_path.h"   // the written events' file in a deep save folder (CeLongName)
+#include "../common/save_layout.h" // where the written events are; long_path.h, their file in a deep save folder (CeLongName)
 
 #pragma comment(lib, "user32.lib")
 

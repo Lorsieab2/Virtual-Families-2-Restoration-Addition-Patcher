@@ -30,6 +30,7 @@ player name (gs+0x25ABC) is the player's, not the family's. With Last Names:
 
 The record (one per save slot, beside the save; the Virtual Villagers record's layout with family words):
 
+    <save folder>\\Patcher\\Save <N>\\Last Names.dat, or the longer
     <save folder>\\Virtual Families 2 Patcher\\Save <N>\\Data\\Last Names\\Virtual Families 2 Last Names - Save <N>.dat
 
 UTF-8 lines: RECORD_HEADER, then any of
@@ -54,7 +55,7 @@ are the same rules in Python). The Last Names window (vf2_tools_gui) keeps the r
 tree knows, living or dead, their last names (vf2_tree_last_names: autofill, By generation, Random last names, and
 give_everyone, which writes through Repair Saves & Logs' plan_everyone); give_last_names below renames only living
 members at home, with the game closed, in the save and in every log, so the logs keep matching the save. Safety, as Rename Family: the game must
-be closed; the whole save folder is backed up first ("(before last names)"); every file is written through a
+be closed; the whole save folder is backed up first ("Before Names"); every file is written through a
 temporary file, swapped in and read back; any failure puts every changed file back.
 
 What a rename changes (every place the patcher keeps a family member's name):
@@ -87,6 +88,7 @@ import vf2_long_paths as lp
 import vf2_names as names
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 # ---------------------------------------------------------------------------
@@ -351,7 +353,8 @@ class Record:
 
 
 def record_path(folder: Path, slot: int) -> Path:
-    return gen.slot_root(folder, slot) / "Data" / FOLDER / f"Virtual Families 2 Last Names - Save {slot}.dat"
+    """The slot's Last Names file, where the router says it is (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Data", FOLDER, f"Virtual Families 2 Last Names - Save {slot}.dat")
 
 
 # When vf2lastnames_b200.dll cannot set an earlier family's record aside as a new family begins (the "(earlier family)"
@@ -359,15 +362,18 @@ def record_path(folder: Path, slot: int) -> Path:
 # new family's record is the waiting file beside it until it can be; the waiting lines of a family that began while it
 # still waited are kept in a numbered "(earlier family) <k>.dat" file (k = 2, 3, ...).
 WAITING_TAIL = " (waiting to be set aside)"
+SHORT_WAITING_TAIL = " (waiting)"       # beside its short name ("Patcher\\Save <N>")
 EARLIER_TAIL = " (earlier family)"
-_NUMBERED = re.compile(r"^Virtual Families 2 Last Names - Save (\d) \(earlier family\) ([1-9]\d*)\.dat$", re.IGNORECASE)
+_NUMBERED = re.compile(r"^(?:Virtual Families 2 Last Names - Save (\d)|Last Names) \(earlier family\) ([1-9]\d*)\.dat$",
+                       re.IGNORECASE)
 
 
 def waiting_path(folder: Path, slot: int) -> Path:
-    """The family's record while the earlier family's waits to be set aside: "... - Save <N> (waiting to be set
-    aside).dat"."""
+    """The family's record while the earlier family's waits to be set aside: its name and " (waiting to be
+    set aside).dat"."""
     path = record_path(folder, slot)
-    return path.with_name(f"{path.stem}{WAITING_TAIL}{path.suffix}")
+    tail = WAITING_TAIL if path.name.casefold().startswith("virtual families 2") else SHORT_WAITING_TAIL
+    return path.with_name(f"{path.stem}{tail}{path.suffix}")
 
 
 def kept_path(folder: Path, slot: int) -> Path:
@@ -383,7 +389,7 @@ def numbered_paths(folder: Path, slot: int) -> list[Path]:
     if lp.is_link(where) or not lp.long_path(where).is_dir():
         return []
     found = [(int(m.group(2)), p) for p in lp.iterdir(where)
-             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1)) == slot and lp.long_path(p).is_file()]
+             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1) or slot) == slot and lp.long_path(p).is_file()]
     return [p for _k, p in sorted(found)]
 
 
@@ -842,10 +848,16 @@ def _logs(folder: Path, slot: int) -> list[Path]:
 
 
 def _tree_files(folder: Path, slot: int) -> list[Path]:
-    where = gen.slot_root(folder, slot) / "Data" / "Family Tree"
-    if not lp.long_path(where).is_dir():
-        return []
-    return sorted(p for p in lp.iterdir(where) if lp.long_path(p).is_file() and p.suffix.lower() in (".tree", ".json"))
+    """The Family Tree Maker's files of the slot (its tree, edits and exports, and an earlier family's), in either of
+    their places."""
+    long, short = layout.slot_roots(folder, slot)
+    found = []
+    for where in (long / "Data" / "Family Tree", short, short / "Exports"):
+        if lp.long_path(where).is_dir():
+            found += sorted(p for p in lp.iterdir(where) if p.suffix.lower() in (".tree", ".json")
+                            and lp.long_path(p).is_file()
+                            and layout.key(p.relative_to(folder)).parent.name == "Family Tree")
+    return found
 
 
 def plan(family: Family, chosen: dict[Key, str], record: Record) -> Plan:

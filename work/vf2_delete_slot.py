@@ -11,13 +11,13 @@ What goes (Move Player Slot's list, vf2_move_slot.slot_files, so the two never d
     * The slot's save "Virtual Families 2<N>.ldw" and the game's previous save "<N+20>", their Up to 28 Children
       and outfit pictures sidecars and the others (and the ones a DLL set aside), the Time Skip file (Choose Time
       Skip Amount's paid time skip under way), the Names file, and everything in
-      "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree Maker's tree file, edits,
+      "Patcher\\Save <N>" or its longer place "Virtual Families 2 Patcher\\Save <N>" (the Family History log, the Family Tree Maker's tree file, edits,
       page and report).
     * In every whole-folder backup in "Backups": only that slot's files, found the same way inside the backup (its
       Long Paths folder too: a long file kept under a short name, vf2_save_backup.long_places, is the slot's by its
       own place), so every other slot of every backup can still be restored.
-    * The slot's own "Replaced by copy/move <date> - Save <N> - <name>" folders in Backups (the files Copy or Move
-      once set aside from this slot).
+    * The slot's own "<date> Replaced Save <N>" folders in Backups (the files Copy or Move once set aside from this
+      slot; older ones: "Replaced by copy/move <date> - Save <N> - <name>").
     NOT recycled: pictures (.png, .jpg, .jpeg, .bmp, .gif) -- the owner: "NOT images". They stay where they are and
     the list shows them as kept.
 
@@ -56,6 +56,7 @@ import vf2_long_paths as lp
 import vf2_move_slot as ms
 import vf2_rename_family as rename
 import vf2_save_backup as save_backup
+import vf2_save_layout as layout
 
 TITLE = "Delete Player Slot"
 PICTURES = (".png", ".jpg", ".jpeg", ".bmp", ".gif")
@@ -139,7 +140,7 @@ def _discover(root: Path, slot: int, where: str, links: list[Path] | None = None
                 logical[str(stored).casefold()] = relative
     for path in sorted(found.values(), key=lambda p: str(p).casefold()):
         (group.pictures if is_picture(logical.get(str(path).casefold(), path)) else group.files).append(path)
-    group.folders = [cs.slot_root(root, slot)]
+    group.folders = layout.slot_roots(root, slot)
     return group
 
 
@@ -159,7 +160,7 @@ def _snapshots(folder: Path, links: list[Path] | None = None) -> list[Path]:
 
 
 def _aside_groups(folder: Path, slot: int, links: list[Path] | None = None) -> list[Group]:
-    """The slot's own "Replaced by copy/move ... - Save <N> - ..." folders in Backups."""
+    """The slot's own set-aside folders in Backups (vf2_copy_slot.aside_slot)."""
     out = []
     for place in _backups(folder, links):
         if cs.aside_slot(place.name) != slot:
@@ -246,10 +247,10 @@ def backups_words(backups: int, asides: int) -> str:
     parts = []
     if backups:
         parts.append(f"this slot's copies inside {backups} earlier backup(s) of the save folder, even a backup made "
-                     "when the slot held an older family, and a move's \"(before move)\" backup")
+                     "when the slot held an older family, and a move's \"Before Move\" backup")
     if asides:
-        parts.append(f"{asides} folder(s) of files a copy or a move set aside from this slot (Backups\\Replaced by "
-                     "...), a move's undo copy")
+        parts.append(f"{asides} folder(s) of files a copy or a move set aside from this slot (Backups\\<date> "
+                     "Replaced Save <number>), a move's undo copy")
     if not parts:
         return ""
     return " The same goes for " + " and ".join(parts) + "."
@@ -434,6 +435,9 @@ def _recycle_items(root: Path | None, files: list[Path]) -> list[tuple[Path, lis
         place = path
         for depth in range(1, len(parts or ())):
             folder = prefix + os.sep.join(parts[:depth])
+            # the "Patcher" folder itself always stays: the save folder uses the short names while it is there
+            if depth == 1 and layout.is_short(parts[0]):
+                continue
             if ancestors[folder.casefold()] >= WHOLE_FOLDER_FROM and is_whole(folder):
                 place = Path(folder)
                 break

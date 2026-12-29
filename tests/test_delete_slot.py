@@ -60,8 +60,8 @@ class Base(tc.Base):
         self.put(f"{DATA}/Names/Virtual Families 21.ldw.txt", b"VF2 Names 2\n")
         # A whole-folder backup (every slot) and a folder Copy set aside from Save 1, and one from Save 2.
         self.backup = sb.copy_save_folder(self.folder, WHEN, suffix=sb.BEFORE_COPY).backup_folder
-        self.aside = self.put(f"Backups/{cs.aside_name(WHEN, 1, 'Old')}/Virtual Families 21.ldw", b"old family").parent
-        self.other_aside = self.put(f"Backups/{cs.aside_name(WHEN, 2, 'A - Save 1 - B')}/Virtual Families 22.ldw",
+        self.aside = self.put(f"Backups/2026-10-31 12-00-00 Replaced Save 1/Virtual Families 21.ldw", b"old family").parent
+        self.other_aside = self.put(f"Backups/2026-10-31 12-00-00 Replaced Save 2/Virtual Families 22.ldw",
                                     b"slot 2's").parent
 
     def delete(self, slot=1, **kw):
@@ -317,7 +317,7 @@ class ConfirmationTests(Base):
         self.assertIn("Every file of Save 1 (Lorsieab2) goes to the Recycle Bin", text)
         # The end-to-end check (2026-11-27): the backups' copies and a move's undo copy are named plainly.
         self.assertIn("this slot's copies inside 1 earlier backup(s) of the save folder, even a backup made when the "
-                      "slot held an older family, and a move's \"(before move)\" backup", text)
+                      "slot held an older family, and a move's \"Before Move\" backup", text)
         self.assertIn("1 folder(s) of files a copy or a move set aside from this slot", text)
         self.assertIn("a move's undo copy", text)
         self.assertIn("Pictures stay", text)

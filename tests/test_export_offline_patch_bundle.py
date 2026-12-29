@@ -3768,6 +3768,8 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_save_folder.py",
             "vf2_save_folder_window.py",
             "vf2_long_paths.py",
+            "vf2_save_layout.py",
+            "vf2_short_names.py",
             "vf2_tree_last_names.py",
             "vf2_retro_renames.py",
             "vf2_cut_names.py",

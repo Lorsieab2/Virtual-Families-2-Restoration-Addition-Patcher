@@ -31,7 +31,7 @@ not installed (`vf2lastnames_b200.dll` reads a missing ini or key as off), so no
 
 ## The file
 
-`<save folder>\Virtual Families 2 Patcher\Save <N>\Data\Number Names\Virtual Families 2 Number Names - Save <N>.dat`,
+`<save folder>\Patcher\Save <N>\Number Names.dat`,
 UTF-8: `VF2 NUMBER NAMES v1`, then `auto<TAB>on` or `auto<TAB>off`, then `used<TAB><name without its number><TAB><n>`
 lines. It lives in the slot's patcher folder, beside the Last Names record. A file whose first line is not the header
 is never replaced. A new family in the slot (StartFamilyTree) moves the earlier family's file aside to

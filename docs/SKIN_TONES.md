@@ -157,7 +157,7 @@ Free.
   the game's own skin beside a toned one. Hair, eyes, lips and
   clothes stay the game's own.
 - Tools > Skin Tones... (the game closed): one row per family member at home with Default/Base Game, S1 Porcelain
-  ... S10 Ebony, and Reset to birth tone. The save folder is backed up first ("(before skin tones)"); each change appends an
+  ... S10 Ebony, and Reset to birth tone. The save folder is backed up first ("Before Tones"); each change appends an
   "Appearance changed" record ("Old skin tone" / "New skin tone", "How: Skin Tones window") to the slot's Family History.
 - Its By generation section (the owner, 2026-12-07, as the Virtual Families 1 patcher's): everyone the family tree knows
   (vf2_tree_last_names.read_tree), generation 1 to 30. Set one tone for the whole generation, or each person's own, or
@@ -309,7 +309,7 @@ only when the game's file is the very file it was made from (size and FNV-1a 64 
 
 ## The file
 
-`<save folder>\Virtual Families 2 Patcher Data\Skin Tones\<save file>.dat`: "VF2SKIN\0", version 1, "VF2B200\0", the
+`<save folder>\Patcher\Save <N>\Skin Tones[ <n>].dat`: "VF2SKIN\0", version 1, "VF2B200\0", the
 size, the save's FNV-1a 64 and size, generations, parent 1's slot and sex, up to 400 entries of 64 bytes (slot, sex,
 stored name, tone 0/1..10/15, birth tone 0/1..10/15, head, body, two tree places, person number), FNV-1a 64. Written after
 theGameState::Save (temp file, then replace), rotated with the save (N -> N+20); after a load the save's own file, else

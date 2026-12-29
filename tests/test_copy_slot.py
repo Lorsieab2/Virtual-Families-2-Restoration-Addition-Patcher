@@ -506,7 +506,7 @@ class LeftoverTests(Base):
         unreadable = self.put(f"{DATA}/Outfits/Virtual Families 24.ldw.unreadable-1.dat", b"set aside by the DLL")
         before = self.snapshot()
         result = self.copy()
-        aside = self.folder / "Backups" / "Replaced by copy 2026-10-31 12-00-00 - Save 4 - (no name)"
+        aside = self.folder / "Backups" / "2026-10-31 12-00-00 Replaced Save 4"
         self.assertEqual(result.aside_folder, aside)
         self.assertFalse(result.replaced)
         for path in (self.stale, self.stale_kids, self.stale_log, unreadable):
@@ -516,9 +516,9 @@ class LeftoverTests(Base):
         self.assertNotIn(b"Gone", (self.folder / PATCHER / "Save 4" / "Logs" / "Family History" /
                                    "Family History 1.txt").read_bytes())
         # Nothing reads it: no file of it is left in the save folder proper, and it is never a restorable backup.
-        self.assertFalse(any("Replaced by copy" in str(p) for p in self.snapshot()))
+        self.assertFalse(any("Replaced Save" in str(p) for p in self.snapshot()))
         self.assertEqual([b.path.name for b in sb.list_backups(self.folder)],
-                         ["Backup 2026-10-31 12-00-00 (before copy)"])
+                         ["2026-10-31 12-00-00 Before Copy"])
         self.assertNotIn("Backups", [p.relative_to(self.folder).parts[0]
                                      for p in self.folder.rglob("*") if p.is_file()
                                      and sb.file_slot(p.relative_to(self.folder)) is not None])
@@ -580,15 +580,15 @@ class ReplaceTests(Base):
         text = cs.confirmation_text(self.folder, 1, b"Lorsieab2", 2, "The Copies", WHEN)
         self.assertEqual(text, f"Save 2 holds the {old} family. It will be replaced by a copy of Lorsieab2 (Save 1), "
                                f"named The Copies. The whole save folder ({self.folder}) is backed up first, and "
-                               f"{old}'s files are kept in Backups\\Replaced by copy 2026-10-31 12-00-00 - Save 2 - "
-                               f"{old}. Replace it?")
+                               f"{old}'s files are kept in Backups\\2026-10-31 12-00-00 Replaced Save 2. "
+                               f"Replace it?")
 
     def test_a_used_slot_is_replaced_and_its_files_kept(self):
         old = rf.shown(rf.save_name(self.other.read_bytes()))
         before = self.snapshot()
         result = self.copy("The Copies", target=2, replace=True)
         self.assertTrue(result.replaced)
-        aside = self.folder / "Backups" / f"Replaced by copy 2026-10-31 12-00-00 - Save 2 - {old}"
+        aside = self.folder / "Backups" / "2026-10-31 12-00-00 Replaced Save 2"
         self.assertEqual(result.aside_folder, aside)
         after = self.snapshot()
         mine = [p for p in before if sb.file_slot(p) == 2 or p.name.startswith("Virtual Families 22.ldw.unreadable")]
@@ -626,7 +626,7 @@ class ReplaceTests(Base):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.folders(), folders)
         self.assertEqual([p.name for p in (self.folder / "Backups").iterdir()],
-                         ["Backup 2026-10-31 12-00-00 (before copy)"])
+                         ["2026-10-31 12-00-00 Before Copy"])
 
 
 class SidecarCaseTests(Base):

@@ -14,7 +14,7 @@ and emulated, never run in the game.
 
 ## The file (per save slot, beside the save)
 
-    <save folder>\Virtual Families 2 Patcher\Save <N>\Logs\Family History\Family History <k>.txt
+    <save folder>\Patcher\Save <N>\Logs\History <k>.txt
 
 It opens with `Family: <player name> (Save <N>)` (Virtual Families 2 has no family surname: the player name the
 save holds, gs+25ABCh, as Rename Family uses). Each record is a heading `[YYYY-MM-DD HH:MM:SS] <Kind> <n>`
@@ -29,7 +29,7 @@ The read-only reconciliation (`src/vf2_reconcile.py`, run by every family picker
 numbered run and follows each family member a record names with their looks into the save or its Family Tree; a
 Death, Left Home or Divorce record explains only the family member whose name and looks it gives. A file missing
 from the run (`Family History 3.txt` with no `2`) is listed, as its later files are never read. It writes only its
-report, `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2 Reconciliation - Save <N>.txt`;
+report, `Patcher\Save <N>\Logs\Reconciliation.txt`;
 this log is never changed by it.
 
 ## Every record
@@ -453,7 +453,7 @@ two women marry, divorce and one remarries.
   so on for each later one, up to seven between the first and the last); a sickness a feature
   started or ended is never written as `Became sick` or `Recovered`. A game Random Event's record has no effect
   lines, so what it did to health and sickness is the day's. Kept between sessions in
-  `Virtual Families 2 Patcher\Save <N>\Daily Changes\Daily Changes.dat` (vf2history_b200.dll's own file; version 2, a version
+  `Patcher\Save <N>\Daily Changes.dat` (vf2history_b200.dll's own file; version 2, a version
   1 file is still read), written at
   each save before any record of it (a temporary file moved over the last, no write-through), so a quit and a load
   neither lose a day nor write one twice; a load starts again from it (an unsaved session's changes are not

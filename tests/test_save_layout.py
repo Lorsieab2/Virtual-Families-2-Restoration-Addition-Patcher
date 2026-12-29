@@ -357,6 +357,8 @@ def native_kinds() -> dict[str, list[str]]:
         for number, line in enumerate(text.splitlines(), 1):
             if line.lstrip().startswith(("//", "/*", "*")):
                 continue
+            if "shorter ?" in line:                  # the same file's short name (tests/test_short_names.py)
+                continue
             for literal in LITERAL.finditer(line.split("//")[0]):
                 s = literal.group(1)
                 m = (re.search(r"Patcher Data\\\\([A-Za-z][A-Za-z ]*[A-Za-z])", s)
@@ -401,7 +403,8 @@ def test_older_place_and_place(tmp_path):
 def test_places_relative_places_and_kind_folders(tmp_path):
     name = "Virtual Families 223.ldw.dat"
     assert layout.relative_places("Children", name) == [
-        Path(DATA, "Children", name), Path(OWN, "Save 3", "Data", "Children", name)]
+        Path(DATA, "Children", name), Path(OWN, "Save 3", "Data", "Children", name),
+        Path("Patcher", "Save 3", "Children 23.dat")]
     assert layout.relative_places("Custom Events", "Written Events.dat") == [
         Path(DATA, "Custom Events", "Written Events.dat")]
     assert layout.places(tmp_path, "Children", name) == []
@@ -412,7 +415,7 @@ def test_places_relative_places_and_kind_folders(tmp_path):
     assert layout.places(tmp_path / "elsewhere", "Children", name,
                          {Path(DATA, "Children", name): stored}) == [stored]
     assert layout.kind_folders(tmp_path, "Revive", 2) == [
-        tmp_path / DATA / "Revive", tmp_path / OWN / "Save 2" / "Data" / "Revive"]
+        tmp_path / DATA / "Revive", tmp_path / OWN / "Save 2" / "Data" / "Revive", tmp_path / "Patcher" / "Save 2"]
 
 
 @pytest.mark.parametrize("relative, kind", [
@@ -445,8 +448,6 @@ NAMES_THE_FOLDER: dict[str, str] = {}
 # Modules that may call older_place (the older layout's path, never routed), each with the reason:
 OLDER_PLACE = {
     "src/vf2_revive.py": "Revive\\Before backfill <date>",         # several saves' copies in one folder: never moves
-    "src/vf2_rename_family.py": "Custom Events\\mail.dat",                      # one file for every save, as the DLL's: never moves
-    "src/vf2_tools_gui.py": "the folder's name in the Back Up Saves window's words",   # shown, never opened
 }
 
 
