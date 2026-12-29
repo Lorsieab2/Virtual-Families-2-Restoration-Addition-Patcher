@@ -252,6 +252,21 @@ def test_the_chosen_translation_gives_the_preview_words(tmp_path):
     assert bad("preview.error", fp.ERROR_NOTE) == fp.ERROR_NOTE and bad("preview.label", fp.LABEL) == "<FR label>"
 
 
+def test_a_translation_file_that_cannot_be_used_gives_the_english(tmp_path):
+    import vf2_translation_strings as ts
+    import vf2_translations as trs
+    _write_translation(tmp_path, _french(ts.patch_entries()))
+    path = tmp_path / "vf2" / "fr-test.tsv"
+    data = path.read_bytes()
+    assert data.count(b"@format\t1\t1") == 1
+    path.write_bytes(data.replace(b"@format\t1\t1", b"@format\t1\t999"))
+    assert trs.patcher_text("vf2", {"vf2": "vf2/fr-test.tsv"}, tmp_path)("preview.label", fp.LABEL) == fp.LABEL
+
+
+def _pane_labels(pane):
+    return [w.cget("text") for w in pane.frame.winfo_children() if w.winfo_class() == "TLabel"]
+
+
 def test_the_picture_tab_preview_shows_the_chosen_translation(tmp_path, monkeypatch):
     tk = pytest.importorskip("tkinter")
     import offline_vf2_patcher_gui as gui
@@ -278,6 +293,17 @@ def test_the_picture_tab_preview_shows_the_chosen_translation(tmp_path, monkeypa
         assert [b.cget("text") for b in row.winfo_children()] == ["<FR zoom_label>", "<FR zoom_1x>", "<FR zoom_2x>"]
         pane.show(pane._wanted + 1, None, False, "boom")
         assert pane.note.cget("text") == "Erreur : boom"
+        # another choice in the Translations window shows at once
+        import vf2_translations_window as tw
+        window = tw.open_window(app, [])
+        assert app.picture_preview is pane                        # the same words: left as it is
+        window.language_box.current(0)
+        window.choose()
+        assert not pane.frame.winfo_exists() and fp.LABEL in _pane_labels(app.picture_preview)
+        window.language_box.current(1)
+        window.choose()
+        assert "<FR label>" in _pane_labels(app.picture_preview)
+        window.close()
     finally:
         with contextlib.suppress(tk.TclError):
             root.destroy()
