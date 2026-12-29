@@ -5954,3 +5954,22 @@ After B212: Add children (Story / Cheat Upgrades)
   Tests: tests/test_b200_story.py (each button and refusal with five ages
   typed, one record each; none for a success) and a Family History
   scenario (tests/b200_history_scenarios.py) for the record's lines.
+After B220: four fixes without new executables
+----------------------------------------------
+- The base object files the executables are linked from are lost, so faults in
+  the code the patcher adds to them are corrected in memory by companion DLLs.
+  Each finds its runs once (runtime/b200_patchfix_sites.py) and retargets
+  calls; a group whose runs are not all found leaves the game as it is, and
+  the DLL's log says so.
+- vf2outfits_b200.dll (Fix Vanilla Game Bugs; patch_fixes.inc): a full storage
+  tray refuses an added outfit or hairstyle before the money is taken, with
+  the game's own line; a drop on the Exercise Bike, the Home Gym, yoga
+  equipment or a ping-pong table goes through CVillager::NewBehavior, so the
+  behavior's id is recorded and praise trains it; the autonomous draw counts a
+  spa lounger only when one is free, and whoever is dropped or starts one of
+  those actions is taken off the lists of picnic and drinks preparers.
+- vf2kids_b200.dll (Up to 28 Children; revive_child.inc): a revived child 7 to
+  28 gets their own entry back (docs/revive.md).
+- Tests: tests/test_b200_patch_fixes.py (every published executable's bytes;
+  the DLLs over the executable's own code, each fault first shown without the
+  fix). Not yet tested in a running game.

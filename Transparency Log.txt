@@ -612,6 +612,22 @@ Changelog
   (Scrollable Item Slots), vf2layers_b200.dll (Furniture Layering) and
   vf2freeplace_b200.dll (Free Placement).
 
+- Fix Vanilla Game Bugs, three faults of the patcher's own rows (after B220): a
+  full storage tray now refuses an added outfit or hairstyle before the money
+  is taken, with the game's own line. A family member dropped on the Exercise
+  Bike, the Home Gym, yoga equipment or a ping-pong table starts that activity
+  properly, so praise trains what they are doing, not what they did before. A
+  Spa Lounger that is taken no longer uses up a family member's choice of what
+  to do, and someone interrupted while preparing a picnic or patio drinks no
+  longer keeps everyone else from preparing one. vf2outfits_b200.dll changes the
+  game in memory only; the executables are the same. Not yet tested in a
+  running game.
+
+- Up to 28 Children, Revive (after B220): a revived child 7 to 28 gets their own
+  entry back. Before, they took another of the 28 places and counted twice, and
+  with no place left they were refused. Done by vf2kids_b200.dll in memory; the
+  save file is not changed. Not yet tested in a running game.
+
 - All 36 Flea Market goods (final B204 rebuild; an Optional patch, on by
   default): the Flea Market lists all 36 of its goods at all times, as every
   earlier patched build did. It is now one byte (.vf2flea) in the patched
