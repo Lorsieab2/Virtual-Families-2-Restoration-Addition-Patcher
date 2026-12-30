@@ -2118,7 +2118,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             )
             self.assertEqual(
                 (applied / "Virtual Families 2 - Modded B158.exe").read_bytes(),
-                combined_overlay.read_bytes(),
+                patcher._with_4gb_memory(combined_overlay.read_bytes(), True),
             )
 
     def test_island_events_mobile_renovations_combined_overlay_is_exported(self):
@@ -2198,7 +2198,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             )
             self.assertEqual(
                 (applied / "Virtual Families 2 - Modded B163.exe").read_bytes(),
-                combined_overlay.read_bytes(),
+                patcher._with_4gb_memory(combined_overlay.read_bytes(), True),
             )
 
     def test_final_playtest_all_enabled_rejects_reusing_the_core_executable(self):
@@ -2841,7 +2841,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             )
             self.assertEqual(
                 (all_enabled_output / modded_exe_name).read_bytes(),
-                source_data_by_requires[all_features],
+                patcher._with_4gb_memory(source_data_by_requires[all_features], True),
             )
 
             behavior_off_output = tmp_path / "behavior-off"
@@ -2865,7 +2865,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             )
             self.assertEqual(
                 (behavior_off_output / modded_exe_name).read_bytes(),
-                source_data_by_requires[nonbehavior_features],
+                patcher._with_4gb_memory(source_data_by_requires[nonbehavior_features], True),
             )
 
             behavior_only_output = tmp_path / "behavior-only"
@@ -2883,7 +2883,7 @@ class ExportOfflinePatchBundleTests(unittest.TestCase):
             )
             self.assertEqual(
                 (behavior_only_output / modded_exe_name).read_bytes(),
-                source_data_by_requires[("core_executable", "behavior_patches")],
+                patcher._with_4gb_memory(source_data_by_requires[("core_executable", "behavior_patches")], True),
             )
 
     def test_exe_replacement_can_reuse_target_identity_manifest(self):

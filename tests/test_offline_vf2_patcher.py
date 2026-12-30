@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import contextlib
 import hashlib
+import io
 import json
 import struct
 import subprocess
@@ -679,6 +681,25 @@ class OfflineVF2PatcherTests(unittest.TestCase):
                 self.run_patcher("apply", "--output-dir", str(modded), "--manifest", str(manifest), *selection)
                 expected = fresh(f"fresh-{len(list(tmp_path.iterdir()))}", *selection)
                 self.assertEqual((modded / output_name).read_bytes(), expected, selection)
+
+            # The 4 GB mark (allow_4gb_memory), and a folder patched before it existed: accepted, and gets it.
+            marked = (modded / output_name).read_bytes()
+            self.assertTrue(patcher_mod.has_4gb_memory(marked))
+            offset = patcher_mod.pe_checksum_offset(marked)
+            self.assertEqual(int.from_bytes(marked[offset:offset + 4], "little"),
+                             patcher_mod.compute_pe_checksum(marked))
+            for payload in (tmp_path / "payload").glob("*.exe"):
+                self.assertFalse(patcher_mod.has_4gb_memory(payload.read_bytes()))
+            with mock.patch.object(patcher_mod, "allow_4gb_memory", lambda _path: False), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(patcher_mod.main([
+                    "apply", "--game-dir", str(game_dir), "--output-dir", str(tmp_path / "earlier"),
+                    "--manifest", str(manifest), "--enable", "reloc_toggle"]), 0)
+            earlier = (tmp_path / "earlier" / output_name).read_bytes()
+            self.assertFalse(patcher_mod.has_4gb_memory(earlier))
+            self.run_patcher("apply", "--output-dir", str(tmp_path / "earlier"), "--manifest", str(manifest),
+                             "--enable", "reloc_toggle")
+            self.assertEqual((tmp_path / "earlier" / output_name).read_bytes(), marked)
 
             tampered = bytearray((modded / output_name).read_bytes())
             tampered[0x201] ^= 0xFF
