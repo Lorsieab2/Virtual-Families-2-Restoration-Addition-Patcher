@@ -1,0 +1,37 @@
+# VF2 B222 release notes
+
+**Custom events can now set every stat to an exact number, all the way down to 0, and health at 0 is a death.** The settings and their defaults are the same as in B221.
+
+## Custom Events: every stat can be 0
+
+- **Four new effects, "set to" a number from 0 to 100**: happiness, health, energy and Fed, for the family member in the picture or for everyone. They are in the game's Custom Event window, in the Custom Event Library and in the text files:
+
+  ```
+  Version: 3
+  Happiness: set 0 person
+  Energy: set 0 everyone
+  Fed: set 0 person
+  Health: set 0 person
+  ```
+
+- **Health set to 0 means they die**, the way anyone in the game dies: the game's own "has passed away" message, the mourning and the record in the Family History. It happens once the event is over, so a later page can still say their name.
+- **If everyone dies**, the game says "Your family has been lost. You need to adopt someone new." You then adopt someone and go on in the same house, with the same money.
+- **An event like that asks first.** When you pick it, the "at your own risk" question says that a family member can die.
+- **Content Filters F01 and F03 still keep deaths out**: such an outcome is dropped while either is on.
+- **Lowering health still stops at 1** (`Health: -20 person`), so your older events can't kill anyone. Lowering happiness and energy can now reach 0; before, they stopped at 1.
+
+An event that comes by itself does not ask first. Write `Natural: no` in a deadly event's file if it should only happen when you pick it.
+
+An event that uses "set to" starts with `Version: 3`. B221 and older leave the whole event out.
+
+## Updating
+
+1. Unzip the whole `VF2-B222-Release.zip`, and keep its folders as they are.
+2. **B222 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B222`, because Virtual Families 2 names its save folder after the executable. To bring your B221 families along, copy everything in `Documents\LDW\Virtual Families 2 - Modded B221` except the `Backups` folder into it. If B221 was using your own save folder, do the same inside that folder's `LDW` folder, then pick the same folder in B222's Save Folder window.
+3. Open `Launch_GUI.bat`, pick the same settings as before, and click **Enable/Disable Patches**.
+
+Coming from B220 or older? Read B221's release notes too: the patcher's files in the save folder got short names there.
+
+## HD Graphics
+
+The 2x and 4x art are both inside `VF2-B222-Release.zip`. There is no art to download or move. On the **Upscaling** tab, set **HD Graphics** to **2x HD Graphics** or **4x HD Graphics**. On the **Patches** tab, keep **Fix Vanilla Game Bugs** ticked.

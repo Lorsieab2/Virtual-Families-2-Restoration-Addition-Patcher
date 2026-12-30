@@ -6025,3 +6025,21 @@ B221: Custom Events: Popup or Email, 7 answers, own draw, new effects
 - Tests: tests/test_custom_events_v3.py, test_custom_events_email.py,
   test_custom_events_answers.py, test_custom_events_natural.py,
   test_vf2_sex_change_effect.py, test_vf2_new_event_effects.py. Not live tested.
+
+B222: Custom Events: happiness, health, energy and Fed set to 0 to 100
+----------------------------------------------------------------------
+- Request: the owner, "I also want health to be able to be set to 0 (for
+  killing villagers)" and "All villager stats should accept 0 as a valid
+  value".
+- Effects 33 to 36 (happiness_set, health_set, energy_set, fed_set), format
+  version 3: "Health: set 0 person". Lowering happiness or energy reaches 0
+  now; lowering health still stops at 1.
+- Health 0 is the game's own SetHealth(0, -1), found by its bytes, once in each
+  of the 32 published executables (runtime/b200_events_sites.py). The DLL calls
+  it once the event is over (CeDeathsNow), so a later page keeps the person.
+- Content filters F01 and F03 drop an outcome with a death; the risk question
+  names the death.
+- No executable change.
+- Tests: tests/test_vf2_new_event_effects.py. Tried in a running game: three
+  stats set to 0 on the Details screen; a death with a second page, the game's
+  own message and the Death record; everyone dead, then a new adoption.
