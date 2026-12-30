@@ -177,6 +177,8 @@ ALLOWED_FILE_TEXT = (
     r"^SDL_[A-Za-z]+$",                                          # an SDL2.dll import's name (Sharp Full Screen Picture)
     r"^Sharp Picture$",                                          # "Sharp Picture.ini"'s section (the picture kit's)
     r"^Virtual Families 2 Patcher Data$",                        # the patcher's data folder (the time skip's file)
+    r"^Collecting an item for the scientists$",                   # Fix Vanilla Game Bugs compares the game's own line with it
+    r"^Collecting another item$",                                 # ... and gives the game this one (Translations: fr.tsv)
     r"^, then $",                          # a Custom Event record's "Choice:" between two pages (the log is English)
     r"^(?=.*[\\.%:/])[\\.%:/\s\w-]*$",                           # a path, an extension, a format of numbers
 )
