@@ -35,7 +35,7 @@ THE FORMAT.  As vf1_custom_events (the example file explains it to players too):
     Enabled: yes | no              (default yes)
     Example: yes                   marks the shipped example; it is never compiled while Enabled: no
     Content: F07, F23              the content filters the event touches (F01..F28); see FILTERS
-    Text: <words>                  the first page's text ({name} is the event's person's first name)
+    Text: <words>                  the first page's text ({name} is the event's person's name)
     Page: <name>                   starts another page, reached by an outcome's Next:
     Choice: <button words>         a choice on the page (at most 7, more than 4 only with Version: 3; none: one OK
                                    button)

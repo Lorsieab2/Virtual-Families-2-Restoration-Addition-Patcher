@@ -194,7 +194,10 @@ static int CeMailParse(const unsigned char *data, size_t size) {
 // `name` beside the e-mails' file (`plain`, as CeDataPath gave it): its temporary and its set-aside copies.
 static bool CeMailBeside(const wchar_t *plain, const wchar_t *name, wchar_t *out) {
     const wchar_t *last = wcsrchr(plain, L'\\');
-    return last && _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%.*s%s", (int)(last + 1 - plain), plain, name) > 0;
+    if (!last || (size_t)(last + 1 - plain) + wcslen(name) >= CE_PATH_ROOM) return false;
+    wcsncpy_s(out, CE_PATH_ROOM, plain, (size_t)(last + 1 - plain));
+    wcscat_s(out, CE_PATH_ROOM, name);
+    return true;
 }
 
 static void CeMailRead() {

@@ -685,7 +685,8 @@ def art_row(a, mask, tone, name):
     toned = out.reshape(-1, 4)
     width = a.shape[1]
     for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name],
-                         A.PEOPLE_ACROSS[name], name in A.HEAD_SHEETS).toned(tone).items():
+                         A.PEOPLE_ACROSS[name], name in A.HEAD_SHEETS,
+                         [i for i in members if mask.reshape(-1)[i] == A.MASK_OUTLINE]).toned(tone).items():
         toned[i, :3] = rgb
     return out
 
@@ -911,7 +912,8 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
     assert any(v < 128 for v in members.values()) and any(128 <= v < 255 for v in members.values())
     want = a.copy().reshape(-1, 4)
     for i, rgb in A.Band(flat.tobytes(), members, a.shape[1], a.shape[1] // A.COLUMNS[name],
-                         A.PEOPLE_ACROSS[name]).toned(TONE).items():
+                         A.PEOPLE_ACROSS[name],
+                         outline=[i for i in members if band.reshape(-1)[i] == A.MASK_OUTLINE]).toned(TONE).items():
         want[i, :3] = rgb
     assert (made.reshape(-1, 4) == want).all(), "the DLL's soft-mask row is vf2_skin_art's"
     part = [i for i, v in members.items() if v < 255]

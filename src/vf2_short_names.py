@@ -41,7 +41,7 @@ MARKER = b"Virtual Families 2 per-save routing, version 2"       # runtime/nativ
 # Every DLL that reads or writes a file of the patcher's in the save folder: each must have the marker.
 DLLS = tuple(f"vf2{name}_b200.dll" for name in (
     "customevents", "gender", "headlook", "history", "kids", "lastnames", "layers", "likes", "origlook", "outfits",
-    "revive", "skin", "slots", "stats", "time", "unicode"))
+    "revive", "skin", "slots", "stats", "time", "unicode", "upgrades"))
 
 
 class MoveError(Exception):

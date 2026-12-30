@@ -1502,17 +1502,19 @@ def _independent_row(sheet: str, row: int, tone: int) -> bytes:
     picture = image_mod.open(GAME_DIR / "Images" / sheet).convert("RGBA")
     band = picture.crop((0, row * cell_h, picture.width, (row + 1) * cell_h)).tobytes()
     _w, _h, weights = skin_art.read_mask(skin_art.mask_file(entry["sheet"]).read_bytes())
-    members = {}
+    members, outline = {}, set()
     for y in range(cell_h):
         for x in range(picture.width):
             value = weights[(row * cell_h + y) * entry["width"] + x]
             share = skin_art.share(value, band[4 * (y * picture.width + x) + 3])
             if share:
                 members[y * picture.width + x] = share
+                if value == skin_art.MASK_OUTLINE:
+                    outline.add(y * picture.width + x)
     out = bytearray(band)
     cell = picture.width // skin_art.COLUMNS[sheet.lower()]          # each person shaded on their own skin
     for i, rgb in skin_art.Band(band, members, picture.width, cell, skin_art.PEOPLE_ACROSS[sheet.lower()],
-                                sheet.lower() in skin_art.HEAD_SHEETS).toned(tone).items():
+                                sheet.lower() in skin_art.HEAD_SHEETS, outline).toned(tone).items():
         out[4 * i:4 * i + 3] = bytes(rgb)
     return bytes(out)
 

@@ -1517,7 +1517,7 @@ static Template &CeWriterTemplate() {
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
     CeHeaderItems(t);
     t.Item(STATIC, SS_LEFT, 10, 62, 400, 10, -1,
-           TRW(L"Text (what the popup says; {name} is the event's person's first name):"));
+           TRW(L"Text (what the popup says; {name} is the event's person's name):"));
     t.Item(EDIT, kCeMultiline, 10, 74, 400, 110, ID_WR_TEXT, L"");
     t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
     t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
@@ -1545,7 +1545,7 @@ static Template &CeEditorTemplate() {
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
     CeHeaderItems(t);
     t.Item(STATIC, SS_LEFT, 10, 60, 400, 10, -1, TRW(L"Description:"));
-    t.Item(STATIC, SS_LEFT, 10, 71, 400, 10, -1, TRW(L"(what the popup says; {name} is the first name of the family "
+    t.Item(STATIC, SS_LEFT, 10, 71, 400, 10, -1, TRW(L"(what the popup says; {name} is the name of the family "
                                                      L"member in the picture)"));
     t.Item(EDIT, kCeMultiline, 10, 83, 400, 101, ID_WR_TEXT, L"");
     t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");

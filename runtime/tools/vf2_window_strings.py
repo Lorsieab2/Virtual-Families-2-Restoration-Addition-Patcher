@@ -286,9 +286,10 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
                          "DEATH_NOTE", "LOST_KIND",
                          "LOST_WHAT", "LOST_NOTE"),
     # file and folder names, a backup's reasons (part of its folder name) and the Family History record word
-    "vf2_save_backup.py": ("GAME_TITLE", "BACKUPS_FOLDER", "BACKUP_PREFIX", "BEFORE_RESTORE",
+    "vf2_save_backup.py": ("GAME_TITLE", "BACKUPS_FOLDER", "BEFORE_RESTORE",
                            "BEFORE_RENAME", "BEFORE_SPEED_CHANGE", "BEFORE_COPY", "BEFORE_MOVE", "BEFORE_SKIN_TONES",
-                           "BEFORE_LAST_NAMES", "BEFORE_REPAIR", "BEFORE_SHORT_NAMES", "IN_PROGRESS", "SIDECAR_FOLDERS", "PATCHER_FOLDER",
+                           "BEFORE_LAST_NAMES", "BEFORE_REPAIR", "BEFORE_SHORT_NAMES", "SIDECAR_FOLDERS",
+                           "PATCHER_FOLDER",
                            "LONG_PATHS", "LONG_PATHS_INDEX", "RESTORED"),
     # the game's own text for an empty slot (string 0xA34), matched in a save
     "vf2_rename_family.py": ("EMPTY_SLOT_TEXT",),
@@ -297,7 +298,7 @@ NOT_WINDOW_WORDS: dict[str, tuple[str, ...]] = {
     # folder and file names, the English written into the log and a regular expression
     "vf2_copy_slot.py": ("TIME_SKIP_FOLDER", "PATCHER_FOLDER", "SIDECAR_FOLDERS", "EXPORTS_FOLDER", "REGENERATED",
                          "TREE_FORMAT",
-                         "REPLACED", "REPLACED_MOVE", "_SAVE_WORD"),
+                         "REPLACED", "_SAVE_WORD"),
     "vf2_revive.py": ("FOLDER", "BEFORE_BACKFILL"),
     # the Family History record's words (the logs stay English)
     "vf2_retro_renames.py": ("RENAMED_LABEL", "RENAMED", "BACKFILLED", "SAME"),
