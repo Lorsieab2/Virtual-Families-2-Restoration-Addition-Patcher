@@ -938,8 +938,11 @@ def plan_copy(folder: Path, source: int, target: int, new_name: str, when: datet
     flag = FLAG_FIRST + target - 1
     updated = updated[:flag] + b"\x01" + updated[flag + 1:]
     plan.settings = rename.FileChange(settings_file, settings, updated)
-    plan.mail = rename.mail_change(folder, emptied=target, source=source, name=old, target=target,
-                                   new_name=rename.save_name(copy), keep=True)
+    try:
+        plan.mail = rename.mail_change(folder, emptied=target, source=source, name=old, target=target,
+                                       new_name=rename.save_name(copy), keep=True)
+    except rename.RenameError as exc:          # no room for a second set of them
+        raise CopyError(str(exc)) from exc
     replacing = not slot_is_empty(folder, target)
     if replacing:
         plan.replaced = lp.long_path(save_path(folder, target)).read_bytes()

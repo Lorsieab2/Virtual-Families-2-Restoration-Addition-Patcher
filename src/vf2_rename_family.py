@@ -365,10 +365,35 @@ def mail_change(folder: Path, emptied: int | None = None, source: int | None = N
             out.append(record)
         if follows:
             out.append(record[:4] + struct.pack("<i", target) + _mail_family(new_name) + record[40:])
-    out = out[:MAIL_ROOM]
-    body = MAIL_MAGIC + struct.pack("<II", 1, len(out)) + b"".join(out)
-    updated = body + struct.pack("<Q", _fnv(body))
+    updated = _mail_file(out)
     return FileChange(path, data, updated) if updated != data else None
+
+
+def _mail_file(records: list[bytes]) -> bytes:
+    """The whole file of ``records``. More than it holds is refused: a letter already paid for is never dropped."""
+    if len(records) > MAIL_ROOM:
+        raise RenameError(
+            f"The file of waiting Custom Events e-mails has no room left (it holds {MAIL_ROOM}). Read some of the "
+            "e-mails waiting on your families' computers first, then try again. Nothing was changed.")
+    body = MAIL_MAGIC + struct.pack("<II", 1, len(records)) + b"".join(records)
+    return body + struct.pack("<Q", _fnv(body))
+
+
+def restored_mail(now: bytes | None, then: bytes | None, slot: int) -> bytes | None:
+    """The file after ``slot`` alone is restored: the letters on that slot's computers are those of the backup's file
+    (``then``; None: it had none), and every other record is as it is ``now``. None: nothing changes, or one of the
+    two is not a file this patcher reads."""
+    here = _mail_records(now) if now is not None else []
+    there = _mail_records(then) if then is not None else []
+    if here is None or there is None:
+        return None
+
+    def its(record: bytes) -> bool:
+        return struct.unpack_from("<ii", record) == (MAIL_WAITING, slot)
+    mine = [r for r in there if its(r)]
+    if [r for r in here if its(r)] == mine:
+        return None
+    return _mail_file([r for r in here if not its(r)] + mine)
 
 
 @dataclass

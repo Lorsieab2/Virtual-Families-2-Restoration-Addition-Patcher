@@ -1011,6 +1011,9 @@ class RestorePlan:
     # Links in the backup or the save folder (never followed), and a link in the save folder in the way of a file of
     # the backup (the restore is refused: the file would be written into the place the link names).
     links: list[Path] = field(default_factory=list)
+    # What a file of ``replace`` or ``add`` gets when that is neither the backup's bytes nor the file's own: one family's
+    # part of a file that every family shares (_plan_mail).
+    made: dict[Path, bytes] = field(default_factory=dict)
 
     @property
     def changes(self) -> int:
@@ -1069,8 +1072,9 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
     Whole folder: the save folder becomes the backup; every file in it is restored and every other file
     (outside Backups, and except the engine's ldwLog.txt, which is no part of a save) is removed.
     One slot: only that family's files (its save and previous save, their Children and Outfits files, and its
-    "Virtual Families 2 Patcher\\Save <N>" folder) are touched; files that belong to another slot, or to none,
-    are left exactly as they are.
+    "Virtual Families 2 Patcher\\Save <N>" folder) are touched, and its own e-mails in the file of every family's
+    waiting Custom Events e-mails (_plan_mail); files that belong to another slot, or to none, are left exactly as
+    they are.
     A Family History file that is the backup's own followed only by "Backup restored" records (note_restore) still
     matches the backup, so a backup just restored reads as already matching.
     """
@@ -1101,6 +1105,8 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
     _replace_for_the_router(plan)
     if slot is not None and not any(file_slot(p) == slot for p in in_backup):
         raise RestoreRefused(f"This backup holds nothing for save slot {slot}.")
+    if slot is not None:
+        _plan_mail(plan, slot)
     # No file is written through a link (a junction or a symbolic link) in the save folder: it would land in the
     # place the link names.
     for relative in plan.replace + plan.add:
@@ -1121,6 +1127,33 @@ def plan_restore(save_folder: Path, backup: Path, slot: int | None = None) -> Re
                 "Nothing was changed."
             )
     return plan
+
+
+def _plan_mail(plan: RestorePlan, slot: int) -> None:
+    """One slot's restore: the Custom Events e-mails waiting on that family's computer go back with it. Every family's
+    are in one file (vf2_rename_family.MAIL_FILE), so the slot's come from the backup and the others stay as they are
+    now. A file this patcher cannot read, or one that already matches, is left alone."""
+    import vf2_rename_family as rename              # imported here: vf2_rename_family imports this module
+
+    path = rename.mail_path(plan.save_folder)
+    relative = path.relative_to(plan.save_folder)
+    stored = next((p for r, p in plan.sources.items() if str(r).casefold() == str(relative).casefold()), None)
+
+    def read(file: Path | None) -> bytes | None:
+        try:
+            return lp.long_path(file).read_bytes() if file is not None and lp.long_path(file).exists() else None
+        except OSError as exc:
+            raise RestoreRefused(f"{file.name} could not be read ({exc}). Nothing was changed.") from exc
+
+    now, then = read(path), read(stored)
+    try:
+        updated = rename.restored_mail(now, then, slot)
+    except rename.RenameError as exc:
+        raise RestoreRefused(str(exc)) from exc
+    if updated is None:
+        return
+    (plan.replace if now is not None else plan.add).append(relative)
+    plan.made[relative] = updated
 
 
 def in_layout_of(save_folder: Path, contents: dict[Path, Path]) -> dict[Path, Path]:
@@ -1205,6 +1238,17 @@ def _place(source: Path, target: Path) -> None:
             lp.long_path(temp).unlink()
     if _hash_file(target) != expected:
         raise BackupError(f"{target.name} did not match the backup after it was restored.")
+
+
+def _place_made(data: bytes, target: Path) -> None:
+    """Replace ``target`` with ``data`` (RestorePlan.made), atomically and read back."""
+    import vf2_rename_family as rename
+
+    lp.long_path(target.parent).mkdir(parents=True, exist_ok=True)
+    try:
+        rename._write_atomically(target, data)
+    except rename.RenameError as exc:
+        raise BackupError(str(exc)) from exc
 
 
 @dataclass
@@ -1293,7 +1337,10 @@ def restore_backup(
             if _game_running(save_folder, controller):
                 raise BackupError(started)
             done.append(relative)
-            _place(plan.sources.get(relative, backup / relative), save_folder / relative)
+            if relative in plan.made:
+                _place_made(plan.made[relative], save_folder / relative)
+            else:
+                _place(plan.sources.get(relative, backup / relative), save_folder / relative)
         for relative in plan.remove:
             if _game_running(save_folder, controller):
                 raise BackupError(started)

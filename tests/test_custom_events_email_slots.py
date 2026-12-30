@@ -18,6 +18,7 @@ import vf2_copy_slot as cs  # noqa: E402
 import vf2_delete_slot as ds  # noqa: E402
 import vf2_move_slot as ms  # noqa: E402
 import vf2_rename_family as rf  # noqa: E402
+import vf2_save_backup as sb  # noqa: E402
 
 BOUGHT, WAITING = 1, 2
 
@@ -130,3 +131,62 @@ def test_a_failure_puts_the_letters_back(family, tool):
         else:
             ms.move_slot(family.folder, 1, 4, processes=tc.NoGame(), now=tc.WHEN)
     assert failed and family.snapshot() == before
+
+
+def test_a_copy_with_no_room_for_its_letters_is_refused(family):
+    """Never truncated: the records at the end are other families' paid letters."""
+    earlier = [record(WAITING, 3, b"Earlier %d" % k, 1) for k in range(rf.MAIL_ROOM - 2)]
+    family.path.write_bytes(mail(record(WAITING, 1, family.one, 500), *earlier, record(WAITING, 2, family.two, 700)))
+    before = family.snapshot()
+    with pytest.raises(cs.CopyError, match="no room left"):
+        cs.copy_slot(family.folder, 1, 4, "Copy", processes=tc.NoGame(), now=tc.WHEN)
+    assert family.snapshot() == before
+
+
+def restore(f, backup, slot=1):
+    return sb.restore_backup(f.folder, backup, slot, processes=tc.NoGame(), now=tc.WHEN)
+
+
+def test_one_slots_restore_brings_its_letters_back(family):
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    family.path.write_bytes(mail(*rf._mail_records(family.path.read_bytes()), record(WAITING, 1, b"Newname", 900),
+                                 record(WAITING, 2, family.two, 950)))        # both families bought one since
+    result = restore(family, backup)
+    assert rf.save_name(family.save.read_bytes()) == family.one
+    assert waiting(family) == [(1, 1, family.one, 600), (2, 2, family.two, 700), (2, 2, family.two, 950),
+                               (2, 1, family.one, 500), (2, 1, b"An earlier family", 800)]
+    assert result.before_restore is not None
+
+
+def test_one_slots_restore_when_only_one_side_has_the_file(family):
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    family.path.unlink()
+    restore(family, backup)
+    assert waiting(family) == [(2, 1, family.one, 500), (2, 1, b"An earlier family", 800)]     # Save 1's alone
+
+
+def test_a_backup_from_before_any_letter_takes_the_slots_away(family):
+    kept = family.path.read_bytes()
+    family.path.unlink()
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    family.path.write_bytes(kept)
+    restore(family, backup)
+    assert waiting(family) == [(1, 1, family.one, 600), (2, 2, family.two, 700)]
+
+
+@pytest.mark.parametrize("broken", ["now", "backup"])
+def test_a_restore_leaves_a_mail_file_it_cannot_read(family, broken):
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    target = family.path if broken == "now" else backup / family.path.relative_to(family.folder)
+    target.write_bytes(b"VF2WMAIL")
+    data = family.path.read_bytes()
+    restore(family, backup)
+    assert family.path.read_bytes() == data and rf.save_name(family.save.read_bytes()) == family.one
+
+
+def test_a_failed_restore_puts_the_letters_back(family):
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    before = family.path.read_bytes()
+    with mock.patch.object(sb, "_place_made", side_effect=OSError("the disk is full")), pytest.raises(sb.BackupError):
+        restore(family, backup)
+    assert family.path.read_bytes() == before and rf.save_name(family.save.read_bytes()) == b"Newname"
