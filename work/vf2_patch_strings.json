@@ -15089,11 +15089,11 @@
   },
   {
    "name": "customevents.text_what_the_popup_says_name_is_the_eve",
-   "english": "Text (what the popup says; {name} is the event's person's first name):",
+   "english": "Text (what the popup says; {name} is the event's person's name):",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 210 letters",
-   "max_length": 210,
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
    "is_format": null
   },
   {
@@ -17410,12 +17410,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.what_the_popup_says_name_is_the_first_na",
-   "english": "(what the popup says; {name} is the first name of the family member in the picture)",
+   "name": "customevents.what_the_popup_says_name_is_the_name_of",
+   "english": "(what the popup says; {name} is the name of the family member in the picture)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 249 letters",
-   "max_length": 249,
+   "note": "a dialog's text, at most 231 letters",
+   "max_length": 231,
    "is_format": null
   },
   {
