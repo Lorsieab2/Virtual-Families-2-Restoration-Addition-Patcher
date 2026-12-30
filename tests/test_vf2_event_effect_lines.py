@@ -451,7 +451,7 @@ def test_every_effect_line_format_is_registered_for_the_translation_checks():
     header = (ROOT / "runtime" / "native" / "b200tr" / "b200tr_patch_formats.h").read_text(encoding="utf-8")
     path = DLL[DLL.index("gCeStatLines[4][3][2]"):DLL.index("static void CeApplyAll(")]
     found = set(re.findall(r'L"((?:[^"\\]|\\.)*%d(?:[^"\\]|\\.)*)"', path))
-    assert len(found) == 31
+    assert len(found) == 39
     for english in found:
         assert rows[english]["is_format"], english
         assert f"0x{tf.key_hash(english)}u" in header, english

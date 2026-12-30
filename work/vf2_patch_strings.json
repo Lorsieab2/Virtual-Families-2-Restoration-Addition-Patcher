@@ -9049,6 +9049,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.0_changes_nothing_here_to_make_it_0_pick",
+   "english": "0 changes nothing here. To make it 0, pick the same effect with \"set to\" in the list.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 255 letters",
+   "max_length": 255,
+   "is_format": null
+  },
+  {
    "name": "customevents.0_changes_nothing_the_amount_must_not_be",
    "english": "0 changes nothing: the amount must not be 0.",
    "wide": true,
@@ -9186,6 +9195,24 @@
   {
    "name": "customevents.a_different_look_after_all_these_years",
    "english": "A Different Look After All These Years",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 114 letters",
+   "max_length": 114,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_family_member_can_die_in_it",
+   "english": "A family member can die in it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_family_member_can_die_in_this_event",
+   "english": "A family member can die in this event.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 114 letters",
@@ -10264,15 +10291,6 @@
    "is_format": null
   },
   {
-   "name": "customevents.deaths_and_disappearances_an_event_canno",
-   "english": "- Deaths and disappearances: an event cannot take a family member away. The game decides that.",
-   "wide": true,
-   "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 282 letters",
-   "max_length": 282,
-   "is_format": null
-  },
-  {
    "name": "customevents.decline_politely",
    "english": "Decline Politely",
    "wide": true,
@@ -10306,6 +10324,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.disappearances_nobody_ever_just_vanishes",
+   "english": "- Disappearances: nobody ever just vanishes. An event can let someone die: the effect Health: set to, with 0.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 327 letters",
+   "max_length": 327,
    "is_format": null
   },
   {
@@ -10444,6 +10471,24 @@
    "is_format": true
   },
   {
+   "name": "customevents.energy_set_to",
+   "english": "Energy: set to",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.energy_set_to_d_s",
+   "english": "Energy: set to %d, %s",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.enjoy_the_free_watering",
    "english": "Enjoy the Free Watering",
    "wide": true,
@@ -10527,6 +10572,15 @@
   {
    "name": "customevents.everyone_becomes_sick",
    "english": "Everyone becomes sick.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.everyone_dies",
+   "english": "Everyone dies.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -10705,6 +10759,15 @@
    "is_format": true
   },
   {
+   "name": "customevents.everyone_s_energy_is_now_d",
+   "english": "Everyone's energy is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters; the %s places are filled with the words shown",
+   "max_length": 84,
+   "is_format": true
+  },
+  {
    "name": "customevents.everyone_s_fed_falls_by_d",
    "english": "Everyone's Fed falls by %d.",
    "wide": true,
@@ -10714,12 +10777,39 @@
    "is_format": true
   },
   {
+   "name": "customevents.everyone_s_fed_is_now_d",
+   "english": "Everyone's Fed is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.everyone_s_fed_rises_by_d",
    "english": "Everyone's Fed rises by %d.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
    "max_length": 81,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_s_happiness_is_now_d",
+   "english": "Everyone's happiness is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
+   "max_length": 93,
+   "is_format": true
+  },
+  {
+   "name": "customevents.everyone_s_health_is_now_d",
+   "english": "Everyone's health is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 84 letters; the %s places are filled with the words shown",
+   "max_length": 84,
    "is_format": true
   },
   {
@@ -10833,6 +10923,24 @@
   {
    "name": "customevents.fed_s_s",
    "english": "Fed: %s, %s",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.fed_set_to",
+   "english": "Fed: set to",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.fed_set_to_d_s",
+   "english": "Fed: set to %d, %s",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
@@ -10984,6 +11092,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.from_0_to_100_warning_0_means_they_die_c",
+   "english": "From 0 to 100. Warning: 0 means they die (content filters F01 and F03 keep that out). Anything under 100 is risky: the event then asks you to go on at your own risk first.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 513 letters",
+   "max_length": 513,
+   "is_format": null
+  },
+  {
    "name": "customevents.from_100_000_to_100_000_not_0_fill_in_to",
    "english": "From -100,000 to 100,000 (not 0). Fill in To for a random amount from Amount to To; leave To empty for that exact amount. The food never goes below 0.",
    "wide": true,
@@ -11003,11 +11120,11 @@
   },
   {
    "name": "customevents.from_100_to_100_not_0_lowering_health_is",
-   "english": "From -100 to +100 (not 0). Lowering health is risky: the event then asks you to go on at your own risk first. Health never goes below 1.",
+   "english": "From -100 to +100 (not 0). Lowering health is risky: the event then asks you to go on at your own risk first. This stops at 1: to let someone die, use Health: set to, with 0.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 408 letters",
-   "max_length": 408,
+   "note": "a dialog's text, at most 522 letters",
+   "max_length": 522,
    "is_format": null
   },
   {
@@ -11335,6 +11452,24 @@
    "is_format": true
   },
   {
+   "name": "customevents.happiness_set_to",
+   "english": "Happiness: set to",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.happiness_set_to_d_s",
+   "english": "Happiness: set to %d, %s",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.happy_without_romance",
    "english": "Happy Without Romance",
    "wide": true,
@@ -11373,6 +11508,33 @@
   {
    "name": "customevents.health_s_s",
    "english": "Health: %s, %s",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.health_set_to",
+   "english": "Health: set to",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.health_set_to_0_a_death_s",
+   "english": "Health: set to 0 (a death), %s",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
+   "name": "customevents.health_set_to_d_s",
+   "english": "Health: set to %d, %s",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
@@ -11632,6 +11794,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.it_becomes_this_number_from_0_to_100_for",
+   "english": "It becomes this number, from 0 to 100, for the event's person or everyone at home.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 246 letters",
+   "max_length": 246,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_can_be_set_to_a_whole_number_from_0_t",
+   "english": "It can be set to a whole number from 0 to 100.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 138 letters",
+   "max_length": 138,
+   "is_format": null
+  },
+  {
    "name": "customevents.it_can_change_a_family_member_or_the_fam",
    "english": "It can change a family member or the family for good, so it asks \"at your own risk\" before it plays.",
    "wide": true,
@@ -11800,6 +11980,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 96 letters",
    "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "customevents.kept_out_by_your_content_filters_f01_chi",
+   "english": "Kept out by your Content Filters (F01 Child and baby deaths or F03 All deaths in events): it cannot be played. Edit it, or untick those filters in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 477 letters",
+   "max_length": 477,
    "is_format": null
   },
   {
@@ -12358,6 +12547,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 210 letters",
    "max_length": 210,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_dies",
+   "english": "{name} dies.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -13090,8 +13288,26 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_s_energy_is_now_d",
+   "english": "{name}'s energy is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.name_s_fed_falls_by_d",
    "english": "{name}'s Fed falls by %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_s_fed_is_now_d",
+   "english": "{name}'s Fed is now %d.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
@@ -13115,6 +13331,24 @@
    "note": "a dialog's text, at most 81 letters",
    "max_length": 81,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_s_happiness_is_now_d",
+   "english": "{name}'s happiness is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 87 letters; the %s places are filled with the words shown",
+   "max_length": 87,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_s_health_is_now_d",
+   "english": "{name}'s health is now %d.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_s_oldest_friend_has_come_to_every_b",
@@ -14080,8 +14314,8 @@
    "is_format": null
   },
   {
-   "name": "customevents.queue_event_risky_events_lowering_health",
-   "english": "Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
+   "name": "customevents.queue_event_risky_events_lowering_or_set",
+   "english": "Queue event: risky events (lowering or setting health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -14554,6 +14788,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 306 letters",
    "max_length": 306,
+   "is_format": null
+  },
+  {
+   "name": "customevents.someone_can_die_in_this_event_and_your_c",
+   "english": "Someone can die in this event, and your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events). Edit it, or untick those filters in the patcher. Your money is given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {
@@ -15850,6 +16093,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_health_could_not_be_set_to_0",
+   "english": "The health could not be set to 0.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
    "is_format": null
   },
   {
@@ -17551,6 +17803,33 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_deaths_out_f01",
+   "english": "your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events).",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 279 letters",
+   "max_length": 279,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_deaths_out_f01_2",
+   "english": "Your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events): take out the effect that sets health to 0, or untick those filters in the patcher.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 528 letters",
+   "max_length": 528,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_content_filters_keep_deaths_out_f01_2_2",
+   "english": "Your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events), so health cannot be set to 0. To use it, untick those filters in the patcher's Content Filters settings and patch again.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {

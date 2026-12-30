@@ -57,8 +57,8 @@ static const unsigned char *gTestExe;   // or an executable laid out in memory, 
 
 // ---- the executable's places (runtime/b200_events_sites.py)
 static unsigned gEvAt[EV_PIN_COUNT];
-enum { EV_GROUP_MAIL, EV_GROUP_ANSWERS, EV_GROUP_STRING, EV_GROUPS };
-static int gEvFound[EV_GROUPS];         // the e-mail's, the answers', the words': 0 not looked for yet, 1 every one found, -1 not
+enum { EV_GROUP_MAIL, EV_GROUP_ANSWERS, EV_GROUP_STRING, EV_GROUP_HEALTH, EV_GROUPS };
+static int gEvFound[EV_GROUPS];         // the e-mail's, the answers', the words', SetHealth: 0 not looked for yet, 1 every one found, -1 not
 
 static bool EvFindGroup(int group) {
     if (gEvFound[group]) return gEvFound[group] > 0;
@@ -70,7 +70,7 @@ static bool EvFindGroup(int group) {
     if (!exe) return false;
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(exe + ((const IMAGE_DOS_HEADER *)exe)->e_lfanew);
     const IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    static const int first[EV_GROUPS + 1] = { 0, EV_MAIL_PIN_COUNT, EV_MAIL_PIN_COUNT + EV_ANSWER_PIN_COUNT, EV_PIN_COUNT };
+    static const int first[EV_GROUPS + 1] = { 0, EV_MAIL_PIN_COUNT, EV_GET_STRING, EV_SET_HEALTH, EV_PIN_COUNT };
     for (int p = first[group]; p < first[group + 1]; ++p) {
         const LnPin pin = { EV_PINS[p].name, EV_PINS[p].len, EV_PINS[p].bytes, EV_PINS[p].mask };
         unsigned hits = 0;

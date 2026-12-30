@@ -75,13 +75,13 @@ HELP_TEXT = (
     "The Event tab makes the event a popup or an email that waits on the computer, with its subject and sender. "
     "There you also choose whether it comes by itself, and how often.\n\n"
     "Changes\n"
-    "Money, food, happiness, health, energy and fed, a sickness or a cure, a promotion, mess in the house, weeds in "
+    "Money, food, happiness, health, energy and fed (raised, lowered or set to a number, 0 too), a sickness or a cure, a promotion, mess in the house, weeds in "
     "the yard, and cleaning, as the game's own events do. Also a like or a dislike, the age and the hairstyle of the "
     "event's family member, a collectible and a tray item. A change is made to the event's family member or "
     "to everyone. A gender presentation and a sex change are made to the event's family member, and need Change Sex "
-    "and Gender Presentation. Lowering health, setting the food to 0, and changing a family member or the family for "
+    "and Gender Presentation. Lowering health, setting it under 100, setting the food to 0, and changing a family member or the family for "
     "good are risky: the game asks \"at your own risk\" when you pick such an event, but not when it comes by itself. "
-    "Health never goes below 1, so no event kills.\n\n"
+    "Lowering health stops at 1, but setting it to 0 lets them die.\n\n"
     "Content filters\n"
     "Tick the content filters your event touches (Event tab), or that one outcome alone touches (Changes tab). When "
     "the player ticks one of them in the patcher, the event is left out; a filter ticked for one outcome drops only "
@@ -104,7 +104,7 @@ HELP_TEXT = (
     "Import share an event as a file. Closing with changes not saved asks whether to save them first.\n\n"
     "Left out\n"
     f"The Virtual Villagers patcher's library has more that {GAME_NAME} cannot do, so it is left out here: changes "
-    "that kill someone, bring new people, start a puzzle, or change skills, titles or faith; the Roles tab (an "
+    "that send someone away, bring new people, start a puzzle, or change skills, titles or faith; the Roles tab (an "
     "event here has one family member, {name}, or everyone); and the Lists tab and game words.")
 
 SCROLLING = f"Popups scroll in {GAME_NAME}: only the text limits count"
@@ -119,7 +119,8 @@ PERSON = "The event's family member"
 EVERYONE = "Everyone"
 
 # Changes, in the order the Add menu offers them, with their plain names (vf2_custom_events' effects, every one).
-EFFECT_ORDER = ("money", "food", "food_set", "happiness", "health", "energy", "fed", "sick", "cure", "promote",
+EFFECT_ORDER = ("money", "food", "food_set", "happiness", "health", "energy", "fed",
+                "happiness_set", "health_set", "energy_set", "fed_set", "sick", "cure", "promote",
                 "house_mess", "weeds", "clean_house", "clean_yard", "presentation", "sex_change", "like",
                 "dislike", "age", "hairstyle", "give_collectible", "give_tray_item")
 EFFECT_NAMES = {
@@ -130,6 +131,10 @@ EFFECT_NAMES = {
     "health": "Raise or lower health",
     "energy": "Raise or lower energy",
     "fed": "Raise or lower how fed",
+    "happiness_set": "Set happiness to a number",
+    "health_set": "Set health to a number (0: they die)",
+    "energy_set": "Set energy to a number",
+    "fed_set": "Set how fed to a number",
     "sick": "Make someone sick",
     "cure": "Cure a sickness",
     "promote": "Give a promotion",
@@ -148,19 +153,25 @@ EFFECT_NAMES = {
     "give_tray_item": "A tray item",
 }
 EFFECT_KEYWORD = {"money": "Money", "food": "Food", "food_set": "Food", "happiness": "Happiness", "health": "Health",
-                  "energy": "Energy", "fed": "Fed", "sick": "Sick", "cure": "Cure", "promote": "Promote",
+                  "energy": "Energy", "fed": "Fed",
+                  "happiness_set": "Happiness", "health_set": "Health", "energy_set": "Energy", "fed_set": "Fed",
+                  "sick": "Sick", "cure": "Cure", "promote": "Promote",
                   "house_mess": "House mess", "weeds": "Weeds", "clean_house": "Clean house",
                   "clean_yard": "Clean yard", "presentation": "Presentation", "sex_change": "Sex change",
                   "like": "Like", "dislike": "Dislike", "age": "Age", "hairstyle": "Hairstyle",
                   "give_collectible": "Collectible", "give_tray_item": "Tray item"}
 STATS = ("happiness", "health", "energy", "fed")
-WHO_KINDS = STATS + ("sick", "cure", "promote")
+WHO_KINDS = STATS + ce.STAT_SETS + ("sick", "cure", "promote")
 RISKY = {
     "health": "At your own risk: lowering health makes the game ask \"at your own risk\" when you pick the event. "
-              "Health never goes below 1.",
+              "This stops at 1.",
     "food_set": "At your own risk: setting the food to 0 makes the game ask \"at your own risk\" when you pick the "
                 "event.",
 }
+DIES = ("At your own risk: a health of 0 means they die. The game asks \"at your own risk\" when you pick the event. "
+        "Content filters F01 and F03.")
+RISKY["health_set"] = ("At your own risk: this can lower health, so the game asks \"at your own risk\" when you pick "
+                       "the event.")
 CHANGES_FAMILY = ("At your own risk: this event can change a family member or the family for good, so the game asks "
                   "\"at your own risk\" when you pick it.")
 AGE_WAYS = {0: "Add or take years", 1: "Set the age"}
@@ -207,6 +218,10 @@ def describe_effect(x: ce.Effect) -> str:
         return f"Food changes by {x.a:,} to {x.b:,}, at random"
     if k == "food_set":
         return f"Set the food to {x.a:,}"
+    if k in ce.STAT_SETS:
+        if x.kills:
+            return f"{capital(who_words(x.target))} dies"
+        return f"{capital(k[:-4])} becomes {x.a} for {who_words(x.target)}"
     if k in STATS:
         return f"{capital(k)} {x.a:+d} for {who_words(x.target)}"
     if k == "sick":
@@ -244,7 +259,7 @@ def describe_effect(x: ce.Effect) -> str:
 
 
 def risk_words(x: ce.Effect) -> str:
-    return RISKY[x.kind] if x.risky else CHANGES_FAMILY if x.changes_family else ""
+    return DIES if x.kills else RISKY[x.kind] if x.risky else CHANGES_FAMILY if x.changes_family else ""
 
 
 def new_effect(kind: str) -> ce.Effect:
@@ -255,6 +270,8 @@ def new_effect(kind: str) -> ce.Effect:
         return ce.Effect("food", 100, 100)
     if kind == "food_set":
         return ce.Effect("food_set", 100)
+    if kind in ce.STAT_SETS:
+        return ce.Effect(kind, 100)
     if kind in STATS:
         return ce.Effect(kind, 10)
     if kind == "sick":
@@ -501,6 +518,8 @@ def effect_line(x: ce.Effect) -> str:
         return f"{key}: {a:+d}" if a == b else f"{key}: {a} to {b}"
     if x.kind == "food_set":
         return f"{key}: set {x.a}"
+    if x.kind in ce.STAT_SETS:
+        return f"{key}: set {x.a} {who}"
     if x.kind in STATS:
         return f"{key}: {x.a:+d} {who}"
     if x.kind == "sick":
@@ -2133,6 +2152,11 @@ class Library:
             self._number_field(1, "The food becomes:", x.a, set_attr("a"))
             ttk.Label(self.effect_form, text=f"From 0 to {ce.MAX_FOOD:,}.").grid(row=2, column=0, columnspan=2,
                                                                                 sticky="w")
+        elif x.kind in ce.STAT_SETS:
+            self._number_field(1, "Becomes:", x.a, set_attr("a"))
+            ttk.Label(self.effect_form, text="From 0 to 100. 0 means they die: content filters F01 and F03."
+                      if x.kind == "health_set" else "From 0 to 100.").grid(
+                row=2, column=0, columnspan=2, sticky="w")
         elif x.kind in STATS:
             self._number_field(1, "Amount:", x.a, set_attr("a"))
             ttk.Label(self.effect_form, text="From -100 to +100, not 0; kept within 0 to 100.").grid(

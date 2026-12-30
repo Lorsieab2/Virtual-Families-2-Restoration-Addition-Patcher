@@ -690,8 +690,9 @@ CUSTOM_EVENTS_NATURAL_KEY = "custom_events_natural"
 CUSTOM_EVENTS_NATURAL = W("gui.custom_events.natural", "My custom events also come by themselves")
 CUSTOM_EVENTS_NATURAL_NOTE = W("gui.custom_events.natural_note",
     "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes "
-    "more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. Patch "
-    "again after a change.")
+    "more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. An "
+    "event that sets health to 0 (a death) can then come up without asking first; \"Natural: no\" in its file keeps it "
+    "out. Patch again after a change.")
 NEEDS_MORE_EVENTS = W("gui.custom_events.needs_more_events", "Needs More Events.")
 
 

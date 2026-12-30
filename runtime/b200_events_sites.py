@@ -19,6 +19,8 @@ SetText, and ldwFont::GetWidth.
 
 For a like or a dislike, theStringManager::GetString: the game's own words for them, as the game shows them.
 
+For a health of 0, CVillagerState::SetHealth: how the game marks a death. Without it nobody dies, and the event says so.
+
 A pattern is the function's exact bytes, "??" where a relocated field or a call's displacement sits. The DLL holds no game
 address: it looks for each pattern in the live executable, and uses none of the first MAIL_PIN_COUNT unless every one of
 them is found exactly once and the queue's call goes to ev_mail_waiting (an e-mail event is then refused before anything is
@@ -97,13 +99,18 @@ PINS = (
         "C0 74 18 39 08 75 14 8B 48 0C 85 C9 74 06 8B C1 5D C2 04 00 8B 40 08 5D C2 04 00 B8 ?? ?? ?? ?? 5D C2 04 00",
         "whole theStringManager::GetString(id): static, stdcall, ret 4 (the largest id at +17h is open: the patcher's own "
         "records raise it)"),
+    Pin("ev_set_health",
+        "55 8B EC 8B 45 08 89 41 0C 85 C0 7F 11 8B 45 0C C7 41 0C 00 00 00 00 E9 19 00 00 00 90 90 83 F8 64 7E 07 C7 41 "
+        "0C 64 00 00 00 C7 41 10 FF FF FF FF 5D C2 08 00 89 41 10 60 51 E8 ?? ?? ?? ?? 83 C4 04 61 5D C2 08 00",
+        "whole CVillagerState::SetHealth(health, cause) thiscall, ret 8, with the patcher's own call for Revive after a "
+        "cause of death is stored"),
 )
 # Calls inside a pattern: (pin, offset of the E8 byte, the pin of the function it goes to).
 CALLS = (("ev_queue_mail", 0x0B, "ev_mail_waiting"),)
 # 32-bit addresses inside a pattern: (pin, offset of the field, its other places with the same value).
 GLOBALS = (("ev_game_state", 0x24, (0x4F, 0x65)),)
 
-MAIL_PIN_COUNT = 3            # the first pins are the e-mail's, the next ones the answers', the last one the words'
+MAIL_PIN_COUNT = 3            # the first pins are the e-mail's, the next ones the answers', the next the words', the last SetHealth
 ANSWER_PIN_COUNT = 6
 # Bytes at a function's start that another of the patcher's DLLs may have replaced with a jump to its own function before
 # the pattern is looked for (Unicode Text: ldwFont::GetWidth, runtime/b200_unicode_sites.py). The DLL takes any bytes

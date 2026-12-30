@@ -283,8 +283,8 @@
   },
   {
    "name": "gui.custom_events.natural_note",
-   "english": "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. Patch again after a change.",
-   "room": 723,
+   "english": "More Events then draws from its own events and the ones in this folder; an event with a bigger draw weight comes more often. Events written in the game, and events with \"Natural: no\", come only when you pick them. An event that sets health to 0 (a death) can then come up without asking first; \"Natural: no\" in its file keeps it out. Patch again after a change.",
+   "room": 1000,
    "where": [
     "src/offline_vf2_patcher_gui.py"
    ]
@@ -2051,7 +2051,7 @@
   },
   {
    "name": "setting.custom_events.description.2",
-   "english": "An event has a title, its text, up to 7 answers, random outcomes, and pages that branch, and comes as a popup or as an e-mail read on the computer. It can change money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning, and a like, a dislike, the age or the hairstyle of the event's person, and bring a collectible or a tray item.",
+   "english": "An event has a title, its text, up to 7 answers, random outcomes, and pages that branch, and comes as a popup or as an e-mail read on the computer. It can change money, food, happiness, health, energy, fed (each of these five can also be set to a number, 0 too), a sickness or a cure, a career promotion, house mess, weeds and cleaning, and a like, a dislike, the age or the hairstyle of the event's person, and bring a collectible or a tray item.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"
@@ -2091,7 +2091,7 @@
   },
   {
    "name": "setting.custom_events.description.7",
-   "english": "An event that lowers health, sets the food to 0, or changes a family member's age or sex asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+   "english": "An event that lowers or sets health, sets the food to 0, or changes a family member's age or sex asks \"Do this at your own risk?\" first; lowering health stops at 1, and setting it to 0 (Health: set 0) lets them die. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
    "room": 1000,
    "where": [
     "work/export_offline_patch_bundle.py"
