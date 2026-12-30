@@ -685,7 +685,8 @@ def art_row(a, mask, tone, name):
     toned = out.reshape(-1, 4)
     width = a.shape[1]
     for i, rgb in A.Band(a.astype(np.uint8).tobytes(), members, width, width // A.COLUMNS[name],
-                         A.PEOPLE_ACROSS[name], name in A.HEAD_SHEETS).toned(tone).items():
+                         A.PEOPLE_ACROSS[name], name in A.HEAD_SHEETS,
+                         [i for i in members if mask.reshape(-1)[i] == A.MASK_OUTLINE]).toned(tone).items():
         toned[i, :3] = rgb
     return out
 
@@ -911,7 +912,8 @@ def test_a_soft_mask_gives_part_of_the_tone(built, tmp_path):
     assert any(v < 128 for v in members.values()) and any(128 <= v < 255 for v in members.values())
     want = a.copy().reshape(-1, 4)
     for i, rgb in A.Band(flat.tobytes(), members, a.shape[1], a.shape[1] // A.COLUMNS[name],
-                         A.PEOPLE_ACROSS[name]).toned(TONE).items():
+                         A.PEOPLE_ACROSS[name],
+                         outline=[i for i in members if band.reshape(-1)[i] == A.MASK_OUTLINE]).toned(TONE).items():
         want[i, :3] = rgb
     assert (made.reshape(-1, 4) == want).all(), "the DLL's soft-mask row is vf2_skin_art's"
     part = [i for i, v in members.items() if v < 255]
@@ -1506,6 +1508,32 @@ def test_reset_to_birth_tone_and_the_tone_names(built):
     assert w.tone_reset(0) == 1                             # already the birth tone: kept, nothing changed
     assert w.tone_reset(25) == 0                            # nobody there
     assert [w.tone_name(t) for t in (0, 1, 10, 15)] == ["Default/Base Game", "Porcelain", "Ebony", "Default/Base Game"]
+
+
+def test_add_children_inherits_the_parents_tone(built):
+    """Story / Cheat Upgrades' Spawn child in house (the owner's item #12): the executable makes the couple's child with
+    the twelve-argument SpawnSpecificPeep, which no hook here sees, then asks B200Skin_ToneInherit (slot, father,
+    mother): the baby rule from the parents in the house (one parent alone stands for both), the birth tone the same,
+    and the child keeps it through the name it is given (as a random new person does). Nobody there, or Skin Tones
+    off: 0, nothing given. No sidecar writer changes: the file is written at the game's next save, as before."""
+    w = family(world(built), tones={0: 10, 1: 10})
+    inherit = w.e.dll_export("B200Skin_ToneInherit")
+    seen = []
+    for k in range(30):
+        w.set_villager(6, f"Kid{k}", k % 2, head=5, body=8)
+        tone = w.e.call(inherit, (6, 0, 1) if k % 3 else (6, 1, 1))
+        assert is_tone(tone) and w.tone_of(6) == tone | (tone << 8), (k, tone)
+        seen.append(tone)
+    assert seen.count(9) + seen.count(10) >= 24, seen            # the head rule; 5 in 100 any of the eleven
+    w.set_villager(6, "Zoe", 1, head=5, body=8)
+    tone = w.e.call(inherit, (6, 0, 1))
+    w.e.write(w.villager(6) + 0x6A54 + 0x10, b"Zoe Lee".ljust(25, b"\0"))   # the typed name, then the last name
+    assert w.tone_of(6) & 0xFF == tone
+    assert w.e.call(inherit, (25, 0, 1)) == 0                    # nobody there
+    off = world(built, setting=0, install=False)
+    off.install()
+    off.set_villager(6, "Zoe", 1)
+    assert off.e.call(off.e.dll_export("B200Skin_ToneInherit"), (6, 0, 1)) == 0 and off.tone_of(6) == -1
 
 
 def test_a_rename_follows_the_person(built):

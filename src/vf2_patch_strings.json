@@ -9076,6 +9076,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.32_bought_e_mails_are_already_waiting_on",
+   "english": "32 bought e-mails are already waiting on the computer, so no more can be queued now. Read one first, or choose Popup.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 351 letters",
+   "max_length": 351,
+   "is_format": null
+  },
+  {
    "name": "customevents.32_bought_events_are_already_waiting_to",
    "english": "32 bought events are already waiting to happen, so no more can be queued now. Your %s was given back.",
    "wide": true,
@@ -9123,6 +9132,15 @@
   {
    "name": "customevents.a_close_friend",
    "english": "A Close Friend",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.a_collectible",
+   "english": "A collectible",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -9319,6 +9337,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_new_name_an_adoption_or_a_child_of_the",
+   "english": "- A new name, an adoption or a child of the couple: only the Virtual Families 1 patcher's events have them.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 321 letters",
+   "max_length": 321,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_new_name_at_last",
    "english": "A New Name at Last",
    "wide": true,
@@ -9418,6 +9445,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.a_tray_item",
+   "english": "A tray item",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.a_tropical_island",
    "english": "a tropical island",
    "wide": true,
@@ -9456,6 +9492,15 @@
   {
    "name": "customevents.add_family_photos",
    "english": "Add Family Photos",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.add_or_take_years",
+   "english": "Add or take years",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -9508,12 +9553,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.an_event_can_have_at_most_4_answers",
-   "english": "An event can have at most 4 answers.",
+   "name": "customevents.an_event_has_at_most_7_answers",
+   "english": "An event has at most 7 answers.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 108 letters",
-   "max_length": 108,
+   "note": "a dialog's text, at most 93 letters",
+   "max_length": 93,
    "is_format": null
   },
   {
@@ -9532,6 +9577,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 81 letters",
    "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "customevents.an_item_is_put_in_the_tray_with_no_free",
+   "english": "An item is put in the tray. With no free place there, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 210 letters",
+   "max_length": 210,
    "is_format": null
   },
   {
@@ -9562,6 +9616,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.another_hairstyle_of_their_own_sex_at_ra",
+   "english": "Another hairstyle of their own sex, at random. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 333 letters",
+   "max_length": 333,
+   "is_format": null
+  },
+  {
    "name": "customevents.answer",
    "english": "Answer",
    "wide": true,
@@ -9580,8 +9643,8 @@
    "is_format": true
   },
   {
-   "name": "customevents.answers_up_to_4_buttons_none_one_ok_butt",
-   "english": "Answers (up to 4 buttons; none: one OK button; double-click to edit):",
+   "name": "customevents.answers_up_to_7_buttons_none_one_ok_butt",
+   "english": "Answers (up to 7 buttons; none: one OK button; double-click to edit):",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 207 letters",
@@ -9839,6 +9902,42 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "customevents.change_age_is_a_whole_number_of_years_fr",
+   "english": "Change age is a whole number of years from -35 to 35, not 0, or an age from 5 to 75.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 252 letters",
+   "max_length": 252,
+   "is_format": null
+  },
+  {
+   "name": "customevents.change_age_years",
+   "english": "Change age (years)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.change_age_years_s_the_person",
+   "english": "Change age (years): %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters; the %s places are filled with the words shown",
+   "max_length": 102,
+   "is_format": true
+  },
+  {
+   "name": "customevents.change_age_years_set_to_d_the_person",
+   "english": "Change age (years): set to %d, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 123 letters; the %s places are filled with the words shown",
+   "max_length": 123,
+   "is_format": true
   },
   {
    "name": "customevents.change_only_the_clothing_color",
@@ -10210,6 +10309,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.dislike",
+   "english": "Dislike:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.do_you_want_to_buy_custom_event_for_s_pr",
    "english": "Do you want to buy Custom Event for %s?\n\nPress OK to confirm, or Cancel.",
    "wide": true,
@@ -10246,6 +10354,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.e_mail_events_are_not_available_with_thi",
+   "english": "E-mail events are not available with this game file, so no event was queued. Choose Popup instead.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 294 letters",
+   "max_length": 294,
+   "is_format": null
+  },
+  {
    "name": "customevents.edit",
    "english": "Edit...",
    "wide": true,
@@ -10279,6 +10396,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 123 letters",
    "max_length": 123,
+   "is_format": null
+  },
+  {
+   "name": "customevents.email",
+   "english": "Email",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -10337,7 +10463,7 @@
   },
   {
    "name": "customevents.events_from_the_patcher_s_custom_events",
-   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). The picked one pops up in the game once the store is closed. Cancel plays none.",
+   "english": "Events from the patcher's Custom Events folder, and events written here (kept on this computer; only those can be edited or deleted here). A picked Popup Event comes once the store is closed; an Email Event waits on the computer. Cancel plays none.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -10849,6 +10975,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.from",
+   "english": "From:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.from_100_000_to_100_000_not_0_fill_in_to",
    "english": "From -100,000 to 100,000 (not 0). Fill in To for a random amount from Amount to To; leave To empty for that exact amount. The food never goes below 0.",
    "wide": true,
@@ -10882,6 +11017,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 375 letters",
    "max_length": 375,
+   "is_format": null
+  },
+  {
+   "name": "customevents.from_35_to_35_years_not_0_or_an_age_from",
+   "english": "From -35 to 35 years, not 0, or an age from 5 to 75. A grown-up stays 18 or older and a child 5 or older. The event asks \"at your own risk\" first.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 438 letters",
+   "max_length": 438,
    "is_format": null
   },
   {
@@ -10948,6 +11092,24 @@
    "is_format": null
   },
   {
+   "name": "customevents.give_a_dislike",
+   "english": "Give a dislike",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_a_dislike_s_the_person",
+   "english": "Give a dislike: %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters; the %s places are filled with the words shown",
+   "max_length": 90,
+   "is_format": true
+  },
+  {
    "name": "customevents.give_a_fair_answer",
    "english": "Give a Fair Answer",
    "wide": true,
@@ -10955,6 +11117,24 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "customevents.give_a_like",
+   "english": "Give a like",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.give_a_like_s_the_person",
+   "english": "Give a like: %s, the person",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
   },
   {
    "name": "customevents.give_it_time",
@@ -11389,6 +11569,24 @@
    "is_format": true
   },
   {
+   "name": "customevents.how",
+   "english": "How:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.how_it_comes",
+   "english": "How it comes:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.hug_your_child_first",
    "english": "Hug Your Child First",
    "wide": true,
@@ -11431,6 +11629,24 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_can_change_a_family_member_or_the_fam",
+   "english": "It can change a family member or the family for good, so it asks \"at your own risk\" before it plays.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 300 letters",
+   "max_length": 300,
+   "is_format": null
+  },
+  {
+   "name": "customevents.it_comes_as_an_e_mail_drop_a_family_memb",
+   "english": "It comes as an e-mail: drop a family member on the computer to read it. Queue event also keeps it on this computer (From the library... lists it); Cancel keeps what you typed for the next time.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 579 letters",
+   "max_length": 579,
    "is_format": null
   },
   {
@@ -11749,6 +11965,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.like",
+   "english": "Like:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.listen_and_learn",
    "english": "Listen and Learn",
    "wide": true,
@@ -11857,15 +12082,6 @@
    "is_format": null
   },
   {
-   "name": "customevents.making_someone_older_an_event_cannot_add",
-   "english": "- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's Upgrade Me!, with Time Controls) moves the whole family forward.",
-   "wide": true,
-   "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 483 letters",
-   "max_length": 483,
-   "is_format": null
-  },
-  {
    "name": "customevents.maybe_another_day",
    "english": "Maybe Another Day",
    "wide": true,
@@ -11920,12 +12136,12 @@
    "is_format": true
   },
   {
-   "name": "customevents.more_than_4_buttons_the_game_s_popup_hol",
-   "english": "- More than 4 buttons: the game's popup holds at most 4.",
+   "name": "customevents.more_answers",
+   "english": "More answers...",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 168 letters",
-   "max_length": 168,
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -12577,6 +12793,33 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_is_now_d_years_old",
+   "english": "{name} is now %d years old.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 81 letters; the %s places are filled with the words shown",
+   "max_length": 81,
+   "is_format": true
+  },
+  {
+   "name": "customevents.name_is_now_female",
+   "english": "{name} is now female.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_is_now_male",
+   "english": "{name} is now male.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.name_is_promoted",
    "english": "{name} is promoted.",
    "wide": true,
@@ -12721,6 +12964,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.name_now_dislikes_s",
+   "english": "{name} now dislikes %s.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "customevents.name_now_dresses_in_the_other_style",
    "english": "{name} now dresses in the other style.",
    "wide": true,
@@ -12728,6 +12980,15 @@
    "note": "a dialog's text, at most 114 letters",
    "max_length": 114,
    "is_format": null
+  },
+  {
+   "name": "customevents.name_now_likes_s",
+   "english": "{name} now likes %s.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "customevents.name_packed_up_his_old_stuffed_animals_f",
@@ -12808,6 +13069,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 591 letters",
    "max_length": 591,
+   "is_format": null
+  },
+  {
+   "name": "customevents.name_s_age_could_not_be_changed",
+   "english": "{name}'s age could not be changed.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 102 letters",
+   "max_length": 102,
    "is_format": null
   },
   {
@@ -13182,6 +13452,24 @@
   {
    "name": "customevents.neighborhood_yard_sale",
    "english": "Neighborhood Yard Sale",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.new_hairstyle",
+   "english": "New hairstyle",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.new_hairstyle_the_person",
+   "english": "New hairstyle: the person",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -13666,6 +13954,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.popup",
+   "english": "Popup",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "customevents.popup_event",
    "english": "Popup Event",
    "wide": true,
@@ -13784,7 +14081,7 @@
   },
   {
    "name": "customevents.queue_event_risky_events_lowering_health",
-   "english": "Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
+   "english": "Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the window's X: nothing is queued, the money is given back, and what you typed waits for the next time.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -14037,6 +14334,33 @@
   {
    "name": "customevents.send_a_thank_you_note",
    "english": "Send a Thank-You Note",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.set_the_age",
+   "english": "Set the age",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sex_change",
+   "english": "Sex change",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.sex_change_the_person",
+   "english": "Sex change: the person",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14379,6 +14703,15 @@
   {
    "name": "customevents.style",
    "english": "Style:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.subject",
+   "english": "Subject:",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -14756,11 +15089,11 @@
   },
   {
    "name": "customevents.text_what_the_popup_says_name_is_the_eve",
-   "english": "Text (what the popup says; {name} is the event's person's first name):",
+   "english": "Text (what the popup says; {name} is the event's person's name):",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 210 letters",
-   "max_length": 210,
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
    "is_format": null
   },
   {
@@ -14896,6 +15229,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 153 letters",
    "max_length": 153,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_change_to_name_s_sex_could_not_be_ma",
+   "english": "The change to {name}'s sex could not be made.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 135 letters",
+   "max_length": 135,
    "is_format": null
   },
   {
@@ -15088,8 +15430,35 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_event_s_person_dislikes_it_from_now",
+   "english": "The event's person dislikes it from now on, and no longer likes it. With no free place among their dislikes, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 375 letters",
+   "max_length": 375,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_event_s_person_dresses_in_the_other",
    "english": "The event's person dresses in the other sex's style, or in their own again; the recorded sex stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_likes_it_from_now_on",
+   "english": "The event's person likes it from now on, and no longer dislikes it. With no free place among their likes, nothing changes.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 366 letters",
+   "max_length": 366,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_event_s_person_s_sex_changes_as_chan",
+   "english": "The event's person's sex changes, as Change sex does: the same head and body numbers, and a pregnancy goes on. It needs Change Sex and Gender Presentation: without it the change is not made. Content filter F27 (Lasting changes to a villager) keeps it out. The event asks \"at your own risk\" first.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -15283,6 +15652,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_file_of_waiting_e_mail_events_mail_d",
+   "english": "The file of waiting e-mail events (mail.dat) could not be read, so no event was queued. Choose Popup instead.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 327 letters",
+   "max_length": 327,
    "is_format": null
   },
   {
@@ -15628,6 +16006,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_other_answers_come_next",
+   "english": "(The other answers come next.)",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 90 letters",
+   "max_length": 90,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_other_style",
    "english": "The other style",
    "wide": true,
@@ -15772,6 +16159,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.the_sender_is_longer_than_60_characters",
+   "english": "The sender is longer than 60 characters.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 120 letters",
+   "max_length": 120,
+   "is_format": null
+  },
+  {
    "name": "customevents.the_shade_comes_out_differently_than_exp",
    "english": "The shade comes out differently than expected, and {name} plans to try again later.\n\n(no effect)",
    "wide": true,
@@ -15814,6 +16210,15 @@
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 267 letters",
    "max_length": 267,
+   "is_format": null
+  },
+  {
+   "name": "customevents.the_subject_is_longer_than_60_characters",
+   "english": "The subject is longer than 60 characters.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 123 letters",
+   "max_length": 123,
    "is_format": null
   },
   {
@@ -16609,6 +17014,15 @@
    "is_format": null
   },
   {
+   "name": "customevents.this_event_can_change_a_family_member_or",
+   "english": "This event can change a family member or the family for good.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 183 letters",
+   "max_length": 183,
+   "is_format": null
+  },
+  {
    "name": "customevents.this_event_can_lower_health_or_set_the_f",
    "english": "This event can lower health or set the food to 0.",
    "wide": true,
@@ -16627,8 +17041,8 @@
    "is_format": null
   },
   {
-   "name": "customevents.this_event_has_a_presentation_effect_and",
-   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money is given back.",
+   "name": "customevents.this_event_has_a_presentation_sex_change",
+   "english": "This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16636,17 +17050,17 @@
    "is_format": null
   },
   {
-   "name": "customevents.this_event_has_a_presentation_effect_and_2",
-   "english": "This event has a Presentation effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher.",
+   "name": "customevents.this_event_has_a_presentation_sex_change_2",
+   "english": "This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 555 letters",
-   "max_length": 555,
+   "note": "a dialog's text, at most 600 letters",
+   "max_length": 600,
    "is_format": null
   },
   {
    "name": "customevents.this_event_has_a_sick_effect_and_a_prese",
-   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher. Your money is given back.",
+   "english": "This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher. Your money is given back.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16655,7 +17069,7 @@
   },
   {
    "name": "customevents.this_event_has_a_sick_effect_and_a_prese_2",
-   "english": "This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher.",
+   "english": "This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick those filters in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -16737,6 +17151,24 @@
   {
    "name": "customevents.to",
    "english": "To:",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.to_the_s_family",
+   "english": "To: The %s Family",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "customevents.to_your_family",
+   "english": "To: Your Family",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -16978,12 +17410,12 @@
    "is_format": null
   },
   {
-   "name": "customevents.what_the_popup_says_name_is_the_first_na",
-   "english": "(what the popup says; {name} is the first name of the family member in the picture)",
+   "name": "customevents.what_the_popup_says_name_is_the_name_of",
+   "english": "(what the popup says; {name} is the name of the family member in the picture)",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 249 letters",
-   "max_length": 249,
+   "note": "a dialog's text, at most 231 letters",
+   "max_length": 231,
    "is_format": null
   },
   {
@@ -17069,7 +17501,7 @@
   },
   {
    "name": "customevents.write_your_own_event_here_its_title_what",
-   "english": "Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
+   "english": "Write your own event here: its title, what the popup says, and up to 7 answers. Each answer can have outcomes (each with its chance) and each outcome its effects.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 486 letters",
@@ -17141,16 +17573,16 @@
   },
   {
    "name": "customevents.your_content_filters_keep_out_lasting_ch_2",
-   "english": "Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager): remove the Presentation effect, or untick that filter in the patcher.",
+   "english": "Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager): remove the Presentation, Sex change or New hairstyle effect, or untick that filter in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
-   "note": "a dialog's text, at most 498 letters",
-   "max_length": 498,
+   "note": "a dialog's text, at most 585 letters",
+   "max_length": 585,
    "is_format": null
   },
   {
    "name": "customevents.your_content_filters_keep_sickness_and_l",
-   "english": "Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and Presentation effects, or untick those filters in the patcher.",
+   "english": "Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick, Presentation, Sex change and New hairstyle effects, or untick those filters in the patcher.",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 600 letters",
@@ -17212,8 +17644,44 @@
    "is_format": null
   },
   {
+   "name": "customevents.your_custom_event_is_on_its_way_it_comes",
+   "english": "Your custom event is on its way. It comes as an e-mail: drop a family member on the computer to read it.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 312 letters",
+   "max_length": 312,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_e_mail_event_could_not_happen_so_it",
+   "english": "Your e-mail event could not happen, so it was not played. Your %s was given back.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 243 letters; the %s places are filled with the words shown",
+   "max_length": 243,
+   "is_format": true
+  },
+  {
+   "name": "customevents.your_e_mail_event_could_not_happen_so_it_2",
+   "english": "Your e-mail event could not happen, so it was not played. Nothing was charged.",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 234 letters",
+   "max_length": 234,
+   "is_format": null
+  },
+  {
    "name": "customevents.your_manager",
    "english": "- your manager",
+   "wide": true,
+   "where": "Custom Events: the list of your events and their popups",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "customevents.your_neighbors",
+   "english": "Your Neighbors",
    "wide": true,
    "where": "Custom Events: the list of your events and their popups",
    "note": "a dialog's text, at most 80 letters",
@@ -17536,12 +18004,39 @@
    "is_format": null
   },
   {
+   "name": "story.a_child_needs_at_least_one_parent_in_the",
+   "english": "A child needs at least one parent in the house.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 141 letters",
+   "max_length": 141,
+   "is_format": null
+  },
+  {
    "name": "story.a_health_of_0_is_how_the_game_marks_some",
    "english": "A health of 0 is how the game marks someone who has died. Setting it may make this family member die, or the game may behave unpredictably. Set health to 0 anyway?",
    "wide": true,
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 489 letters",
    "max_length": 489,
+   "is_format": null
+  },
+  {
+   "name": "story.add_children_age_2_13",
+   "english": "Add children (age 2-13)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.age_2_13",
+   "english": "Age 2-13:",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -17722,6 +18217,15 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 99 letters",
    "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "story.enter_an_age_from_2_to_13",
+   "english": "Enter an age from 2 to 13.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
@@ -17941,6 +18445,51 @@
    "is_format": null
   },
   {
+   "name": "story.marriage_candidates",
+   "english": "Marriage Candidates",
+   "wide": false,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "drawn by the game, at most 40 letters (a button is only so wide)",
+   "max_length": 40,
+   "is_format": null
+  },
+  {
+   "name": "story.marriage_candidates_either_the_same_or_t",
+   "english": "Marriage candidates: Either (the same or the opposite sex, 50% each)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 204 letters",
+   "max_length": 204,
+   "is_format": null
+  },
+  {
+   "name": "story.marriage_candidates_opposite_sex",
+   "english": "Marriage candidates: Opposite sex",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "story.marriage_candidates_same_sex",
+   "english": "Marriage candidates: Same sex",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 87 letters",
+   "max_length": 87,
+   "is_format": null
+  },
+  {
+   "name": "story.name_optional",
+   "english": "Name (optional):",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.no_original_look_is_kept_for_them_yet",
    "english": "No original look is kept for them yet.",
    "wide": true,
@@ -18028,6 +18577,15 @@
    "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "story.opposite_sex_same_sex_or_either_50_each",
+   "english": "Opposite sex, Same sex or Either (50% each). Each purchase moves on to the next choice, and a message says which one is now chosen.",
+   "wide": false,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "drawn by the game, at most 160 letters (a button is only so wide)",
+   "max_length": 160,
    "is_format": null
   },
   {
@@ -18229,6 +18787,42 @@
    "is_format": null
   },
   {
+   "name": "story.spawn_child_in_house_female",
+   "english": "Spawn child in house (female)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 87 letters",
+   "max_length": 87,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_child_in_house_male",
+   "english": "Spawn child in house (male)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 81 letters",
+   "max_length": 81,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_outside_child_in_house_female",
+   "english": "Spawn outside child in house (female)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
+   "is_format": null
+  },
+  {
+   "name": "story.spawn_outside_child_in_house_male",
+   "english": "Spawn outside child in house (male)",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
+   "is_format": null
+  },
+  {
    "name": "story.store_and_special_upgrades",
    "english": "Store and Special Upgrades",
    "wide": true,
@@ -18292,6 +18886,15 @@
    "is_format": null
   },
   {
+   "name": "story.the_house_is_full",
+   "english": "The house is full.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "story.the_look_could_not_be_kept_the_patcher_s",
    "english": "The look could not be kept: the patcher's file for this save could not be written. Nothing was changed.",
    "wide": true,
@@ -18308,6 +18911,15 @@
    "note": "a dialog's text, at most 300 letters; the %s places are filled with the words shown",
    "max_length": 300,
    "is_format": true
+  },
+  {
+   "name": "story.there_is_no_family_yet",
+   "english": "There is no family yet.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
   },
   {
    "name": "story.these_stay_as_they_are_the_name_the_head",
@@ -18353,6 +18965,24 @@
    "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
    "max_length": 114,
    "is_format": true
+  },
+  {
+   "name": "story.this_family_already_has_six_children",
+   "english": "This family already has six children.",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 111 letters",
+   "max_length": 111,
+   "is_format": null
+  },
+  {
+   "name": "story.this_family_has_no_room_for_another_chil",
+   "english": "This family has no room for another child (28 at most).",
+   "wide": true,
+   "where": "Story / Cheat Upgrades: the page (the Special Upgrades row) and its questions",
+   "note": "a dialog's text, at most 165 letters",
+   "max_length": 165,
+   "is_format": null
   },
   {
    "name": "story.ticked_means_your_family_owns_it_apply_a",
@@ -18886,8 +19516,98 @@
    "is_format": true
   },
   {
+   "name": "upgrades.a_skin_tone_alone_is_free_the_head_look",
+   "english": "A skin tone alone is free. The head look and the skin tone need Head Look and Skin Tones.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 267 letters",
+   "max_length": 267,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_black_hair",
+   "english": "All Black Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_blonde_hair",
+   "english": "All Blonde Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_brown_hair",
+   "english": "All Brown Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_family_members_are_exactly_18",
+   "english": "All Family Members are Exactly 18",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters",
+   "max_length": 99,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_other_hair_styles",
+   "english": "All Other Hair / Styles",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.all_red_ginger_hair",
+   "english": "All Red / Ginger Hair",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.auto_old_from_45",
    "english": "Auto (old from 45)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.black",
+   "english": "Black",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.blonde",
+   "english": "Blonde",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.body",
+   "english": "Body",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -18913,6 +19633,15 @@
    "is_format": true
   },
   {
+   "name": "upgrades.brown",
+   "english": "Brown",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.buy",
    "english": "Buy",
    "wide": true,
@@ -18929,6 +19658,24 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.change_appearance_for_all",
+   "english": "Change Appearance for All",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.change_appearance_for_all_applied_to_s",
+   "english": "Change Appearance for All applied to %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 120 letters; the %s places are filled with the words shown",
+   "max_length": 120,
+   "is_format": true
   },
   {
    "name": "upgrades.change_appearance_s",
@@ -18958,12 +19705,84 @@
    "is_format": true
   },
   {
+   "name": "upgrades.everyone_already_likes_running_or_has_fu",
+   "english": "Everyone already likes running, or has full Likes slots. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 252 letters",
+   "max_length": 252,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.everyone_is_already_exactly_18_no_money",
+   "english": "Everyone is already exactly 18. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 177 letters",
+   "max_length": 177,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.family_wide_bodies",
+   "english": "Family-wide Bodies",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.family_wide_heads",
+   "english": "Family-wide Heads",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.female_family_members",
+   "english": "Female Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.food_doubler",
+   "english": "Food Doubler",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.for_the_whole_family",
+   "english": "For the whole family:",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.grant_running",
    "english": "Grant Running",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.grant_running_to_all_family_members",
+   "english": "Grant Running to All Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 105 letters",
+   "max_length": 105,
    "is_format": null
   },
   {
@@ -18976,17 +19795,53 @@
    "is_format": null
   },
   {
-   "name": "upgrades.grant_youth_35_years_min_age_5",
-   "english": "Grant Youth (-35 years, min age 5)",
+   "name": "upgrades.grant_youth_35_years_min_age_5_grown_ups",
+   "english": "Grant Youth (-35 years, min age 5; grown-ups min 18)",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
-   "note": "a dialog's text, at most 102 letters",
-   "max_length": 102,
+   "note": "a dialog's text, at most 156 letters",
+   "max_length": 156,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.granted_running_to_s",
+   "english": "Granted Running to %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.head",
+   "english": "Head",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.head_by_hair_color",
+   "english": "Head by hair color:",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
    "is_format": null
   },
   {
    "name": "upgrades.head_look",
    "english": "Head look",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.head_look_2",
+   "english": "Head look:",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -19021,6 +19876,33 @@
    "is_format": null
   },
   {
+   "name": "upgrades.leave_as_is",
+   "english": "Leave as is",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.male_family_members",
+   "english": "Male Family Members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.money_doubler",
+   "english": "Money Doubler",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.needs_the_time_controls_patch",
    "english": "Needs the Time Controls patch.",
    "wide": true,
@@ -19030,12 +19912,39 @@
    "is_format": null
   },
   {
+   "name": "upgrades.no_appearance_options_were_selected_no_m",
+   "english": "No appearance options were selected. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 192 letters",
+   "max_length": 192,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.no_change",
+   "english": "No change",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.no_changes_were_needed_no_money_has_been",
    "english": "No changes were needed. No money has been deducted.",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 153 letters",
    "max_length": 153,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.no_family_members_matched_the_selected_a",
+   "english": "No family members matched the selected appearance options. No money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 258 letters",
+   "max_length": 258,
    "is_format": null
   },
   {
@@ -19055,6 +19964,33 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.off_use_body_selectors_at_left",
+   "english": "Off (use Body selectors at left)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.off_use_head_selectors_at_left",
+   "english": "Off (use Head selectors at left)",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 96 letters",
+   "max_length": 96,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.ok_charges_s_cancel_changes_nothing",
+   "english": "OK charges %s. Cancel changes nothing.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 114 letters; the %s places are filled with the words shown",
+   "max_length": 114,
+   "is_format": true
   },
   {
    "name": "upgrades.ok_pays_s_when_the_head_body_or_head_loo",
@@ -19093,6 +20029,15 @@
    "is_format": null
   },
   {
+   "name": "upgrades.other",
+   "english": "Other",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
    "name": "upgrades.press_esc_to_exit_this_menu",
    "english": "Press ESC to exit this menu.",
    "wide": true,
@@ -19104,6 +20049,15 @@
   {
    "name": "upgrades.random_body",
    "english": "Random body",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.random_by_sex",
+   "english": "Random (by sex)",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 80 letters",
@@ -19129,6 +20083,33 @@
    "is_format": null
   },
   {
+   "name": "upgrades.red_ginger",
+   "english": "Red / Ginger",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters",
+   "max_length": 80,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.removed_a_running_dislike_from_s",
+   "english": "Removed a Running dislike from %s.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 102 letters; the %s places are filled with the words shown",
+   "max_length": 102,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.reset_s_to_their_original_look_head_body",
+   "english": "Reset %s to their original look (head, body, the Auto head look and the birth skin tone) when you press OK? The other choices here are applied over it.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 453 letters; the %s places are filled with the words shown",
+   "max_length": 453,
+   "is_format": true
+  },
+  {
    "name": "upgrades.reset_to_birth_tone",
    "english": "Reset to birth tone",
    "wide": true,
@@ -19147,6 +20128,24 @@
    "is_format": true
   },
   {
+   "name": "upgrades.s_family_member",
+   "english": "%s family member",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.s_family_members",
+   "english": "%s family members",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
+  },
+  {
    "name": "upgrades.set_age_to_18",
    "english": "Set Age to 18",
    "wide": true,
@@ -19154,6 +20153,15 @@
    "note": "a dialog's text, at most 80 letters",
    "max_length": 80,
    "is_format": null
+  },
+  {
+   "name": "upgrades.set_s_to_age_18",
+   "english": "Set %s to Age 18.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 80 letters; the %s places are filled with the words shown",
+   "max_length": 80,
+   "is_format": true
   },
   {
    "name": "upgrades.skin_tone",
@@ -19165,6 +20173,33 @@
    "is_format": null
   },
   {
+   "name": "upgrades.skipped_s_already_exactly_18",
+   "english": "Skipped %s: already exactly 18.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 93 letters; the %s places are filled with the words shown",
+   "max_length": 93,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.skipped_s_already_have_3_likes",
+   "english": "Skipped %s: already have 3 likes.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.skipped_s_already_like_running",
+   "english": "Skipped %s: already like Running.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 99 letters; the %s places are filled with the words shown",
+   "max_length": 99,
+   "is_format": true
+  },
+  {
    "name": "upgrades.the_appearance_is_unchanged_no_money_has",
    "english": "The appearance is unchanged. No money has been deducted.",
    "wide": true,
@@ -19174,12 +20209,48 @@
    "is_format": null
   },
   {
+   "name": "upgrades.the_doublers_do_not_work_with_this_versi",
+   "english": "The Doublers do not work with this version of the game. Nothing was bought and no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 318 letters",
+   "max_length": 318,
+   "is_format": null
+  },
+  {
    "name": "upgrades.the_game_s_own_upgrades_for_this_family",
    "english": "The game's own upgrades for this family member",
    "wide": true,
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 138 letters",
    "max_length": 138,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.the_head_looks_could_not_be_kept_the_pat",
+   "english": "The head looks could not be kept: the patcher's file for this save could not be written. Nothing was changed and no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 420 letters",
+   "max_length": 420,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.the_original_look_of_s_is_not_known_they",
+   "english": "The original look of %s is not known; they keep theirs.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 165 letters; the %s places are filled with the words shown",
+   "max_length": 165,
+   "is_format": true
+  },
+  {
+   "name": "upgrades.the_skin_tones_were_changed_a_skin_tone",
+   "english": "The skin tones were changed. A skin tone alone is free: no money has been deducted.",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 249 letters",
+   "max_length": 249,
    "is_format": null
   },
   {
@@ -19288,6 +20359,15 @@
    "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
    "note": "a dialog's text, at most 180 letters",
    "max_length": 180,
+   "is_format": null
+  },
+  {
+   "name": "upgrades.warning_this_will_change_the_head_geneti",
+   "english": "Warning: This will change the head genetics of every family member of the selected sex, affecting their descendants.\n\nProceed?",
+   "wide": true,
+   "where": "Details Screen Upgrades: the Upgrades window (the Upgrade Me! button), Change Appearance and their questions",
+   "note": "a dialog's text, at most 378 letters",
+   "max_length": 378,
    "is_format": null
   },
   {

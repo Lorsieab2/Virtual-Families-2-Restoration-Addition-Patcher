@@ -796,7 +796,7 @@ def test_found_rows_are_ticked_and_repaired(app, folder):
     assert ticked[-2:] == [lt.MISSING_DEATHS_ID, lt.REVIVE_ID]      # (the synthetic family's values are reset too)
     checklist._vf2_start()
     assert b"[backfilled, no date] Death 1\r\n" in log.read_bytes() and rv.sidecar_path(folder, 1).exists()
-    assert app.shown[-1][0] == "showinfo" and "(before repair)" in app.shown[-1][1][1]
+    assert app.shown[-1][0] == "showinfo" and "Before Repair" in app.shown[-1][1][1]
 
 
 def test_a_long_preview_shows_eight_lines_and_the_whole_list_on_request(app, folder, monkeypatch):
@@ -993,3 +993,34 @@ def test_the_window_a_yes_kept_in_a_repair_that_renamed_her_follows_her_new_name
     fix = next(f for f in result.repairs if f.id == lt.LOST_ID)
     assert fix.found == 1 and fix.lines[0].startswith(f"{new} (head 6, body 6)")
     assert fix.lines[0].endswith("(your answer)")
+
+
+def test_a_single_death_is_asked_about_when_only_one_of_two_dead_namesakes_was_expecting():
+    """The save holds two dead of one name and look, one expecting and one not; the log has one Death record and no
+    Conception: whose it is cannot be told, so nothing is added unasked."""
+    both = [dead(ZOE, 500, 2), dead(ZOE, 0, 0)]
+    for villagers in (both, both[::-1]):
+        text = mother_death(1, ZOE, 26)
+        assert plan(text, villagers) == ([], [])
+        (q,) = asks(text, villagers)
+        assert q.choices(None) == [YES_26, "Don't know (add nothing)"] and NAMESAKES in q.question(None)
+        (p,), _notes = plan(text, villagers, {q.qid: YES_26})
+        assert p.line and p.lost and p.answer == YES_26
+        new = lt.lost_babies_files([text.encode("utf-8")], [p], 1)[0].decode("utf-8")
+        assert plan(new, villagers) == ([], []) and asks(new, villagers) == [], "never asked again"
+        # her Conception in the log leads to that Death record: it is hers
+        (p,), _notes = plan(conception(1, ZOE, 25) + text, villagers)
+        assert p.answer is None and asks(conception(1, ZOE, 25) + text, villagers) == []
+
+
+def test_a_rename_carries_a_mothers_conception_over():
+    def rename(when, old=ZOE, new="Beth"):
+        return (f"[{when}] Renamed 1\r\n  Old name: {old}\r\n  New name: {new}\r\n  Age: 25\r\n  Sex: Female\r\n"
+                "  Head: 6\r\n  Body: 6\r\n  Generation: 1\r\n\r\n")
+    text = conception(1, ZOE, 25) + rename("2026-10-02 10:00:00") + mother_death(1, "Beth", 26)
+    (q,) = asks(text)
+    assert q.name == "Beth" and q.babies == 2 and q.father == ("Bob", "2", "2")
+    (p,), _notes = plan(text, [dead("Beth", 500, 2)])
+    assert p.father == ("Bob", "2", "2")
+    # one recorded afterwards does not say when it was
+    assert asks(conception(1, ZOE, 25) + rename("backfilled, no date") + mother_death(1, "Beth", 26)) == []

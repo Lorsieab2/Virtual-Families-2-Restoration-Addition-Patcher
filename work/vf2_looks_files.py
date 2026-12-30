@@ -5,7 +5,8 @@ vf2_sex_changes) when the patcher renames family members in a closed game's save
 The three looks files key each person by their villager slot and their stored name, and the whole file by the stored
 name of generation 1's first parent (the founder):
 
-    <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<Kind> - Save <S>.dat
+    <save folder>\\Patcher\\Save <S>\\<Kind>.dat ("Gender Presentation": "Gender"), or the longer
+    <save folder>\\Virtual Families 2 Patcher\\Save <S>\\Data\\<Kind>\\<Kind> - Save <S>.dat (vf2_save_layout)
     VFP ORIGINAL LOOKS 1 | VFP GENDER PRESENTATION 1 | VFP HEAD LOOK 1 | VFP CUSTOM LIKES 1
     Game: VF2
     Founder: <hex of the stored name bytes>
@@ -25,26 +26,28 @@ else in a file changes; a file that does not read is left as it is (the DLL sets
 game, a rename on the Details screen is followed by the DLLs themselves (CFamilyTree::ChangeName).
 
 A Sex Changes line takes a new name only when it is certain (``carry_sex_changes``): every rename of that stored name
-gives the same new name, and nobody living still has the old one.
+gives the same new name, and nobody living, nor anyone else the save's Family Tree or its Up to 28 Children file names
+(the dead of earlier generations), still has the old one.
 """
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 import vf2_sex_changes as sex_changes
 
 KINDS = (("Original Looks", "VFP ORIGINAL LOOKS 1"), ("Gender Presentation", "VFP GENDER PRESENTATION 1"),
          ("Head Look", "VFP HEAD LOOK 1"), ("Custom Likes", "VFP CUSTOM LIKES 1"))
-SLOT_ROOT = "Virtual Families 2 Patcher"
 _NAME_BYTES = 25                 # a villager's name (bio+0x10) and a Family Tree record's: char[25]
 _PEEP_VALID = 0x1A
 
 
 def path(folder: Path, slot: int, kind: str) -> Path:
-    return Path(folder) / SLOT_ROOT / f"Save {slot}" / "Data" / kind / f"{kind} - Save {slot}.dat"
+    return layout.slot_place(folder, slot, "Data", kind, f"{kind} - Save {slot}.dat")
 
 
 def _name(buf: bytes, at: int) -> bytes:
@@ -151,7 +154,7 @@ def carry_sex_changes(raw: bytes, people: dict[tuple[int, bytes], bytes], still_
     """A Sex Changes file (vf2_sex_changes: "<old>\\t<new>\\t<stored name>" lines) with each line's name carried to
     its new stored name: the one new name that every living rename of it (``people``, as rename_file takes them) and
     every renamed dead person of that whole name (``departed``, ``whole``: see rename_file) agree on, and only when no
-    one in ``still_named`` (the living after the rename) still has the old name. Any other line, and every other byte,
+    one in ``still_named`` (everyone the save names after the rename) still has the old name. Any other line, and every other byte,
     stays as it is."""
     news: dict[bytes, bytes | None] = {}
 
@@ -203,6 +206,37 @@ def custom_likes(folder: Path, slot: int, save: bytes) -> dict[int, dict[tuple[i
     return out
 
 
+def _still_in_tree(folder: Path, slot: int, before: bytes, after: bytes, departed, whole) -> set[bytes]:
+    """The stored names the Family Tree of ``after`` (the save ``before`` once renamed) still gives anyone, the dead of
+    every generation too, and the names of the dead and gone in the Up to 28 Children file that ``departed`` does not
+    rename. Not an entry of someone renamed that kept the look they had then: one whose villager record it is, an
+    heir's among the children of the generation before, or what is left of a parent 2 who took parent 1's place."""
+    import vf2_genealogy as gen
+    old_save, new_save = reader.parse_family_save(before), reader.parse_family_save(after)
+    old, new = old_save.family_tree.generations, new_save.family_tree.generations
+    out: set[bytes] = set()
+    for g, (was, now) in enumerate(zip(old, new)):
+        heir = (old[g + 1].parent1, new[g + 1].parent1) if g + 1 < len(new) else None
+        for k, peep in enumerate((now.parent1, now.parent2, *now.children)):
+            twin = None
+            if 0 <= peep.slot < reader.VILLAGER_SLOTS and old_save.villagers[peep.slot].head == peep.head:
+                twin = old_save.villagers[peep.slot], new_save.villagers[peep.slot]
+            if k == 1 and not now.parent2.present and gen._same_peep(was.parent1, was.parent2):
+                twin = was.parent1, now.parent1
+            elif k > 1 and heir is not None and heir[0].present and heir[0].heir_index == k - 2:
+                twin = heir
+            if peep.name and not (twin is not None and twin[0].name == peep.name != twin[1].name):
+                out.add(stored_bytes(peep.name))
+    try:
+        side = gen.read_children_sidecar(lp.long_path(gen.children_sidecar_path(folder, slot)).read_bytes())
+    except OSError:
+        side = None
+    renamed_dead = {key[0] for key in departed or {}}
+    out |= {stored_bytes(c.name) for c in (side.children if side is not None else ())
+            if c.name and c.state != "alive" and whole(c.name) not in renamed_dead}
+    return out
+
+
 def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | None,
                   departed: dict[tuple, bytes] | None = None, whole=lambda name: name) -> list[tuple[Path, bytes, bytes]]:
     """(path, original, updated) for each of the slot's three looks files and its Sex Changes file that a rename from
@@ -228,10 +262,15 @@ def carry_renames(folder: Path, slot: int, before: bytes | None, after: bytes | 
     except OSError:
         return changes
     try:
-        living = set(_names(after if after is not None else before)[0].values()) if (after or before) else set()
+        named = set(_names(after if after is not None else before)[0].values()) if (after or before) else set()
     except (IndexError, ValueError):
-        living = set()
-    updated = carry_sex_changes(data, people, living - {b""}, departed, whole)
+        named = set()
+    try:
+        if after or before:
+            named |= _still_in_tree(folder, slot, before or after, after or before, departed, whole)
+    except (reader.SaveFormatError, struct.error, IndexError, ValueError):
+        return changes                          # who else has a name cannot be told: every line stays as it is
+    updated = carry_sex_changes(data, people, named - {b""}, departed, whole)
     if updated != data:
         changes.append((p, data, updated))
     return changes

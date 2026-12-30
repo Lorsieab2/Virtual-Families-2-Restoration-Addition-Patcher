@@ -40,7 +40,8 @@ def _docstring_nodes(tree: ast.AST) -> set[int]:
 @pytest.mark.parametrize("folder", ["src", "work"])
 def test_the_tab_is_labeled_upscaling(folder):
     gui = (ROOT / folder / "offline_vf2_patcher_gui.py").read_text(encoding="utf-8")
-    assert 'self.notebook.add(picture_holder, text="Upscaling")' in gui
+    # the tab's name is a window line (src/vf2_window_text.py): "Upscaling" in English, else in the chosen translation
+    assert 'self.notebook.add(picture_holder, text=T("gui.tab_upscaling", "Upscaling"))' in gui
     assert 'text="Picture")' not in gui
 
 

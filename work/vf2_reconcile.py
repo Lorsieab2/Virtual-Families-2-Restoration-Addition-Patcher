@@ -47,7 +47,7 @@ the game or the patcher explains is a NOTE. Questions:
 Notes: looks changed with no Appearance changed record, an older copy of another family, departures from before the
 log began, and each question answered before.
 
-The report goes to "Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\Virtual Families 2 Reconciliation -
+The report goes to "Patcher\\Save <N>\\Logs\\Reconciliation.txt", or the longer "Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\Virtual Families 2 Reconciliation -
 Save <N>.txt" (the patcher's own folder for the slot, never a game file), written whole each time through a temporary
 file moved into place: the only file this module writes, and only through `export`. Its lines are in English, as the
 logs are; each is built with tr(name, english, ...) (here `en`, the English), so a window-text lookup like the Virtual
@@ -66,10 +66,10 @@ from pathlib import Path
 from typing import Callable
 
 import vf2_family_history as history
-import vf2_genealogy as gen
 import vf2_long_paths as lp
 import vf2_names
 import vf2_retro_renames as retro
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 import vf2_sex_changes
 
@@ -327,14 +327,13 @@ def _history_files(folder: Path, slot: int) -> tuple[list[Path], list[Path], int
     first number missing). A file that is a link is left out of the log (history.files) but is no gap: the files after
     it are still read, so the gap is the first number with neither a file nor a link."""
     read = history.files(folder, slot)
-    base = history.history_folder(folder, slot)
     missing = 1
-    while lp.is_link(base / f"Family History {missing}.txt") or lp.long_path(
-            base / f"Family History {missing}.txt").is_file():
+    while history.is_link_number(folder, slot, missing) or lp.long_path(
+            history.history_path(folder, slot, missing)).is_file():
         missing += 1
     stranded = []
     for p in history.every_file(folder, slot):         # never through a link, as history.files
-        m = re.fullmatch(r"Family History (\d+)\.txt", p.name)
+        m = history.HISTORY_FILE.match(p.name)
         if m and int(m.group(1)) > missing and p not in read:
             stranded.append(p)
     return read, sorted(stranded, key=lambda p: int(re.search(r"\d+", p.name).group(0))), missing
@@ -450,6 +449,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         "reconcile.source_tree", "the Family Tree in {file}: {count} person(s) in {generations} generation(s)",
         file=now.path.name, count=n, generations=g))
     sex_changed = vf2_sex_changes.changed_names(folder, slot, h.sex_changed if h is not None else ())
+    grouped: list[Seen] = []                    # everyone a "lost-many" question names
     looks_changed = {e.get("Name") for e in part if e.kind == "Appearance changed"}
 
     for k in range(len(chain) - 1):
@@ -508,6 +508,7 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
         if len(lost) >= LOST_MANY:
             # The id names who (their keys, in order): an answer about them never answers for others lost between
             # copies of the same names.
+            grouped += lost
             who = "|".join(sorted(str(s.key) for s in lost))
             b.ask("lost", f"lost-many|{a.path.name}|{c.path.name}|{who}", lambda tr, lost=tuple(lost), a=a, c=c: tr(
                 "reconcile.lost_many", "{count} family members are in {before} but not in {after}, and no Death, Left "
@@ -576,8 +577,9 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
                      lambda tr, s=s: tr("reconcile.give_back", "{old} is right (give the name back)", old=s.name)],
                     rename=(n.name, n.head, n.body, n.sex, s.name))
                 continue
-            if b.has(f"lost|{s.key}|") or b.has("lost-many|"):
-                continue
+            if b.has(f"lost|{s.key}|") or any((g.name, g.head) == (s.name, s.head) and (s.sex is None or g.sex == s.sex)
+                                              for g in grouped):
+                continue                        # asked about already (a body changes as they grow, a head never does)
             b.ask("lost", f"lost|{s.key}|log", lambda tr, s=s: tr(
                 "reconcile.lost_log", "{who} is in the Family History log but nowhere in the save or its Family Tree, "
                 "and no Death, Left Home or Divorce record says what became of them: possibly lost.",
@@ -620,8 +622,9 @@ def reconcile(folder: Path, slot: int, answered: dict[str, str] | None = None) -
 # ---------------------------------------------------------------------------
 
 def report_path(folder: Path, slot: int) -> Path:
-    """<save folder>\\Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation\\<REPORT_NAME>."""
-    return gen.slot_root(Path(folder), slot) / "Logs" / REPORT_FOLDER / REPORT_NAME.format(slot=slot)
+    """<save folder>\\Patcher\\Save <N>\\Logs\\Reconciliation.txt, or its longer place "Virtual Families 2 Patcher\\
+    Save <N>\\Logs\\Reconciliation\\<REPORT_NAME>" (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Logs", REPORT_FOLDER, REPORT_NAME.format(slot=slot))
 
 
 # Every report write, from its temporary file to its move into place, is made under this gate (the family pickers'

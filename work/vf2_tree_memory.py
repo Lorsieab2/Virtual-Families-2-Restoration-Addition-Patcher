@@ -24,7 +24,7 @@ sex, so new looks or a new name never make two people of one (nor a sex change: 
 vf2_sex_changes, is the same member whichever sex a record shows).  Nothing is ever removed by the tree itself.  A new
 family in the slot (another founder) starts a fresh memory; the old tree file is kept beside it as a backup.
 
-The file: Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree\\Virtual Families 2 Family Tree - Save <N>.tree,
+The file: Patcher\\Save <N>\\Family Tree.tree, or the longer Virtual Families 2 Patcher\\Save <N>\\Data\\Family Tree\\Virtual Families 2 Family Tree - Save <N>.tree,
 the same file Save writes the tree's edits into ("edits"); this module owns its "members" part.
 """
 from __future__ import annotations
@@ -36,6 +36,7 @@ from pathlib import Path
 
 import vf2_genealogy as gen
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 import vf2_save_reader as reader
 
 FORMAT = "Virtual Families 2 Patcher family tree"
@@ -44,7 +45,21 @@ TREE_FOLDER = "Family Tree"
 
 
 def tree_file(folder: Path, slot: int) -> Path:
-    return gen.slot_root(folder, slot) / "Data" / TREE_FOLDER / f"Virtual Families 2 Family Tree - Save {slot}.tree"
+    """The slot's tree file, where the router says it is (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Data", TREE_FOLDER, f"Virtual Families 2 Family Tree - Save {slot}.tree")
+
+
+def edits_file(folder: Path, slot: int) -> Path:
+    """The slot's edits file, the same way."""
+    return layout.slot_place(folder, slot, "Data", TREE_FOLDER,
+                             f"Virtual Families 2 Family Tree Edits - Save {slot}.json")
+
+
+def _kept(folder: Path, path: Path, stamp: str) -> Path:
+    """Where an earlier family's tree or edits file at ``path`` is kept: beside it, "Old Tree <date>.tree" in the short
+    layout, else its name and " (earlier family, kept <date>)"."""
+    return Path(folder) / layout.renamed(path.relative_to(folder), lambda long: long.with_name(
+        f"{long.stem} (earlier family, kept {stamp}){long.suffix}"))
 
 
 def read_tree_file(path: Path) -> dict:
@@ -152,6 +167,10 @@ def same_family(old: dict, new: dict, sex_changed=frozenset()) -> bool:
     if old.get("spouse") and new.get("founder") and old["spouse"] == new["founder"][:2]:
         return True                      # the founder died childless; the spouse took their place (ReportDeath)
     a, b = old.get("children") or [], new.get("children") or []
+    if not a and old.get("spouse") and old["spouse"] == new.get("spouse"):
+        # no child to know the family by: the same spouse beside a founder given a new name, or a new look (never both)
+        (name, *look), (new_name, *new_look) = old.get("founder") or [None], new.get("founder") or [None]
+        return look == new_look or (name, look[:1]) == (new_name, new_look[:1])
     return bool(a) and a == b[:len(a)]
 
 
@@ -232,11 +251,11 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
             _dropped_to(memory["list"], save, changed) is None:
         # Another family in this slot (a new family, or Start Over): a fresh memory; the old file is kept.
         stamp = datetime.now().strftime("%Y-%m-%d %H-%M-%S")
-        backup = path.with_name(f"{path.stem} (earlier family, kept {stamp}){path.suffix}")
+        backup = _kept(folder, path, stamp)
         lp.long_path(path).replace(lp.long_path(backup))
-        edits = path.parent / f"Virtual Families 2 Family Tree Edits - Save {slot}.json"
+        edits = edits_file(folder, slot)
         if lp.long_path(edits).is_file():
-            lp.long_path(edits).replace(lp.long_path(edits.with_name(f"{edits.stem} (earlier family, kept {stamp}){edits.suffix}")))
+            lp.long_path(edits).replace(lp.long_path(_kept(folder, edits, stamp)))
         notes.append(f"This save holds a new family, so the tree starts afresh; the earlier family's tree file is "
                      f"kept as {backup.name}.")
         data, memory = {}, {}
@@ -289,6 +308,8 @@ def remember(folder: Path, slot: int, save: reader.FamilySave, village: gen.Vill
                 m["parents"] = [mid_of[q] for q in (p.father, p.mother) if q in mid_of]
         else:
             _record(m, p, now)
+            if m["seat"] != seat:
+                p.former_seat = m["seat"]        # an heir whose generation before is no longer in the save
         mid_of[p.id] = m["mid"]
 
     # A spouse the save's tree no longer holds at all (parent 2 zeroed: Divorce Spouse).

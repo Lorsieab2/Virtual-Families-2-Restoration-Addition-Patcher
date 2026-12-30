@@ -46,7 +46,7 @@ them), and none of them may lose the mother while someone is expecting. Tests: t
 
 | Piece | Where | What |
 |---|---|---|
-| Snapshot file | `<save folder>\Virtual Families 2 Patcher Data\Revive\<save file>.dat` | `src/vf2_revive.py` format (header as the Children / Outfits files, keyed to the save's FNV-1a 64 + size); Copy / Move / Rename / Game Speed / Back Up / Restore carry and re-key it. |
+| Snapshot file | `<save folder>\Patcher\Save <N>\Revive[ <n>].dat` | `src/vf2_revive.py` format (header as the Children / Outfits files, keyed to the save's FNV-1a 64 + size); Copy / Move / Rename / Game Speed / Back Up / Restore carry and re-key it. |
 | Backfill | Tools tab, **Add Earlier Deaths to Revive...** (`vf2_revive.backfill`) | People who died before the patch: read-only sources in the owner's order, marks, idempotent, backups repaired while the game runs. |
 | Companion DLL | `runtime/native/b200revive/b200revive.cpp` -> `vf2revive_b200.dll` (+ `vf2revive.ini`, Revive=1) | Capture at death, the file beside the save (rotated with N -> N+20 after `theGameState::Save`, read after `Load`, a damaged file set aside), the candidate list, the log record. **No game address, no code patching, no executable buffer**: everything comes from the executable's host table; its only writes into the game are theGameState vtable slots 13 / 14 (data, PAGE_READWRITE, the old protection put back), chained like the Time Controls and Outfit Pictures DLLs. |
 | Executable | `work/patch_mobile_furniture_pack.py` (`REVIVE_*`, `patch_revive_death_capture`, `patch_revive_manifest`) | `.vf2rviv` byte (0 as built) and the loader (last, after Translations); the host table; two caves in `VillagerState.obj`: `CVillagerState::SetHealth` / `AdjustHealth` call `VF2ReviveOnDeath(this)` on the path that stores a cause of death; the Special Upgrades row 0x15C (the Health Plan's own icon, two new string-table records), listed only while the DLL runs; the purchase rides `VF2RemoveOwnedUpgrade`, the first helper `HandlePurchaseItem` already calls (**no byte of HandlePurchaseItem changes**). |
@@ -81,8 +81,11 @@ them), and none of them may lose the mother while someone is expecting. Tests: t
   active; `FindPeepRecord` matches by slot, sex and head. So a revived child's own entry is pointed at the new slot
   (no second entry, the six are not used up), and `UpdatePeepRecord` refreshes its career and likes text. Emulated
   on all 32 B209 matrix executables and this branch's build (`tests/test_b200_revive.py`).
-* Placement: own entry (slot -1) re-pointed; a child not in the six -> a new child entry (`AddOffspring`; Up to 28
-  Children takes 7..28); a spouse whose place is empty -> that place; a spouse whose partner remarried -> no place (a
+* Placement: own entry (slot -1) re-pointed; a dead child 7..28 of Up to 28 Children -> their own entry in
+  that DLL's list, given the new slot (`vf2kids_b200.dll` answers this function's two calls itself,
+  `runtime/native/b200kids/revive_child.inc`: no new child, so none of the 28 places is used up and a full list does
+  not refuse them); any other child not in the six -> a new child entry (`AddOffspring`). SUPERSEDED: children 7..28
+  used to go through `AddOffspring` too, which counted the revived child a second time; a spouse whose place is empty -> that place; a spouse whose partner remarried -> no place (a
   household villager the tree does not hold, as the game already allows). A childless heir (whose entry the spouse
   took) is not offered. Next Generation: a revival only ever makes it possible again (a child back after every child
   died, a parent still dead); it never takes it away.

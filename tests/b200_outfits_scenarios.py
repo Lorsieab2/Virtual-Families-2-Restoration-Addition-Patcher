@@ -946,6 +946,17 @@ def scenario_a_locked_sidecar_is_never_replaced(w: OutfitWorld):
     assert w.sidecar(1)["pictures"][4] == 30
 
 
+def scenario_a_locked_sidecar_released_gives_its_pictures_back(w: OutfitWorld):
+    two_males(w)                                         # 5, 9
+    w.save(1)
+    w.fs.hold(w.sidecar_path(1))
+    w.reset_tray()
+    assert w.load(1) == 1 and w.status()["lastLoad"] == 6
+    w.fs.release(w.sidecar_path(1))
+    assert w.save(1) == 1 and w.status()["lastSave"] == 1            # the tray is as the file describes it
+    assert w.draw() == [(2, MALE, 5), (3, MALE, 9)]
+
+
 def scenario_a_sidecar_locked_only_briefly_is_read(w: OutfitWorld):
     two_males(w)
     w.save(1)
@@ -1071,7 +1082,8 @@ ALL = [scenario_a_short_write_says_so, scenario_each_outfit_keeps_its_picture, s
        scenario_an_old_save_shows_the_stock_pictures, scenario_another_saves_sidecar_is_not_used,
        scenario_a_tool_edited_save_keeps_the_pictures, scenario_a_changed_store_is_another_state,
        scenario_a_damaged_sidecar_is_moved_aside, scenario_a_wrong_version_or_picture_is_damaged,
-       scenario_a_locked_sidecar_is_never_replaced, scenario_a_sidecar_locked_only_briefly_is_read,
+       scenario_a_locked_sidecar_is_never_replaced,
+       scenario_a_locked_sidecar_released_gives_its_pictures_back, scenario_a_sidecar_locked_only_briefly_is_read,
        scenario_the_backup_slot_follows_its_save, scenario_a_third_save_drops_the_oldest,
        scenario_a_damaged_backup_sidecar_is_set_aside, scenario_a_failed_load_forgets,
        scenario_the_save_model_is_the_games]

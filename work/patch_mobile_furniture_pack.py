@@ -8930,6 +8930,13 @@ def sync_head_store_icon_art(manifest):
         "missing": missing,
         "issues": issues,
     }
+    # patch_graphics_manager installs a descriptor for every one of these
+    # icons, so a build without them all would ship blank hairstyle rows.
+    if len(entries) != HEAD_STORE_ENTRY_COUNT:
+        raise RuntimeError(
+            f"Only {len(entries)} of {HEAD_STORE_ENTRY_COUNT} hairstyle store "
+            f"icons were made; missing: {missing}; issues: {issues}"
+        )
 
 
 def sync_outfit_store_icon_art(manifest):
@@ -40057,10 +40064,12 @@ protected:
 // orientation out of sFurnitureInfo2 rather than assuming one is what keeps a
 // villager from lying across the arm of a lounger placed the other way round.
 //
-// The gulp-and-sigh, eSound_GulpAhh_01 (0x101), is the same sound and the same
-// cadence the native "Having a refreshing drink" uses: a stretch of animation,
-// then the sound, repeated. Timing follows that behaviour rather than a number
-// picked here.
+// The gulp-and-sigh, eSound_GulpAhh_01 (0x101), is the sound the native "Having
+// a refreshing drink" uses. It plays ONCE, after the whole rest: plans run in
+// queue order and only one PlanToPlaySound is queued, last.
+//
+// SUPERSEDED: this comment used to claim the native drink's cadence too ("a
+// stretch of animation, then the sound, repeated").
 static void VF2PlanSpaTreatment(
     CVillagerPlans *plans, CVillager &villager, sFurnitureInfo2 const &info)
 {
@@ -42414,7 +42423,10 @@ def validate_mobile_furniture_runtime_bindings(manifest):
         raise RuntimeError("Mobile behavior macro stock fallbacks are not preserved")
 
     manifest["MobileFurnitureRuntimeBindings"] = {
-        "status": "validated exact 35-row manual and applicable autonomous bindings",
+        "status": (
+            f"validated exact {len(expected_manual_ids)}-row manual and "
+            "applicable autonomous bindings"
+        ),
         "manual_dispatch": {
             "item_count": len(expected_manual_ids),
             "item_ids": [hex(item_id) for item_id in sorted(expected_manual_ids)],
@@ -47942,10 +47954,13 @@ def patch_behavior_label_variants(manifest):
         # ping-pong one. A stock pool table keeps its stock label.
         retarget(0xDE4, 0x099, "_VF2RandomPooltableLabel", "Ping-pong label variants on the Ping-Pong Table"),
         # The Exercise Bike borrows both Treadmill behaviours, so both are
-        # wrapped. A stock Treadmill keeps its stock labels; only a villager
-        # on the bike is relabelled.
-        retarget(0x3DA, 0x049, "_VF2RandomTreadmillWalkLabel", "Exercise bike label on the walking treadmill behaviour"),
-        retarget(0xB5E, 0x0E0, "_VF2RandomTreadmillRunLabel", "Exercise bike label on the running treadmill behaviour"),
+        # wrapped. Both wrappers now only run the stock behaviour with its
+        # stock caption: the bike has its own object and its own behaviours,
+        # which carry the bike labels. SUPERSEDED: this said "only a villager
+        # on the bike is relabelled" and the notes said "Exercise bike label on
+        # the walking/running treadmill behaviour".
+        retarget(0x3DA, 0x049, "_VF2RandomTreadmillWalkLabel", "Walking treadmill behaviour passed through with its stock caption"),
+        retarget(0xB5E, 0x0E0, "_VF2RandomTreadmillRunLabel", "Running treadmill behaviour passed through with its stock caption"),
         retarget(0x11B, 0x019, "_VF2RandomDrinkLabel", "Getting a drink label variants"),
         retarget(0xAB4, 0x0D5, "_VF2RandomHeatFoodLabel", "Heating up some food label variants"),
         retarget(0x1C3, 0x025, "_VF2RandomSnacksLabel", "Looking for snacks label variants"),

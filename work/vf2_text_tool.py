@@ -420,6 +420,7 @@ class TextTab:
         self.custom_rgb = (255, 255, 255)
         self.fonts: dict = {}
         self.fonts_from: Path | None | bool = False   # the Images folder the fonts were read from (False: not yet)
+        self.font_stamps: list = []                   # and its font pictures' sizes and times then
         self.problem = ""
         self.image: pi.Image | None = None           # the picture shown, at the game's size, clear
         self.boxes: list = []                         # (x, y, width, height, kind) of every letter drawn
@@ -667,15 +668,17 @@ class TextTab:
         """The game's four fonts, from the folder Picture Studio's pictures come from (its copy in Picture Studio
         Pictures, which holds the font pictures too); `again` after the copy was made again."""
         images = images_folder(self.maker.art.folder)
-        if images == self.fonts_from and not again:
+        import vf2_glyph_maker
+        # the copy keeps its folder when it is made again from another game folder or from changed pictures
+        stamps = [vf2_glyph_maker.sheet_stamp(images / f"{name}.png") for name in T.FONT_NAMES] if images else []
+        if images == self.fonts_from and stamps == self.font_stamps and not again:
             return
-        self.fonts_from = images
+        self.fonts_from, self.font_stamps = images, stamps
         self.fonts = {}
         self._overrides = {}
         self.problem = ""
         if images is not None:
             try:
-                import vf2_glyph_maker
                 self.fonts = vf2_glyph_maker.load_fonts(images)
             except (OSError, pi.PictureError, KeyError, ValueError, IndexError) as exc:
                 self.fonts = {}

@@ -86,7 +86,8 @@ def _current_release_prefix():
 
 
 def _icon_dirs():
-    return sorted(OUTPUTS.glob("VF2-*-matrix-*/Images/HairstyleIcons"))
+    """Where every variant folder's icons belong, whether or not they are there."""
+    return sorted(d / "Images" / "HairstyleIcons" for d in OUTPUTS.glob("VF2-*-matrix-*") if d.is_dir())
 
 
 class TestShippedHairstyleIconsAreNotClipped(unittest.TestCase):
@@ -122,6 +123,16 @@ class TestShippedHairstyleIconsAreNotClipped(unittest.TestCase):
                 "no finished %s variant with hairstyle icons"
                 % (prefix or "current-release")
             )
+
+    def test_every_variant_ships_every_icon(self):
+        expected = {
+            Path(patcher.head_icon_path(entry["gender"], entry["head_value"])).name
+            for entry in patcher.head_store_entries()
+        }
+        self.assertTrue(expected)
+        for d in self.dirs:
+            with self.subTest(build=d.parts[-3]):
+                self.assertEqual(expected - {p.name for p in d.glob("*.png")}, set())
 
     def test_every_icon_is_a_full_visual_frame(self):
         expected = patcher.HEAD_STORE_ICON_CELL_SIZE

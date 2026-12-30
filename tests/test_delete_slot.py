@@ -60,8 +60,8 @@ class Base(tc.Base):
         self.put(f"{DATA}/Names/Virtual Families 21.ldw.txt", b"VF2 Names 2\n")
         # A whole-folder backup (every slot) and a folder Copy set aside from Save 1, and one from Save 2.
         self.backup = sb.copy_save_folder(self.folder, WHEN, suffix=sb.BEFORE_COPY).backup_folder
-        self.aside = self.put(f"Backups/{cs.aside_name(WHEN, 1, 'Old')}/Virtual Families 21.ldw", b"old family").parent
-        self.other_aside = self.put(f"Backups/{cs.aside_name(WHEN, 2, 'A - Save 1 - B')}/Virtual Families 22.ldw",
+        self.aside = self.put(f"Backups/2026-10-31 12-00-00 Replaced Save 1/Virtual Families 21.ldw", b"old family").parent
+        self.other_aside = self.put(f"Backups/2026-10-31 12-00-00 Replaced Save 2/Virtual Families 22.ldw",
                                     b"slot 2's").parent
 
     def delete(self, slot=1, **kw):
@@ -71,6 +71,22 @@ class Base(tc.Base):
 
 
 class DeleteTests(Base):
+    def test_the_doublers_file_goes_with_the_slot(self):
+        """The Money and Food Doublers files of the slot (its save's and the previous save's) go to the Recycle Bin
+        with the slot; another slot's stays."""
+        from test_sidecar_rekey import doublers_sidecar
+        for number in (1, 21, 2):
+            self.put(f"{DATA}/Doublers/Virtual Families 2{number}.ldw.dat",
+                     doublers_sidecar((self.folder / r.save_file_name(number)).read_bytes()))
+        fake = FakeBin(self.folder)
+        self.assertIsNone(self.delete(recycle=fake).problem)
+        after = self.snapshot(backups=True)
+        for number in (1, 21):
+            path = Path(f"{DATA}/Doublers/Virtual Families 2{number}.ldw.dat")
+            self.assertNotIn(path, after)
+            self.assertIn(self.folder / path, fake.kept)
+        self.assertIn(Path(f"{DATA}/Doublers/Virtual Families 22.ldw.dat"), after)
+
     def test_every_file_of_the_slot_goes_to_the_recycle_bin_but_pictures(self):
         before = self.snapshot(backups=True)
         fake = FakeBin(self.folder)
@@ -317,7 +333,7 @@ class ConfirmationTests(Base):
         self.assertIn("Every file of Save 1 (Lorsieab2) goes to the Recycle Bin", text)
         # The end-to-end check (2026-11-27): the backups' copies and a move's undo copy are named plainly.
         self.assertIn("this slot's copies inside 1 earlier backup(s) of the save folder, even a backup made when the "
-                      "slot held an older family, and a move's \"(before move)\" backup", text)
+                      "slot held an older family, and a move's \"Before Move\" backup", text)
         self.assertIn("1 folder(s) of files a copy or a move set aside from this slot", text)
         self.assertIn("a move's undo copy", text)
         self.assertIn("Pictures stay", text)

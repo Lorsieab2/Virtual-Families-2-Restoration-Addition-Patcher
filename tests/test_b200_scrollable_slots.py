@@ -379,6 +379,24 @@ def test_the_file_is_read_rotated_written_and_set_aside(built, delta, deep):
     assert fs.read(file_path(1 + S.SAVE_BACKUP_OFFSET)) == first             # rotated with its save
     assert fs.read(file_path(1)) == _slots_file(b"SAVE 1 #1", [(20, 5, 1, -1), (300, 7, 2, -1)])
     assert not fs.exists(file_path(1) + ".tmp")
+    # held open by another program at the load, and read at the next save: its items out of sight come back; with the
+    # tray changed since, each in a free place; after a new family, none
+    kept = [(p, item, uses) for p, item, uses in out_of_sight()]
+    tray = sites["TOOL_TRAY"] + delta + S.TRAY_FIRST_FREE * S.TRAY_PLACE_SIZE
+    for change, expected in ((None, kept), ("tray", [(7, 5, 1), (8, 7, 2)]), ("family", [])):
+        fs.hold(file_path(1))
+        assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1 and out_of_sight() == []
+        if change == "tray":
+            e.w32(tray, 5)
+        elif change == "family":
+            site = sites["CALL_RESET_NEW_FAMILY"] + delta
+            stock = site + 5 + e.r32(site + 1) & 0xFFFFFFFF
+            e.seam_live(stock, lambda em: (0, 0))
+            hooked = next((b0 >> 8 | b1 << 24) + site + 5 & 0xFFFFFFFF for va, _n, _d, b0, b1 in writes if va == site)
+            e.call(hooked, (), ecx=sites["TOOL_TRAY"] + delta)
+        fs.release(file_path(1))
+        assert e.call(save_hook, (1,), ecx=state) & 0xFF == 1 and out_of_sight() == expected, change
+    e.w32(tray, 0)
     fs.write(file_path(1), b"VF2SLOTS damaged")
     assert e.call(load_hook, (1,), ecx=state) & 0xFF == 1
     assert fs.read(file_path(1)[:-4] + ".unreadable-1.dat") == b"VF2SLOTS damaged"   # kept, never deleted

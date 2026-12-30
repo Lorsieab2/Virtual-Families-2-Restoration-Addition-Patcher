@@ -341,11 +341,18 @@ class GameFont:
                 chosen, px, row = self.override
                 chain = (chosen,) + R.FALLBACK_CHAIN
             else:
-                px, row, chain = self.gdi["px"], unicode_baseline(self), R.FALLBACK_CHAIN
+                chosen, px, row, chain = None, self.gdi["px"], unicode_baseline(self), R.FALLBACK_CHAIN
             face = R.run_face(text, chain)
             if face is not None:
+                unifont = face in R.UNIFONT_FACES
+                if unifont and face != chosen:
+                    px = R.unifont_px(px)         # a fallback Unifont at the game's letter height, as runtime_glyph
                 adv, grey, w, ox = R.render_run(text, face, px, R.weight_for(face, self.gdi["weight"]),
                                                 self.line_height, row)
+                if unifont and adv > 0 and self.gdi["weight"] >= 600:
+                    d = (px + 7) // 14            # a bold game font: Unifont's strokes thickened (synthetic bold)
+                    grey = R.embolden(grey, w, self.line_height, d)
+                    adv += d
                 if 0 < adv <= self.sheet_size[0]:
                     h, lut = self.line_height, self.gdi["alpha"]
                     a = bytearray(adv * h)
@@ -609,7 +616,7 @@ def next_justified_line(font: GameFont, raw: bytes, max_bytes: int, max_width: i
       (ideographs, kana, Hangul, Thai ...; vf2_line_break: no line starts with a closing mark or ends with an
       opening one); the nearest of that and a space wins;
     * a word wider than the whole line is cut after its longest start of whole characters (at least one), where the
-      stock function gave an empty line and lost the letters one by one.
+      stock function gave an empty line and lost the letters one by one (a stock_font still does).
     Text without such a letter whose every word fits is the stock function exactly (tests/test_vf2_game_text.py runs
     the game's own code to prove it)."""
     import struct as _s
@@ -648,6 +655,8 @@ def next_justified_line(font: GameFont, raw: bytes, max_bytes: int, max_width: i
                 return line(b), offs[src[b]], False             # UAX #14
             if buf[b - 1].text == " ":
                 return line(b - 1), offs[p - (esi - (b - 1))], False       # the stock walk back
+        if font.stock:
+            return b"", offs[p - esi], False                     # the stock walk back to nothing: one letter is lost
         # no place: one word wider than the line. Its longest start of whole characters that fits, at least one.
         n = esi + 1 if written else esi
         best, w, nbytes = 0, 0, 0

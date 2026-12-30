@@ -195,16 +195,19 @@ def test_the_executable_gives_the_dll_the_games_popup():
 
 
 def test_the_dll_never_falls_back_to_its_window_with_the_games_popup():
-    ask = func(DLL, "static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,")
+    ask = func(DLL, "static int CeAskFour(const wchar_t *title, const wchar_t *text, int person, bool email, int count,")
     game, older = ask.split("    // An older executable (host version 1 or 2) only:", 1)
     assert "bool game = gHost && gHost->version >= 3 && gHost->popup;" in game
-    assert "pick = gHost->popup(&p);" in game and "return CE_NOT_SHOWN;" in game
+    assert "pick = CeAnswersKeys(p);" in game             # the game's popup, with the number keys
+    answers = (ROOT / "runtime" / "native" / "b200customevents" / "b200customevents_answers.inc").read_text(encoding="utf-8").replace("\r\n", "\n")
+    assert "gHost->popup(&p)" in func(answers, "static int CeAnswersKeys(const VF2CustomEventsPopup &p) {")
+    assert "CeShowPopup" not in answers and "return CE_NOT_SHOWN;" in game
     assert "CeShowPopup" not in game                       # no Windows window on the game's path, ever
     assert "CeShowPopup(" in older
-    # the DLL's window is reached only from CeAsk's older-executable branch
+    # the DLL's window is reached only from CeAskFour's older-executable branch
     calls = [m.start() for m in re.finditer(r"\bCeShowPopup\(", DLL)]
     definition = DLL.index("static int CeShowPopup(")
-    ask_start = DLL.index("static int CeAsk(")
+    ask_start = DLL.index("static int CeAskFour(")
     ask_end = DLL.index("\n}\n", ask_start)
     assert all(c == definition + len("static int ") or ask_start < c < ask_end for c in calls)
     # an event the game could not show has no effect and is not counted

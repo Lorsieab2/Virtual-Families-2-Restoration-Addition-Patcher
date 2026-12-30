@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -263,6 +264,25 @@ class CopyTests(Base):
                 self.assertEqual(after[Path(f"{PATCHER}/Save 4/Data/Number Names/{name.format(n=4)}")], data)
         self.assertFalse([p for p in after if "Save 4" in str(p) and "Save 1" in p.name], "no name keeps Save 1")
 
+    def test_the_doublers_file_goes_with_the_copy_and_names_the_copied_save(self):
+        """The Money and Food Doublers file (vf2upgrades_b200.dll, per save) is copied as the other per-save files:
+        the copy's own, rekeyed to the copied save (its name changed), its bits as they were."""
+        sys.path.insert(0, str(ROOT / "tests"))
+        from test_sidecar_rekey import doublers_sidecar
+        save, previous = self.save.read_bytes(), self.previous.read_bytes()
+        self.put(f"{DATA}/Doublers/Virtual Families 21.ldw.dat", doublers_sidecar(save, 1))
+        self.put(f"{DATA}/Doublers/Virtual Families 221.ldw.dat", doublers_sidecar(previous, 3))
+        before = self.snapshot()
+        self.copy()
+        after = self.snapshot()
+        for number, old in ((4, 1), (24, 21)):
+            side = after[Path(DATA, "Doublers", f"Virtual Families 2{number}.ldw.dat")]
+            copied = after[Path(f"Virtual Families 2{number}.ldw")]
+            self.assertEqual(cs.read_sidecar("Doublers", side), cs.Sidecar(cs.fnv1a64(copied), len(copied)))
+            self.assertEqual(side[36:-8], before[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")][36:-8])
+            self.assertEqual(after[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")],
+                             before[Path(DATA, "Doublers", f"Virtual Families 2{old}.ldw.dat")])   # the source's
+
     def test_the_new_name_is_in_the_slot_list_and_inside_the_save(self):
         before = self.snapshot()
         self.copy("Smiths Two")
@@ -299,6 +319,26 @@ class CopyTests(Base):
         logs = self.folder / PATCHER / "Save 4" / "Logs" / "Family History"
         self.assertNotIn(b"Copied from", (logs / "Family History 2.txt").read_bytes())
         self.assertEqual((self.folder / "Virtual Families 24.ldw").read_bytes(), self.save.read_bytes())
+
+    def test_the_copys_tree_names_its_own_pasted_pictures(self):
+        """The tree's edits name a pasted picture by its whole place: the copy's name the copy's file, and a picture
+        from anywhere else stays as it is."""
+        pictures = f"{PATCHER}/Save 1/Data/Family Tree/Pictures"
+        pasted = self.put(f"{pictures}/Pasted 1.png", b"\x89PNG pasted")
+        edits = {"format": 1, "title": "My family", "background_image": str(pasted),
+                 "stickers": [{"kind": "picture", "picture": str(pasted).upper()},
+                              {"kind": "picture", "picture": "C:\\Pictures\\Mine.png"}, {"picture": "asset:Oak.png"}]}
+        name = "Data/Family Tree/Virtual Families 2 Family Tree Edits - Save {}.json"
+        source = self.put(f"{PATCHER}/Save 1/{name.format(1)}", json.dumps(edits, indent=2).encode())
+        before = source.read_bytes()
+        self.copy()
+        there = self.folder / PATCHER / "Save 4" / "Data" / "Family Tree" / "Pictures" / "Pasted 1.png"
+        copied = json.loads((self.folder / PATCHER / "Save 4" / name.format(4)).read_text(encoding="utf-8"))
+        self.assertTrue(there.is_file())
+        self.assertEqual(copied["background_image"], str(there))
+        self.assertEqual([s["picture"] for s in copied["stickers"]],
+                         [str(there), "C:\\Pictures\\Mine.png", "asset:Oak.png"])
+        self.assertEqual(source.read_bytes(), before)
 
     def test_other_slots_and_shared_files_are_untouched(self):
         before = self.snapshot()
@@ -434,6 +474,30 @@ class FailureTests(Base):
                     self.copy()
                 self.assert_put_back(before, folders)
 
+    def test_a_file_that_does_not_read_back_is_taken_away_again(self):
+        """The file is in its place before it is read back, so a failed read-back must not leave it there."""
+        real_rename, real_read, target = os.rename, Path.read_bytes, "Virtual Families 24.ldw"
+
+        def damaging(a, b):
+            real_rename(a, b)
+            if Path(b).name == target:
+                with open(b, "r+b") as handle:
+                    handle.write(b"X")
+
+        def unreadable(path):
+            if path.name == target and self.folder.name in str(path) and "Backups" not in str(path):
+                raise OSError("read error")
+            return real_read(path)
+
+        before, folders = self.snapshot(), self.folders()
+        for patch in (mock.patch.object(os, "rename", damaging), mock.patch.object(Path, "read_bytes", unreadable)):
+            with patch, self.assertRaisesRegex(cs.CopyError, "put back"):
+                self.copy()
+            self.assertFalse((self.folder / target).exists())
+            self.assert_put_back(before, folders)
+            for backup in sb.list_backups(self.folder):
+                shutil.rmtree(backup.path)
+
     def test_a_failed_settings_write_puts_everything_back(self):
         before, folders = self.snapshot(), self.folders()
         with mock.patch.object(rf, "_write_atomically", side_effect=OSError("locked")), \
@@ -461,7 +525,7 @@ class LeftoverTests(Base):
         unreadable = self.put(f"{DATA}/Outfits/Virtual Families 24.ldw.unreadable-1.dat", b"set aside by the DLL")
         before = self.snapshot()
         result = self.copy()
-        aside = self.folder / "Backups" / "Replaced by copy 2026-10-31 12-00-00 - Save 4 - (no name)"
+        aside = self.folder / "Backups" / "2026-10-31 12-00-00 Replaced Save 4"
         self.assertEqual(result.aside_folder, aside)
         self.assertFalse(result.replaced)
         for path in (self.stale, self.stale_kids, self.stale_log, unreadable):
@@ -471,9 +535,9 @@ class LeftoverTests(Base):
         self.assertNotIn(b"Gone", (self.folder / PATCHER / "Save 4" / "Logs" / "Family History" /
                                    "Family History 1.txt").read_bytes())
         # Nothing reads it: no file of it is left in the save folder proper, and it is never a restorable backup.
-        self.assertFalse(any("Replaced by copy" in str(p) for p in self.snapshot()))
+        self.assertFalse(any("Replaced Save" in str(p) for p in self.snapshot()))
         self.assertEqual([b.path.name for b in sb.list_backups(self.folder)],
-                         ["Backup 2026-10-31 12-00-00 (before copy)"])
+                         ["2026-10-31 12-00-00 Before Copy"])
         self.assertNotIn("Backups", [p.relative_to(self.folder).parts[0]
                                      for p in self.folder.rglob("*") if p.is_file()
                                      and sb.file_slot(p.relative_to(self.folder)) is not None])
@@ -535,15 +599,15 @@ class ReplaceTests(Base):
         text = cs.confirmation_text(self.folder, 1, b"Lorsieab2", 2, "The Copies", WHEN)
         self.assertEqual(text, f"Save 2 holds the {old} family. It will be replaced by a copy of Lorsieab2 (Save 1), "
                                f"named The Copies. The whole save folder ({self.folder}) is backed up first, and "
-                               f"{old}'s files are kept in Backups\\Replaced by copy 2026-10-31 12-00-00 - Save 2 - "
-                               f"{old}. Replace it?")
+                               f"{old}'s files are kept in Backups\\2026-10-31 12-00-00 Replaced Save 2. "
+                               f"Replace it?")
 
     def test_a_used_slot_is_replaced_and_its_files_kept(self):
         old = rf.shown(rf.save_name(self.other.read_bytes()))
         before = self.snapshot()
         result = self.copy("The Copies", target=2, replace=True)
         self.assertTrue(result.replaced)
-        aside = self.folder / "Backups" / f"Replaced by copy 2026-10-31 12-00-00 - Save 2 - {old}"
+        aside = self.folder / "Backups" / "2026-10-31 12-00-00 Replaced Save 2"
         self.assertEqual(result.aside_folder, aside)
         after = self.snapshot()
         mine = [p for p in before if sb.file_slot(p) == 2 or p.name.startswith("Virtual Families 22.ldw.unreadable")]
@@ -581,7 +645,7 @@ class ReplaceTests(Base):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.folders(), folders)
         self.assertEqual([p.name for p in (self.folder / "Backups").iterdir()],
-                         ["Backup 2026-10-31 12-00-00 (before copy)"])
+                         ["2026-10-31 12-00-00 Before Copy"])
 
 
 class SidecarCaseTests(Base):
@@ -668,6 +732,23 @@ class LongNameCopyTests(unittest.TestCase):
             self.assertEqual(names.parse(entry.data), [member, names.Entry(short, names.FAMILY_ROOM, whole)])
             copy = next(f for f in plan.files if f.path == cs.save_path(folder, 2))
             self.assertEqual(r.parse_family_save(copy.data).nickname, short)
+
+    def test_a_replaced_slots_own_short_form_of_the_name_goes_with_the_copy(self):
+        """The target's Names file already holds the family name asked for: its short form is used again, and that
+        file is set aside, so the copy's own Names file must hold the whole name."""
+        import vf2_names as names
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / r.save_file_name(0)).write_bytes(fixture("settings_slot0.ldw.gz"))
+            for slot in (1, 2):
+                (folder / r.save_file_name(slot)).write_bytes(fixture("one_generation_slot3.ldw.gz"))
+            whole = "The Very Long Target Family Name"
+            short = names.short_form(whole, names.FAMILY_ROOM, {})
+            names.write(names.names_path(folder, 2), [names.Entry(short, names.FAMILY_ROOM, whole)])
+            cs.copy_slot(folder, 1, 2, whole, processes=NoGame(), now=WHEN, replace=True)
+            self.assertEqual(r.parse_family_save((folder / r.save_file_name(2)).read_bytes()).nickname, short)
+            self.assertEqual(names.Book(folder).full(2, short), whole)
+            self.assertEqual(names.read_slot(folder, 2), [names.Entry(short, names.FAMILY_ROOM, whole)])
 
 # ------------------------------------------------------------------ Choose Time Skip Amount's file
 

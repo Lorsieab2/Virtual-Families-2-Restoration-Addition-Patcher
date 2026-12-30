@@ -43,10 +43,10 @@ Safety
     * The game must be closed: it saves by itself every 2 minutes and when it quits, which would put the old
       name straight back. Nothing here ever closes or pauses a game.
     * Before anything is written the whole save folder is backed up with Back Up Saves' own copier, labelled
-      "(before rename)".
+      "Before Rename".
     * Every file is written beside itself and swapped in with os.replace, then read back. Any failure puts every
       file already changed back exactly as it was.
-    * The Up to 28 Children and Outfits files ("Virtual Families 2 Patcher Data\\Children" / "\\Outfits") name
+    * The Up to 28 Children and Outfits files ("Patcher\\Save <N>\\Children.dat" / "Outfits.dat", or longer) name
       the FNV-1a 64 hash and size of the save they were written with, and b200kids / b200outfits take one as their
       save's only when the loaded save still has them (AfterLoad; b200kids otherwise keeps only the extra children
       still at home, and drops those who left or died). The new name changes the saves' bytes, so each of the
@@ -54,10 +54,12 @@ Safety
       re-keyed to it, exactly as Copy Player Slot re-keys a copy's (vf2_copy_slot.sidecar_rekeys: the hash, the
       size and the checksum, nothing else), written the same safe way and read back. One that described another
       save, or is damaged, is left as it is.
-    * When the Family History log patch has already made a log for the slot (Virtual Families 2 Patcher\\Save
-      N\\Logs\\Family History), one "Family Renamed" record is added to its newest file after the rename
+    * When the Family History log patch has already made a log for the slot (Patcher\\Save N\\Logs, or the
+      longer Virtual Families 2 Patcher\\Save N\\Logs\\Family History), one "Family Renamed" record is added to its newest file after the rename
       succeeded ("[date] Family Renamed <n>", "  Old name: <old>", "  New name: <new>"). No log is ever started
       here.
+    * The family's bought Custom Events e-mails still waiting on its computer (MAIL_FILE, which names each family by
+      its slot and its name) follow it to the new name.
 
 Nothing here touches Tk; the GUI runs it on a worker thread, and the tests drive it against a temporary copy of a
 save folder with a fake process list.
@@ -66,6 +68,7 @@ from __future__ import annotations
 
 import os
 import re
+import struct
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
@@ -298,6 +301,101 @@ class FileChange:
     created: bool = False       # the file was not there before (a Names file): undoing it removes it
 
 
+# ---------------------------------------------------------------------------
+# The bought Custom Events e-mails that wait on a family's computer (vf2customevents_b200.dll, b200customevents_mail.inc)
+# ---------------------------------------------------------------------------
+# One file for every family: "VF2WMAIL", version 1, the count, the records and the FNV-1a 64 of all before it. A record
+# names its family by the slot and the first 31 bytes of its name as the save stores it. Only a letter on the computer
+# (MAIL_WAITING) follows its family: one just bought and not delivered yet is also in the game folder's Pending
+# Events.dat, which the game itself gives back or delivers, so it stays as it is.
+MAIL_FILE = Path("Custom Events") / "mail.dat"
+MAIL_MAGIC = b"VF2WMAIL"
+MAIL_RECORD = 180                        # state, slot, family char[32], check, paid, their slot, their name wchar_t[64]
+MAIL_ROOM = 256
+MAIL_WAITING = 2
+
+
+def mail_path(folder: Path) -> Path:
+    return layout.place(folder, MAIL_FILE.parent.name, MAIL_FILE.name)
+
+
+def _mail_records(data: bytes) -> list[bytes] | None:
+    """The file's records; None when it is not a whole file of this version (it is then left as it is)."""
+    if len(data) < 24 or data[:8] != MAIL_MAGIC or struct.unpack_from("<Q", data, len(data) - 8)[0] != _fnv(data[:-8]):
+        return None
+    version, count = struct.unpack_from("<II", data, 8)
+    if version != 1 or count > MAIL_ROOM or len(data) != 24 + count * MAIL_RECORD:
+        return None
+    return [data[16 + k * MAIL_RECORD:16 + (k + 1) * MAIL_RECORD] for k in range(count)]
+
+
+def _fnv(data: bytes) -> int:
+    import vf2_copy_slot as copy_slot       # imported here: vf2_copy_slot imports this module
+
+    return copy_slot.fnv1a64(data)
+
+
+def _mail_family(name: bytes) -> bytes:
+    return name[:31].ljust(32, b"\0")
+
+
+def mail_change(folder: Path, emptied: int | None = None, source: int | None = None, name: bytes = b"",
+                target: int | None = None, new_name: bytes = b"", keep: bool = False) -> FileChange | None:
+    """The waiting e-mails after a tool's change, or None when they do not change (or there are none, or the file is
+    not one this patcher reads). ``emptied``: a slot whose family goes, its e-mails with it. The e-mails waiting for
+    the family ``name`` of ``source`` become the family ``new_name``'s of ``target``; with ``keep`` both have them (a
+    copied family has the money it paid for them too)."""
+    path = mail_path(folder)
+    if lp.link_in_the_way(folder, [path]) is not None:
+        return None
+    try:
+        data = lp.long_path(path).read_bytes()
+    except OSError:
+        return None
+    records = _mail_records(data)
+    if records is None:
+        return None
+    out = []
+    for record in records:
+        state, slot = struct.unpack_from("<ii", record)
+        if slot == emptied:
+            continue
+        follows = state == MAIL_WAITING and slot == source and record[8:40] == _mail_family(name)
+        if not follows or keep:
+            out.append(record)
+        if follows:
+            out.append(record[:4] + struct.pack("<i", target) + _mail_family(new_name) + record[40:])
+    updated = _mail_file(out)
+    return FileChange(path, data, updated) if updated != data else None
+
+
+def _mail_file(records: list[bytes]) -> bytes:
+    """The whole file of ``records``. More than it holds is refused: a letter already paid for is never dropped."""
+    if len(records) > MAIL_ROOM:
+        raise RenameError(
+            f"The file of waiting Custom Events e-mails has no room left (it holds {MAIL_ROOM}). Read some of the "
+            "e-mails waiting on your families' computers first, then try again. Nothing was changed.")
+    body = MAIL_MAGIC + struct.pack("<II", 1, len(records)) + b"".join(records)
+    return body + struct.pack("<Q", _fnv(body))
+
+
+def restored_mail(now: bytes | None, then: bytes | None, slot: int) -> bytes | None:
+    """The file after ``slot`` alone is restored: the letters on that slot's computers are those of the backup's file
+    (``then``; None: it had none), and every other record is as it is ``now``. None: nothing changes, or one of the
+    two is not a file this patcher reads."""
+    here = _mail_records(now) if now is not None else []
+    there = _mail_records(then) if then is not None else []
+    if here is None or there is None:
+        return None
+
+    def its(record: bytes) -> bool:
+        return struct.unpack_from("<ii", record) == (MAIL_WAITING, slot)
+    mine = [r for r in there if its(r)]
+    if [r for r in here if its(r)] == mine:
+        return None
+    return _mail_file([r for r in here if not its(r)] + mine)
+
+
 @dataclass
 class RenameResult:
     folder: Path
@@ -382,11 +480,16 @@ def plan_sidecar_changes(folder: Path, slot: int, changes: list[FileChange]) -> 
 
     settings = settings_path(folder)
     saves = [(change.original, change.updated) for change in changes
-             if change.path != settings and change.path.parent.name != names.FOLDER]
+             if change.path != settings and _kind(folder, change.path) != names.FOLDER]
     return [FileChange(path, old, new) for path, _kind, old, new in copy_slot.sidecar_rekeys(folder, slot, saves)]
 
 
-def sidecar_matches(path: Path, save: bytes) -> bool:
+def _kind(folder: Path, path: Path) -> str | None:
+    """The kind of data file ``path`` of save folder ``folder`` is, in any of its places (vf2_save_layout.data_kind)."""
+    return layout.data_kind(Path(path).relative_to(folder))
+
+
+def sidecar_matches(folder: Path, path: Path, save: bytes) -> bool:
     """True when the Children or Outfits file at ``path`` validates and names ``save``'s hash and size."""
     import vf2_copy_slot as copy_slot
 
@@ -394,12 +497,12 @@ def sidecar_matches(path: Path, save: bytes) -> bool:
         data = lp.long_path(path).read_bytes()
     except OSError:
         return False
-    return copy_slot.sidecar_describes(path.parent.name, data, save)
+    return copy_slot.sidecar_describes(_kind(folder, path), data, save)
 
 
 def history_folder(folder: Path, slot: int) -> Path:
     """Where the Family History log patch keeps a slot's log (vf2history_b200.dll)."""
-    return folder / "Virtual Families 2 Patcher" / f"Save {slot}" / "Logs" / "Family History"
+    return family_history.history_folder(folder, slot)
 
 
 _RENAMED = re.compile(r"^\[[^\]]*\] Family Renamed (\d+)\r?$", re.MULTILINE)
@@ -470,7 +573,9 @@ def rename_family(
     old, changes = plan_changes(folder, slot, new_name)
     old_full = names.Book(folder).full(slot, shown(old))       # the old name as the player knows it
     sidecars = plan_sidecar_changes(folder, slot, changes)
-    changes = changes[:-1] + sidecars + changes[-1:]        # the settings file stays last
+    mail = mail_change(folder, source=slot, name=old, target=slot, new_name=save_name(changes[0].updated))
+    mails = [mail] if mail is not None else []
+    changes = changes[:-1] + sidecars + mails + changes[-1:]        # the settings file stays last
     link = lp.link_in_the_way(folder, [c.path for c in changes])    # the Names file among them
     if link is not None:
         raise RenameError(save_backup.link_refusal(link))
@@ -493,14 +598,18 @@ def rename_family(
         settings = settings_path(folder)
         for change in changes:
             data = lp.long_path(change.path).read_bytes()
-            if change.path.parent.name == names.FOLDER:
+            if _kind(folder, change.path) == names.FOLDER:
                 if data != change.updated or names.full_name(game_text.decode(target),
                                                              names.parse(data)) != new_name:
                     raise RenameError(f"{change.path.name} does not hold the new name.")
                 continue
+            if change in mails:
+                if data != change.updated:
+                    raise RenameError(f"{change.path.name} does not hold the new name.")
+                continue
             if change in sidecars:
                 if data != change.updated or not any(
-                        sidecar_matches(change.path, other.updated) for other in changes if other not in sidecars):
+                        sidecar_matches(folder, change.path, other.updated) for other in changes if other not in sidecars):
                     raise RenameError(f"{change.path.name} does not match the renamed save.")
                 continue
             holds = (menu_name(data, slot) if change.path == settings else save_name(data)) == target
@@ -524,5 +633,5 @@ def rename_family(
     except OSError:
         pass            # the rename itself is done; a log the patcher cannot write is left as it is
     return RenameResult(folder, slot, old_full, new_name, backup,
-                        [change.path for change in changes if change not in sidecars], notes,
+                        [change.path for change in changes if change not in sidecars + mails], notes,
                         [change.path for change in sidecars])

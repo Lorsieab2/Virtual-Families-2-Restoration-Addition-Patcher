@@ -4,8 +4,8 @@ Findings from the 2026-08-16 session.
 
 The Bathroom 2 fixture bug is **root-caused**. The same-sex private-time
 bug was **not**, at the time of writing: the classifier match was the
-prime suspect and needed live confirmation, which §3 says in as many
-words. Calling both root-caused invited later work to build on an
+prime suspect and needed live confirmation, as §2's "Blocked on" says
+(this line used to point at §3). Calling both root-caused invited later work to build on an
 unverified hypothesis, so this says which is which.
 
 Everything below is evidence, not speculation, unless explicitly marked

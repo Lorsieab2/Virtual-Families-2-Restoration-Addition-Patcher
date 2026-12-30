@@ -120,7 +120,7 @@ class Backing(TempSaves):
         result = sb.back_up_save_folder(self.folder, FakeProcesses(), self.clock)
         self.assertEqual(result.file_count, 8)
         backup = result.backup_folder
-        self.assertEqual(backup, self.folder / "Backups" / "Backup 2026-10-24 12-00-00")
+        self.assertEqual(backup, self.folder / "Backups" / "2026-10-24 12-00-00")
         for relative in sb.files_to_back_up(self.folder):
             self.assertEqual((backup / relative).read_bytes(), (self.folder / relative).read_bytes())
         self.assertTrue((backup / layout.DATA / "Children" / "Virtual Families 25.ldw.dat").is_file())
@@ -138,7 +138,7 @@ class Backing(TempSaves):
         first = sb.back_up_save_folder(self.folder, FakeProcesses(), self.clock)
         second = sb.back_up_save_folder(self.folder, FakeProcesses(), self.clock)   # the same second
         self.assertNotEqual(first.backup_folder, second.backup_folder)
-        self.assertTrue(second.backup_folder.name.endswith("(2)"))
+        self.assertTrue(second.backup_folder.name.endswith(" 2"))
         self.assertEqual(second.file_count, 8)       # the first backup is not inside the second
         self.assertEqual(len(sb.list_backups(self.folder)), 2)
 
@@ -186,7 +186,7 @@ class Backing(TempSaves):
         finally:
             sb._copy_one = original
         self.assertEqual(sb.list_backups(self.folder), [])
-        self.assertTrue(any(p.name.endswith("INCOMPLETE") for p in (self.folder / "Backups").iterdir()))
+        self.assertTrue(any(p.name.endswith(sb.INCOMPLETE) for p in (self.folder / "Backups").iterdir()))
 
     def test_list_is_newest_first_and_labels_before_restore(self):
         self.populate()
@@ -290,7 +290,7 @@ class Restoring(TempSaves):
         self.assertFalse((self.folder / "Virtual Families 24.ldw").exists())
         self.assertEqual((self.folder / "ldwLog.txt").read_bytes(), b"newer log")
         saved = result.before_restore.backup_folder
-        self.assertTrue(saved.name.endswith("(before restore)"))
+        self.assertTrue(saved.name.endswith("Before Restore"))
         self.assertEqual((saved / "Virtual Families 21.ldw").read_bytes(), b"family one CHANGED")
         self.assertEqual((saved / "Virtual Families 24.ldw").read_bytes(), b"a family born after the backup")
         self.assertEqual((backup / "Virtual Families 21.ldw").read_bytes(), b"family one")   # the backup is untouched
@@ -418,7 +418,7 @@ class RestoreIsLogged(TempSaves):
         plan = sb.plan_restore(self.folder, backup, 5)
         self.assertEqual(plan.changes, 0)
         self.assertIn(self.LOG, plan.unchanged)
-        self.assertEqual(sb.plan_restore(self.folder, backup).changes, 1)        # slot 1 still differs
+        self.assertEqual(sb.plan_restore(self.folder, backup).replace, [Path("Virtual Families 21.ldw")])    # slot 1 still differs
         again = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
         self.assertIsNone(again.before_restore)                                    # nothing done, nothing logged
         self.write("Virtual Families 25.ldw", b"family five again")
@@ -455,6 +455,11 @@ class RestoreIsLogged(TempSaves):
         self.assertEqual((self.folder / "Virtual Families 25.ldw").read_bytes(), b"family five")
         self.assertEqual(log.read_bytes(), self.OLD)
         self.assertFalse(list(log.parent.glob("*.tmp")))
+
+
+class RestoreIsLoggedWithShortNames(RestoreIsLogged):
+    """The same, with the log at its short place ("Patcher\\Save 5\\Logs\\History 1.txt")."""
+    LOG = Path("Patcher") / "Save 5" / "Logs" / "History 1.txt"
 
 
 if __name__ == "__main__":

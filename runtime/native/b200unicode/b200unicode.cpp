@@ -1159,13 +1159,18 @@ static const wchar_t *FaceForRun(const unsigned *cps, unsigned n) {
 // The run's cell (alpha, width x lineHeight) into a new buffer; returns the width (its extent), or -1.
 static int RenderRun(const wchar_t *face, const FontRec &f, const wchar_t *text, int units, unsigned char **cell) {
     const UniFont &font = UNI_FONTS[f.index];
-    int h = f.lineHeight, pad = f.px > 1 ? f.px : 1;
+    // Unifont as RenderRuntime draws it: a fallback at the game's letter height, thickened for a bold game font
+    bool unifont = IsUnifont(face);
+    int px = unifont && face != OverrideFace ? UnifontPx(f.px) : f.px;
+    int bold = unifont && font.weight >= 600 ? (px + 7) / 14 : 0;
+    int h = f.lineHeight, pad = px > 1 ? px : 1;
     HDC dc = CreateCompatibleDC(0);
     if (!dc) return -1;
-    HFONT hf = MakeFont(face, f.px, WeightFor(face, font.weight));
+    HFONT hf = MakeFont(face, px, WeightFor(face, font.weight));
     HGDIOBJ oldFont = SelectObject(dc, hf);
     SIZE size = { 0, 0 };
     int adv = GetTextExtentPoint32W(dc, text, units, &size) ? size.cx : 0;
+    if (adv > 0) adv += bold;
     int out = -1;
     if (adv > 0 && adv <= f.sheetW) {
         int width = adv + 2 * pad;
@@ -1190,7 +1195,14 @@ static int RenderRun(const wchar_t *face, const FontRec &f, const wchar_t *text,
             ExtTextOutW(dc, pad, f.base, 0, 0, text, (UINT)units, 0);
             GdiFlush();
             for (int y = 0; y < h; ++y)
-                for (int x = 0; x < adv; ++x) (*cell)[y * adv + x] = font.alpha[b[(y * width + pad + x) * 4 + 1]];
+                for (int x = 0; x < adv; ++x) {
+                    unsigned char m = 0;
+                    for (int k = 0; k <= bold && k <= pad + x; ++k) {
+                        unsigned char v = b[(y * width + pad + x - k) * 4 + 1];
+                        if (v > m) m = v;
+                    }
+                    (*cell)[y * adv + x] = font.alpha[m];
+                }
             SelectObject(dc, oldBmp);
             out = adv;
         }
@@ -1530,19 +1542,28 @@ static int __fastcall UniDrawJustified(void *self, void *, const char *text, int
             if (Mode == 2 && !u.IsNewline()) GlyphFor(f, impl, u, raw, true, g);
             continue;
         }
-        if (Just.count < 128 && sh::Group(u.cps[0])) {
+        if (sh::Group(u.cps[0])) {
             unsigned end = sh::RunEnd(it, u), take = 0;
             // the longest start of the run, ending where a space follows, that is drawn whole and fits the width
             for (unsigned e = end; e > u.start && !take; --e) {
                 if (e != end && !(raw[e] == ' ' && raw[e - 1] != ' ')) continue;
                 if (RunGlyph(f, raw, u.start, e, true, g) && (width <= 0 || g.r - g.l <= width)) take = e;
             }
-            if (take) {
-                ut::Unit &m = Just.units[Just.count];
-                m = u;
-                m.size = take - u.start;
-                Just.run[Just.count] = true;
-                copy[k++] = (unsigned char)(0x80 + Just.count++);
+            unsigned size = take ? take - u.start : 0, at = 0;
+            for (; at < Just.count; ++at) {              // the same run before: its byte again
+                if (!Just.run[at] || Just.units[at].size != size) continue;
+                unsigned i = 0;
+                while (i < size && raw[Just.units[at].start + i] == raw[u.start + i]) ++i;
+                if (i == size) break;
+            }
+            if (take && at < 128) {
+                if (at == Just.count) {
+                    Just.units[at] = u;
+                    Just.units[at].size = size;
+                    Just.run[at] = true;
+                    ++Just.count;
+                }
+                copy[k++] = (unsigned char)(0x80 + at);
                 it.pos = take;
                 continue;
             }
@@ -1558,6 +1579,7 @@ static int __fastcall UniDrawJustified(void *self, void *, const char *text, int
         }
         if (slot == 0xFFFFFFFF && Just.count < 128) { slot = Just.count; Just.run[slot] = false; Just.units[Just.count++] = u; }
         if (slot == 0xFFFFFFFF) slot = 127;          // more than 128 different characters: the last one's glyph
+        if (Just.run[slot]) { copy[k++] = '?'; continue; }                        // never a whole run's
         GlyphFor(f, impl, Just.units[slot], raw, true, g);
         copy[k++] = (unsigned char)(0x80 + slot);
     }

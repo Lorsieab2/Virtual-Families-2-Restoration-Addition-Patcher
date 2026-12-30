@@ -13,8 +13,8 @@ same rule as Virtual Families 1, docs/UNICODE_TEXT.md):
   short form names one name only: it follows the family member wherever the game copies their name (the parents'
   names of their children, the Family Tree, a death), and the stock game (or both Unicode settings off) loads,
   plays and shows it as it is;
-* the whole name is kept in the slot's Names file, "Virtual Families 2 Patcher Data\\Names\\Virtual Families
-  2<N>.ldw.txt" (N = 1..5, the save file's name + ".txt"): UTF-8 lines, "VF2 Names 2", then
+* the whole name is kept in the slot's Names file, "Patcher\\Save <N>\\Names.txt" (N = 1..5; its longer place: "Virtual
+  Families 2 Patcher Data\\Names\\Virtual Families 2<N>.ldw.txt", vf2_save_layout): UTF-8 lines, "VF2 Names 2", then
   ``short<TAB>room<TAB>name<TAB>CRC`` (room: the field's bytes it was made for; CRC: the CRC-32, 8 upper-case hex
   digits, of every byte of the line before its last tab; a line whose CRC does not match, or that is cut short or
   merged with another, is skipped; "VF2 Names 1", with no CRC column, is still read). The game itself (vf2unicode_b200.dll /
@@ -180,7 +180,7 @@ def write(path: Path, entries: list[Entry]) -> None:
         old = []
     data = render(merged(old, list(entries)))
     lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:12]}.tmp")
     try:
         with open(lp.long_path(tmp), "xb") as handle:
             handle.write(data)

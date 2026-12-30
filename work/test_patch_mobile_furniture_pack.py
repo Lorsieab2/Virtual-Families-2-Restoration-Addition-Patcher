@@ -554,7 +554,8 @@ class MobileFurnitureCatalogTests(unittest.TestCase):
         contract = manifest["MobileFurnitureRuntimeBindings"]
         self.assertEqual(
             contract["status"],
-            "validated exact 35-row manual and applicable autonomous bindings",
+            f"validated exact {contract['manual_dispatch']['item_count']}-row "
+            "manual and applicable autonomous bindings",
         )
         # Derived, not pinned. This is a deliberate tripwire on how many items
         # have a manual drop route, and it must move only when routes are added

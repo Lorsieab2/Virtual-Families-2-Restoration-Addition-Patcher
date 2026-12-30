@@ -329,6 +329,9 @@ class FeatureRegressionTests(unittest.TestCase):
                 self.assertIsNotNone(floor)
                 self.assertIn("EXPECTED_SETTING_COUNT", floor)
                 self.assertIn("retired on purpose", floor)
+                # The number it prescribes counts accidental losses too, so
+                # those have to be rebuilt first or the floor drops for good.
+                self.assertIn("went missing by accident", floor)
 
             with self.subTest(step="following THAT instruction passes"):
                 # Apply the value the message PRESCRIBES, not one computed

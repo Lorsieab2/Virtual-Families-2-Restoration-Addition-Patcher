@@ -110,6 +110,23 @@ def _manifest():
     return None, None
 
 
+def _requires(record) -> list:
+    requires = record.get("requires") or []
+    return requires if isinstance(requires, list) else [requires]
+
+
+class Bathroom2GatePerRecordTests(unittest.TestCase):
+    def test_a_second_ungated_record_for_one_path_is_a_leak(self):
+        path = "Images/AIGeneratedBathroom2/a.png"
+        gated = {"file_path": path, "requires": ["mobile_renovations", "ai_generated_bathroom2_renovations"]}
+        case = ReadmeCountsTests("test_bathroom_2_art_is_gated_on_its_own_setting")
+        case.manifest = {"asset_patches": [gated]}
+        case.test_bathroom_2_art_is_gated_on_its_own_setting()
+        case.manifest = {"asset_patches": [gated, {"file_path": path, "requires": ["mobile_renovations"]}]}
+        with self.assertRaises(AssertionError):
+            case.test_bathroom_2_art_is_gated_on_its_own_setting()
+
+
 class ReadmeCountsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -224,9 +241,12 @@ class ReadmeCountsTests(unittest.TestCase):
         # the AI art must not receive it by ticking the genuine renovations.
         # SUPERSEDED form: "must not also require mobile_renovations", which
         # forbade the dependency the renovation-only code needs.
+        # Record by record: a second record for the same path, without the
+        # setting, would install the art whatever the first one requires.
         leaked = {
-            p for p in self._pngs_requiring("mobile_renovations")
-            if "AIGeneratedBathroom2/" in p and p not in own
+            record.get("file_path", "") for record in self._records()
+            if "AIGeneratedBathroom2/" in record.get("file_path", "")
+            and "ai_generated_bathroom2_renovations" not in _requires(record)
         }
         self.assertEqual(
             leaked, set(),

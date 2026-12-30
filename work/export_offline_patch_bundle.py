@@ -53,6 +53,7 @@ GUI_TOOL_FILES = (
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
     "vf2_save_layout.py",    # one folder per save: where each save's data file is read and written (its router)
+    "vf2_short_names.py",    # the move of a save folder's files to their short names (Move Files to Save Folders)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
@@ -97,6 +98,8 @@ GUI_TOOL_FILES = (
     "vf2_translations.py",  # Translations: the files, the choice, sharing
     "vf2_translations_github.py",  # Translations: Download from GitHub
     "vf2_translations_window.py",  # Translations: the window and the editor
+    "vf2_window_text.py",   # the patcher's own windows' words, in the translation chosen in the Translations window
+    "vf2_window_strings.json",  # their lines (runtime/tools/vf2_window_strings.py): the template's patch/window.*
     # The Family Tree Maker (the Tools tab's link): the family, the log and tree file readers, the picture, the
     # editor, and the owner's backgrounds and logos beside them (FAMILY_TREE_ASSETS).
     "vf2_genealogy.py",
@@ -678,7 +681,7 @@ SETTINGS = [
     {
         "id": "same_sex_marriage",
         "label": "Allow Same-Sex Marriage",
-        "description": "Optional patch: installs same-sex marriage support. When the in-game Enable Same-Sex Marriage Special Upgrade is enabled, only the spawned marriage candidate's gender field is flipped; the native proposal scene remains intact. Same-sex spouses retain the native private-romantic-time sequence, never become pregnant, and do not take refusal or argument outcomes.",
+        "description": "Optional patch: installs same-sex marriage support. When the in-game Marriage Candidates Special Upgrade is Same sex (always) or Either (50% for each candidate), only the spawned marriage candidate's gender field is flipped; the native proposal scene remains intact. Same-sex spouses retain the native private-romantic-time sequence, never become pregnant, and do not take refusal or argument outcomes.",
         "default": True,
         "category": "optional",
     },
@@ -925,7 +928,7 @@ SETTINGS = [
     {
         "id": "details_upgrades",
         "label": "Details Screen Upgrades",
-        "description": "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, the Virtual Villagers patcher's Villager Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5) for $50,000 (35 years younger, never under 5), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something; making a grown-up younger than 18 asks again first. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
+        "description": "The Details screen's Upgrade Me! button opens the Villager Upgrades window for the family member shown, the Virtual Villagers patcher's Villager Upgrades window with the same rows and base prices in dollars: Grant Youth (-35 years, min age 5; grown-ups min 18) for $50,000 (35 years younger, never under 5, and a grown-up never under 18), Grant Running for $40,000 (running is added to their Likes, and a Running dislike is removed), Set Age to 18 for $50,000, and Change Appearance for $5,000 (a window with live pictures of the head and body from the game's own pictures, shown in the person's skin tone when Skin Tones is on; the head look can be set to Auto (old from 45), Young or Old for each person; the sex, gender presentation and skin tone can be changed there for free when Change Sex and Gender Presentation and Skin Tones are on; Reset to original needs Original Looks). For the whole family: Grant Running to All Family Members and All Family Members are Exactly 18 ($1,000,000 each, paid once and only if someone changes), Change Appearance for All ($450,000: a head and an outfit for the men and for the women, or every head by hair color or at random, random outfits, the head look and the skin tone, for every living family member at once, paid once and only when someone's head, outfit or head look changed; a skin tone alone is free), and the Money Doubler and Food Doubler ($500,000 each: every salary payment, or the food of each grocery bag and of the School Fund-raiser, is doubled; owned, the row says Remove, which asks first and gives no refund; kept in a small file beside each save). The prices follow the Prices slider and the price cheats, as the store's do, and are free with Free and Guaranteed Cheats. Each row asks first and is paid only when OK changes something. The last row, Upgrade Me! (the store), opens the game's own Upgrade Me! page exactly as before. Every change goes to the Family History log. **Needs Fix Vanilla Game Bugs** (its DLL starts this patch's DLL). Not yet tested in a running game. Installs two small companion DLLs, vf2upgrades_b200.dll and vf2headlook_b200.dll, and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes them and the button is the game's own again.",
         # The owner, 2026-12-07: "put the upgrades button that vv has in its details screen (vf2 should use its
         # Upgrade Me! button) to implement the following: change appearance / set age to 18 / the upgrade that makes
         # people up to 35 years younger / grant running", and (2026-12-08) "use the same defaults as vv": on by
@@ -976,7 +979,7 @@ SETTINGS = [
     {
         "id": "custom_events",
         "label": "Custom Events",
-        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events). An event has a title, its text, up to 4 choices, random outcomes, and pages that branch, with effects the game's own Random Events already have: money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning. An event can also change a family member's gender presentation (Presentation: other or own; the recorded sex stays) while Change Sex and Gender Presentation is on: without it the change is not made and the outcome says so, and Content Filter F27 drops such an outcome. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. The event appears in the game's own event popup once you close the store, with up to 4 choice buttons; its text scrolls, so long text is never cut. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** A custom event happens only when you pick it: the game's own Random Events keep exactly their odds. An event that lowers health or sets the food to 0 asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
+        "description": "Adds Custom Events to the store's Special Upgrades: events you write yourself in plain text files in the patcher's Custom Events folder (the example file there, which is off, shows how; this row's Settings... window opens the folder and says what the patcher will do with each event), or in the game itself: the Custom Events window has Write a New Event..., Edit... and Delete, every window there has OK and Cancel, and events written in the game have one page and are kept with your saves (Documents\\LDW\\<the game>\\Virtual Families 2 Patcher Data\\Custom Events). An event has a title, its text, up to 7 answers, random outcomes, and pages that branch, and comes as a popup or as an e-mail read on the computer. It can change money, food, happiness, health, energy, fed, a sickness or a cure, a career promotion, house mess, weeds and cleaning, and a like, a dislike, the age or the hairstyle of the event's person, and bring a collectible or a tray item. An event can also change a family member's gender presentation (Presentation: other or own; the recorded sex stays) or their sex (Sex change: yes) while Change Sex and Gender Presentation is on: without it the change is not made and the outcome says so, and Content Filter F27 drops such an outcome. The patcher checks every file when you click Enable/Disable Patches and says what it could not use and why. You choose one from a list window; it costs $2,000, Pick an Event's price (free with Free and Guaranteed Cheats; the price cheats and the Prices slider apply), and choosing none gives the money back. A popup shows in the game's own event popup once you close the store, and an e-mail waits on the computer with its answers; the text scrolls, so long text is never cut. The keys 1 to 7 pick an answer, and Enter or Esc is OK. Under each outcome's own words the game shows what it changes, one line for each effect with its amount (\"Ann loses 5 happiness.\"), or \"(no effect)\" when nothing changes. **Requires: Render Unicode with In-Game Fonts (every event is drawn in the game's own popup and fonts, and it draws any letter they lack); ticking this ticks it, and Use Unicode Font cannot be on with this.** With More Events on, the events of the folder also come by themselves while \"My custom events also come by themselves\" is ticked in this row's Settings... window; the game's own Random Events keep their odds among themselves, and events written in the game come only when you pick them. An event that lowers health, sets the food to 0, or changes a family member's age or sex asks \"Do this at your own risk?\" first, and health never goes below 1. **Needs Patch game executable (always on).** On by default. Installs a small companion DLL in the Virtual Families 2 Patcher Files folder next to the game; unticking the setting removes it and the row is gone. Not yet tested in a running game.",
         "default": True,
         "category": "optional",
     },
@@ -1587,11 +1590,11 @@ def _is_persisted_byte_flag(runtime_flag: dict[str, Any]) -> bool:
     """
     if not isinstance(runtime_flag.get("storage"), str):
         return False
-    if runtime_flag.get("size") != 1:
+    # type() and not isinstance(): JSON true equals 1 in Python. The two byte
+    # values are exact, so a typo ("0O") is refused instead of skipped over.
+    if type(runtime_flag.get("size")) is not int or runtime_flag["size"] != 1:
         return False
-    return isinstance(runtime_flag.get("default"), str) and isinstance(
-        runtime_flag.get("enabled"), str
-    )
+    return runtime_flag.get("default") == "00" and runtime_flag.get("enabled") == "01"
 
 
 # The one-byte runtime-flag PE section each setting's post-asset toggle flips.
@@ -5861,7 +5864,8 @@ def assign_reconfigure_undo_sources(
 
     A release bundle (strict) refuses to export when the base payload cannot
     supply a clean original; a development export lists those paths in the
-    summary instead, and a reconfigure then leaves them as they are.
+    summary instead, and a reconfigure then leaves them as they are, or uses
+    the record's own restore where it has one (an art pack's own originals).
     """
     index = {key.casefold(): (key, entry) for key, entry in clean_base_game_index().items()}
     if not index:

@@ -6,6 +6,7 @@ ported.
 
 Each change is written, one line, to the save's own Sex Changes file:
 
+    <save folder>\\Patcher\\Save <N>\\Sex Changes.txt, or the longer (vf2_save_layout)
     <save folder>\\Virtual Families 2 Patcher\\Save <N>\\Data\\Sex Changes\\Sex Changes - Save <N>.txt
 
     <old>\\t<new>\\t<name>\\r\\n        old / new: M or F; the name as the save holds it (vf2_game_text's stored form)
@@ -25,9 +26,9 @@ from pathlib import Path
 
 import vf2_game_text as game_text
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 
 KIND = "Sex Changes"
-PATCHER_FOLDER = "Virtual Families 2 Patcher"
 SEX_LINE = re.compile(r"^\s*(Old|New) sex:\s*(\S.*?)\s*$", re.I)
 
 
@@ -40,7 +41,7 @@ class SexChange:
 
 def path(folder: Path, slot: int) -> Path:
     """The slot's Sex Changes file (b200gender.cpp, looks_common.h DataPath)."""
-    return Path(folder) / PATCHER_FOLDER / f"Save {int(slot)}" / "Data" / KIND / f"{KIND} - Save {int(slot)}.txt"
+    return layout.slot_place(folder, int(slot), "Data", KIND, f"{KIND} - Save {int(slot)}.txt")
 
 
 def letter(sex) -> str | None:

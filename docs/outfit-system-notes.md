@@ -389,5 +389,5 @@ Fix Vanilla Game Bugs now loads `vf2outfits_b200.dll`
 (`runtime/native/b200outfits`, sites proved in `runtime/b200_outfits_sites.py`),
 which keeps each tray place's own picture and lends it to the field only for the
 one draw, and gives it at the apply. Per save it keeps them in
-`Virtual Families 2 Patcher Data\Outfits\<save file>.dat`. The save format is
+`Patcher\Save <N>\Outfits[ <n>].dat`. The save format is
 unchanged. Emulated in `tests/test_b200_outfit_pictures.py`; not live tested.

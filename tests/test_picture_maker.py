@@ -1190,6 +1190,26 @@ def test_a_group_folder_that_cannot_be_made_is_not_saved_and_the_rest_carry_on(t
     maker.close()
 
 
+@needs_game
+def test_no_saved_picture_is_left_when_the_games_pictures_are_gone(tk_root, tmp_path, monkeypatch):
+    maker, _said, _asked = _family_window(tk_root, monkeypatch, [_family_save(tmp_path / "saves")], str(GAME_DIR))
+    nodes = list(maker.item_nodes)
+    maker.save_tree.selection_set(nodes[0])
+    maker._show_saved()
+    assert maker.shown["save"] is not None
+    maker.art = pp.GameArt(None)
+    maker.save_tree.selection_set(nodes[1])
+    maker._show_saved()
+    assert "save" not in maker.shown and maker.save_png("save", str(tmp_path / "x.png")) is None
+    assert not (tmp_path / "x.png").exists()
+    maker.close()
+
+
+def test_a_long_folder_name_that_is_taken_keeps_its_number(tmp_path):
+    names = [pm.PictureMaker._new_folder(None, tmp_path, "n" * 100).name for _ in range(3)]
+    assert names == ["n" * 80, "n" * 76 + " (2)", "n" * 76 + " (3)"]
+
+
 # ---------------------------------------------------------------------- "Picture Studio Pictures"
 # The Virtual Villagers patcher's copy of the game's pictures (vv_picture_image.py picture_source, build_cache;
 # vv_picture_studio.py find_game): copied once from the game folder, checked against its manifest, read from there.
@@ -1482,17 +1502,19 @@ def _independent_row(sheet: str, row: int, tone: int) -> bytes:
     picture = image_mod.open(GAME_DIR / "Images" / sheet).convert("RGBA")
     band = picture.crop((0, row * cell_h, picture.width, (row + 1) * cell_h)).tobytes()
     _w, _h, weights = skin_art.read_mask(skin_art.mask_file(entry["sheet"]).read_bytes())
-    members = {}
+    members, outline = {}, set()
     for y in range(cell_h):
         for x in range(picture.width):
             value = weights[(row * cell_h + y) * entry["width"] + x]
             share = skin_art.share(value, band[4 * (y * picture.width + x) + 3])
             if share:
                 members[y * picture.width + x] = share
+                if value == skin_art.MASK_OUTLINE:
+                    outline.add(y * picture.width + x)
     out = bytearray(band)
     cell = picture.width // skin_art.COLUMNS[sheet.lower()]          # each person shaded on their own skin
     for i, rgb in skin_art.Band(band, members, picture.width, cell, skin_art.PEOPLE_ACROSS[sheet.lower()],
-                                sheet.lower() in skin_art.HEAD_SHEETS).toned(tone).items():
+                                sheet.lower() in skin_art.HEAD_SHEETS, outline).toned(tone).items():
         out[4 * i:4 * i + 3] = bytes(rgb)
     return bytes(out)
 

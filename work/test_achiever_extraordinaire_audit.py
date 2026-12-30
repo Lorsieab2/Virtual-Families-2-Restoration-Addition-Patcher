@@ -309,10 +309,32 @@ class TheCompleteAllCheat(unittest.TestCase):
         if order is None:
             self.skipTest("generator output not present; run the generator first")
         self.assertEqual(patcher.CUSTOM_ACHIEVEMENT_BANGING_DISHES_ID, 0xAB)
-        if not patcher.ENABLE_BEHAVIOR_PATCHES:
+        # Which build it is comes from the generated files, not from this
+        # process's own VF2_ENABLE_BEHAVIOR_PATCHES, which may differ.
+        behavior = patcher.PATCHED / "vf2_spontaneous_behaviors.cpp"
+        if behavior.is_file() and behavior.read_text(encoding="utf-8").startswith("// Behavior Patches disabled"):
             self.assertNotIn(0xAB, order)
             return
         self.assertIn(0xAB, order[:COUNT_WITHOUT_HOLIDAY])
+
+
+def relocation_names_in(obj, fragment):
+    """The symbols the one compiled function whose name holds `fragment` refers to."""
+    functions = [s for s in obj.symbols if fragment in s.name and s.section > 0]
+    assert len(functions) == 1, (fragment, [s.name for s in functions])
+    function = functions[0]
+    section = obj.section(function.section)
+    # up to the next function in the same section, if the compiler put any there
+    # ("$" names are labels inside a function, "." names are the section's own)
+    end = min((s.value for s in obj.symbols
+               if s.section == function.section and s.value > function.value and not s.name.startswith(("$", "."))),
+              default=section.raw_size)
+    names = set()
+    for index in range(section.nreloc):
+        offset, symbol, _type = struct.unpack_from("<IIH", obj.buf, section.reloc_ptr + index * 10)
+        if function.value <= offset < end:
+            names.add(obj.symbol_by_index[symbol].name)
+    return names
 
 
 class EveryGateCombination(unittest.TestCase):
@@ -472,6 +494,16 @@ class TheEmittedCpp(unittest.TestCase):
             self.assertTrue(
                 any("achievementOrder" in n for n in names),
                 "neither compiled function reads the visible order array")
+            # The names alone are not enough: the meta-goal scan reads the
+            # order array too, so a cheat back on hand-written id ranges would
+            # leave every name in place. Read the cheat's own relocations.
+            used = relocation_names_in(compiled, "VF2CompleteAllAchievements")
+            self.assertTrue(
+                any("achievementOrder" in n for n in used),
+                f"the compiled cheat does not walk the visible order array: {used}")
+            self.assertTrue(
+                any("VF2CompleteAchievementForCheat" in n for n in used),
+                f"the compiled cheat does not call the completion helper: {used}")
 
 
 if __name__ == "__main__":

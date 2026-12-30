@@ -14,21 +14,22 @@ and emulated, never run in the game.
 
 ## The file (per save slot, beside the save)
 
-    <save folder>\Virtual Families 2 Patcher\Save <N>\Logs\Family History\Family History <k>.txt
+    <save folder>\Patcher\Save <N>\Logs\History <k>.txt
 
 It opens with `Family: <player name> (Save <N>)` (Virtual Families 2 has no family surname: the player name the
 save holds, gs+25ABCh, as Rename Family uses). Each record is a heading `[YYYY-MM-DD HH:MM:SS] <Kind> <n>`
 (numbered per kind across all files: `Death 42` follows the highest `Death` in any file), its `  Label: value` lines
 (a family member's own lines one step further in), then a blank line. A family member is written as the Virtual
 Villagers patcher writes a villager: the name, then the age (in years), sex, head and body. Nothing is rewritten;
-after 2000 records the next one opens file `<k+1>` with the header. There is no other file: the earlier spouse and
-why they left are read back from the log's own Marriage, Death and Divorce records.
+after 2000 records the next one opens file `<k+1>` with the header, however large the file is: it is always read back
+whole. There is no other file: the earlier spouse and why they left are read back from the log's own Marriage, Renamed,
+Death and Divorce records.
 
 The read-only reconciliation (`src/vf2_reconcile.py`, run by every family picker) reads the files in their
 numbered run and follows each family member a record names with their looks into the save or its Family Tree; a
 Death, Left Home or Divorce record explains only the family member whose name and looks it gives. A file missing
 from the run (`Family History 3.txt` with no `2`) is listed, as its later files are never read. It writes only its
-report, `Virtual Families 2 Patcher\Save <N>\Logs\Reconciliation\Virtual Families 2 Reconciliation - Save <N>.txt`;
+report, `Patcher\Save <N>\Logs\Reconciliation.txt`;
 this log is never changed by it.
 
 ## Every record
@@ -127,7 +128,7 @@ this log is never changed by it.
   Sex: Male
   Head: 3
   Body: 4
-  Health: 90 -> 80               (two lines when a feature's own record changed it that day: before it, and after)
+  Health: 90 -> 80               (a line more for each feature's own record that changed it that day: before it, and after)
   Became sick: 2026-10-24 12:30:00        (or "between <time> and <time>": found after a load, in the time away)
   Recovered: 2026-10-24 14:00:00
   More sickness changes that day: 2       (beyond the first eight)
@@ -249,12 +250,20 @@ for everything"), one record per action and none when nothing changed:
 
 - **Cheat Upgrades** (the executable's VF2ApplyVisibleSpecialUpgrade, through `B200History_Cheat`): a `Cheat <n>`
   record per store row clicked: the row's name, the family member it acted on (Add Running Like) and the value it
-  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned", the bars of
-  everyone at home whose bar changed). Divorce Spouse writes the `Divorce` record above instead. **Set Age to 18**
+  changed, old -> new, where the game keeps one ("Money: $120 -> $10120", "Owned: not owned -> owned",
+  "Marriage candidates: Opposite sex -> Same sex", the bars of everyone at home whose bar changed). Divorce Spouse
+  writes the `Divorce` record above instead. **Set Age to 18**
   writes a Values record (`B200History_Values`: age, health, happiness, energy, fed, before and after), as the Story
   page's "Set these values" does from vf2story_b200.dll. The Story page's **Owned Upgrades** writes one `Cheat`
   record per upgrade changed ("Owned Upgrades", "Food Club: not owned -> owned"), never one per purchase the Brokerage
-  Account takes to be owned. Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
+  Account takes to be owned. The Story page's **Add children** writes Virtual Families 1's `Arrived <n>` record for
+  each child it puts in the house (vf2story_b200.dll, through `B200History_Arrived`): `How: Spawn
+  Child` with `Parents:` (each `Father` or `Mother` by their own sex, with `Head` and `Body`; one parent in the house
+  is listed once), or `How: Adopted (Adopt Outside Child)` with no parents. A refused Add children button writes a
+  `Purchase refused <n>` record (vf2story_b200.dll, through `B200History_Purchase`): `Item:` the button's English name,
+  `Age typed:` the Age box as typed (`(blank)` when empty), `Price: $0`, `Charged: nothing` and `Reason:` the refusal
+  in English, the one the page said. With no family loaded there is no log to write ("There is no family yet." is
+  only said). Without vf2history_b200.dll, or with one that lacks these exports, nothing is written.
 - **Change Sex and Gender Presentation** and **Original Looks** (vf2gender_b200.dll, vf2origlook_b200.dll) add an
   `Appearance changed <n>` record, the Virtual Villagers patcher's: `Name`, `Old head`, `Old body`, `New head`,
   `New body`, `Old sex`, `New sex`, then -- when the gender presentation changed -- Virtual Villagers'
@@ -276,7 +285,8 @@ for everything"), one record per action and none when nothing changed:
   slot's waiting records with the rest of its history; one still waiting when the game closes without saving (a
   crash) is not written, as the save never kept that look either (VV: writing at exit could hang the game's
   shutdown). Nothing new is kept on disk. Records of every other kind are written at once, as before, so a record
-  made between the change and the save comes before it in the file (VV also holds those behind it). The patcher's
+  made between the change and the save comes before it in the file (VV also holds those behind it), but for Evict
+  Family: the leaving family's waiting records are written just before it, as they are that family's. The patcher's
   own Skin Tones window writes its records into the file directly, as before.
 - **Last Names** (the game's DLL) adds a `Staff last name <n>` record (`Staff: Maid` or `Gardener`, `Name: <whole
   name>`, `Last name from: The list of last names`, `Generation`) the first time the visiting Maid or Gardener gets
@@ -339,12 +349,17 @@ stands.
   folder, and the record says `The earlier family's history was not cleared.` and `Not removed: everything (...)`.
   The save folder itself may be kept elsewhere through a link; its slots still wipe. (From the offline laptop's
   `laptop2/wipeslot-refuses-junctions`, 2f7fec0f.)
+- **A log that cannot be read:** when a file of the slot's Family History cannot be read whole (another program has it
+  locked, a damaged drive), a Start Over in it could be missed, so a new family's wipe is refused: nothing is deleted,
+  the log goes on, and the new family's `Generation` record says `Not removed: everything (the slot's Family History
+  could not be read whole)`.
 - **Evict Family** keeps the log: everything before the `Evict Family` record belongs to the family that left, and
   the next family's first generation is `Founder (after the eviction)`.
 - **Start Over** writes its `Start Over 1` record when it happens, as the slot's only record (the game saves the
   emptied family at once: the Start Over stub calls 0x49AB50, Save(0) and Save(slot), right after Init). The slot's
   next family's log opens with that record, read from the slot's own log, so it also survives the game being closed
-  before the adoption.
+  before the adoption. *Superseded (2026-11-27):* the pending Start Over used to be kept in memory only, so closing
+  the game before the adoption lost the record. Do not go back to that.
 - A pending **Start Over** or **eviction** belongs to its own save slot. Start Over is read from that slot's log; the Family Tree's evicted flag counts only while the tree in memory is that slot's family (a load of
   the slot, its Start Over, eviction or new family). So after Start Over or Evict Family in Save 1, a family adopted
   in a slot whose save the game cannot load is that slot's new family (no `Start Over` record, not "after the
@@ -406,10 +421,12 @@ stands.
   record that began it ("Generation" / "New Generation": from the 30th generation every one says 30, so the number
   alone cannot tell them apart); `(died)` or `(divorced)` only when the log has that spouse's Death or Divorce record
   after the marriage, in the same generation, and a Death only when it is not a child's (a son named after his father
-  is never the earlier spouse; nothing guessed).
+  is never the earlier spouse; nothing guessed). A `Renamed` record after the marriage is followed for both, so someone
+  renamed since is still known and the earlier spouse is named as when they left; a rename whose sex differs or whose
+  age is below theirs at the marriage is a namesake child's. A short form in an older log is read as its whole name.
 
 Same-sex marriages: Virtual Families 2 has none, but the patcher's **Allow Same-Sex Marriage** (the Cheat
-Upgrades row Enable Same-Sex Marriage) marries a same-sex couple through the same accepted-marriage call of
+Upgrades row Marriage Candidates, at Same sex or Either) marries a same-sex couple through the same accepted call of
 `CFamilyTree::UpdateParents` (its only caller in every matrix variant, B200 to B203, the all-enabled one
 included). Every record names each person with their own sex; there is no husband or wife word. Emulated:
 two women marry, divorce and one remarries.
@@ -438,11 +455,14 @@ two women marry, divorce and one remarries.
   alive, never with health 0; someone who
   came starts their day then, `(arrived)`. Never twice: a change a feature made and wrote in its own record is not
   the day's: a `Values changed` record's health, a `Cheat` record's (its details: the bars, the cures), a More
-  Events or Custom Events record's (its `Effect` lines: health and sickness). The day ends where the feature found
-  them and goes on from where it left them (`Health: 90 -> 85` then `Health: 50 -> 48`); a sickness a feature
+  Events or Custom Events record's (its `Effect` lines: health and sickness; a like, dislike or age change of a
+  custom event also has its own `Values changed` record, `How: Custom Event`). The day ends where the feature found
+  them and goes on from where it left them (`Health: 90 -> 85` then `Health: 50 -> 48`, and
+  so on for each later one, up to seven between the first and the last); a sickness a feature
   started or ended is never written as `Became sick` or `Recovered`. A game Random Event's record has no effect
   lines, so what it did to health and sickness is the day's. Kept between sessions in
-  `Virtual Families 2 Patcher\Save <N>\Daily Changes\Daily Changes.dat` (vf2history_b200.dll's own file), written at
+  `Patcher\Save <N>\Daily Changes.dat` (vf2history_b200.dll's own file; version 2, a version
+  1 file is still read), written at
   each save before any record of it (a temporary file moved over the last, no write-through), so a quit and a load
   neither lose a day nor write one twice; a load starts again from it (an unsaved session's changes are not
   counted); Start Over and a new family delete it with the slot's folder, and Copy Player Slot and Move Player Slot

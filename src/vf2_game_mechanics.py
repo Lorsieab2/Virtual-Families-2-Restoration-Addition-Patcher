@@ -499,13 +499,18 @@ def _hidden_lines() -> list[Fact]:
            "ldwTextControlImpl::HandleKey: char 8 deletes, 0x0D / 9 -> EndEdit, 0x20..0xFF (digits, '-' at 0 for "
            "a numeric box)", sub=True),
         # ---- click spots
-        _f(g, "The store's hidden Redeem Credit corner: press and hold the left mouse button in the top-right corner of "
-              "the store (x 972 to 1,024 and y 0 to 51) without moving out of it. After more "
+        _f(g, "The store's hidden Redeem Credit corner: press and hold the left mouse button where the game reads the "
+              "mouse at x 1,084 to 1,136 and y 0 to 51, without moving out of it. After more "
               "than 5 seconds of game time (5 to 6 seconds of real time at Normal speed; never while paused) a Redeem "
-              "Credit box opens to type a code. The same in the unpatched game.", C,
-           "CScrollingStoreScene::HandleMouse type 2 in gCreditTriggerRect {972, 0, 1024, 51} -> +0x164 = 1, +0x168 = "
+              "Credit box opens to type a code. The game's picture is only 1,024 wide, so this spot is past its right "
+              "edge. Only the unpatched game's mouse can get there, in full screen or in a window bigger than the "
+              "picture, where the game reads the mouse further right than it is; with the patcher's Fix Vanilla Game "
+              "Bugs on, the mouse stays inside the picture and the box cannot be opened. (This page said earlier that "
+              "the spot is x 972 to 1,024: the store moves it 112 to the right when it is made.)", C,
+           "CScrollingStoreScene's constructor adds 0x70 to both x values of gCreditTriggerRect {972, 0, 1024, 51} "
+           "(stock exe: 0x432FCA; the rect at file offset 0x134834); HandleMouse type 2 in it -> +0x164 = 1, +0x168 = "
            "CGameTime::Seconds() + 5; type 1 outside or type 3 -> 0; UpdateScene: Seconds() > +0x168 -> "
-           "RedeemCreditDlg; stock exe: the same rect at file offset 0x134834"),
+           "RedeemCreditDlg; the mouse: runtime/native/b200fsmouse/b200fsmouse.cpp"),
         _f(g, "The code is sent to LDW's server (ldwsoftware.com/game_backend/promocode.php, game VF2); no code is "
               "kept in the game. A reply of coins adds that many dollars (\"N coins have been added to your "
               "balance.\"); a brokerage reply adds 2 points of interest per point (0.02 each), though its message says "
@@ -775,7 +780,12 @@ def facts() -> list[Fact]:
                  "age units, about 2.55 years;", E, sub=True))
     add(_f(TIME, "more than 24 hours of real time away, exactly 24 hours are made up: 144 age units, 7.2 years. The "
                  "rest of the time away is lost.", E, sub=True))
-    add(_f(TIME, "At the other speeds (an age unit is 60 seconds of real time x the speed value): at Fast, up to "
+    add(_f(TIME, "With the patcher's Time Controls this is so whatever speed was chosen: a family is always saved at "
+                 "Normal speed, so time away after playing at Fast, Slow, 5x or 10x is made up as above.", C,
+           "runtime/native/b200time/b200time_time.inc: GameStateSaveSlot writes Normal (or paused) for the save, "
+           "GameStateLoadSlot puts any other saved speed back to Normal", sub=True))
+    add(_f(TIME, "The game's own code has figures for a family saved at another speed too, which no save has (an age "
+                 "unit is 60 seconds of real time x the speed value): at Fast, up to "
                  "38,200 seconds of real time away is made up in full (up to 127 age units) and more than that "
                  "makes up 31,000 seconds (103 age units); at Slow, up to 23,800 seconds in full (19 age units) "
                  "and more than that 31,000 seconds (25 age units); at 5x and 10x, up to 31,000 seconds in full "
@@ -864,7 +874,8 @@ def facts() -> list[Fact]:
     add(_f(HEALTH, "Every 3 age units (30 minutes of game time) health also moves by up to 5: -1 for happiness 10 or less, -1 for hunger 90 or "
                    "more and another at 100, -1 with exactly 1 food group, +1 with exactly 4, and when sick -1 with "
                    "a 15% chance (40% with an infection).", C, "spec 2: UpdateHealthState 0x4CC5F0"))
-    add(_f(HEALTH, "Being sick: every age unit (10 minutes of game time) a 61% chance of losing 1 health; no recovery, less energy and "
+    add(_f(HEALTH, "Being sick: every age unit (10 minutes of game time) a 61% chance of losing 1 health (at 20 "
+                   "health or less it must pass a 31% chance too: about 19% in all); no recovery, less energy and "
                    "happiness, and less career progress.", E, "spec 2: 0x4C46D0; spec 3"))
     add(_f(HEALTH, "Catching something: every 3 age units (30 minutes of game time) a healthy family member is checked:", E,
            "spec 3: UpdateDisease 0x4CBBE0 (t_dis)"))
@@ -943,9 +954,9 @@ def facts() -> list[Fact]:
     add(_f(PREGNANCY, "A pregnancy lasts 21 age units: 3 hours 30 minutes of game time (3 hours 30 minutes of real time at "
                       "Normal speed).", C, "spec 6: 0x4C47D8"))
     add(_f(PREGNANCY, "The baby waiting time, as you play it: however long it is, dropping one spouse on the other "
-                      "while more than 1 hour of it is left cuts it to 55 minutes from that moment, so once you try "
-                      "you never wait more than 55 minutes. It is real time on your PC's clock: it runs while the game "
-                      "is paused or closed, the game's speed does not change it, and the Time Warp moves it on by its "
+                      "while more than 1 hour of it is left cuts it to 55 minutes from that moment, so after "
+                      "a try you never wait more than 1 hour. It is real time on your PC's clock: it runs while "
+                      "the game is paused or closed, the game's speed does not change it, and the Time Warp moves it on by its "
                       "10 hours 10 minutes.", C,
            "HandleDropOnVillager 0x49E773..0x49E78E: wait > now + 3,600 -> wait = now + 3,300; now = "
            "ldwGameState::GetSecondsFromGameStart 0x475830 (_time64 minus the save's start time) at every writer and "
@@ -961,7 +972,8 @@ def facts() -> list[Fact]:
                       "mood points and happiness +5 for every 20 points of their desire; a failure sets a wait of "
                       "(5 - mother's desire / 20) x (5 - father's desire / 20) x 30 minutes of real time (30 "
                       "minutes with both 80 or more, up to 12 hours 30 minutes with both under 20, cut to 55 minutes "
-                      "by the next drop), with 50 mood points and 3 happiness off each spouse. A failed try the "
+                      "by the next drop while more than 1 hour of it is left), with 50 mood points and 3 happiness "
+                      "off each spouse. A failed try the "
                       "spouses start themselves sets 20 minutes of real time.",
            C, "theMainScene::TryToMakeBaby 0x4A23C0: ChanceOfPregnancy, Impregnate, wait = now + product x 0x708; "
               "ProcessCurrentPlan+0xA45 writes now + 0x4B0"))
@@ -1143,7 +1155,9 @@ def facts() -> list[Fact]:
                    f"{more_events.REPLACE_PERCENT_OWNERS_DEFAULT}% in Owner's Defaults) is "
                    "rolled; on a pass one of these of the same kind comes instead (an Email Event when the "
                    "e-mail is opened), picked evenly among those that can happen now; otherwise, or when none can, "
-                   "the game's own event comes, with its own odds. Pick an Event lists them after the game's own. "
+                   "the game's own event comes, with its own odds. With \"My custom events also come by themselves\" "
+                   "(Custom Events' Settings... window) your Custom Events folder's events are in the same draw, each "
+                   "as likely as its draw weight against 1 for one of these. Pick an Event lists them after the game's own. "
                    "With Every Random Event Can Happen (off by default) their age limits and needs are skipped, all "
                    "but a TV and a free tray slot. "
                    f"Family Event Packs (off by default; needs More Events) adds {me_packs} more, family-friendly ones "
@@ -1293,7 +1307,8 @@ def facts() -> list[Fact]:
     for text in ("a malfunction 1 in 800 every 2 seconds of real time, then 1 of 14;",
                  "a Random Event's kind: Email Event 66%, Popup Event 34%, then 1 among those that can happen;",
                  "a missed meal 50% (50 food or less), starvation 30.03%, waste 76%, no food 76%;",
-                 "illness per check 1.007% (2.518% with a catching housemate), losing health while sick 61%, "
+                 "illness per check 1.007% (2.518% with a catching housemate), losing health while sick 61% (about "
+                 "19% at 20 health or less), "
                  "recovery 50% (10% from 55);",
                  "an infection ending 3% (mild) or 1.2% (serious) per check, a symptom lasting 6 to 17 hours of real time;",
                  "old age 10% per year over, pregnancy by the table, twins 5.25%, triplets 1.75%;",
@@ -1334,7 +1349,8 @@ def facts() -> list[Fact]:
             ("the Flea Market, with the patcher: never changes (with its option \"All 36 Flea Market goods\" off, as in the unpatched game);", E),
             ("the Flea Market, unpatched game: every 6 hours of real time;", E),
             ("a body removed: 240 age units after death (40 hours of game time), the time closed counted in full;", C),
-            ("the baby waiting time: 10 minutes to 12 hours 30 minutes of real time, cut to 55 minutes by a drop;", C),
+            ("the baby waiting time: 10 minutes to 12 hours 30 minutes of real time, cut to 55 minutes by a drop "
+             "while more than 1 hour of it is left;", C),
             ("time away made up: at most 31,000 seconds of real time at Normal speed, or 24 hours when more than 24 "
              "hours away.", E)):
         add(_f(INDEX, text, label, "spec 17", sub=True))
@@ -2157,8 +2173,8 @@ CHEAT_ITEMS = (
                      'progress."'),
     ("Force Marriage Email", "the dating e-mail is sent now, with the game's own rules for the date (nothing while it "
                              "cannot be sent)"),
-    ("Enable Same-Sex Marriage", "a switch, saved with the game: dates of the same sex become possible; bought again it "
-                                 "is off"),
+    ("Marriage Candidates", "a choice, saved with the game: Opposite sex (the default), Same sex, or Either (each date "
+                            "the same sex or the opposite sex, 50% each); each purchase moves on to the next"),
     ("Divorce Spouse", 'its description: "WARNING: Permanently removes spouse from the Family Tree and House!"'),
     ("Allow Reroll of Marriage Candidates", "a switch, saved with the game: No on a date brings a new date, until "
                                             "Yes; bought again it is off"),
@@ -2783,6 +2799,13 @@ def _store_lines() -> list[Fact]:
                      "remove one), the renovation styles and the services.", C,
            "runtime/native/b200story/owned_upgrades.inc; VF2StorySetOwned, VF2StoryOwnedState, VF2StoryTakeUpgrade "
            "(generator source)", sub=True))
+    add(_f(UPGRADES, "With Cheat Upgrades, the Story / Cheat Upgrades row's page, Add children (age 2-13): Spawn child "
+                     "in house (male / female) makes the couple's own child as a birth makes one (their names, heads "
+                     "and bodies; one parent at home stands for both) and Spawn outside child in house (male / female) "
+                     "an adopted child as The Little Visitor's Adopt choice does (achievement progress 0x0C and 0x0D). "
+                     "Either goes straight into the Family Tree, free, with no event; an age outside 2-13, no family, "
+                     "no room (six, or 28 with Up to 28 Children), no parent at home or no free slot is refused.", C,
+           "runtime/native/b200story/b200story.cpp SpawnFromPage; story_game.inc SpawnChild", sub=True))
 
     # ------------------------------------------------------------------ Services
     add(_f(SERVICES, "Services act on the family member selected when the store was opened. The children's list has "

@@ -26,6 +26,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import patch_mobile_furniture_pack as patcher
 from coff_patch import CoffObject
@@ -328,6 +329,15 @@ LINKED_FUNCTIONS = (
 )
 
 
+# Each helper and the one stock method that must reach it.
+HOOKED_METHODS = {
+    "_VF2RegisterMobileIslandEvents": "??0CIslandEvents@@AAE@XZ",
+    "_VF2PowerFailureCalcAward": "?CalcAward@CEventThePowerFailure@@UAEXH@Z",
+    "_VF2PowerFailureGetResultDescription": "?GetResultDescription@CEventThePowerFailure@@UAE?AW4StringId@@H@Z",
+    "_VF2PowerFailureImpactGame": "?ImpactGame@CEventThePowerFailure@@UAEXH@Z",
+}
+
+
 IMAGE_REL_I386_DIR32 = 0x06
 IMAGE_REL_I386_REL32 = 0x14
 
@@ -337,7 +347,9 @@ def current_release():
     island-events variant names). Provenance comes from these records, not
     from file dates."""
     def number(path):
-        return int(re.search(r"B(\d+)", path.name).group(1))
+        # every part: B200 < B200.1 < B200.10, and B174 < B174b
+        major, points, letter = re.search(r"B(\d+)((?:\.\d+)*)([a-z]?)\.json$", path.name).groups()
+        return int(major), [int(p) for p in points.split(".")[1:]], letter
     records = sorted((ROOT / "data" / "vf2").glob("release-identities-B*.json"), key=number)
     identities = json.loads(records[-1].read_text(encoding="utf-8"))
     toggles = json.loads((ROOT / "data" / "vf2" / "build-matrix-toggles.json").read_text(encoding="utf-8"))
@@ -391,6 +403,25 @@ def defining_object(name):
             if sym:
                 return obj, sym[0]
     return None
+
+
+class CurrentReleaseOrder(unittest.TestCase):
+    def test_the_hooked_methods_are_the_generators(self):
+        source = Path(patcher.__file__).read_text(encoding="utf-8")
+        self.assertEqual(set(HOOKED_METHODS), {fn for fn in LINKED_FUNCTIONS if fn.startswith("_VF2")})
+        for helper, method in HOOKED_METHODS.items():
+            self.assertIn(f'"{helper}"', source)
+            self.assertIn(f'"{method}"', source)
+
+    def test_a_point_release_is_newer_than_its_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vf2 = Path(tmp) / "data" / "vf2"
+            vf2.mkdir(parents=True)
+            (vf2 / "build-matrix-toggles.json").write_text('{"variants": []}', encoding="utf-8")
+            for label in ("B199", "B200.1", "B200", "B200.10", "B200.2"):
+                (vf2 / f"release-identities-{label}.json").write_text(json.dumps(label), encoding="utf-8")
+            with mock.patch(f"{__name__}.ROOT", Path(tmp)):
+                self.assertEqual(current_release()[0], "B200.10")
 
 
 class LinkedIslandHelper(unittest.TestCase):
@@ -502,12 +533,18 @@ class LinkedIslandHelper(unittest.TestCase):
                     self.assertEqual(len(hits), 1, f"IslandEvents section {secno}: {len(hits)} copies")
                     va, raw = hits[0]
                     for off, target in to_helpers:
+                        # In the stock method it belongs to, not merely in one
+                        # that happens to call a helper.
+                        methods = [s for s in self.island.symbols
+                                   if s.name == HOOKED_METHODS[target] and s.section == secno]
+                        self.assertEqual(len(methods), 1, f"{target} is not called from {HOOKED_METHODS[target]}")
+                        self.assertGreaterEqual(off, methods[0].value)
                         dest = va + off + 4 + struct.unpack_from("<i", data, raw + off)[0]
                         self.assertEqual(dest, located[target][0], f"hook -> {target}")
                         hooks += 1
                 # The constructor registration and the three Power Failure
                 # lifecycle detours.
-                self.assertEqual(hooks, 4)
+                self.assertEqual(hooks, len(HOOKED_METHODS))
         # Only tiny stock functions may be unlocatable, and the ones the new
         # behaviour depends on must not be.
         for needed in ("?GiveAllVillagersSymptom@CVillagerManager@@QAEXW4ESymptom@@H@Z",

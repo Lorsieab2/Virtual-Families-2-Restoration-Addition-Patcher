@@ -46,7 +46,7 @@ class TestTheSettingsCountIsTheRealOne(unittest.TestCase):
         the README cannot satisfy these patterns by accident."""
         # Up to the end of the sum's own sentence ("... is the 75 the GUI shows"), else the first 700 characters:
         # since #602 the passage first names the last bundle's count and main's, and the sum ends past 700.
-        passage = README.split("bundle offers")[1]
+        passage = README.split("bundle offers", 1)[1]           # once: later sentences say it again
         end = passage.find("the GUI shows")
         return passage[:end + len("the GUI shows")] if end >= 0 else passage[:700]
 
@@ -204,6 +204,20 @@ class TestTheReadmeDoesNotOverclaimRouting(unittest.TestCase):
                     )
                     start = at + 1
 
+    def test_the_entry_says_outright_where_the_drop_routes_stand(self):
+        """A list of forbidden phrases cannot catch every wording.
+
+        So the entry must also state the status itself. SUPERSEDED: the class
+        text above calls the drop routes unconfirmed; the owner has since
+        confirmed all of them in play, and that is the status to state.
+        """
+        entry = next(
+            line for line in README.splitlines()
+            if line.startswith("- **Four new visible furniture items**")
+        )
+        self.assertIn("**All of these drop routes are now confirmed in play by the owner**", entry)
+        self.assertIn("With Behavior Patches off, only the Spa Lounger does", entry)
+
     def test_the_entry_points_at_where_the_actions_are_described(self):
         """A reader must be able to find what these items actually do."""
         entry = next(
@@ -341,16 +355,22 @@ class TestTheWaitWindowClaimsHold(unittest.TestCase):
     def test_the_documented_centring_behaviour_is_the_implemented_one(self):
         # The log claims only the screen-centred fallback clamps. Pin that, so
         # reintroducing the clamp on the parent-relative branch fails here.
-        body = re.search(
-            r"def _center\(.*?(?=\n    def )", GUI, re.S
-        )
-        self.assertIsNotNone(body, "WaitWindow._center is gone")
-        parent_branch, _, fallback = body.group(0).partition("screen")
+        # Split on the code, not on the word "screen": a comment says it
+        # before either assignment, so the old split never saw them.
+        center = next((node for node in ast.walk(ast.parse(GUI))
+                       if isinstance(node, ast.FunctionDef) and node.name == "_center"), None)
+        self.assertIsNotNone(center, "WaitWindow._center is gone")
+        branch = next(node for node in center.body
+                      if isinstance(node, ast.If) and ast.unparse(node.test) == "viewable")
+        parent_branch = "\n".join(map(ast.unparse, branch.body))
+        fallback = "\n".join(map(ast.unparse, branch.orelse))
+        self.assertIn("parent.winfo_rootx()", parent_branch)
         self.assertNotIn(
-            "max(0", parent_branch,
+            "max(", parent_branch,
             "the parent-relative branch must not clamp; it throws the window "
             "onto the primary monitor on a multi-monitor desktop",
         )
+        self.assertEqual(fallback.count("max(0"), 2, "the screen-centred fallback must clamp x and y")
 
 
 class TestEveryB180RequestHasALedgerRow(unittest.TestCase):

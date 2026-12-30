@@ -4,8 +4,25 @@
 
        the older layout   <save folder>\Virtual Families 2 Patcher Data\<Kind>\<save file><ext>
        the save's own     <save folder>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<save file><ext>
+       the short layout   <save folder>\Patcher\Save <S>\<Kind><ext>   ("<Kind> <n><ext>" for the older copy, n = S + 20)
 
-   A file keeps its name ("Virtual Families 2<n>.ldw.dat", n = S or S + 20; the Names file's ".ldw.txt"), and a
+   SHORT NAMES (a deep save folder's files ran past Windows' path limit). The short layout is
+   in use in a save folder once its "Patcher" folder is there. Only the patcher makes that folder, after it has seen
+   that every installed copy's DLLs know the short names (vf2_layout_marker), so an older DLL that shares the save folder
+   never loses a file to it. While it is not there, one file-system question more is asked and every answer is what it
+   was. Once it is there (vf2_layout_shorten):
+
+     A. a link on the way to the short place ("Save <S>", "Logs" or the file itself): the longer places' answer, and a
+        writer logs it. "Patcher" itself a link: the short layout is not in use;
+     B. only a longer place has the file: that place, for reading and writing (the patcher's move brings it over; a
+        DLL never leaves two copies of a file, of which the stale one could come back);
+     C. both a longer place and the short one: the one written last (a tie: the short one);
+     D. only the short place has it, or none: the short place.
+
+   The files that have one long place only (the logs, the statistics, the looks, Last Names, the written events) go
+   through vf2_layout_file, with the same rules A to D and the names of vf2_layout_names.
+
+   In the two longer layouts a file keeps its name ("Virtual Families 2<n>.ldw.dat", n = S or S + 20; the Names file's ".ldw.txt"), and a
    helper file (".tmp", ".new", ".revive-tmp", ".unreadable-<k>.dat") goes where its file goes.
 
    vf2_layout_route(older) gives the one place to read AND write, decided only by what is already there:
@@ -44,6 +61,7 @@
 #define VF2_LAYOUT_DATA "Virtual Families 2 Patcher Data"     /* the older layout: one folder for every save */
 #define VF2_LAYOUT_SAVES "Virtual Families 2 Patcher"         /* the save's own folder: SAVES\Save <S> */
 #define VF2_LAYOUT_SAVE_DATA "Data"
+#define VF2_LAYOUT_SHORT "Patcher"     /* the short layout: SHORT\Save <S>; there: in use */
 #define VF2_LAYOUT_MAX_PATH 260        /* the games' path limit: a save's own place that would not fit is never used */
 /* the longest helper name a writer adds (".unreadable-<k>.dat", ".revive-tmp") */
 #define VF2_LAYOUT_HELPER_ROOM 32
@@ -59,6 +77,7 @@
     X(VF2_KIND_SKIN_TONES, "Skin Tones", ".dat")             /* b200skin SidecarPath */ \
     X(VF2_KIND_ITEM_SLOTS, "Item Slots", ".dat")             /* b200slots SidecarPath */ \
     X(VF2_KIND_FURNITURE_LAYERS, "Furniture Layers", ".dat") /* b200layers SidecarPath */ \
+    X(VF2_KIND_DOUBLERS, "Doublers", ".dat")                 /* b200upgrades, the Money and Food Doublers */ \
     X(VF2_KIND_REVIVE, "Revive", ".dat")                     /* b200revive Paths */ \
     X(VF2_KIND_TIME_SKIP, "Time Skip", ".dat")               /* b200time_time.inc SkipFilePath */ \
     X(VF2_KIND_NAMES, "Names", ".txt")                       /* b200names.inc and b200history.cpp NamesPath */
@@ -74,7 +93,12 @@ enum {
 enum { VF2_LAYOUT_ABSENT, VF2_LAYOUT_FILE, VF2_LAYOUT_FOLDER, VF2_LAYOUT_UNKNOWN };
 
 /* What vf2_layout_route answered. */
-enum { VF2_LAYOUT_FAILED, VF2_LAYOUT_OLDER, VF2_LAYOUT_OWN };
+enum { VF2_LAYOUT_FAILED, VF2_LAYOUT_OLDER, VF2_LAYOUT_OWN, VF2_LAYOUT_IS_SHORT };
+
+static const char vf2_layout_marker[] = "Virtual Families 2 per-save routing, version 2";
+/* Read by every answer, so the marker is in every DLL that asks for one (a linker drops what nothing uses): how the
+   patcher tells that a DLL knows the short names. */
+static const char *volatile vf2_layout_keep = vf2_layout_marker;
 
 static __inline const char *vf2_layout_kind_name(int kind) {
     switch (kind) {
@@ -241,10 +265,11 @@ static __inline int vf2_layout_own(const char *older, unsigned base, int kind, i
     return vf2_layout_put(out, &at, cap, "\\", 1) && vf2_layout_put(out, &at, cap, name, vf2_layout_len(name));
 }
 
-/* The one place to read AND write the file at `older` (a path of the older layout), into out (cap, the nul
-   included): VF2_LAYOUT_OLDER or VF2_LAYOUT_OWN, VF2_LAYOUT_FAILED when it does not fit. `link` (optional, linkCap)
-   gets the first link on the way to the save's own place when that is why the older place was chosen, else "". */
-static __inline int vf2_layout_route(const char *older, char *out, unsigned cap, char *link, unsigned linkCap) {
+/* The two longer layouts' answer (rules 1 to 4 at the top) for the file at `older` (a path of the older layout), into
+   out (cap, the nul included): VF2_LAYOUT_OLDER or VF2_LAYOUT_OWN, VF2_LAYOUT_FAILED when it does not fit. `link`
+   (optional, linkCap) gets the first link on the way to the save's own place when that is why the older place was
+   chosen, else "". */
+static __inline int vf2_layout_long(const char *older, char *out, unsigned cap, char *link, unsigned linkCap) {
     char unit[VF2_LAYOUT_CAP], own[VF2_LAYOUT_CAP], step[VF2_LAYOUT_CAP], olderUnit[VF2_LAYOUT_CAP];
     unsigned base = 0, name = 0, n = vf2_layout_len(older), at = 0, depth;
     int kind = -1, slot = 0, olderThere, ownThere, isLink, fits;
@@ -308,6 +333,256 @@ static __inline int vf2_layout_route(const char *older, char *out, unsigned cap,
     return VF2_LAYOUT_OWN;
 }
 
+/* The short layout's say (rules A to D at the top). `path`'s first `base` characters are the save folder (its last
+   "\" included); `unit` is the file below "Patcher" ("Save 3\Children 23.dat") and `rel` the name asked for (the file
+   itself, or a helper file beside it); `longUnit` the longer places' answer for the file. 1, the short place in `out`
+   (cap) and "" in `link`: that is the place; 0: the longer places' answer stands, `out` untouched, `link` (optional)
+   the link that is why, when one is. */
+static __inline int vf2_layout_shorten(const char *path, unsigned base, const char *unit, const char *rel,
+                                       const char *longUnit, char *out, unsigned cap, char *link, unsigned linkCap) {
+    char at[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM];
+    unsigned n = 0, first, end, k = 0;
+    int there = VF2_LAYOUT_ABSENT, old, isLink = 0;
+    ULONGLONG shortWritten = 0, longWritten = 0;
+    if (!vf2_layout_keep || !vf2_layout_put(at, &n, sizeof(at), path, base) ||
+        !vf2_layout_put(at, &n, sizeof(at), VF2_LAYOUT_SHORT, sizeof(VF2_LAYOUT_SHORT) - 1))
+        return 0;
+    first = n;
+    if (!vf2_layout_put(at, &n, sizeof(at), "\\", 1) || !vf2_layout_put(at, &n, sizeof(at), unit, vf2_layout_len(unit)))
+        return 0;
+    /* every part from "Patcher" down to the file: a link on the way, the longer places' answer (A) */
+    for (end = first; end <= n; ++end) {
+        char kept = at[end];
+        if (end < n && kept != '\\') continue;
+        at[end] = 0;
+        there = vf2_layout_stat(at, end == n ? &shortWritten : 0, &isLink);
+        if (there != VF2_LAYOUT_ABSENT && isLink) {
+            /* "Patcher" itself a link: not in use, nothing to say */
+            if (end != first && link && linkCap) vf2_layout_put(link, &k, linkCap, at, end);
+            return 0;
+        }
+        at[end] = kept;
+        if (end == first && (there == VF2_LAYOUT_ABSENT || there == VF2_LAYOUT_FILE)) return 0;   /* not in use */
+        if (there == VF2_LAYOUT_ABSENT) break;               /* nothing further down is there either */
+    }
+    old = vf2_layout_stat(longUnit, &longWritten, 0);
+    if (there == VF2_LAYOUT_ABSENT) {
+        if (old != VF2_LAYOUT_ABSENT) return 0;                                                  /* B */
+    } else if (old == VF2_LAYOUT_FILE && there == VF2_LAYOUT_FILE && longWritten > shortWritten) {
+        return 0;                                            /* C: a longer place, written last */
+    }
+    n = first;                                               /* C and D, under the name asked for */
+    at[n] = 0;
+    if (!vf2_layout_put(at, &n, sizeof(at), "\\", 1) || !vf2_layout_put(at, &n, sizeof(at), rel, vf2_layout_len(rel)) ||
+        n + 1 > cap)
+        return 0;
+    if (!vf2_layout_is(rel, vf2_layout_len(rel), unit) &&
+        vf2_layout_stat(at, 0, &isLink) != VF2_LAYOUT_ABSENT && isLink) {
+        if (link && linkCap) vf2_layout_put(link, &k, linkCap, at, n);     /* a helper that is itself a link (A) */
+        return 0;
+    }
+    k = 0;
+    vf2_layout_put(out, &k, cap, at, n);
+    if (link && linkCap) link[0] = 0;
+    return 1;
+}
+
+/* A kind's file (or a helper file beside it) in the short layout, below "Patcher": "Save <S>\<Kind>[ <n>]<the rest>",
+   `name` being its longer name ("Virtual Families 2<n>.ldw<the rest>"). 0 when it does not fit. */
+static __inline int vf2_layout_short_name(int kind, int slot, const char *name, char *out, unsigned cap) {
+    const char *kindName = vf2_layout_kind_name(kind);
+    unsigned at = 0, i = 18, digits = 18;
+    char digit = (char)('0' + slot);
+    while (name[digits] >= '0' && name[digits] <= '9') ++digits;
+    while (i + 1 < digits && name[i] == '0') ++i;
+    if (!vf2_layout_put(out, &at, cap, "Save ", 5) || !vf2_layout_put(out, &at, cap, &digit, 1) ||
+        !vf2_layout_put(out, &at, cap, "\\", 1) || !vf2_layout_put(out, &at, cap, kindName, vf2_layout_len(kindName)))
+        return 0;
+    if (digits - i > 1 && (!vf2_layout_put(out, &at, cap, " ", 1) || !vf2_layout_put(out, &at, cap, name + i, digits - i)))
+        return 0;                                            /* the older copy's number */
+    return vf2_layout_put(out, &at, cap, name + digits + 4, vf2_layout_len(name + digits + 4));
+}
+
+/* The one place to read AND write the file at `older` (a path of the older layout), into out (cap, the nul
+   included), by all the rules at the top: VF2_LAYOUT_OLDER, VF2_LAYOUT_OWN or VF2_LAYOUT_IS_SHORT, VF2_LAYOUT_FAILED
+   when it does not fit. `link` (optional, linkCap) gets the first link on the way to a place that is why a longer one
+   was chosen, else "". */
+static __inline int vf2_layout_route(const char *older, char *out, unsigned cap, char *link, unsigned linkCap) {
+    char unit[VF2_LAYOUT_CAP], shortUnit[VF2_LAYOUT_CAP], rel[VF2_LAYOUT_CAP], olderUnit[VF2_LAYOUT_CAP];
+    char longUnit[VF2_LAYOUT_CAP];
+    unsigned base = 0, name = 0, at = 0;
+    int kind = -1, slot = 0, where = vf2_layout_long(older, out, cap, link, linkCap);
+    if (where == VF2_LAYOUT_FAILED || !vf2_layout_parts(older, &base, &kind, &name, unit, &slot)) return where;
+    if (!vf2_layout_short_name(kind, slot, unit, shortUnit, sizeof(shortUnit)) ||
+        !vf2_layout_short_name(kind, slot, older + name, rel, sizeof(rel)) ||
+        !vf2_layout_put(olderUnit, &at, sizeof(olderUnit), older, name) ||
+        !vf2_layout_put(olderUnit, &at, sizeof(olderUnit), unit, vf2_layout_len(unit)) ||
+        vf2_layout_long(olderUnit, longUnit, sizeof(longUnit), 0, 0) == VF2_LAYOUT_FAILED)
+        return where;
+    return vf2_layout_shorten(older, base, shortUnit, rel, longUnit, out, cap, link, linkCap) ? VF2_LAYOUT_IS_SHORT : where;
+}
+
+/* The long names below "Virtual Families 2 Patcher\Save <S>" the DLLs use and their short ones below "Patcher\Save <S>"
+   ('#' is the save's number), and what follows both: '.' an extension, '0' a number and an extension. The first rows of
+   vf2_save_layout.SLOT_NAMES, in the same order (tests/test_save_layout_native.py compares them). */
+static const struct { const char *from, *to; char next; } vf2_layout_names[] = {
+    { "Logs\\Family History\\Family History ", "Logs\\History ", '0' },
+    { "Daily Changes\\Daily Changes", "Daily Changes", '.' },
+    { "Statistics\\Family Statistics", "Statistics", '.' },
+    { "Data\\Original Looks\\Original Looks - Save #", "Original Looks", '.' },
+    { "Data\\Gender Presentation\\Gender Presentation - Save #", "Gender", '.' },
+    { "Data\\Head Look\\Head Look - Save #", "Head Look", '.' },
+    { "Data\\Custom Likes\\Custom Likes - Save #", "Custom Likes", '.' },
+    { "Data\\Sex Changes\\Sex Changes - Save #", "Sex Changes", '.' },
+    { "Data\\Number Names\\Virtual Families 2 Number Names - Save #", "Number Names", '.' },
+    { "Data\\Last Names\\Virtual Families 2 Last Names - Save #", "Last Names", '.' },
+};
+
+/* Whether `text` is `from` ('#': the digit `slot`; any case) and a name that `next` allows; `*rest` is that name. */
+static __inline int vf2_layout_named(const char *text, const char *from, char slot, char next, const char **rest) {
+    unsigned i, d = 0;
+    for (i = 0; from[i]; ++i)
+        if (vf2_layout_lower(text[i]) != (from[i] == '#' ? slot : vf2_layout_lower(from[i]))) return 0;
+    *rest = text + i;
+    while (next == '0' && text[i + d] >= '0' && text[i + d] <= '9') ++d;
+    if ((next == '0' && !d) || text[i + d] != '.') return 0;
+    for (i += d; text[i]; ++i)
+        if (vf2_layout_sep(text[i])) return 0;
+    return 1;
+}
+
+/* `path` (cap, the nul included), a file's one long place, becomes the place it is read and written at now: rules A to
+   D at the top. The long places:
+       <save folder>\Virtual Families 2 Patcher\Save <S>\<a name of vf2_layout_names, or any other: kept as it is>
+       <save folder>\Virtual Families 2 Patcher Data\Custom Events\Written Events.dat ("Patcher\Events\Written.dat")
+       <save folder>\Virtual Families 2 Patcher Data\Custom Events\mail.dat ("Patcher\Events\mail.dat")
+   Any other path stays as it is. Never longer than it was (a short name always is the shorter). */
+static __inline void vf2_layout_file(char *path, unsigned cap) {
+    char rel[VF2_LAYOUT_CAP], unit[VF2_LAYOUT_CAP], out[VF2_LAYOUT_CAP], longUnit[VF2_LAYOUT_CAP];
+    static const char saves[] = VF2_LAYOUT_SAVES, data[] = VF2_LAYOUT_DATA;
+    const char *rest = 0, *in;
+    unsigned n = vf2_layout_len(path), i, k, m = 0, cut = 0, at = 0;
+    int own = 0;
+    if (n + 1 > cap || n + 1 > VF2_LAYOUT_CAP) return;
+    /* the last "\<one of the two folders>\" of the path: `cut` begins it, `at` what is below it */
+    for (i = 1; i < n; ++i) {
+        if (!vf2_layout_sep(path[i - 1])) continue;
+        for (k = i; path[k] && !vf2_layout_sep(path[k]); ++k) {}
+        if (!path[k]) break;
+        if (vf2_layout_is(path + i, k - i, saves)) { cut = i; at = k + 1; own = 1; }
+        else if (vf2_layout_is(path + i, k - i, data)) { cut = i; at = k + 1; own = 0; }
+    }
+    if (!cut) return;
+    in = path + at;
+    if (own) {
+        if (!vf2_layout_starts(in, n - at, "Save ") || in[5] < '1' || in[5] > '5' || !vf2_layout_sep(in[6]) ||
+            !vf2_layout_put(rel, &m, sizeof(rel), "Save ", 5) || !vf2_layout_put(rel, &m, sizeof(rel), in + 5, 1) ||
+            !vf2_layout_put(rel, &m, sizeof(rel), "\\", 1))
+            return;
+        rest = in + 7;
+        for (i = 0; i < sizeof(vf2_layout_names) / sizeof(vf2_layout_names[0]); ++i)
+            if (vf2_layout_named(in + 7, vf2_layout_names[i].from, in[5], vf2_layout_names[i].next, &rest)) {
+                if (!vf2_layout_put(rel, &m, sizeof(rel), vf2_layout_names[i].to, vf2_layout_len(vf2_layout_names[i].to)))
+                    return;
+                break;
+            } else {
+                rest = in + 7;
+            }
+    } else if (vf2_layout_named(in, "Custom Events\\Written Events", 0, '.', &rest)) {
+        if (!vf2_layout_put(rel, &m, sizeof(rel), "Events\\Written", 14)) return;
+    } else if (vf2_layout_named(in, "Custom Events\\mail", 0, '.', &rest)) {
+        if (!vf2_layout_put(rel, &m, sizeof(rel), "Events\\mail", 11)) return;
+    } else {
+        return;
+    }
+    if (!vf2_layout_put(rel, &m, sizeof(rel), rest, vf2_layout_len(rest))) return;
+    for (i = 0; i <= m; ++i) unit[i] = rel[i];
+    for (i = 0; i <= n; ++i) longUnit[i] = path[i];
+    if (m > 4 && vf2_layout_is(rel + m - 4, 4, ".tmp"))      /* a temporary file goes beside its file */
+        unit[m - 4] = longUnit[n - 4] = 0;
+    if (!vf2_layout_shorten(path, cut, unit, rel, longUnit, out, sizeof(out), 0, 0)) return;
+    k = vf2_layout_len(out);
+    if (k + 1 > cap) return;
+    for (i = 0; i <= k; ++i) path[i] = out[i];
+}
+
+/* The ANSI spelling of the wide `path` that the router counts: its own, or, where the save folder's name has letters the
+   ANSI code page lacks, the same place with that folder's short (8.3) name, which is what the game itself is given
+   then (native save_folder.h). 0 when it has neither, or does not fit. */
+static __inline int vf2_layout_ansi(const wchar_t *path, char *ansi, unsigned cap) {
+    static const char *const tops[2] = { VF2_LAYOUT_SAVES, VF2_LAYOUT_DATA };
+    wchar_t root[VF2_LAYOUT_CAP], spelled[VF2_LAYOUT_CAP];
+    BOOL lost = FALSE;
+    DWORD got;
+    unsigned i, k, t, cut = 0;
+    int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, path, -1, ansi, (int)cap, 0, &lost);
+    if (n > 0 && !lost) return 1;
+    for (i = 1; path[i - 1] && path[i]; ++i) {                /* the last "\<one of the patcher's two folders>\" */
+        if (path[i - 1] != L'\\' && path[i - 1] != L'/') continue;
+        for (t = 0; t < 2; ++t) {
+            for (k = 0; tops[t][k] && path[i + k] < 0x80 &&
+                        vf2_layout_lower((char)path[i + k]) == vf2_layout_lower(tops[t][k]); ++k) {}
+            if (!tops[t][k] && (path[i + k] == L'\\' || path[i + k] == L'/')) cut = i;
+        }
+    }
+    if (!cut || cut >= VF2_LAYOUT_CAP) return 0;
+    for (i = 0; i + 1 < cut; ++i) root[i] = path[i];
+    root[i] = 0;
+    got = GetShortPathNameW(root, spelled, VF2_LAYOUT_CAP);
+    if (!got || got >= VF2_LAYOUT_CAP) return 0;
+    for (i = cut - 1; path[i]; ++i, ++got) {
+        if (got + 1 >= VF2_LAYOUT_CAP) return 0;
+        spelled[got] = path[i];
+    }
+    spelled[got] = 0;
+    lost = FALSE;
+    n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, spelled, -1, ansi, (int)cap, 0, &lost);
+    return n > 0 && !lost;
+}
+
+/* The same for a wide path (vf2_layout_ansi's spelling of it is what is routed; a path that has none stays). */
+static __inline void vf2_layout_file_w(wchar_t *path, unsigned cap) {
+    char ansi[VF2_LAYOUT_CAP];
+    wchar_t wide[VF2_LAYOUT_CAP];
+    unsigned i;
+    int n;
+    if (!vf2_layout_ansi(path, ansi, sizeof(ansi))) return;
+    vf2_layout_file(ansi, sizeof(ansi));
+    n = MultiByteToWideChar(CP_ACP, 0, ansi, -1, wide, VF2_LAYOUT_CAP);
+    if (n <= 0 || (unsigned)n > cap) return;
+    for (i = 0; i < (unsigned)n; ++i) path[i] = wide[i];
+}
+
+/* Every folder on the way to `path` (a routed file), made: a writer's, before its file. */
+static __inline void vf2_layout_make_parents(const char *path) {
+    char at[VF2_LAYOUT_CAP + 64];
+    unsigned n = vf2_layout_len(path), i, m = 0;
+    if (!vf2_layout_put(at, &m, sizeof(at), path, n)) return;
+    for (i = 3; i < n; ++i)
+        if (vf2_layout_sep(at[i])) {
+            char kept = at[i];
+            at[i] = 0;
+            vf2_long_CreateDirectory(at, 0);
+            at[i] = kept;
+        }
+}
+
+/* Whether `name`, a file directly in "Patcher\Save <S>", is a kind's file that a wipe of the slot (Start Over, a new
+   family) leaves alone, as it leaves the longer layouts' "Virtual Families 2 Patcher Data" (each DLL sorts an earlier
+   family's from this one's itself): its older copy and its set-aside files among them. */
+static __inline int vf2_layout_wipe_keeps(const char *name) {
+    int kind;
+    for (kind = 0; kind < VF2_KIND_COUNT; ++kind) {
+        const char *kept = vf2_layout_kind_name(kind);
+        unsigned n = vf2_layout_len(kept);
+        if (!vf2_layout_starts(name, vf2_layout_len(name), kept)) continue;
+        if (name[n] == ' ')                                  /* " 21": the older copy's number */
+            for (++n; name[n] >= '0' && name[n] <= '9'; ++n) {}
+        if (name[n] == '.') return 1;
+    }
+    return 0;
+}
+
 /* The older layout's path of save file `save`'s file of `kind`:
    "<save's folder>\Virtual Families 2 Patcher Data\<Kind>\<save's name><ext>", into out (cap, the nul included).
    0 when `save` has no folder or no name, or the path does not fit. Names only. */
@@ -341,13 +616,65 @@ static __inline int vf2_layout_place(const char *save, int kind, char *out, unsi
     return vf2_layout_route(path, out, cap, link, linkCap) != VF2_LAYOUT_FAILED;
 }
 
+/* The older layout's path of the file at `path`, a short place vf2_layout_route gave
+   ("<save>\Patcher\Save <S>\<Kind>[ <n>]<the rest>"), into out (cap): "<save>\Virtual Families 2 Patcher Data\<Kind>\
+   Virtual Families 2<n>.ldw<the rest>". Names only. 0 when it is no such path, or it does not fit. */
+static __inline int vf2_layout_from_short(const char *path, char *out, unsigned cap) {
+    unsigned n = vf2_layout_len(path), cut[3] = { 0, 0, 0 }, k = 0, i, at = 0, len, digits;
+    int kind;
+    for (i = n; i > 0 && k < 3; --i)
+        if (vf2_layout_sep(path[i - 1])) cut[k++] = i - 1;
+    if (k < 3 || cut[0] - cut[1] != 7 || !vf2_layout_starts(path + cut[1] + 1, 6, "Save ") ||
+        !vf2_layout_is(path + cut[2] + 1, cut[1] - cut[2] - 1, VF2_LAYOUT_SHORT))
+        return 0;
+    for (kind = 0; kind < VF2_KIND_COUNT; ++kind) {
+        const char *name = vf2_layout_kind_name(kind);
+        len = vf2_layout_len(name);
+        i = cut[0] + 1 + len;
+        if (!vf2_layout_starts(path + cut[0] + 1, n - cut[0] - 1, name) || (path[i] != '.' && path[i] != ' ')) continue;
+        digits = i;
+        if (path[i] == ' ')
+            for (++digits; path[digits] >= '0' && path[digits] <= '9'; ++digits) {}
+        return path[digits] == '.' && vf2_layout_put(out, &at, cap, path, cut[2] + 1) &&
+               vf2_layout_put(out, &at, cap, VF2_LAYOUT_DATA "\\", sizeof(VF2_LAYOUT_DATA)) &&
+               vf2_layout_put(out, &at, cap, name, len) && vf2_layout_put(out, &at, cap, "\\Virtual Families 2", 19) &&
+               (digits == i ? vf2_layout_put(out, &at, cap, path + cut[0] - 1, 1)
+                            : vf2_layout_put(out, &at, cap, path + i + 1, digits - i - 1)) &&
+               vf2_layout_put(out, &at, cap, ".ldw", 4) && vf2_layout_put(out, &at, cap, path + digits, n - digits);
+    }
+    return 0;
+}
+
+/* Deletes the file at the short place of `older` (a path of the older layout), never through a link. */
+static __inline void vf2_layout_remove_short(const char *older) {
+    char unit[VF2_LAYOUT_CAP], rel[VF2_LAYOUT_CAP], at[VF2_LAYOUT_CAP];
+    unsigned base = 0, name = 0, n = 0, end;
+    int kind = -1, slot = 0, isLink = 0, there;
+    if (!vf2_layout_parts(older, &base, &kind, &name, unit, &slot) ||
+        !vf2_layout_short_name(kind, slot, older + name, rel, sizeof(rel)) ||
+        !vf2_layout_put(at, &n, sizeof(at), older, base) ||
+        !vf2_layout_put(at, &n, sizeof(at), VF2_LAYOUT_SHORT "\\", sizeof(VF2_LAYOUT_SHORT)) ||
+        !vf2_layout_put(at, &n, sizeof(at), rel, vf2_layout_len(rel)))
+        return;
+    for (end = base; end <= n; ++end) {
+        char kept = at[end];
+        if (end < n && kept != '\\') continue;
+        at[end] = 0;
+        there = vf2_layout_stat(at, 0, &isLink);
+        if (isLink || there != (end < n ? VF2_LAYOUT_FOLDER : VF2_LAYOUT_FILE)) return;
+        if (end == n) vf2_long_DeleteFile(at);
+        at[end] = kept;
+    }
+}
+
 /* A removal of the file at `older` (a path of the older layout): from the older place and, when it is there (and no
-   link is on the way to it), from the save's own place too, so no earlier copy is read back later. */
+   link is on the way to it), from the save's own place and the short one too, so no earlier copy is read back later. */
 static __inline void vf2_layout_remove(const char *older) {
     char own[VF2_LAYOUT_CAP], unit[VF2_LAYOUT_CAP], step[VF2_LAYOUT_CAP];
     unsigned base = 0, name = 0, depth;
     int kind = -1, slot = 0, isLink = 0;
     vf2_long_DeleteFile(older);
+    vf2_layout_remove_short(older);
     if (!vf2_layout_parts(older, &base, &kind, &name, unit, &slot) ||
         !vf2_layout_own(older, base, kind, slot, older + name, 5, own, sizeof(own)))
         return;
@@ -358,11 +685,12 @@ static __inline void vf2_layout_remove(const char *older) {
     if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) vf2_long_DeleteFile(own);
 }
 
-/* The older layout's path of the file at `path`, a place vf2_layout_route gave (either one), into out (cap, the nul
-   included): `path` itself, or, for "<save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<file>",
+/* The older layout's path of the file at `path`, a place vf2_layout_route gave (any one), into out (cap, the nul
+   included): `path` itself, the short place's (vf2_layout_from_short), or, for "<save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<file>",
    "<save>\Virtual Families 2 Patcher Data\<Kind>\<file>". Names only. 0 when it does not fit. */
 static __inline int vf2_layout_older_of(const char *path, char *out, unsigned cap) {
     unsigned n = vf2_layout_len(path), cut[5] = { 0, 0, 0, 0, 0 }, k = 0, i, at = 0;
+    if (vf2_layout_from_short(path, out, cap)) return 1;
     for (i = n; i > 0 && k < 5; --i)
         if (vf2_layout_sep(path[i - 1])) cut[k++] = i - 1;
     if (k == 5 && vf2_layout_is(path + cut[2] + 1, cut[1] - cut[2] - 1, VF2_LAYOUT_SAVE_DATA) &&
@@ -383,11 +711,13 @@ static __inline int vf2_layout_older_of(const char *path, char *out, unsigned ca
    Nothing when the file is still there, or when the router answers the place it was. */
 static __inline void vf2_layout_moved(const char *routed) {
     char older[VF2_LAYOUT_CAP], again[VF2_LAYOUT_CAP];
-    int isLink = 0;
+    int isLink = 0, place;
     if (!routed || vf2_layout_stat(routed, 0, 0) != VF2_LAYOUT_ABSENT) return;   /* still there (or not examinable) */
     if (!vf2_layout_older_of(routed, older, sizeof(older))) return;
-    if (vf2_layout_route(older, again, sizeof(again), 0, 0) == VF2_LAYOUT_FAILED) return;
-    if (vf2_layout_stat(again, 0, &isLink) == VF2_LAYOUT_FILE && !isLink) vf2_long_DeleteFile(again);
+    for (place = 0; place < 2; ++place) {                      /* the two other places it can be in */
+        if (vf2_layout_route(older, again, sizeof(again), 0, 0) == VF2_LAYOUT_FAILED) return;
+        if (vf2_layout_stat(again, 0, &isLink) != VF2_LAYOUT_FILE || isLink || !vf2_long_DeleteFile(again)) return;
+    }
 }
 
 /* The writer's log line, right after it wrote `written` (the older place, as vf2_layout_route gave it) because of
@@ -404,7 +734,12 @@ static __inline const char *vf2_layout_link_note(const char *link, const char *w
     if (!cap) return out;
     out[0] = 0;
     if (vf2_layout_parts(written, &base, &kind, &name, unit, &slot) == 0) {
-        base = 0;                                                  /* not a save's file: the paths as they are */
+        /* the save's own place (a link on the way to the short one): the same save folder; else not a save's file,
+           the paths as they are */
+        char other[VF2_LAYOUT_CAP + VF2_LAYOUT_HELPER_ROOM];
+        if (!vf2_layout_older_of(written, other, sizeof(other)) ||
+            vf2_layout_parts(other, &base, &kind, &name, unit, &slot) == 0)
+            base = 0;                                              /* (`base` is the same in both) */
         while (cut > 0 && !vf2_layout_sep(written[cut - 1])) --cut;
         name = cut;
     }
@@ -501,6 +836,18 @@ static __inline int vf2_layout_helper_at(const char *path, const char *suffix, c
     out[0] = link[0] = 0;
     n = vf2_layout_len(path);
     s = vf2_layout_len(suffix);
+    if (vf2_layout_from_short(path, older, sizeof(older))) {
+        /* the short layout: beside the file, or, when that is itself a link, in the older place, its folders made */
+        if (!vf2_layout_put(own, &at, sizeof(own), path, n) || !vf2_layout_put(own, &at, sizeof(own), suffix, s))
+            return 0;
+        k = 0;
+        if (vf2_layout_stat(own, 0, &isLink) == VF2_LAYOUT_ABSENT || !isLink)
+            return vf2_layout_put(out, &k, cap, own, at);
+        if (!vf2_layout_put(link, &k, linkCap, own, at)) return 0;
+        if (make) vf2_layout_make_parents(older);
+        k = 0;
+        return vf2_layout_put(out, &k, cap, older, vf2_layout_len(older)) && vf2_layout_put(out, &k, cap, suffix, s);
+    }
     for (i = n; i > 0 && k < 5; --i)
         if (vf2_layout_sep(path[i - 1])) cut[k++] = i - 1;
     /* the file's older path: `path` itself, or, for "<save>\Virtual Families 2 Patcher\Save <S>\Data\<Kind>\<file>",

@@ -208,6 +208,48 @@ def test_dropdown_and_choice(window):
     assert "next start" in window.choice_status.get() and "No patching needed" in window.choice_status.get()
 
 
+def test_the_row_picked_is_the_one_used_when_two_look_the_same(window):
+    second = window.test["folder"] / "Virtual Families 2 - Français 2.txt"
+    second.write_bytes(window.test["path"].read_bytes())
+    window.refresh()
+    values = list(window.language_box.cget("values"))
+    assert values[1] == values[2]
+    path = window.items[1].path
+    window.language_box.current(2)
+    window.choose()
+    assert tr.chosen_path("vf2", tr.load_choices(window.choices_path), window.folder).resolve() == path.resolve()
+    window.refresh()
+    assert window.language_box.current() == 2
+
+
+def test_a_second_edit_shows_the_open_editor(window):
+    path = window.test["path"]
+    first = window.open_editor(path)
+    assert window.open_editor(path) is first and window.editors == [first]
+    # both edits are in the file: no second copy of it can save over the first's
+    first.file.rows[1].translation = "Continuer"
+    first.dirty = True
+    first.save()
+    first.close()
+    again = window.open_editor(path)                          # closed: a new one, from the file as saved
+    assert again is not first and window.editors == [again]
+    assert again.file.rows[1].translation == "Continuer"
+
+
+def test_the_patcher_hears_when_the_chosen_words_may_change(window):
+    heard = []
+    window.on_words = lambda: heard.append(tr.chosen_path("vf2", tr.load_choices(window.choices_path), window.folder))
+    window.language_box.current(1)
+    window.choose()
+    assert heard and heard[-1].resolve() == window.test["path"].resolve()
+    count = len(heard)
+    window._saved(window.test["path"])
+    assert len(heard) > count
+    window.language_box.current(0)
+    window.choose()
+    assert heard[-1] is None
+
+
 def test_drop_and_button_share_one_handler(window):
     if window.drop.active:
         assert window.drop.handler == window.add_files

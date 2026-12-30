@@ -254,9 +254,13 @@ def sick_words(save: sr.FamilySave, raw: bytes) -> str | None:
 class Tree:
     """The save's Family Tree as the game matches a record to a villager (slot, sex and head, and the name)."""
 
-    def __init__(self, save: sr.FamilySave):
+    def __init__(self, save: sr.FamilySave, first_generation: int = 1):
         self.save = save
         self.records = save.family_tree.generations
+        # The game keeps the latest 30 generations: the oldest one kept is `first_generation`, as the Family Tree
+        # Maker's own file remembers it (vf2_tree_memory.first_generation; 1 when it does not know).
+        number = first_generation - 1 + len(self.records)
+        self.generation = f"{number}" + (" or later" if first_generation == 1 and number >= sr.FAMILY_RECORDS else "")
         self.current = save.family_tree.current
 
     def villager(self, peep) -> sr.Villager | None:
@@ -295,14 +299,14 @@ class Tree:
         rec = self.current
         if rec is None:
             return "", None
-        number = len(self.records)
+        number = self.generation
         if self.villager(rec.parent1) is v:
-            if number > 1 and rec.parent1.heir_index >= 0:
+            if len(self.records) > 1 and rec.parent1.heir_index >= 0:
                 prev = self.records[-2]
                 if rec.parent1.heir_index < len(prev.children):
                     return (f"the head of the family, generation {number} (the heir)",
                             (prev.parent1.name, prev.parent2.name))
-            return f"the head of the family, generation {number}" + (" (the founder)" if number == 1 else ""), None
+            return f"the head of the family, generation {number}" + (" (the founder)" if number == "1" else ""), None
         if self.villager(rec.parent2) is v:
             return f"married into the family, generation {number}", None
         for child in rec.children:
@@ -339,7 +343,8 @@ def _children_line(save, tree: Tree, v, whole) -> str | None:
     for child in rec.children:
         kid = tree.villager(child)
         unborn = 0 <= child.slot < sr.VILLAGER_SLOTS and child.slot in save.pending_baby_slots
-        state = ("on the way, not born yet" if unborn else "not in the house" if kid is None or not kid.active
+        state = ("on the way, not born yet" if unborn else "died" if child.slot == -1    # ReportDeath: a recorded death
+                 else "not in the house" if kid is None or not kid.active
                  else "died" if kid.health <= 0 else "away from home" if kid.left_home else "at home")
         words.append(f"{whole(child.name)} ({state})")
     named = {c.name for c in rec.children}
@@ -429,7 +434,7 @@ def _person(save, tree: Tree, p: Person, whole, own=None) -> list[gm.Fact]:
         + (f" In the save's Family Tree: {seat}." if seat else ""))
     if p.name != v.name:
         add(f"Whole name: {p.name}; the save keeps the short form \"{v.name}\" and the patcher's Names file the whole "
-            "name (Virtual Families 2 Patcher Data\\Names).")
+            "name (Patcher\\Save <N>\\Names.txt).")
     add((sick + ". See Health and sickness for what each does.") if sick else "Not sick: no symptom and no infection.",
         due=symptom_dues(save, raw) if sick and counting else ())
     add(f"Details screen: Happiness {v.happiness}, Health {v.health}, Fed {100 - v.hunger} (100 less the hunger, "
@@ -458,9 +463,9 @@ def _person(save, tree: Tree, p: Person, whole, own=None) -> list[gm.Fact]:
     spouse = tree.spouse_of(v)
     gone = tree.widowed_by(v)
     if spouse is not None and spouse.health > 0:
-        add(f"Spouse: {whole(spouse.name)} (the save's Family Tree, generation {len(tree.records)}).")
+        add(f"Spouse: {whole(spouse.name)} (the save's Family Tree, generation {tree.generation}).")
     elif gone is not None:
-        add(f"Spouse: {whole(gone.name)} (died; the save's Family Tree, generation {len(tree.records)}).")
+        add(f"Spouse: {whole(gone.name)} (died; the save's Family Tree, generation {tree.generation}).")
     add(_parents_line(v, tree_parents, whole, married_in=seat.startswith("married into the family")))
     kids = _children_line(save, tree, v, whole)
     if kids:
@@ -535,11 +540,12 @@ def food_estimates(save: sr.FamilySave, home: list, unborn: int) -> list[gm.Fact
     return out
 
 
-def facts_for(data: bytes, whole=lambda name: name, own=None) -> list[gm.Fact]:
+def facts_for(data: bytes, whole=lambda name: name, own=None, first_generation=lambda save: 1) -> list[gm.Fact]:
     """The group for one save's bytes (`whole` turns a stored short form into its whole name; `own` the player's own likes
-    and dislikes as vf2_looks_files.custom_likes gives them)."""
+    and dislikes as vf2_looks_files.custom_likes gives them; `first_generation(save)` the generation of the save's
+    oldest Family Tree record)."""
     save = sr.parse_family_save(data)
-    tree = Tree(save)
+    tree = Tree(save, first_generation(save))
     base = sr.gs_to_file(sr.GS_VILLAGERS)
     people = [Person(v, data[base + v.slot * sr.VILLAGER_RECORD_SIZE:base + (v.slot + 1) * sr.VILLAGER_RECORD_SIZE],
                      whole(v.name)) for v in save.villagers if v.active]
@@ -547,7 +553,7 @@ def facts_for(data: bytes, whole=lambda name: name, own=None) -> list[gm.Fact]:
     away = [p for p in people if p.v.health > 0 and p.v.left_home]
     dead = [p for p in people if p.v.health <= 0]
     out = [gm.Fact(GROUP, (
-        f"{whole(save.nickname) or '(no name)'}, generation {len(tree.records)}, saved "
+        f"{whole(save.nickname) or '(no name)'}, generation {tree.generation}, saved "
         f"{when(save, save.clock.real_seconds_at_save)} (your PC's clock): {len(home)} at home, {len(away)} away from "
         "home" + (f", {len(dead)} died with the body still in the house" if dead else "")
         + ". Every value below is read from the save as it was written; the game moves them on from there. Ages count "
@@ -573,8 +579,12 @@ def facts(path) -> list[gm.Fact]:
         if kind is not None and kind[0] == "family":
             book = _book(path.parent)
             import vf2_looks_files
+            import vf2_sex_changes
+            import vf2_tree_memory
             return facts_for(data, lambda name, slot=kind[1]: book.full(slot, name) if name else name,
-                             vf2_looks_files.custom_likes(path.parent, kind[1], data))
+                             vf2_looks_files.custom_likes(path.parent, kind[1], data),
+                             lambda save, slot=kind[1]: vf2_tree_memory.first_generation(
+                                 path.parent, slot, save, vf2_sex_changes.changed_names(path.parent, slot)))
         return facts_for(data)
     except (OSError, ValueError, struct.error) as exc:
         return [gm.Fact(GROUP, f"This save could not be read: {exc}.", C, EVIDENCE)]

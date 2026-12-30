@@ -23,12 +23,14 @@ What moves (the slot's files exactly as Copy Player Slot knows them, vf2_copy_sl
       shows it.
     * In the shared settings file "Virtual Families 20.ldw": the target's slot-menu entry gets the family's name
       and its in-use flag, and the source's gets "NEW PLAYER" and a clear flag, as the game itself writes them.
+    * The family's Custom Events e-mails waiting on its computer (vf2_rename_family.MAIL_FILE); those of a family
+      replaced in the target go with it.
     The whole-folder backups in "Backups" are snapshots of every slot at once and stay as they are.
 
 What changes inside a moved file
     A path's "Virtual Families 2<N>.ldw" / "<N+20>" and "Save <N>" become the target's. Every Family History file's
-    first line "Family: <name> (Save <N>)" says Save <T>, and a Family Tree Maker tree file records slot <T>
-    (Copy Player Slot's own changes). The newest Family History file (when the slot has a log) gets one record at
+    first line "Family: <name> (Save <N>)" says Save <T>, a Family Tree Maker tree file records slot <T>, and the
+    tree's edits name a picture pasted into the tree where it goes (Copy Player Slot's own changes). The newest Family History file (when the slot has a log) gets one record at
     its end, in the log's own layout, as Copy Player Slot adds its record (the owner, 2026-11-28: Move writes a
     "Family Moved" line with the old and new slot): "[YYYY-MM-DD HH:MM:SS] Family Moved <n>", "  Moved from: Save
     <S>", "  Moved to: Save <T>", "  Family: <name>". A slot with no log gets none. The save and the sidecars are not changed at all: a sidecar names the hash
@@ -38,9 +40,9 @@ Safety
     * Refused while the game runs.
     * The player sees every file first (confirm_and_move); what they saw is fingerprinted, and anything changed
       since refuses the move.
-    * The whole save folder is backed up first ("Backups\\Backup <date> (before move)").
+    * The whole save folder is backed up first ("Backups\\<date> Before Move").
     * The target's files -- its family when it holds one (the player said Yes to replacing it), or an earlier
-      family's leftovers -- are MOVED, never deleted, into "Backups\\Replaced by move <date> - Save <T> - <name>".
+      family's leftovers -- are MOVED, never deleted, into "Backups\\<date> Replaced Save <T>".
     * Files are moved with a rename on the same disk, never over anything; a file whose content changes is then
       replaced through a temporary file. Every file is read back, the moved save is read with the patcher's reader.
     * All or nothing: any failure moves every file back, puts every changed byte back and returns the set-aside
@@ -54,7 +56,6 @@ import hashlib
 import json
 import os
 import re
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -115,7 +116,7 @@ def _walk(root: Path, links: list[Path] | None = None) -> list[Path]:
 def slot_files(folder: Path, slot: int, links: list[Path] | None = None) -> list[Path]:
     """Every file tied to save slot ``slot`` of ``folder`` (a save folder, or a whole-folder backup of one): the
     saves N and N+20, their sidecars (and the set-aside ones), the Names file and everything in the patcher's
-    "Save <N>" folder -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups, nor
+    "Save <N>" folders -- Copy Player Slot's own list (vf2_copy_slot.leftovers). Never anything in Backups, nor
     anything behind a link (each link met is added to ``links`` when given)."""
     out: list[Path] = []
     for path in cs.leftovers(Path(folder), slot, replace=True, links=links):
@@ -135,7 +136,7 @@ def slot_of_relative(relative: Path, slot: int) -> bool:
     """Whether a file at ``relative`` in a save folder is slot ``slot``'s by its path alone, by slot_files' rule
     (a backup's long file kept under a short name in its Long Paths folder, vf2_save_backup.long_places). The
     Virtual Villagers patcher's src/vv_move_slot.py slot_of_relative."""
-    relative = Path(relative)
+    relative = layout.key(relative)              # by its long name, whatever layout it is in
     parts = relative.parts
     if not parts:
         return False
@@ -158,7 +159,12 @@ def slot_of_relative(relative: Path, slot: int) -> bool:
 
 
 def moved_relative(relative: Path, source: int, target: int) -> Path:
-    """Where the slot's file ``relative`` (inside the save folder) goes in the target slot."""
+    """Where the slot's file ``relative`` (inside the save folder) goes in the target slot, in the
+    layout it is in."""
+    return layout.renamed(relative, lambda long: _moved_long(long, source, target))
+
+
+def _moved_long(relative: Path, source: int, target: int) -> Path:
     parts = relative.parts
     name = parts[-1]
     for number, new in ((source + OFFSET, target + OFFSET), (source, target)):
@@ -204,6 +210,7 @@ class Plan:
     left_out: list[Path] = field(default_factory=list)          # not moved (absolute): the reconciliation report,
                                                                 # sent to the Recycle Bin after the move
     links: list[Path] = field(default_factory=list)             # links met: never entered, moved or moved through
+    mail: rename.FileChange | None = None                       # the waiting Custom Events e-mails, moved with it
 
     @property
     def shown_name(self) -> str:
@@ -245,7 +252,7 @@ def _refuse_if_running(folder: Path, processes) -> None:
 
 def _new_content(relative: Path, raw: bytes, source: int, target: int) -> bytes | None:
     """The file's bytes naming the target slot (Copy Player Slot's own changes), or None when nothing changes."""
-    parts = relative.parts
+    parts = layout.key(relative).parts
     if len(parts) < 3 or parts[0].casefold() != cs.PATCHER_FOLDER.casefold():
         return None
     inside = Path(*parts[2:])
@@ -268,6 +275,21 @@ def _new_content(relative: Path, raw: bytes, source: int, target: int) -> bytes 
 _MOVED = re.compile(r"^\[[^\]]*\] Family Moved (\d+)\r?$", re.MULTILINE)
 
 
+def with_moved_pictures(plan: "Plan") -> None:
+    """The Family Tree Maker's edits name a pasted picture by its place in the slot's own Pictures folder, or by the
+    longer place it was pasted in: each one that moves is named where it goes (vf2_copy_slot.with_picture_places)."""
+    long = [layout.key(m.source.relative_to(plan.folder)) for m in plan.moves]
+    places = {cs.picture_place(plan.folder / place): m.target for place, m in zip(long, plan.moves)}
+    places.update((cs.picture_place(m.source), m.target) for m in plan.moves)
+    root = cs.slot_root(Path(), plan.source)
+    for place, m in zip(long, plan.moves):
+        if place.is_relative_to(root) and cs.tree_edits_file(place.relative_to(root)):
+            before = m.data if m.data is not None else m.original
+            after = cs.with_picture_places(before, places)
+            if after != before:
+                m.data = after
+
+
 def history_record(source: int, target: int, name: str, when: datetime, number: int) -> bytes:
     """The "Family Moved" record, in the Family History log's own layout (UTF-8, as the DLL writes it)."""
     text = (f"[{when:%Y-%m-%d %H:%M:%S}] Family Moved {number}\r\n"
@@ -276,9 +298,9 @@ def history_record(source: int, target: int, name: str, when: datetime, number: 
 
 
 def _log_number(relative: Path, source: int) -> int | None:
-    """The k of the slot's own "...Patcher\\Save <S>\\Logs\\Family History\\Family History <k>.txt"; None for any
-    other file."""
-    parts = relative.parts
+    """The k of the slot's own "...Patcher\\Save <S>\\Logs\\Family History\\Family History <k>.txt" (or its short name);
+    None for any other file."""
+    parts = layout.key(relative).parts
     if len(parts) != 5 or parts[0].casefold() != cs.PATCHER_FOLDER.casefold() \
             or parts[1].casefold() != f"save {source}" or not cs._history_file(Path(*parts[2:])):
         return None
@@ -299,7 +321,9 @@ def with_moved_record(plan: "Plan", name: str, when: datetime) -> None:
     for _number, m in logs:
         text = family_history.log_text(m.data if m.data is not None else m.original)
         count = max([count] + [int(k) + 1 for k in _MOVED.findall(text)])
-    newest = max(logs, key=lambda item: item[0])[1]
+    # the newest; one number in two places: the file the router reads (vf2_save_layout.route)
+    newest = max(logs, key=lambda item: (item[0], cs.picture_place(item[1].source) == cs.picture_place(
+        family_history.history_path(plan.folder, plan.source, item[0]))))[1]
     body = newest.data if newest.data is not None else newest.original
     prefix = b"" if not body or body.endswith(b"\n") else b"\r\n"
     newest.data = body + prefix + history_record(plan.source, plan.target, name, when, count)
@@ -327,6 +351,7 @@ def _refuse_read_only(plan: Plan) -> None:
     """Every file the move must rewrite (a log header, a tree file, the settings file) can be written, checked
     before anything moves: a read-only one would stop the move half way (the end-to-end check, 2026-11-26)."""
     rewrite = [m.source for m in plan.moves if m.data is not None] + [rename.settings_path(plan.folder)]
+    rewrite += [plan.mail.path] if plan.mail is not None else []
     locked = [p for p in rewrite if _read_only(p)]
     if locked:
         shown = "; ".join(str(p.relative_to(plan.folder)) for p in locked[:8])
@@ -369,23 +394,26 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     after = _with_menu(settings, target, name, True)
     after = _with_menu(after, source, EMPTY_SLOT, False)
     plan = Plan(folder, source, target, name, settings, after, overwritten=overwritten)
+    plan.mail = rename.mail_change(folder, emptied=target, source=source, name=name, target=target, new_name=name)
     try:
         everything = slot_files(folder, source, plan.links)
         plan.removals = slot_files(folder, target, plan.links)
     except OSError as exc:
         raise MoveError(f"Could not list the save folder: {exc}") from exc
-    root_s = cs.slot_root(folder, source)
+    root_s = cs.slot_root(Path(), source)
     for path in everything:
-        if path.is_relative_to(root_s) and cs.regenerated(path.relative_to(root_s)):
+        relative = path.relative_to(folder)
+        long = layout.key(relative)
+        if long.is_relative_to(root_s) and cs.regenerated(long.relative_to(root_s)):
             plan.left_out.append(path)                      # the reconciliation report: never moved, recycled
             continue
-        relative = path.relative_to(folder)
         try:
             raw = lp.long_path(path).read_bytes()
         except OSError as exc:
             raise MoveError(f"Could not read {relative}: {exc}") from exc
         new_relative = moved_relative(relative, source, target)
         plan.moves.append(Move(path, folder / new_relative, raw, _new_content(relative, raw, source, target)))
+    with_moved_pictures(plan)
     with_moved_record(plan, vf2_names.Book(folder).full(source, plan.shown_name), when)
     # Nothing set aside, nor moved into, through a link (a "Save <N>" folder that is a link included).
     cs.refuse_links_in_the_way(folder, plan.removals, error=MoveError)
@@ -406,7 +434,8 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
     plan.fingerprints = tuple(sorted(
         [_fingerprint(m.source, m.original) for m in plan.moves]
         + [_fingerprint(p) for p in plan.removals]
-        + [_fingerprint(rename.settings_path(folder), settings)],
+        + [_fingerprint(rename.settings_path(folder), settings)]
+        + ([_fingerprint(plan.mail.path, plan.mail.original)] if plan.mail is not None else []),
         key=lambda f: f[0]))
     return plan
 
@@ -417,7 +446,7 @@ def plan_move(folder: Path, source: int, target: int, when: datetime | None = No
 
 
 def aside_label(plan: Plan, when: datetime) -> str:
-    return f"{save_backup.BACKUPS_FOLDER}\\{cs.aside_name(when, plan.target, plan.overwritten or cs.target_family_name(plan.folder, plan.target), cs.REPLACED_MOVE)}"
+    return f"{save_backup.BACKUPS_FOLDER}\\{when:%Y-%m-%d %H-%M-%S} {cs.REPLACED} {plan.target}"
 
 
 def replace_text(plan: Plan, when: datetime) -> str:
@@ -525,7 +554,7 @@ def _rename(source: Path, target: Path) -> None:
 
 def _write_over(path: Path, data: bytes, times: tuple[int, int]) -> None:
     """``path``'s content replaced through a temporary file, its times kept, read back."""
-    temporary = path.with_name(f"{path.name}.move-{uuid.uuid4().hex[:12]}.tmp")
+    temporary = lp.temporary_beside(path)
     try:
         with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
@@ -578,6 +607,7 @@ def _roll_back(plan: Plan, done: _Done) -> list[str]:
                 rename._write_atomically(path, plan.settings_before)
         except (OSError, rename.RenameError) as exc:
             problems.append(f"{path.name}: {exc}")
+        problems += rename._restore([plan.mail] if plan.mail is not None else [])
     for directory in reversed(done.removed_dirs):
         try:
             lp.long_path(directory).mkdir(parents=True, exist_ok=True)
@@ -636,6 +666,8 @@ def verify(plan: Plan) -> None:
     settings = lp.long_path(rename.settings_path(folder)).read_bytes()
     if settings != plan.settings_after:
         raise MoveError("The settings file does not read back as written.")
+    if plan.mail is not None and lp.long_path(plan.mail.path).read_bytes() != plan.mail.updated:
+        raise MoveError(f"{plan.mail.path.name} did not read back as written.")
     parsed = reader.parse_settings(settings)
     if not parsed.slot_in_use[plan.target - 1] or parsed.slot_in_use[plan.source - 1]:
         raise MoveError("The settings file does not list the moved family.")
@@ -678,8 +710,7 @@ def move_slot(
         if plan_move(folder, source, target, when).signature() != plan.signature():
             raise MoveError(f"The files of Save {source} or Save {target} changed while the backup was made.")
         if plan.removals:
-            aside = cs.aside_folder(folder, when, target, plan.overwritten or cs.target_family_name(folder, target),
-                                    cs.REPLACED_MOVE)
+            aside = cs.aside_folder(folder, when, target)
             for path in plan.removals:
                 place = aside / path.relative_to(folder)
                 cs._make_folders(folder, place, done.aside_dirs)
@@ -688,8 +719,11 @@ def move_slot(
         for count, move in enumerate(plan.moves):
             _move_one(folder, move, done, fail=_fail_after is not None and count >= _fail_after)
         done.settings = True
+        if plan.mail is not None:
+            rename._write_atomically(plan.mail.path, plan.mail.updated)
         rename._write_atomically(rename.settings_path(folder), plan.settings_after)
-        _remove_empty(cs.slot_root(folder, source), done.removed_dirs)
+        for root in layout.slot_roots(folder, source):
+            _remove_empty(root, done.removed_dirs)
         verify(plan)
     except Exception as exc:  # noqa: BLE001 -- every failure is rolled back
         problems = _roll_back(plan, done)
@@ -736,5 +770,6 @@ def _recycle_old_report(plan: Plan, send) -> tuple[list[Path], list[Path], str |
     left = [p for p in files if os.path.lexists(lp.long_path(p))]
     if left and problem is None:
         problem = "still there afterwards"
-    _remove_empty(cs.slot_root(plan.folder, plan.source), [])
+    for root in layout.slot_roots(plan.folder, plan.source):
+        _remove_empty(root, [])
     return recycled, left, problem

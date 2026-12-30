@@ -6,10 +6,75 @@ files can be found, copied or deleted together (Virtual Villagers did the same: 
 what never moves, and the rules every reader and writer will follow. Each row was checked against the source; a
 `file:line` names the line that builds the path or touches the file (`N\` is `runtime\native\`).
 
-NOTHING MOVES AUTOMATICALLY. Every reader and writer builds today's path and asks the router
-(`src/vf2_save_layout.py`, twin `work/vf2_save_layout.py`; the DLLs' twin `runtime/native/common/save_layout.h`)
-where the file is. Only the player's own "Move Files to Save Folders..." (Repair Saves & Logs, a later step) moves files, and only once every installed DLL
-routes too.
+## 0. Short names
+
+No patcher file or folder name repeats the game's, the patcher's or the kind's name. Both games use the same names
+wherever they have the same file. S is save 1..5; n is the save file's number (S, and S+20 for its older copy).
+The long names of the sections below stay the names a file is KNOWN by (`key`, `short` translate); sections 1 to 6
+describe the two longer layouts, which are still read.
+
+    <save>\Patcher\Save S\<Kind>.dat              the save's own file
+    <save>\Patcher\Save S\<Kind> n.dat            its older copies
+    <save>\Patcher\Save S\Logs\History k.txt      the logs a player reads
+    <save>\Patcher\Events\Written.dat             the Custom Events written in the game (every save's)
+    <save>\Backups\YYYY-MM-DD HH-MM-SS Reason     the reason in one or two words
+
+| Old name (below `Virtual Families 2 Patcher\Save S` or `Virtual Families 2 Patcher Data`) | Short name (below `Patcher\Save S`) |
+|---|---|
+| `<Kind>\Virtual Families 2<n>.ldw.dat`: Children, Revive, Skin Tones, Outfits, Item Slots, Furniture Layers, Time Skip, Doublers | `<Kind>.dat`, `<Kind> n.dat` |
+| `Names\Virtual Families 2<n>.ldw.txt` | `Names.txt` |
+| `Custom Events\Written Events.dat` | `Patcher\Events\Written.dat` |
+| `Revive\Before backfill\<date>\Virtual Families 2<n>.ldw.dat` | `Patcher\Backfill <date>\Revive n.dat` |
+| `Logs\Family History\Family History <k>.txt` | `Logs\History k.txt` |
+| `Logs\Family Roster\Family Roster[ <k>].txt` | `Logs\Roster[ k].txt` |
+| `Logs\Reconciliation\Virtual Families 2 Reconciliation - Save <S>.txt` | `Logs\Reconciliation.txt` |
+| `Daily Changes\Daily Changes.dat` | `Daily Changes.dat` |
+| `Statistics\Family Statistics.txt`, `.dat`, `.previous-family-<t>-<k>`, `.unreadable-<t>-<k>` | `Statistics.txt`, `.dat`, `.previous-t-k`, `.unreadable-t-k` |
+| `Data\Original Looks\Original Looks - Save <S>.dat` | `Original Looks.dat` |
+| `Data\Gender Presentation\Gender Presentation - Save <S>.dat` | `Gender.dat` |
+| `Data\Head Look\...`, `Data\Custom Likes\...`, `Data\Sex Changes\Sex Changes - Save <S>.txt` | `Head Look.dat`, `Custom Likes.dat`, `Sex Changes.txt` |
+| `Data\Last Names\Virtual Families 2 Last Names - Save <S>.dat`; with ` (earlier family)[ <k>]`, ` (waiting to be set aside)` | `Last Names.dat`; ` (earlier family)[ k]`, ` (waiting)` |
+| `Data\Number Names\Virtual Families 2 Number Names - Save <S>.dat`; the same ends | `Number Names.dat`; the same ends |
+| `Data\Log Checks\Virtual Families 2 Log Decisions - Save <S>.json` | `Log Decisions.json` |
+| `Data\Family Tree\Virtual Families 2 Family Tree - Save <S>.tree`; `... Family Tree Edits - Save <S>.json` | `Family Tree.tree`; `Tree Edits.json` |
+| the same with ` (earlier family, kept <date>)` | `Old Tree <date>.tree`; `Old Edits <date>.json` |
+| `Data\Family Tree\Pictures\...`; other exports in `Data\Family Tree` | `Pictures\...`; `Exports\...` |
+| `Family Tree\Virtual Families 2 Family Tree - Save <S>[ - Page <k>]...` | `Family Tree\Tree[ - Page k]...` |
+
+A helper file keeps its end beside its file: `.tmp`, `.new`, `.revive-tmp`, `.unreadable-k.dat`,
+`.other-k.dat`, `.damagedk`. A file of neither table that is found in an older layout keeps its own name and its
+folders: below `Patcher\Save S` when it was in `Save S`, else below `Patcher\Other` or `Patcher\Other Saves`.
+
+Backups: `<date>` (Back Up Saves), `<date> Before Restore`, `Before Rename`, `Before Speed`, `Before Copy`,
+`Before Move` (a slot moved), `Before Names`, `Before Tones`, `Before Repair`, `Before Tidy` (before this move);
+`<date> Replaced Save S` (what a copy or a move set aside); ` 2`, ` 3`... after the date when two are made in one second;
+` tmp` while one is written and ` Part` when it could not be finished. Inside a backup, files whose path would still be
+too long go in `Patcher Long` (`Index.txt` names them). Every old backup name is still listed, read and restored; a
+restore writes the layout the save folder uses now.
+
+Budget (`tests/test_short_names.py`): from the save folder, every live file is at most 60 characters and every file
+inside a backup at most 100.
+
+**Where a file is.** Three places: the short one, `Virtual Families 2 Patcher\Save S\...` and `Virtual Families 2 Patcher Data\...`. One router on each side,
+`src/vf2_save_layout.py` (`route`) and `runtime/native/common/save_layout.h` (`vf2_layout_place`, `vf2_layout_route`), and both always give the same place:
+
+- The short names are IN USE in a save folder once its `Patcher` folder is there (a real folder, not a link). Only the
+  patcher makes that folder. Until then every answer is what sections 1 to 6 say.
+- In use: a file is read AND written at the short place, unless only a longer place has it, or a longer place's was
+  written last (a tie: the short one); then it is read and written there until the patcher moves it. So a DLL never
+  leaves two copies of a file, of which the stale one could come back later. DLLs never move or delete a longer one.
+- A link on the way to the short place: the longer places' answer, and the writer logs it (section 5 rule 1).
+
+**The move** (`src/vf2_short_names.py`: when a game is patched, and Move Files to Save Folders... on the Tools tab). Refused, nothing
+changed, while the game runs, and while any installed copy the patcher knows that uses the same save folder has a DLL
+that does not carry the marker "Virtual Families 2 per-save routing, version 2" (that DLL would not find a moved file).
+Then: the whole save folder is backed up (`<date> Before Tidy`); every file is copied to its short name through a
+temporary file, read back and compared; only then the old ones are deleted, each only while it still has the bytes that
+were copied; a second copy in another place only when the backup holds its very bytes. Any failure puts everything
+back. If it is stopped halfway, every file is still found by the rules above, and the next run goes on. A file whose
+short place is behind a link stays where it is. One Run Log line a file.
+
+The rest of this page is from before the short names: where the files are until they are moved.
 
 **The Python side routes (step 4).** No module but the router names `Virtual Families 2 Patcher Data`: each reader and
 writer asks `place` (one file: `vf2_names.names_path`, `vf2_genealogy.children_sidecar_path`,
@@ -103,6 +168,7 @@ the S+20 file and moves the S file to S+20 before the new S file is written.
 | `Skin Tones` | S, S+20 | `N\b200skin\b200skin.cpp` 2691 (2702), folders 2716, write 2776 (2800, 2801, 2808), aside 2812 (2819, 2827), rotate 2917 (2923-2930) | 2864 (S+20 2894) | `vf2_skin_tones` `sidecar_path` 344, `read_file` 396, `choose_file` 525 (528, 536), `_write_atomically` 671 (temp `.skin-<hex>.tmp` 672), `set_tones` 736 (781); `vf2_genealogy.read_skin_tones` 504; generic |
 | `Item Slots` | S, S+20 | `N\b200slots\b200slots.cpp` 695 (706), folders 720, write 783 (814, 815, 822), aside 828 (835, 843), rotate 936 (947-954) | 875 (S+20 903) | `vf2_copy_slot._read_slots_sidecar` 236; generic |
 | `Furniture Layers` | S, S+20 | `N\b200layers\b200layers.cpp` 595 (606), folders 620, write 706 (735, 736, 743), aside 749 (756, 764), rotate 852 (863-870) | 792 (S+20 820) | `vf2_copy_slot._read_layers_sidecar` 260; generic |
+| `Doublers` | S, S+20 | `N\b200upgrades` (the Money and Food Doublers) | the same | `vf2_copy_slot` |
 | `Revive` | S, S+20 | `N\b200revive\b200revive.cpp` Paths 179 (186), WriteReplace 157 (temp `.revive-tmp` 162, 164, 169), SetAside 222 (229, 237), SaveHook 390 (S and S+20 394, aside 407, S to S+20 408, aside 410, write 416) | LoadHook 373 (382, aside 383) | `vf2_revive` FOLDER 64, `sidecar_path` 122-123, `_existing` 586, `plan` 599, `_aside` 669, `_swap_in` 678 (temp 680), `backfill` 694 (aside 730; copies to `Revive\Before backfill\<date>\` 734-736, BEFORE_BACKFILL 71); generic |
 | `Time Skip` | S | `N\b200time\b200time_time.inc` SkipFilePath 670 (`"\\Time Skip\\"` 681, folders 687, 689), SkipFileWrite 724 (temp `.new` 728, 738, 744), SkipSaved 751 (delete 755), SkipRestore (delete 797) | SkipFileRead 697 (698), SkipLoaded 771 | **none** (plan step 0) |
 | `Names` | S | `N\b200unicode\b200names.inc` NamesPath 83 (93), MakeFolders 254, SaveSlot 265 (temp 294, 295, replace 302, 303); file `<save file>.txt` | `b200names.inc` LoadSlot 215 (219); `N\b200history\b200history.cpp` NamesPath 700 (709), LoadWhole 771 (775) | `vf2_names` PATCHER_DATA 42, FOLDER 43, `names_path` 59, `read_slot` 144, `write` 162 (temp 175, replace 182), `write_slot` 272; `vf2_copy_slot.leftovers` 517, `plan_copy` 681-703; `vf2_move_slot.slot_of_relative` 136; `vf2_rename_family.plan_changes` 313 (351); `vf2_log_tools._check_names` 623, `_rename_changes` 905 (911); `vf2_tree_last_names.give_everyone` 858 (913); `vf2_save_backup` `_NAMES_NAME` 117, `file_slot` 912 |
@@ -137,7 +203,7 @@ Start Over and a new family wipe this folder: `b200history.cpp` DeleteTree 1391-
 DeleteTree 1463-1468) and WipeSlot 1972-1984 (called by WipeForNewFamily 2465-2470 at 2487 for a new family, and at
 2864 for Start Over) delete everything in it except any `Backups` folder and every picture (IsPicture 1310). Nothing in `Virtual Families 2 Patcher Data` is touched by it.
 
-## 3. Not per save, never moved
+## 3. Not per save, never moved (between the two longer layouts; section 0 gives them short names too)
 
 - `Virtual Families 20.ldw` (the settings file), `ldwLog.txt` and `ldwLog <n>.txt` (b200gamelog), the saves themselves.
 - `Virtual Families 2 Patcher Data\Custom Events\Written Events.dat` (every save's).

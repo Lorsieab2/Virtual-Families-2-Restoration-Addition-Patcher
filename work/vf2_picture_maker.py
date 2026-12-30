@@ -289,7 +289,7 @@ def notes(view: str, person: pp.Person | None, patched: bool, tray: pp.TrayOutfi
 
 def kept_tones(folder: Path, slot: int, data: bytes, save) -> tuple[dict, tuple]:
     """({villager slot: tone 1-10}, the expecting mother's babies' tones) the patcher's Skin Tones file keeps for this
-    save ("Virtual Families 2 Patcher Data\\Skin Tones\\<save>.dat", vf2_skin_tones), each found as
+    save ("Patcher\\Save <N>\\Skin Tones.dat", vf2_skin_tones), each found as
     vf2skin_b200.dll finds it: its villager slot, sex and stored name (SlotPerson); the babies one each, in the order
     the game reserved their slots, which is the order it draws their bundles (BabyTone). Default/Base Game, no tone
     yet, or no file: not in it (0). Read only."""
@@ -1741,6 +1741,7 @@ class PictureMaker:
         if item is None:
             return
         if not self.art.present():
+            self.shown.pop("save", None)
             self._show(self.save_preview, None, "Choose the game folder first: the pictures come from it.")
             return
         options = self.saved_options()
@@ -1925,7 +1926,8 @@ class PictureMaker:
         target = Path(folder) / pi.safe_file_name(name)
         n = 2
         while target.exists():
-            target = Path(folder) / pi.safe_file_name(f"{name} ({n})")
+            number = f" ({n})"                  # kept whole: a long name is cut before it, never the number
+            target = Path(folder) / (pi.safe_file_name(name, 80 - len(number)) + number)
             n += 1
         target.mkdir(parents=True)
         return target

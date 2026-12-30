@@ -53,6 +53,20 @@ RUNNER_WRITTEN_SETTINGS = {
                                      'NEVER_FAILS_SLIDER_SETTING = "skill_success_slider"'),
                                     "skill_success_slider"),
 }
+# The code in offline_vf2_patcher.py that acts on each of those settings: the writer, the call that reaches it and the
+# line that reads the setting. A runner that kept only the names above would offer settings that do nothing.
+_CUSTOM_EVENTS_CODE = ("def write_custom_events(", "\n            write_custom_events(args, output_dir, enabled_settings")
+_MORE_EVENTS_CODE = _CUSTOM_EVENTS_CODE + ("atomic_write(more_file, more_events_ini(",)
+RUNNER_WRITTEN_CODE = {
+    "content_filters": _CUSTOM_EVENTS_CODE + ("installed and CONTENT_FILTERS_SETTING in enabled_settings",
+                                              "atomic_write(filters_file, "),
+    "content_notes": _CUSTOM_EVENTS_CODE + ("CONTENT_NOTES_SETTING in enabled_settings",),
+    "more_events": _MORE_EVENTS_CODE + ("installed and MORE_EVENTS_SETTING in enabled_settings",),
+    "every_event_can_happen": _MORE_EVENTS_CODE + ("EVERY_EVENT_SETTING in enabled_settings",),
+    "family_event_packs": _MORE_EVENTS_CODE + ("FAMILY_EVENT_PACKS_SETTING in enabled_settings",),
+    "learning_skills_never_fails": ("def never_fails_writes(", "= never_fails_writes(",
+                                    "difficulty_sliders.NEVER_FAILS_TENTHS if patch.never_fails"),
+}
 CORE_ONLY_SETTINGS = {
     "settings_evict_button",
 }
@@ -114,6 +128,7 @@ REQUIRED_RUNNERS = {
     "vf2_save_folder_window.py",    # Save Folder: its window (Tools tab)
     "vf2_long_paths.py",     # the \\?\ form of every file call of the patcher and its tools (a save folder past MAX_PATH)
     "vf2_save_layout.py",    # one folder per save: where each save's data file is read and written (its router)
+    "vf2_short_names.py",    # the move of a save folder's files to their short names (Move Files to Save Folders)
     "vf2_tree_last_names.py",  # Repair Saves & Logs: give last names to everyone in the family tree
     "vf2_retro_renames.py",  # Repair Saves & Logs: Renamed records the previous save and backups prove
     "vf2_cut_names.py",      # Repair Saves & Logs: restore names the Details screen cut short
@@ -143,6 +158,8 @@ REQUIRED_RUNNERS = {
     "vf2_translations.py",  # Translations: the files, the choice, sharing
     "vf2_translations_github.py",  # Translations: Download from GitHub
     "vf2_translations_window.py",  # Translations: the window and the editor
+    "vf2_window_text.py",   # the patcher's own windows' words, in the translation chosen in the Translations window
+    "vf2_window_strings.json",  # their lines (runtime/tools/vf2_window_strings.py): the template's patch/window.*
     "vf2_genealogy.py",
     "vf2_family_history.py",
     "vf2_tree_memory.py",
@@ -1096,6 +1113,11 @@ def verify_archive(
             missing_lines = [line for line in lines if line not in text]
             if missing_lines:
                 _fail(f"runner-written setting {setting_id}: {runner} does not hold {missing_lines}")
+            code = _read_member(zipped, names, root, files_prefix + "offline_vf2_patcher.py",
+                                f"runner for {setting_id}").decode("utf-8", "replace").replace("\r\n", "\n")
+            missing_code = [line for line in RUNNER_WRITTEN_CODE[setting_id] if line not in code]
+            if missing_code:
+                _fail(f"runner-written setting {setting_id}: offline_vf2_patcher.py does not act on it: no {missing_code}")
             if through not in record_settings:
                 _fail(f"runner-written setting {setting_id} works through {through}, which has no asset/post record")
         zero_record_settings = {"core_assets"} | NATIVE_CORE_SETTINGS | runner_written

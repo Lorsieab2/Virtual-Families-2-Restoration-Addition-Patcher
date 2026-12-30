@@ -3768,6 +3768,8 @@ class TestSuiteCopiesInSyncTests(unittest.TestCase):
             "vf2_save_folder.py",
             "vf2_save_folder_window.py",
             "vf2_long_paths.py",
+            "vf2_save_layout.py",
+            "vf2_short_names.py",
             "vf2_tree_last_names.py",
             "vf2_retro_renames.py",
             "vf2_cut_names.py",
@@ -4021,9 +4023,10 @@ class TestBundleChangelogReachesTheWrittenLog(unittest.TestCase):
         joined = "\n".join(exporter.B180_CHANGELOG_LINES)
         lowered = joined.lower()
         self.assertTrue(
-            "not claimed" in lowered or "is claimed to work" in lowered,
+            "not claimed" in lowered or "not confirmed" in lowered,
             "the log must still disclaim these items",
         )
+        self.assertNotIn("is claimed to work", lowered)
         for item in ("Exercise Bike", "Home Gym System"):
             with self.subTest(item):
                 self.assertIn(item.lower(), lowered)

@@ -83,7 +83,10 @@ class ToolsTabTests(unittest.TestCase):
 
     def test_existing_header_and_restore_controls_are_kept(self):
         source = (ROOT / "src" / "offline_vf2_patcher_gui.py").read_text(encoding="utf-8")
-        for probe in ('text="Check for updates"', "_open_updates_url", '"Restore Backup", self.start_restore', "Restore log"):
+        # the words are window lines (src/vf2_window_text.py), so they stand in the lookup's calls
+        for probe in ('text=T("gui.check_for_updates", "Check for updates")', "_open_updates_url",
+                      'T("gui.restore_backup_button", "Restore Backup"), self.start_restore',
+                      'T("gui.restore_log_label", "Restore log")'):
             self.assertIn(probe, source)
 
     def test_tools_tab_has_both_tools_and_the_guide(self):
@@ -121,11 +124,49 @@ class ToolsTabTests(unittest.TestCase):
                                  "Picture Studio...",
                                  "Game Text...", "Unicode Font...", "Translations...", "Skin Tones...",
                                  "Custom Event Library...", "Backups...", "Check Saves & Logs...", "Repair Saves & Logs...", "Save Folder...",
-                                 "Write Family Roster...", "Custom Stuff...", "How to Use..."])
+                                 "Write Family Roster...", "Custom Stuff...",
+                                 "Move Files to Save Folders...", "How to Use..."])
         boxes = [str(w.cget("text")) for w in found if w.winfo_class() == "TLabelframe"]
         self.assertEqual(boxes, ["Virtual Families 2", "How to Use"])
         self.app._refresh_saves_found()
         self.assertEqual(self.app.saves_found_var.get(), "Save folders found: " + FOLDER)
+
+    def test_move_files_to_save_folders_moves_the_ticked_folders(self):
+        """The patcher's files get their short names, backed up first; the finished window says how many."""
+        log = self.folder / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History" / "Family History 1.txt"
+        log.parent.mkdir(parents=True)
+        log.write_bytes(b"Family: Ann (Save 1)\r\n")
+        dialog = self.app.move_files()
+        self.assertEqual([folder for folder, _var in dialog._vf2_choices], [self.folder])
+        dialog._vf2_choices[0][1].set(False)
+        dialog._vf2_start()
+        self.assertIn("Tick at least one", self.info.call_args[0][1])
+        self.assertTrue(log.is_file())
+        dialog._vf2_choices[0][1].set(True)
+        dialog._vf2_start()
+        self.assertEqual((self.folder / "Patcher" / "Save 1" / "Logs" / "History 1.txt").read_bytes(),
+                         b"Family: Ann (Save 1)\r\n")
+        self.assertFalse(log.exists())
+        backup, = sb.list_backups(self.folder)
+        self.assertTrue(backup.before_short_names and backup.label.endswith("(before moving files)"))
+        self.assertEqual(self.app.status_var.get(), "Move Files to Save Folders: 1 save folder(s) done.")
+
+    def test_move_files_with_the_game_running_moves_nothing(self):
+        with mock.patch.object(NoGame, "find_game", lambda self, name: [(1, name + ".exe")]):
+            (_folder, text, good), = self.app._run_move_files([self.folder])
+        self.assertFalse(good)
+        self.assertIn("is running", text)
+        self.assertFalse((self.folder / "Patcher").exists())
+
+    def test_patching_moves_the_files_and_the_finished_window_says_so(self):
+        log = self.folder / "Virtual Families 2 Patcher" / "Save 1" / "Logs" / "Family History" / "Family History 1.txt"
+        log.parent.mkdir(parents=True)
+        log.write_bytes(b"Family: Ann (Save 1)\r\n")
+        summary = {"modded_save_dir": str(self.folder)}
+        self.app._move_files_after_patch(summary)
+        self.assertIn("1 file(s) moved to short names", summary["save_files_note"])
+        self.app._move_files_after_patch(summary)
+        self.assertEqual(summary["save_files_note"], "Every file has its short name already.")
 
     def test_every_guide_has_a_question_mark_button_that_opens_it(self):
         # A setting's guide has its "?" on the setting's row (see the next test); every other guide's "?" is
@@ -639,9 +680,9 @@ class ToolsTabTests(unittest.TestCase):
         with mock.patch.object(self.app, "_confirm_copy", return_value=True):
             dialog._vf2_start()
         self.assertEqual(reader.read_family_save(self.folder / "Virtual Families 22.ldw").nickname, "The Copies")
-        kept = [p for p in (self.folder / "Backups").iterdir() if p.name.startswith("Replaced by copy ")]
+        kept = [p for p in (self.folder / "Backups").iterdir() if "Replaced Save" in p.name]
         self.assertEqual(len(kept), 1)
-        self.assertTrue(kept[0].name.endswith(f" - Save 2 - {old}"))
+        self.assertTrue(kept[0].name.endswith(" Replaced Save 2"))
         self.assertEqual((kept[0] / "Virtual Families 22.ldw").read_bytes(), before[Path("Virtual Families 22.ldw")])
         self.assertEqual((self.folder / "Virtual Families 21.ldw").read_bytes(), before[Path("Virtual Families 21.ldw")])
         dialog.destroy()

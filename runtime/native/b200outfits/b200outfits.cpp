@@ -3,7 +3,8 @@
 // setting's two SDL fixes, each a DLL of its own (vf2winrestore_b200.dll, vf2fsmouse_b200.dll; StartFixCompanion),
 // Full Names on the Details Screen's vf2details_b200.dll (the same way), the e-mail hint's vf2mailhint_b200.dll,
 // Sharp Full Screen Picture (AI 4K Filter)'s vf2sharp_b200.dll, Add the Red Ball's vf2ball_b200.dll and Scrollable
-// Item Slots' vf2slots_b200.dll when the patcher put them beside this one.
+// Item Slots' vf2slots_b200.dll when the patcher put them beside this one. patch_fixes.inc has three fixes in the
+// patcher's own code of the executable, installed by themselves.
 //
 // The stock bug (every step proved by a pin of runtime/b200_outfits_sites.py): the store shows three
 // pictures per sex. Buying one (CScrollingStoreScene::HandlePurchaseItem) copies that picture into ONE
@@ -844,9 +845,12 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     int mine = Classify(path, save, &mineFile);
     // Written with the save now at slot + 20 (a save was made while it was shut): it goes with that save.
     bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
-    // First read since the load found it shut: it is a sidecar of the save on disk, so it rotates with it
-    // (its pictures were never used: this session showed the stock ones for those places).
-    if (ShutSlot == slot && mine != FILE_SHUT) ShutSlot = -1;
+    // First read since the load found it shut: its pictures are used when the tray and the outfits are still the ones
+    // it describes and this session kept no picture of its own; it rotates with its save either way.
+    if (ShutSlot == slot && mine != FILE_SHUT) {
+        ShutSlot = -1;
+        if ((mine == FILE_OK || mine == FILE_FOREIGN) && !AnyKnown() && Binds(mineFile)) Adopt(mineFile);
+    }
     if (mine == FILE_SHUT || ShutSlot == slot) {
         Log("slot %u: the sidecar could not be opened (in use?); it is left as it is", (unsigned)slot);
         return false;
@@ -1013,7 +1017,8 @@ static bool Apply(Plan &plan) {
         for (unsigned j = 0; j < w.len; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w, w.bytes)) {
             Log("write %u failed; restoring the earlier writes", i);
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j], plan.writes[j].original);
             B200Outfits_Status.writeMask = 0;
             return false;
         }
@@ -1079,6 +1084,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_SetPlacePicture(int pl
 }
 
 // Called once by the executable's loader, before the game loop starts.
+#include "patch_fixes.inc"        // a full tray, drops on added furniture, full spas and interrupted preparers
+
 extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     static bool started = false;
     if (started) return;
@@ -1127,6 +1134,7 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     StartFixCompanion(L"vf2custom_b200.dll", "B200Custom_Startup");
     // Custom Stuff: Your Own Likes and Dislikes: the same.
     StartFixCompanion(L"vf2likes_b200.dll", "B200Likes_Startup");
+    InstallPatchFixes();                 // after Scrollable Item Slots, whose tray it asks
 #endif
     bool on = SettingOn();
     B200Outfits_Status.requested = on ? 1u : 0u;

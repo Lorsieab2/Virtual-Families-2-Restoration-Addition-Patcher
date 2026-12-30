@@ -16,7 +16,7 @@ the owner's decisions it follows:
 What this module holds (none of it changes a save, a log or the Names file):
 
 * the snapshot file: one per save file, beside the save, keyed like the Up to 28 Children file
-  (``<save folder>\\Virtual Families 2 Patcher Data\\Revive\\Virtual Families 2<N>.ldw.dat``, N and N + 20), never a
+  (``<save folder>\\Patcher\\Save <N>\\Revive.dat``, and ``Revive <N + 20>.dat``: vf2_save_layout), never a
   new field in a save. It names the FNV-1a 64 hash and size of the save it was written for, exactly where the
   Children and Outfits files do, so Copy Player Slot, Move, Rename Family, Game Speed and Back Up re-key it the same
   way (vf2_copy_slot.sidecar_rekeys);
@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import os
 import struct
-import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -68,7 +67,7 @@ TAG = b"VF2B200\0"
 VERSION = 1
 HEADER = 52
 MAX_ENTRIES = 256
-BEFORE_BACKFILL = "Before backfill"     # Revive\Before backfill\<time>\<file>: a file the backfill replaced
+BEFORE_BACKFILL = "Before backfill"     # Revive\Before backfill\<time>\<file>, by its long name: a file the backfill replaced
 _FNV_BASIS = 0xCBF29CE484222325
 _FNV_PRIME = 0x100000001B3
 _MASK = (1 << 64) - 1
@@ -304,16 +303,26 @@ _GROUPS = {                      # each mark covers these attributes
 }
 
 
+def _source_of(s: Snapshot, name: str) -> int:
+    """Where one field of a snapshot came from. Its ``source`` is the best of the ones put together, but a record from
+    a save made while they lived never gives an exact career or cause of death (_from_record): with no record of their
+    death in the snapshot (``record`` not exact), an exact career is the Family Tree's, an exact cause the log's."""
+    weaker = {"career": TREE, "cause": LOG}.get(name)
+    if weaker is None or s.mark(name) != EXACT or s.mark("record") == EXACT or s.source in (CAPTURED, MEMBER):
+        return s.source
+    return max(s.source, weaker)
+
+
 def merge(a: Snapshot, b: Snapshot) -> Snapshot:
-    """The two put together field by field: the better mark wins, then the better source, then ``a``. A snapshot
-    captured at the death is never changed."""
+    """The two put together field by field: the better mark wins, then the better source (each field's own,
+    _source_of), then ``a``. A snapshot captured at the death is never changed."""
     if a.source == CAPTURED:
         return a
     if b.source == CAPTURED:
         return b
     out = replace(a, marks=dict(a.marks))
     for f, attrs in _GROUPS.items():
-        if (b.mark(f), -b.source) > (a.mark(f), -a.source):
+        if (b.mark(f), -_source_of(b, f)) > (a.mark(f), -_source_of(a, f)):
             for attr in attrs:
                 setattr(out, attr, getattr(b, attr))
             out.marks[f] = b.mark(f)
@@ -436,6 +445,43 @@ def _tree_snapshot(data: bytes, save: reader.FamilySave, record: int, place: int
     return s
 
 
+def _generation_deaths(entries: list, parent1: reader.PeepRecord, gen_number: int, newest: bool, whole) -> list:
+    """The Death records of a save's current generation (``gen_number``; ``parent1``: its first parent), from the log's
+    records in order. The family's own only (after the last Evict Family or Start Over). The number alone tells the
+    generations apart until the Family Tree is full: it keeps 30 records, so every generation from the 30th says 30
+    (b200history.cpp, EarlierSpouse). Then only the records from the "Generation" or "New Generation" record of that
+    first parent up to the next one: whoever the record names (a later Renamed record's name too), else the one they
+    married, who takes their place when they die with no children (ReportDeath). None when that is no one generation;
+    with no such record in the log at all, every one for the ``newest`` save (the one the game writes now, not an
+    older copy), which the log's end is about."""
+    import vf2_log_tools
+    part = vf2_log_tools.family_part(entries)
+    starts = [i for i, e in enumerate(part) if e.kind in ("Generation", "New Generation")]
+    if gen_number >= reader.FAMILY_RECORDS and (starts or not newest):
+        name = whole(parent1.name)
+        heirs, spouses = [], []
+        for start, stop in zip(starts, starts[1:] + [len(part)]):
+            if part[start].generation() != gen_number:
+                continue
+            heir, wed = {part[start].get("Name")}, set()
+            for e in part[start:stop]:
+                if e.kind == "Marriage" and e.get("Family member") in heir:
+                    wed.add(e.get("Married"))
+                elif e.kind == "Renamed":
+                    for known in (heir, wed):
+                        if e.get("Old name") in known:
+                            known.add(e.get("New name"))
+            if name in heir:
+                heirs.append((start, stop))
+            elif name in wed:
+                spouses.append((start, stop))
+        alike = [run for run in heirs if part[run[0]].get("Head") == str(parent1.head)] or heirs or spouses
+        if len(alike) != 1:
+            return []
+        part = part[slice(*alike[0])]
+    return [e for e in part if e.kind == "Death" and e.generation() == gen_number]
+
+
 def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     """The current generation's family members who died, as this save, its Children file and the slot's Family
     History log know them (identity only: the records are looked up afterwards). Divorced, away or evicted family
@@ -476,9 +522,8 @@ def dead_of(f: SaveFile, folder: Path, number: int, slot: int) -> list:
     history = vf2_family_history.read(folder, slot)
     book = vf2_names.Book(folder)
     if history is not None:
-        for e in history.entries:
-            if e.kind != "Death" or e.generation() != gen_number:
-                continue
+        for e in _generation_deaths(history.entries, cur.parent1, gen_number, number == slot,
+                                    lambda text: book.full(slot, text)):
             whole = e.get("Name", "")
             sex = _SEX.get(e.get("Sex", ""), -1)
             try:
@@ -693,7 +738,7 @@ def _aside(path: Path) -> Path:
 
 def _swap_in(path: Path, data: bytes) -> None:
     lp.long_path(path.parent).mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.vf2-revive-tmp")
+    temporary = lp.temporary_beside(path)
     try:
         with lp.long_path(temporary).open("xb") as handle:
             handle.write(data)
@@ -748,12 +793,13 @@ def backfill(live: Path, processes=None, now: datetime | None = None) -> Backfil
                 done.append((t, aside, None))
                 t.old = None
             elif t.old is not None:
-                # beside the file; one in the save's own folder is copied to the older layout's Revive folder all
-                # the same: the backfill's copies never move (vf2_save_layout)
-                relative = t.path.relative_to(t.folder)
-                moved = layout.data_kind(relative) is not None and not layout.is_older_layout(relative)
-                base = layout.older_place(t.folder, FOLDER) if moved else t.path.parent
-                copy = base / BEFORE_BACKFILL / now.strftime("%Y-%m-%d %H-%M-%S") / t.path.name
+                # several saves' copies in one folder: "Patcher\\Backfill <time>", or the older layout's Revive folder
+                # (vf2_save_layout.layout_place); one in a backup's Long Paths folder: beside it
+                relative, stamp = t.path.relative_to(t.folder), now.strftime("%Y-%m-%d %H-%M-%S")
+                copy = t.path.parent / BEFORE_BACKFILL / stamp / t.path.name
+                if layout.data_kind(relative) is not None:
+                    copy = t.folder / layout.layout_place(t.folder, layout.older_place("", FOLDER) / BEFORE_BACKFILL
+                                                          / stamp / layout.key(relative).name)
                 lp.long_path(copy.parent).mkdir(parents=True, exist_ok=True)
                 lp.long_path(copy).write_bytes(t.old)
                 if lp.long_path(copy).read_bytes() != t.old:

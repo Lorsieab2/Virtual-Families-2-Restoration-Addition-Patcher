@@ -358,7 +358,7 @@ def test_an_adopted_childs_fallback_is_the_adopting_generations_head(monkeypatch
 def test_giving_last_names_renames_the_save_the_tree_and_the_parents_fields(folder):
     chosen = {ELSA: "Lee", PAULOLO: "Bo", MERLINO: "Bo", LOLA: "Bo"}
     result = give(folder, chosen)
-    assert result.backup is not None and result.backup.backup_folder.name.endswith("(before last names)")
+    assert result.backup is not None and result.backup.backup_folder.name.endswith("Before Names")
     save = r.read_family_save(folder / r.save_file_name(1))
     names_now = {v.slot: v.name for v in save.household()}
     assert names_now[0] == "Elsa Lee" and names_now[1] == "Paulolo Bo" and names_now[2] == "Merlino Bo"

@@ -339,7 +339,8 @@ ALLOWED = {
     ("package_hd_art.py", "ascii"): "the HD art's own index.txt and its tile files' names (VV's file, byte for byte)",
     ("hd_art_pack.py", "ascii"): "the HD art's own index.txt, as package_hd_art.py writes it",
     ("vf2_custom_stuff.py", "cp1252"): "which letters the game's own fonts have, for the player's own name lists (not save text)",
-    ("vf2_art_fonts.py", "cp1252"):"naming a game font's glyphs and sample text (the Picture Maker's, not save text)",
+    ("vf2_art_fonts.py", "cp1252"): "naming a game font's glyphs and sample text (the Picture Maker's, not save text)",
+    ("vf2_picture_preview.py", "cp1252"): "a translated word of the Upscaling preview drawn without the game's fonts, as the game shows it without the Unicode settings (a translation's line, not save text)",
 }
 CODEC = re.compile(r"""(?:\.(?:decode|encode)\(\s*|encoding\s*=\s*|codecs\.\w+\([^)]*?)["']([A-Za-z0-9_-]+)["']""")
 SAVE_TEXT_MODULES = ("vf2_save_reader.py", "vf2_genealogy.py", "vf2_family_history.py", "vf2_rename_family.py",

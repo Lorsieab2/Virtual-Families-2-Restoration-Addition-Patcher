@@ -484,3 +484,74 @@ def test_the_revived_record_and_the_old_arrived_form_read_the_same():
     h = history.parse(text)
     assert h.joined == [("Bob", "Male", 20, history.REVIVED_HOW, [], 1, None),
                         ("Cal", "Male", 8, history.REVIVED_HOW, [], 1, None)]
+
+
+def test_a_trees_career_never_passes_for_the_other_saves(tmp_path):
+    """Put together from the Family Tree (career 12) and a save that holds him alive, he is said to come from that
+    save; his career is still the tree's, so the record of his death a backup turns up later (15) wins over it."""
+    folder = make_folder(tmp_path, family(bob_record=False), previous=family(bob_alive=True))
+    rv.backfill(folder, Processes(), NOW)
+    bob = snapshots(folder)["Bob"]
+    assert (bob.source, bob.career, bob.mark("career")) == (rv.OTHER_SAVE, 12, rv.EXACT)
+    died = bytearray(family())
+    villager(died, 1, "Bob", head=2, body=2, age=900, active=0, health=0, cause=2, career=15, level=5, fertility=61,
+             desire=77)
+    backup = folder / "Backups" / "Backup 2026-11-20 10-00-00"
+    backup.mkdir(parents=True)
+    (backup / "Virtual Families 21.ldw").write_bytes(bytes(died))
+    rv.backfill(folder, Processes(), NOW)
+    bob = snapshots(folder)["Bob"]
+    assert (bob.career, bob.career_level, bob.mark("record")) == (15, 5, rv.EXACT)
+    before = tree_files(folder)
+    rv.backfill(folder, Processes(), NOW)
+    assert tree_files(folder) == before
+
+
+def _death(name: str, head: int, generation: int = 30) -> str:
+    return (f"[2026-11-02 10:00:00] Death 1\n  Name: {name}\n  Age at death: 45\n  Sex: Male\n"
+            f"  Cause of death: Old age\n  Head: {head}\n  Body: {head}\n  Family role: Parent (married in)\n"
+            f"  Generation: {generation}\n\n")
+
+
+def _begins(name: str, head: int, kind: str = "New Generation", generation: int = 30) -> str:
+    return (f"[2026-11-01 10:00:00] {kind} 1\n  Name: {name}\n  Age: 25\n  Sex: Female\n  Head: {head}\n"
+            f"  Body: {head}\n  How: Heir (inherited the house)\n  Generation: {generation}\n\n")
+
+
+def _full_tree(heir: str, head: int) -> bytes:
+    b = blank_save()
+    for g in range(30):
+        name, look = (heir, head) if g == 29 else (f"Heir{g}", 20 + g)
+        peep(b, g, 0, name, sex=1, head=look, body=look, slot=0 if g == 29 else -1)
+    villager(b, 0, heir, sex=1, head=head, body=head, age=600)
+    return bytes(b)
+
+
+def _dead_names(folder: Path, number: int = 1) -> list:
+    save = rv._load(folder / r.save_file_name(number), rv.THIS_SAVE)
+    return sorted(s.name.decode() for s in rv.dead_of(save, folder, number, 1))
+
+
+def test_a_full_trees_earlier_generations_are_not_this_ones_dead(tmp_path):
+    """The Family Tree keeps 30 records, so every generation from the 30th says 30 in the log: only the deaths after
+    this heir's own New Generation record are this generation's."""
+    log = (_begins("Mia", 11) + _death("Old", 12) + _begins("Nia", 13) + _death("Now", 14))
+    folder = make_folder(tmp_path, _full_tree("Nia", 13), previous=_full_tree("Mia", 11), log=log)
+    assert _dead_names(folder) == ["Now"]
+    assert _dead_names(folder, 21) == ["Old"], "the previous save is still in the generation before"
+
+
+@pytest.mark.parametrize("log, heir, dead", [
+    (_begins("Nia", 13) + "[2026-11-01 11:00:00] Renamed 1\n  Old name: Nia\n  New name: Nell\n  Sex: Female\n"
+     "  Head: 13\n  Body: 13\n  Generation: 30\n\n" + _death("Now", 14), "Nell", ["Now"]),       # renamed since
+    (_begins("Zoe", 15) + "[2026-11-01 11:00:00] Marriage 1\n  Family member: Zoe\n    Sex: Male\n  Married: Nia\n"
+     "    Sex: Female\n  Generation: 30\n\n" + _death("Zoe", 15), "Nia", ["Zoe"]),     # took a childless heir's place
+    (_begins("Mia", 11) + _death("Old", 12), "Nia", []),                                  # no record of this heir
+    (_begins("Nia", 13) + _death("Old", 12) + _begins("Nia", 13) + _death("Now", 14), "Nia", []),   # which Nia?
+    (_death("Now", 14), "Nia", ["Now"]),                                                  # a log with no beginnings
+    (_death("Then", 12) + "[2026-11-01 10:00:00] Start Over 1\n  The earlier family's history was cleared.\n\n"
+     + _death("Now", 14), "Nia", ["Now"]),                                                # another family's
+])
+def test_which_generation_a_full_trees_deaths_belong_to(tmp_path, log, heir, dead):
+    folder = make_folder(tmp_path, _full_tree(heir, 13), log=log)
+    assert _dead_names(folder) == dead

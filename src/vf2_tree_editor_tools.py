@@ -33,6 +33,7 @@ import scroll_both
 import vf2_family_tree as ft
 import vf2_gdiplus
 import vf2_long_paths as lp
+import vf2_save_layout as layout
 from vf2_scrollbars import (fill_or_keep_width, horizontal_bar, open_page_window, scroll_sideways, shifted,
                             window_page)
 
@@ -141,10 +142,9 @@ def clipboard_files_and_picture() -> tuple[list[Path], bytes | None]:
 
 
 def keep_pasted_picture(folder: Path, picture: bytes, when: datetime) -> Path:
-    """A pasted picture kept as "Pasted <date and time>.png" in ``folder`` (the save's own "Data\\Family Tree\\
-    Pictures", made when missing), through vf2_long_paths: a save folder past MAX_PATH keeps it too. The ordinary path
+    """A pasted picture kept as "<date and time>.png" in ``folder`` (the save's own Pictures folder, made when missing), through vf2_long_paths: a save folder past MAX_PATH keeps it too. The ordinary path
     is given back; OSError when it cannot be kept."""
-    path = Path(folder) / f"Pasted {when:%Y-%m-%d %H-%M-%S-%f}.png"
+    path = Path(folder) / f"{when:%Y-%m-%d %H-%M-%S-%f}.png"
     lp.long_path(folder).mkdir(parents=True, exist_ok=True)
     lp.long_path(path).write_bytes(picture)
     return path
@@ -1079,7 +1079,7 @@ class CanvasTools:
                 self._place_new(ft.new_sticker(str(path), path, cx + 24 * k, cy + 24 * k))
             return "break"
         if picture is not None:
-            folder = ft.Edits.path(self.folder, self.game, self.slot).parent / "Pictures"
+            folder = layout.slot_folder(self.folder, self.slot, "Data", ft.TREES, "Pictures")
             try:
                 path = keep_pasted_picture(folder, picture, datetime.now())
             except OSError as exc:

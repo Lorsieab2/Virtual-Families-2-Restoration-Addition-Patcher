@@ -120,26 +120,27 @@ def test_every_hair_outcome_has_an_if_and_a_fallback_in_its_choice():
     assert row and row.group(1).split(", ")[:8] == ["6", "0", "6", "0", "6", "0", "0", "0"]
 
 
-def test_the_codes_are_the_next_free_ones():
+def test_the_codes_are_their_own():
     codes = dict(me.EFFECT_CODES)
-    assert codes.pop("hair") == 22
-    assert max(codes.values()) == 21 and "enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, " \
+    assert codes.pop("hair") == 28
+    # a player's Hairstyle: is the same effect, so it has the same number (tests/test_vf2_new_event_effects.py: the rest)
+    assert codes["hairstyle"] == 28 and codes["sex_change"] == 22 and "enum { ME_COLLECTIBLE = 15, ME_TRAY_ITEM, ME_REMOVE_SOCK, ME_GROUP, " \
         "ME_WEATHER, ME_EVENT_DONE };" in DLL                              # 20: the event achievements' (host)
-    assert len(set(me.EFFECT_CODES.values())) == len(me.EFFECT_CODES)
+    assert len(set(codes.values())) == len(codes) and 20 not in codes.values()
     conds = dict(me.CONDITIONS)
     assert conds.pop("hair available") == 6 == max(conds.values()) + 1
-    assert "enum { CE_HAIR = CE_PRESENTATION + 1 };" in DLL and "enum { CE_PRESENTATION = 21 };" in DLL
+    assert "enum { CE_HAIR = 28 };" in DLL and "enum { CE_PRESENTATION = 21 };" in DLL
     assert "enum { ME_IF_HAIR = CE_IF_PRESENTATION + 1 };" in DLL
     assert "if (condition == ME_IF_HAIR) return CeHairReady(person);" in DLL
-    assert "{ 22, 0, 0, 0 }" in TABLE
-    # More Events only: a player's file never holds them, and the DLL's reader still stops at them
+    assert "{ 28, 0, 0, 0 }" in TABLE and "{ 22, 0, 0, 0 }" not in TABLE
+    # the words Hair: and If: hair available are More Events' only (a player writes Hairstyle: random, Version: 3)
     assert "hair" not in ce.EFFECT_CODES and "hair available" not in ce.CONDITIONS
     mine = ce.parse("Event: Mine\nVersion: 2\nText: hi\nChoice: Go\nOutcome: 1\nIf: hair available\nResult: x\n"
                     "Hair: random\nOutcome: 1\nResult: y\n", "mine.txt")
     assert mine[0].problems and mine[0].more is None
     writer = (DLL_SOURCE.parent / "b200customevents_writer.inc").read_text(encoding="utf-8").replace("\r\n", "\n")
     valid = _body(writer, "static bool CeEffectValid(const CeEffect &x) {")
-    assert "CE_HAIR" not in valid and "outcome->condition != CE_IF_PRESENTATION" in DLL
+    assert "case CE_SEX_CHANGE: case CE_HAIR: case CE_GIVE_COLLECTIBLE: case CE_GIVE_TRAY_ITEM:" in valid and "outcome->condition != CE_IF_PRESENTATION" in DLL
     # the rows are the store's Change Appearance's
     sites = (ROOT / "runtime" / "native" / "b200upgrades" / "b200upgrades_sites.h").read_text(encoding="utf-8")
     assert "#define UP_HEAD_COUNT 50" in sites and "enum { CE_HAIR_ROWS = 50 };" in DLL
@@ -180,7 +181,8 @@ def test_the_change_is_written_as_change_appearance_writes_a_head():
     history = make.index('"B200History_AppearanceChanged"')
     assert announce < write < tree < revive < last < history
     assert "revive(person, oldHead, oldBody);" in make and "last(v, oldHead, oldBody);" in make
-    assert 'changed(person, oldHead, oldBody, head, oldBody, sex, sex, LOG_TEXT("Random Event"));' in make
+    assert 'changed(person, oldHead, oldBody, head, oldBody, sex, sex, ' \
+        'gMePlaying ? LOG_TEXT("Random Event") : LOG_TEXT("Custom Event"));' in make
     assert "LN_VILLAGER_BODY) =" not in make and "HeadLook" not in make
     assert "CeRandom((unsigned)CeHairChoices(CE_HAIR_ROWS, oldHead))" in make
     # made first (CeApplyAll), so the popup's line was what could be made and the Family History says what was
@@ -314,6 +316,7 @@ int wmain(int argc, wchar_t **argv) {
             printf("roll|%d|%d|%d|%d|%d\n", c, here[1], here[2], gone[1], gone[2]);
         }
     } else if (!wcscmp(what, L"make")) {
+        gMePlaying = true;
         gCompanions = 1;
         for (int i = 0; i < 12; ++i) Play(5);
     } else if (!wcscmp(what, L"nobody")) {

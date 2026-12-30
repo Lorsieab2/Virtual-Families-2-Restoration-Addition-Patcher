@@ -70,6 +70,12 @@ class TestMalformedContractsFailClosed(unittest.TestCase):
         # One byte is the whole convention. Anything else is not this format,
         # and guessing would be how a bad contract slips through again.
         self.assertFalse(exporter._is_persisted_byte_flag(dict(PERSISTED, size=4)))
+        self.assertFalse(exporter._is_persisted_byte_flag(dict(PERSISTED, size=True)))
+
+    def test_a_typo_in_a_byte_value_raises(self):
+        for change in ({"default": "0O"}, {"enabled": "10"}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                _export(dict(PERSISTED, **change))
 
     def test_non_string_fields_are_not_accepted(self):
         self.assertFalse(exporter._is_persisted_byte_flag(dict(PERSISTED, default=0)))

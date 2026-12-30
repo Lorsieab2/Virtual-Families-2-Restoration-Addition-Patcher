@@ -33,7 +33,7 @@ import b200_kids_sites as S  # noqa: E402
 import gen_b200_kids_sites as G  # noqa: E402
 
 from b200_time_emu import Emu, EmuError, deep_folder, find_first_file_seams  # noqa: E402
-from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ESP  # noqa: E402
+from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_ESP  # noqa: E402
 
 STRIDE = S.VILLAGER_STRIDE
 SAVE_DIR = "C:\\Users\\Tester\\Documents\\LDW\\VF2 Kids Test"
@@ -663,6 +663,30 @@ def scenario_six_stock_then_extras(w: KidsWorld):
     assert len(w.extras()) == 22
     # the next record (generation 2) was never touched
     assert w.e.read(w.record(2), S.FAMILY_RECORD_SIZE) == b"\0" * S.FAMILY_RECORD_SIZE
+
+
+def scenario_details_children_row(w: KidsWorld):
+    """The Details screen's Children row is 6 - EmptyOffspringSlots: with 28 allowed it read "-20" for two children
+    (seen in the running Virtual Families 1). It shows the children, whatever the room; every other caller gets the room."""
+    code = w.e.read(0x401000, 0xF0000)
+    at = code.index(bytes.fromhex("B9060000002BC8"))        # mov ecx, 6 / sub ecx, eax, after the call
+    assert code[at - 5] == 0xE8 and code.count(bytes.fromhex("B9060000002BC8")) == 1
+    start = 0x401000 + at - 5
+
+    def row():
+        w.e.setreg(UC_X86_REG_ESP, w.e.sp_top - 0x40)
+        w.e.setreg(UC_X86_REG_ECX, w.tree())
+        w.e.uc.emu_start(start, start + 12)
+        return s32(w.e.reg(UC_X86_REG_ECX))
+    w.start_family()
+    assert row() == 0
+    w.have_children(2)
+    assert row() == 2 and w.empty_slots() == 26
+    w.have_children(8, first_slot=4)
+    assert row() == 10
+    for slot in range(12, 30):                          # no free place in the house: still ten children
+        w.set_villager(slot, f"Guest {slot}", 0)
+    assert w.empty_slots() == 0 and row() == 10
 
 
 def scenario_free_slots_cap(w: KidsWorld):

@@ -6,13 +6,23 @@
 //
 //   vf2upgrades_harness.exe <answers> <command> ...
 //     answers: one letter for each message box, in order: y OK, n Cancel (once used up: Cancel)
-//     set <slot> <field> <value>   age, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
+//     set <slot> <field> <value>   age, lived, health, career, pregnant, like0..2, dislike0..2, head, body, sex, active
 //     money <dollars>      buy <slot> <row>      chooser <slot> <keys>      newage <row> <units>      dump <slot>
+//     buyall <row>         a whole-family row: 1010 Grant Running to All Family Members, 1011 All Family Members
+//                          are Exactly 18
 //     prices <percent> <free>   the store's multiplier (percent of the base) and Free and Guaranteed Cheats
 //     noprices <free>           no generated price code (no multiplier: the base prices)
 //     price <row>               the row's price now        headlook <0|1|2|none|fail>   Head Look's stand-in
 //     appearance <slot>         Change Appearance's Buy: the price question (RESULT 1: the chooser opens)
+//     store18 <slot>            the store's own Set Age to 18 row, its write replaced by the DLL's (store18raw: as it is)
 //     gender fail               Change Sex's file cannot be written   orig <sex> <head> <body>   Original Looks knows it
+//     doublers <0|1>            the executable's .vf2dbl words (0: an executable without the Doublers)
+//     buydoubler <row>          1012 the Money Doubler, 1013 the Food Doubler (bought, or removed when owned)
+//     bits / setbits <n>        the .vf2dbl bits now / as theGameState::Init (0) or a test sets them
+//     folder <path>             the save folder of the stand-in theGameState (MakePath: <path>\Virtual Families 2<N>.ldw)
+//     save <slot> / load <slot> the game's Save / Load through the DLL's hooks (Save rotates N to N + 20 and writes a
+//                               new save; Load succeeds when the save is there)
+//     all <keys>                Change Appearance for All, by its controls (B200Upgrades_TestAll's keys)
 // Slot 0 is Ann at the start: 35 years (700), health 100, no career, no likes or dislikes, head 3, body 4, male.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -136,6 +146,44 @@ extern "C" __declspec(dllexport) int __cdecl B200OrigLook_Get(int slot, int *sex
     return 1;
 }
 
+// ---- theGameState's stand-in for the Doublers file: its vtable's MakePath (+0Ch), and the Load and Save the DLL's
+// hooks pass on to. A save's bytes: "SAVE <slot> #<count> <clock>" and 64 more, so each save is a new file.
+static char SaveFolder[MAX_PATH] = ".";
+static char PathOut[MAX_PATH + 64];
+static unsigned SaveCount;
+static const char *__fastcall MakePath(void *, void *, int slot) {
+    sprintf_s(PathOut, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    return PathOut;
+}
+static bool __fastcall GameLoad(void *, void *, int slot) {
+    char path[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    bool there = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+    printf("GAME load %d %s\n", slot, there ? "ok" : "missing");
+    return there;
+}
+static bool __fastcall GameSave(void *, void *, int slot) {
+    char path[MAX_PATH + 64], backup[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot);
+    sprintf_s(backup, "%s\\Virtual Families 2%d.ldw", SaveFolder, slot + 20);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) {       // ldwGameState::Save: the previous save -> N + 20
+        DeleteFileA(backup);
+        MoveFileA(path, backup);
+    }
+    FILE *f = 0;
+    if (fopen_s(&f, path, "wb") || !f) return false;
+    LARGE_INTEGER now;                                              // each run's saves differ from the last run's
+    QueryPerformanceCounter(&now);
+    fprintf(f, "SAVE %d #%u %lld ", slot, ++SaveCount, (long long)now.QuadPart);
+    for (int i = 0; i < 64; ++i) fputc(i, f);
+    fclose(f);
+    printf("GAME save %d\n", slot);
+    return true;
+}
+static void *StateVtable[16] = { 0, 0, 0, (void *)&MakePath };
+static void *State[1] = { (void *)StateVtable };
+static unsigned DoublerWords[4] = { 0x4C424456u, 1u, 0u, 0u };
+
 // ---- the store's price multiplier stand-in: "prices <percent> <free>"
 static int PricePercent = 100;
 static int __cdecl Multiplier(int price) { return (int)(((long long)price * PricePercent + 50) / 100); }
@@ -145,14 +193,20 @@ typedef void (__cdecl *PricesFn)(void *, int);
 typedef int (__cdecl *PriceFn)(int);
 typedef int (__cdecl *BuyFn)(int, int);
 typedef int (__cdecl *ChooserFn)(int, const char *);
-typedef int (__cdecl *NewAgeFn)(int, int);
+typedef int (__cdecl *NewAgeFn)(int, int, int);
 typedef const wchar_t *(__cdecl *SkipLabelFn)();
 typedef int (__cdecl *SkipFn)();
 typedef int (__cdecl *AppearanceFn)(int);
+typedef const char *(__cdecl *IconsFn)();
+typedef void (__cdecl *WordsFn)(unsigned *);
+typedef void (__cdecl *ChainFn)(void *, void *);
+typedef int (__cdecl *StateSlotFn)(void *, int);
+typedef int (__cdecl *AllFn)(const char *);
 
 static unsigned Field(const char *name) {
     static const struct { const char *name; unsigned off; } kFields[] = {
-        { "age", UP_VILLAGER_AGE }, { "health", UP_VILLAGER_STATE + UP_STATE_HEALTH },
+        { "age", UP_VILLAGER_AGE }, { "lived", UP_VILLAGER_STATE + UP_STATE_LIVED },
+        { "health", UP_VILLAGER_STATE + UP_STATE_HEALTH },
         { "career", UP_VILLAGER_CAREER }, { "pregnant", UP_VILLAGER_STATE + UP_STATE_PREGNANT },
         { "like0", UP_VILLAGER_LIKES }, { "like1", UP_VILLAGER_LIKES + 4 }, { "like2", UP_VILLAGER_LIKES + 8 },
         { "dislike0", UP_VILLAGER_DISLIKES }, { "dislike1", UP_VILLAGER_DISLIKES + 4 },
@@ -165,12 +219,63 @@ static unsigned Field(const char *name) {
 }
 
 static void Dump(int slot) {
-    printf("DUMP slot %d age %d likes %d %d %d dislikes %d %d %d head %d body %d sex %d money %.0f spends %u\n", slot,
+    printf("DUMP slot %d age %d likes %d %d %d dislikes %d %d %d head %d body %d sex %d money %.0f spends %u lived %d pregnant %d\n", slot,
            *F(slot, UP_VILLAGER_AGE), *F(slot, UP_VILLAGER_LIKES), *F(slot, UP_VILLAGER_LIKES + 4),
            *F(slot, UP_VILLAGER_LIKES + 8), *F(slot, UP_VILLAGER_DISLIKES), *F(slot, UP_VILLAGER_DISLIKES + 4),
            *F(slot, UP_VILLAGER_DISLIKES + 8), *F(slot, LOOKS_VILLAGER_HEAD), *F(slot, LOOKS_VILLAGER_BODY),
-           *F(slot, LOOKS_VILLAGER_GENDER), Money[0], Spends);
+           *F(slot, LOOKS_VILLAGER_GENDER), Money[0], Spends,
+           *F(slot, UP_VILLAGER_STATE + UP_STATE_LIVED), *F(slot, UP_VILLAGER_STATE + UP_STATE_PREGNANT));
 }
+
+// The store's own Set Age to 18 row as the executable has it (its pinned run, for villager `slot`), first as it is or
+// with its write replaced by the DLL; then whether every register and the flags came back.
+static bool StoreAge18(HMODULE dll, int slot, bool replaced) {
+    typedef int (__cdecl *RowFn)(unsigned char *);
+    RowFn row = (RowFn)GetProcAddress(dll, "B200Upgrades_TestSetAgeRow");
+    unsigned char *code = (unsigned char *)VirtualAlloc(0, 4096, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    if (!row || !code) return false;
+    const unsigned n = sizeof(kUpBytes_set_age_18);
+    memcpy(code, kUpBytes_set_age_18, n);
+    *(unsigned *)(code + 7) = (unsigned)(size_t)Villagers;         // add eax, the villagers; its je goes nowhere
+    code[n] = 0xC3;
+    DWORD was;
+    VirtualProtect(code, 4096, PAGE_EXECUTE_READ, &was);
+    if (replaced && !row(code)) return false;
+    unsigned got[6], flags[2];
+    __asm {
+        push ebx
+        push esi
+        push edi
+        mov eax, slot
+        mov ecx, 11h
+        mov edx, 22h
+        mov ebx, 33h
+        mov esi, 44h
+        mov edi, 55h
+        call code
+        pushfd
+        pop dword ptr [flags]
+        mov dword ptr [got], eax
+        mov dword ptr [got + 4], ecx
+        mov dword ptr [got + 8], edx
+        mov dword ptr [got + 12], ebx
+        mov dword ptr [got + 16], esi
+        mov dword ptr [got + 20], edi
+        mov eax, slot
+        imul eax, eax, LOOKS_VILLAGER_STRIDE
+        add eax, Villagers
+        pushfd
+        pop dword ptr [flags + 4]
+        pop edi
+        pop esi
+        pop ebx
+    }
+    printf("KEPT %d\n", got[0] == (unsigned)(size_t)V(slot) && got[1] == 0x11 && got[2] == 0x22 && got[3] == 0x33
+           && got[4] == 0x44 && got[5] == 0x55 && flags[0] == flags[1] ? 1 : 0);
+    return true;
+}
+
+static HANDLE Held;
 
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
@@ -207,11 +312,22 @@ int main(int argc, char **argv) {
     SkipLabelFn skipLabel = (SkipLabelFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkipLabel");
     SkipFn skip = (SkipFn)GetProcAddress(dll, "B200Upgrades_TestTimeSkip");
     AppearanceFn appearance = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestAppearanceBuy");
-    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance) {
+    IconsFn icons = (IconsFn)GetProcAddress(dll, "B200Upgrades_TestIcons");
+    AppearanceFn buyAll = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyAll");
+    WordsFn doublers = (WordsFn)GetProcAddress(dll, "B200Upgrades_TestDoublers");
+    AppearanceFn buyDoubler = (AppearanceFn)GetProcAddress(dll, "B200Upgrades_TestBuyDoubler");
+    ChainFn chain = (ChainFn)GetProcAddress(dll, "B200Upgrades_TestChain");
+    StateSlotFn load = (StateSlotFn)GetProcAddress(dll, "B200Upgrades_TestLoad");
+    StateSlotFn save = (StateSlotFn)GetProcAddress(dll, "B200Upgrades_TestSave");
+    AllFn all = (AllFn)GetProcAddress(dll, "B200Upgrades_TestAll");
+    if (!setup || !buy || !chooser || !newAge || !prices || !price || !skipLabel || !skip || !appearance || !icons ||
+        !buyAll || !doublers || !buyDoubler || !chain || !load || !save || !all) {
         printf("NO EXPORTS\n");
         return 5;
     }
     setup(Villagers, (unsigned char *)Money, (void *)&Spend, (void *)&TestBox);
+    doublers(DoublerWords);
+    chain((void *)&GameLoad, (void *)&GameSave);
 
     for (int i = 2; i < argc; ++i) {
         const char *c = argv[i];
@@ -230,9 +346,9 @@ int main(int argc, char **argv) {
             int r = chooser(atoi(argv[i + 1]), argv[i + 2]);
             printf("RESULT %d\n", r);
             i += 2;
-        } else if (!strcmp(c, "newage") && i + 2 < argc) {
-            printf("AGE %d\n", newAge(atoi(argv[i + 1]), atoi(argv[i + 2])));
-            i += 2;
+        } else if (!strcmp(c, "newage") && i + 3 < argc) {              // row, age, grown (0 or 1)
+            printf("AGE %d\n", newAge(atoi(argv[i + 1]), atoi(argv[i + 2]), atoi(argv[i + 3])));
+            i += 3;
         } else if (!strcmp(c, "prices") && i + 2 < argc) {
             PricePercent = atoi(argv[i + 1]);
             prices((void *)&Multiplier, atoi(argv[i + 2]));
@@ -256,8 +372,16 @@ int main(int argc, char **argv) {
             printf("\n");
         } else if (!strcmp(c, "skip")) {
             printf("RESULT %d\n", skip());
+        } else if (!strcmp(c, "icons")) {                               // the Upgrades window's row pictures
+            printf("ICONS %s\n", icons());
+        } else if (!strcmp(c, "buyall") && i + 1 < argc) {              // a whole-family row (1010, 1011)
+            printf("RESULT %d\n", buyAll(atoi(argv[++i])));
+        } else if (!strcmp(c, "all") && i + 1 < argc) {                 // Change Appearance for All
+            printf("RESULT %d\n", all(argv[++i]));
         } else if (!strcmp(c, "appearance") && i + 1 < argc) {
             printf("RESULT %d\n", appearance(atoi(argv[++i])));
+        } else if ((!strcmp(c, "store18") || !strcmp(c, "store18raw")) && i + 1 < argc) {
+            if (!StoreAge18(dll, atoi(argv[++i]), !strcmp(c, "store18"))) { printf("NO ROW\n"); return 7; }
         } else if (!strcmp(c, "gender") && i + 1 < argc) {
             GenderFails = !strcmp(argv[++i], "fail");
         } else if (!strcmp(c, "orig") && i + 3 < argc) {
@@ -265,6 +389,25 @@ int main(int argc, char **argv) {
             OrigHead = atoi(argv[i + 2]);
             OrigBody = atoi(argv[i + 3]);
             i += 3;
+        } else if (!strcmp(c, "doublers") && i + 1 < argc) {           // 0: an executable without the Doublers
+            doublers(atoi(argv[++i]) ? DoublerWords : 0);
+        } else if (!strcmp(c, "buydoubler") && i + 1 < argc) {
+            printf("RESULT %d\n", buyDoubler(atoi(argv[++i])));
+        } else if (!strcmp(c, "bits")) {
+            printf("BITS %u\n", DoublerWords[2]);
+        } else if (!strcmp(c, "setbits") && i + 1 < argc) {
+            DoublerWords[2] = (unsigned)atoi(argv[++i]);
+        } else if (!strcmp(c, "folder") && i + 1 < argc) {
+            strcpy_s(SaveFolder, argv[++i]);
+        } else if (!strcmp(c, "hold") && i + 1 < argc) {                // as another program holding the file open
+            Held = CreateFileA(argv[++i], GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+            if (Held == INVALID_HANDLE_VALUE) { printf("NOT HELD\n"); return 7; }
+        } else if (!strcmp(c, "release")) {
+            CloseHandle(Held);
+        } else if (!strcmp(c, "save") && i + 1 < argc) {
+            printf("SAVED %d\n", save(State, atoi(argv[++i])));
+        } else if (!strcmp(c, "load") && i + 1 < argc) {
+            printf("LOADED %d\n", load(State, atoi(argv[++i])));
         } else if (!strcmp(c, "dump") && i + 1 < argc) {
             Dump(atoi(argv[++i]));
         } else {

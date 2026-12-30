@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import struct
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -170,7 +171,7 @@ def test_repair_restores_the_whole_name_everywhere_backed_up_and_logged(cut_fold
     assert "  How: Repair Saves & Logs (Restore names the Details screen cut short)\r\n" in record
     again = lt.check(cut_folder, 1)
     assert not [f for f in again.repairs if f.id in (cn.KIND_ID, "logged_renames")], "nothing offered again"
-    assert f"{CUT} -> {FULL}" in lt.describe(done) and "(before repair)" in lt.describe(done)
+    assert f"{CUT} -> {FULL}" in lt.describe(done) and "Before Repair" in lt.describe(done)
 
 
 def test_a_long_whole_name_goes_in_the_names_file(folder):
@@ -217,6 +218,54 @@ def test_two_whole_names_decide_nothing(folder):
     found = cn.find(folder, 1)
     assert found.cuts == [] and "could be Maximilian Fiddle or Maximilian Fitzroy" in found.notes[0]
 
+
+def test_two_living_members_a_sex_change_makes_alike_are_left_alone(folder):
+    """Two living family members with the cut name and the same looks, one a man and one a woman: once an Appearance
+    changed record says someone of that name changed sex, the whole name could be either's."""
+    data = with_name((folder / SAVE1).read_bytes(), MARCINO, CUT)
+    (folder / SAVE1).write_bytes(data)
+    members = L.read_family(folder, 1).members
+    him = next(m for m in members if m.key[1:] == MARCINO[1:])
+    other = next(m for m in members if m.key != him.key)
+    buf = bytearray(data)
+    bio = r.gs_to_file(r.GS_VILLAGERS) + other.slot * r.VILLAGER_RECORD_SIZE + 0x08
+    buf[bio + 0x10:bio + 0x10 + 25] = CUT.encode().ljust(25, b"\0")
+    struct.pack_into("<i", buf, bio + 0x04, 1)                              # a woman
+    struct.pack_into("<2i", buf, bio + 0x2C, him.head, him.body)
+    (folder / SAVE1).write_bytes(bytes(buf))
+    write_log(folder, marriage(FULL))
+    assert [c.member.sex for c in cn.find(folder, 1).cuts] == ["Male"], "the log's man; no sex change on record"
+    write_log(folder, marriage(FULL) + "[2026-11-07 10:00:00] Appearance changed 1\r\n  Name: " + CUT
+              + "\r\n  Old sex: Female\r\n  New sex: Male\r\n  Generation: 10\r\n\r\n")
+    found = cn.find(folder, 1)
+    assert found.cuts == [] and len(found.notes) == 1
+    assert found.notes[0].startswith(f"2 living family members are called {CUT} (head 38, body 28), so which of them is "
+                                     f"{FULL} cannot be told")
+
+
+def test_a_sex_changes_line_stays_with_a_dead_namesake(folder):
+    """The save's Family Tree still names someone dead by the old name: which of the two changed sex cannot be told,
+    so the Sex Changes line keeps the name (the renamed member's own older entry is no namesake)."""
+    import vf2_looks_files as LF
+    import vf2_sex_changes as SC
+    data = (folder / SAVE1).read_bytes()
+    save = r.parse_family_save(data)
+    him = next(v for v in save.villagers if (v.name, v.head, v.body) == ("Marcino", 38, 28))
+    path = SC.path(folder, 1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"M\tF\tMarcino\r\n")
+
+    def carried(before: bytes) -> list:
+        after = L.renamed_save(before, L.read_family(folder, 1).members, {MARCINO: "Marcino Lee"})
+        assert r.parse_family_save(after).villagers[him.slot].name == "Marcino Lee"
+        return [new for p, _old, new in LF.carry_renames(folder, 1, before, after) if p == path]
+
+    assert carried(data) == [b"M\tF\tMarcino Lee\r\n"]
+    buf = bytearray(data)
+    peep = r.gs_to_file(r.GS_FAMILY_TREE) + 4 + 0x04                        # the founder, ten generations back
+    buf[peep:peep + 25] = b"Marcino".ljust(25, b"\0")
+    (folder / SAVE1).write_bytes(bytes(buf))
+    assert carried(bytes(buf)) == []
 
 def test_refused_while_the_game_runs_and_nothing_changes(cut_folder):
     before = files(cut_folder)
@@ -535,7 +584,7 @@ def test_the_checklist_shows_both_rows_and_the_run_log_gets_every_change(tk_root
     checklist._vf2_start()
     assert shown[-1][0] == "showinfo" and "Lucky -> Lucky II" in shown[-1][1][1]
     run_log = app.log_text.get("1.0", "end")
-    assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "(before repair)" in run_log
+    assert "Repair Saves & Logs: Save 1" in run_log and "Brunory -> Brunory I" in run_log and "Before Repair" in run_log
     dialog.destroy()
 
 

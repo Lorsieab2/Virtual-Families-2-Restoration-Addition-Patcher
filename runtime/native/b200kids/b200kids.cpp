@@ -70,6 +70,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <intrin.h>
 
 #include "b200kids_sites.h"
 #include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
@@ -472,9 +473,20 @@ static int FreeSlots() {
 
 // ================================================================ hooks: the Family Tree
 // CFamilyTree::EmptyOffspringSlots (replaced). Stock: 6 - count (6 with no family).
+// The Details screen's Children row is the one caller that wants the children, not the room: it writes 6 minus this
+// (call / mov ecx, 6 / sub ecx, eax), which with 28 allowed showed "-20" for two children. It is known by those
+// instructions, since each build of the game has them at another address.
+static bool WantsChildren(const unsigned char *after) {
+    static const unsigned char row[] = { 0xB9, 6, 0, 0, 0, 0x2B, 0xC8 };
+    for (unsigned i = 0; i < sizeof(row); ++i)
+        if (after[i] != row[i]) return false;
+    return true;
+}
+
 static int __fastcall EmptyOffspringSlots(void *, void *) {
     Sweep();
     int born = StockChildren() + (int)ExtraCount;
+    if (WantsChildren((const unsigned char *)_ReturnAddress())) return 6 - born;
     int room = (int)KIDS_MAX_CHILDREN - born;
     if (room < 0) room = 0;
     int free = FreeSlots();
@@ -1230,7 +1242,8 @@ static bool Apply(Plan &plan) {
         for (unsigned j = 0; j < 5; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w.va, w.bytes, 5)) {
             Log("write %u failed; restoring the earlier writes", i);
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original, 5);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original, 5);
             B200Kids_Status.writeMask = 0;
             return false;
         }
@@ -1248,6 +1261,8 @@ static bool SettingOn() {
     path[n] = 0;
     return GetPrivateProfileIntW(L"Patches", L"UpTo28Children", 0, path) == 1;
 }
+
+#include "revive_child.inc"      // a revived child 7 to 28 gets their own entry back
 
 // Called once by the executable's loader, before the game loop starts.
 extern "C" __declspec(dllexport) void __cdecl B200Kids_Startup() {
@@ -1272,6 +1287,10 @@ extern "C" __declspec(dllexport) void __cdecl B200Kids_Startup() {
     if (Apply(plan)) {
         B200Kids_Status.installed = 1;
         Log("Up to 28 Children installed (%u writes)", plan.count);
+#ifndef B200KIDS_TEST
+        if (!InstallReviveChild())
+            Log("Revive of a child 7 to 28: the executable's code is not the one it knows, so they take a new place");
+#endif
     }
 }
 
@@ -1304,6 +1323,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 
 // ---------------------------------------------------------------- test builds only
 #ifdef B200KIDS_TEST
+extern "C" __declspec(dllexport) int __cdecl B200Kids_TestReviveChild() { return InstallReviveChild() ? 1 : 0; }
 extern "C" __declspec(dllexport) unsigned __cdecl B200Kids_TestScanAddress() { return (unsigned)&ScanPattern; }
 extern "C" __declspec(dllexport) void __cdecl B200Kids_TestLastLog(unsigned *out) {
     out[0] = (unsigned)TestLogFormat;

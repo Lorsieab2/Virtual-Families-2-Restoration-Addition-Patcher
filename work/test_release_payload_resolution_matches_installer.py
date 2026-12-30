@@ -44,6 +44,31 @@ def resolve_under_manifest(manifest_path, source_rel):
     return candidate if candidate.is_file() else None
 
 
+class EveryBehaviorExecutableCarriesTheAddedLabels(unittest.TestCase):
+    def _problems(self, executables):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            records = []
+            for name, requires, data in executables:
+                (root / name).write_bytes(data)
+                records.append({"file_path": "Virtual Families 2.exe", "source_path": name, "requires": requires})
+            return verifier.stale_behavior_labels({"asset_patches": records}, root)
+
+    def test_one_good_executable_does_not_hide_a_stale_one(self):
+        good = b"MZ" + b"\0".join(verifier.ADDED)
+        behavior = ["core_executable", "behavior_patches"]
+        self.assertEqual(self._problems([("core.exe", ["core_executable"], b"MZ"), ("a.exe", behavior, good)]), [])
+        problems = self._problems([("a.exe", behavior, good), ("b.exe", behavior, b"MZ" + verifier.ADDED[0])])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("b.exe", problems[0])
+
+    def test_no_behavior_executable_is_a_problem(self):
+        self.assertTrue(self._problems([("core.exe", ["core_executable"], b"MZ")]))
+
+    def test_main_runs_the_check(self):
+        self.assertIn("problems += stale_behavior_labels(manifest, manifest_path.parent)", SOURCE)
+
+
 class ReleaseVerifierMatchesInstaller(unittest.TestCase):
     def test_the_installer_still_honours_output_file_path(self):
         # The premise of the index rule. If the installer ever stops reading

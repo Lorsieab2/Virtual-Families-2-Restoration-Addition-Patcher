@@ -137,7 +137,10 @@ class TheChildOnlyBoundIsTheLastChildAge(unittest.TestCase):
         self.assertIn("*(unsigned int *)(candidate + 0x4C) = 0;", child)
         self.assertIn("*(unsigned int *)(candidate + 0x4C) = 0x118;", adult)
         # The child-scold achievement guard uses the same boundary.
-        self.assertIn("< 0x118) ", SOURCE)
+        # Read inside its own generator: "< 0x118) " occurs elsewhere too.
+        start = SOURCE.index("    scold_award_cases_cpp = ")
+        scold_cases = SOURCE[start:SOURCE.index("\n    )\n", start)]
+        self.assertIn('"if (*(int *)((unsigned char *)&villager + 0x6A54) < 0x118) "', scold_cases)
 
     def test_the_refreshed_child_candidates_keep_the_bound(self):
         body = function_text('extern "C" void __cdecl VF2RefreshHammockEligibility(')

@@ -3,7 +3,8 @@
 The Skin Tones DLL (vf2skin_b200.dll, runtime/native/b200skin/b200skin.cpp) draws every family member in their skin
 tone and keeps the tones beside each save FILE, never in the save:
 
-    <save folder>\\Virtual Families 2 Patcher Data\\Skin Tones\\Virtual Families 2<N>.ldw.dat   (and <N+20>)
+    <save folder>\\Patcher\\Save <N>\\Skin Tones.dat   (and "Skin Tones <N+20>.dat"), or the longer (vf2_save_layout)
+    <save folder>\\Virtual Families 2 Patcher Data\\Skin Tones\\Virtual Families 2<N>.ldw.dat
 
 The file (little-endian; the DLL reads and writes exactly this)
     header, 52 bytes: +0 "VF2SKIN\\0"; +8 u32 version 1; +12 "VF2B200\\0"; +20 u32 the file's size; +24 u64 FNV-1a 64
@@ -28,7 +29,7 @@ entry with their person number (copies of one person); the save hash and size st
 only the checksum is made again.
 
 Safety, as Rename Family (vf2_rename_family): refused while the game runs; the save folder is backed up first
-("(before skin tones)"); the file is written beside itself and swapped in, read back and checked, and put back on
+("Before Tones"); the file is written beside itself and swapped in, read back and checked, and put back on
 any failure. One "Appearance changed" record per changed person is added to the slot's Family History log when one
 exists. Nothing here touches Tk.
 """

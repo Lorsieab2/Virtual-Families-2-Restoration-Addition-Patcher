@@ -18,7 +18,7 @@ a number already carried is kept; a new namesake gets the next number never used
 Up to 28 Children, outfit pictures, Revive and Skin Tones files (re-matched to the new save), the Family History log,
 the Family Tree Maker's files, the Names file (a numbered name longer than the 18 bytes a member's name keeps is stored
 as its short form, the whole name in the Names file) and the Last Names file (vf2_tree_last_names.plan_everyone), with
-Repair Saves & Logs' own safety: the game closed, the save folder backed up first ("Backup <date> (before repair)"),
+Repair Saves & Logs' own safety: the game closed, the save folder backed up first ("<date> Before Repair"),
 every file written through a temporary file and read back, every file put back if anything fails, and a "Renamed"
 record per family member in the Family History log.
 
@@ -50,6 +50,7 @@ from pathlib import Path
 import vf2_genealogy as gen
 import vf2_long_paths as lp
 import vf2_names as names
+import vf2_save_layout as layout
 
 KIND_ID = "number_names"
 LABEL = "Number duplicate names (Soda I, Soda II...), in the game and the logs"
@@ -136,6 +137,7 @@ def pending(folder: Path, slot: int, order: str = "appearance") -> Numbering:
 # THE SAVE'S NUMBER NAMES FILE (vf2numbers_b200.dll, runtime/native/b200numbers/number_names.h; the Virtual Villagers
 # patcher's "Virtual Villagers <game> Number Names - Save <slot>.dat"), in the save's own folder, so Copy, Move and
 # Delete Player Slot and Back Up Saves carry it with the slot's other files:
+#     <save folder>\Patcher\Save <N>\Number Names.dat, or its longer place (vf2_save_layout)
 #     <save folder>\Virtual Families 2 Patcher\Save <N>\Data\Number Names\
 #         Virtual Families 2 Number Names - Save <N>.dat
 # UTF-8: SETTING_HEADER, then "auto<TAB>on" or "auto<TAB>off" (no file, or no such line, is on), then
@@ -145,8 +147,8 @@ AUTO_ON, AUTO_OFF = "on", "off"
 
 
 def setting_path(folder: Path, slot: int) -> Path:
-    return (Path(folder) / gen.PATCHER_FOLDER / f"Save {slot}" / "Data" / "Number Names"
-            / f"Virtual Families 2 Number Names - Save {slot}.dat")
+    """The slot's Number Names file, where the router says it is (vf2_save_layout.slot_place)."""
+    return layout.slot_place(folder, slot, "Data", "Number Names", f"Virtual Families 2 Number Names - Save {slot}.dat")
 
 
 # When vf2lastnames_b200.dll cannot set an earlier family's Number Names file aside as a new family begins (the
@@ -154,13 +156,15 @@ def setting_path(folder: Path, slot: int) -> Path:
 # it is, unchanged, and the new family's numbers are kept in the waiting file beside it until it can be moved, as the
 # Last Names record's (vf2_last_names.waiting_path).
 WAITING_TAIL = " (waiting to be set aside)"
+SHORT_WAITING_TAIL = " (waiting)"       # beside its short name ("Patcher\\Save <N>")
 
 
 def waiting_path(folder: Path, slot: int) -> Path:
-    """The family's Number Names file while the earlier family's waits to be set aside: "... - Save <N> (waiting to
-    be set aside).dat"."""
+    """The family's Number Names file while the earlier family's waits to be set aside: its name and " (waiting
+    to be set aside).dat"."""
     path = setting_path(folder, slot)
-    return path.with_name(f"{path.stem}{WAITING_TAIL}{path.suffix}")
+    tail = WAITING_TAIL if path.name.casefold().startswith("virtual families 2") else SHORT_WAITING_TAIL
+    return path.with_name(f"{path.stem}{tail}{path.suffix}")
 
 
 def kept_path(folder: Path, slot: int) -> Path:
@@ -173,7 +177,7 @@ def kept_path(folder: Path, slot: int) -> Path:
 
 # The waiting numbers of a family that began while the earlier family's file still waited are kept in a numbered
 # "(earlier family) <k>.dat" file (k = 2, 3, ...), as the Last Names record's (vf2_last_names.numbered_paths).
-_NUMBERED = re.compile(r"^Virtual Families 2 Number Names - Save (\d) \(earlier family\) ([1-9]\d*)\.dat$",
+_NUMBERED = re.compile(r"^(?:Virtual Families 2 Number Names - Save (\d)|Number Names) \(earlier family\) ([1-9]\d*)\.dat$",
                        re.IGNORECASE)
 
 
@@ -183,7 +187,7 @@ def numbered_paths(folder: Path, slot: int) -> list[Path]:
     if lp.is_link(where) or not lp.long_path(where).is_dir():
         return []
     found = [(int(m.group(2)), p) for p in lp.iterdir(where)
-             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1)) == slot and lp.long_path(p).is_file()]
+             for m in [_NUMBERED.match(p.name)] if m and int(m.group(1) or slot) == slot and lp.long_path(p).is_file()]
     return [p for _k, p in sorted(found)]
 
 

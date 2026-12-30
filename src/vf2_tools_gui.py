@@ -57,6 +57,8 @@ REVIVE_EARLIER_TITLE = "Add Earlier Deaths to Revive"
 GRAY_NOTE = "#555555"
 PREVIEW_LINES = 8
 WRAP = 640
+# vf2_short_names: the short file names in the save folder.
+MOVE_FILES_TITLE = "Move Files to Save Folders"
 # Game Speed's Normal: the paused time is never aged in, but the game makes up the real time from the change to the
 # next time it runs (time away, up to 24 hours: vf2_game_mechanics), as for any family saved at Normal.
 UNPAUSE_WARNING = ("Set to Normal, the next time you play this family the game will catch up the time from now until "
@@ -312,6 +314,9 @@ class ToolsTabMixin:
         # The Virtual Villagers patcher's Custom Stuff...: the player's own names.
         self._link(save_folder_row, "Custom Stuff...", self.custom_stuff).pack(side="left", padx=(18, 0))
         self._help_button(save_folder_row, "custom_stuff").pack(side="left", padx=(3, 0))
+        # The patcher's files in the save folder under their short names.
+        self._link(save_folder_row, f"{MOVE_FILES_TITLE}...", self.move_files).pack(side="left", padx=(18, 0))
+        self._help_button(save_folder_row, "move_files").pack(side="left", padx=(3, 0))
         check_logs_row = ttk.Frame(box)
         check_logs_row.grid(row=6, column=0, sticky="w", pady=(4, 0))
         ttk.Checkbutton(check_logs_row, text=CHECK_LOGS_LABEL, variable=self.check_logs_var,
@@ -641,6 +646,112 @@ class ToolsTabMixin:
         window._vf2_page = page
         return window
 
+    # -- Move Files to Save Folders -----------------------------------------
+
+    def _installed_copies(self) -> list[Path]:
+        """The patched games the patcher knows: the output and game folders, and those beside them."""
+        import vf2_short_names
+        return vf2_short_names.installed_copies(str(v.get()).strip().strip('"') for v in (
+            self.output_dir_var, self.game_dir_var, self.output_parent_dir_var))
+
+    def move_files(self) -> tk.Toplevel | None:
+        """Move Files to Save Folders: pick save folders, then move the patcher's files in each to their short names
+        (vf2_short_names.move)."""
+        title = MOVE_FILES_TITLE
+        folders = self._tool_save_folders(title)
+        if folders is None:
+            return None
+        if not folders:
+            messagebox.showinfo(
+                title,
+                f"No {TOOLS_GAME_TITLE} save folders were found in your Documents\\LDW folder.\n\n"
+                "The game makes its save folder the first time it is played.",
+            )
+            return None
+        dialog, frame = self._scrolling_dialog(title)
+        ttk.Label(frame, text="Choose the save folders:",
+                  font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        ttk.Label(
+            frame,
+            text=(
+                "Moves the patcher's own files in each save folder to short names (Patcher\\Save <N>), so their paths "
+                "are never too long for Windows. The game's own files and your backups are not touched. Quit the game "
+                "first. The save folder is backed up first, and every file is checked before the old one goes. "
+                "Patching a game does this by itself."
+            ),
+            wraplength=WRAP, justify="left",
+        ).pack(anchor="w", pady=(4, 10))
+        choices: list[tuple[Path, tk.BooleanVar]] = []
+        for folder in folders:
+            var = tk.BooleanVar(value=vf2_save_backup.is_patcher_save_folder(folder.name))
+            ttk.Checkbutton(frame, text=folder.name, variable=var).pack(anchor="w", padx=(14, 0))
+            choices.append((folder, var))
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x", pady=(14, 0))
+
+        def start() -> None:
+            chosen = [folder for folder, var in choices if var.get()]
+            if not chosen:
+                messagebox.showinfo(title, "Tick at least one save folder.", parent=dialog)
+                return
+            dialog.destroy()
+            self._run_move_files(chosen)
+
+        ttk.Button(buttons, text="Move Files", command=start).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="left", padx=(8, 0))
+        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        dialog._vf2_choices = choices  # type: ignore[attr-defined]
+        dialog._vf2_start = start  # type: ignore[attr-defined]
+        self._hold(dialog)
+        return dialog
+
+    def _move_files_in(self, folder: Path, copies: list[Path], patching: bool = False) -> tuple[str, bool]:
+        """(What happened in one save folder, as the windows say it; whether it went well); the Run Log lists it."""
+        import vf2_short_names
+        run = vf2_short_names.when_patching if patching else vf2_short_names.move
+        try:
+            result = self._run_with_wait("Moving the patcher's files to their short names…",
+                                         lambda: run(folder, copies))
+        except (vf2_short_names.MoveError, OSError, ValueError) as exc:
+            text = f"Not moved: {lp.shown_path(exc)}"
+            self._append_log(f"Move Files to Save Folders: {folder}: {text}\n")
+            return text, False
+        for line in result.log_lines():
+            self._append_log(line + "\n")
+        if result.moved:
+            text = (f"{len(result.moved)} file(s) moved to short names. The backup from before: "
+                    f"{result.backup.name}.")
+        else:
+            text = "Every file has its short name already."
+        if result.links:
+            text += (f" {len(result.links)} file(s) stay where they are: their short place is behind a link (the Run Log "
+                     "lists them).")
+        return text, True
+
+    def _run_move_files(self, folders: list[Path]) -> list[tuple[Path, str, bool]]:
+        """Move the chosen save folders' files, then say what happened in each."""
+        copies = self._installed_copies()
+        outcomes = [(folder, *self._move_files_in(folder, copies)) for folder in folders]
+        done = sum(good for _folder, _text, good in outcomes)
+        self.status_var.set(f"{MOVE_FILES_TITLE}: {done} save folder(s) done.")
+        dialog, frame = self._scrolling_dialog(MOVE_FILES_TITLE)
+        for folder, text, good in outcomes:
+            ttk.Label(frame, text=folder.name, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(8, 0))
+            ttk.Label(frame, text=text, wraplength=WRAP, justify="left",
+                      **({} if good else {"foreground": "#a01010"})).pack(anchor="w", padx=(14, 0))
+        ttk.Button(frame, text="Close", command=dialog.destroy).pack(pady=(16, 0))
+        dialog.protocol("WM_DELETE_WINDOW", dialog.destroy)
+        dialog._vf2_outcomes = outcomes  # type: ignore[attr-defined]
+        self._hold(dialog)
+        return outcomes
+
+    def _move_files_after_patch(self, summary: dict[str, object]) -> None:
+        """The game just patched: its save folder's files get their short names, and the finished window says so."""
+        folder = str(summary.get("modded_save_dir", ""))
+        if folder and Path(folder).parent.parent.is_dir():
+            text, _good = self._move_files_in(Path(folder), self._installed_copies(), patching=True)
+            summary["save_files_note"] = text
+
     # -- Back Up Saves ------------------------------------------------------
 
     def _tool_save_folders(self, title: str) -> list[Path] | None:
@@ -674,9 +785,9 @@ class ToolsTabMixin:
         ttk.Label(
             frame,
             text=(
-                "Each folder is copied into a new dated folder inside it: <save folder>\\Backups\\Backup <date and "
+                "Each folder is copied into a new dated folder inside it: <save folder>\\Backups\\<date and "
                 "time>, with the patcher's own files for each save "
-                f"({vf2_save_layout.older_place('').name}). If the game is "
+                f"({vf2_save_layout.SHORT}). If the game is "
                 "running it is paused for the copy and then resumes by itself. This game saves when you quit normally "
                 "and by itself every 2 minutes while running, so a backup made while the game is running holds your "
                 "families as of its last save; quit the game normally first to be sure the latest state is backed up. "
@@ -840,7 +951,7 @@ class ToolsTabMixin:
             frame,
             text=(
                 "Newest first. The game must be closed: quit it from its own menu before restoring. Your saves as they "
-                "are now are backed up first, as \"Backup <date> (before restore)\", so a restore can be undone."
+                "are now are backed up first, as \"<date> Before Restore\", so a restore can be undone."
             ),
             wraplength=700, justify="left",
         ).pack(anchor="w", pady=(4, 8))
@@ -1126,17 +1237,17 @@ class ToolsTabMixin:
                 "Copies a family into another save slot of the same save folder, under a new name, with everything the "
                 "patcher keeps for it: the game's previous save, Up to 28 Children, the outfit pictures, the Revive snapshots, the skin tones, the Family "
                 "History log and the Family Tree Maker's tree file. The game must be closed. The save folder is backed "
-                "up first, into <save folder>\\Backups\\Backup <date and time> (before copy). A slot with no save is "
+                "up first, into <save folder>\\Backups\\<date and time> Before Copy. A slot with no save is "
                 "empty, whatever the game's player list says. A slot that holds a family is replaced only after you "
-                "answer Yes to a warning that names it; its files are moved into <save folder>\\Backups\\Replaced by "
-                "copy <date and time> - Save <N> - <name>, never deleted. A time skip under way is not copied: it "
+                "answer Yes to a warning that names it; its files are moved into <save folder>\\Backups\\<date "
+                "and time> Replaced Save <N>, never deleted. A time skip under way is not copied: it "
                 "goes on in its own slot, so it is never lived or paid for twice, and the message after the copy says "
                 "so. Move and Delete take it with the slot.\n\n"
                 "Move instead takes the family itself, keeping its name, to the other slot with everything tied to its "
                 "slot -- its save and the game's previous save, Up to 28 Children, the outfit pictures, the Revive snapshots, the skin tones, the Names file, "
                 "the Family History log and the Family Tree files -- and leaves its slot empty. You see every file "
-                "before saying Yes; the folder is backed up first (before move), and the files the target slot held "
-                "are kept in Backups\\Replaced by move <date and time> - Save <N> - <name>.\n\n"
+                "before saying Yes; the folder is backed up first (Before Move), and the files the target slot held "
+                "are kept in Backups\\<date and time> Replaced Save <N>.\n\n"
                 "Delete sends every file of a slot -- its save, sidecars, Names file, Family History log, Family Tree "
                 "files and its files inside every backup -- to the Recycle Bin, where it can be put back. Pictures "
                 "stay. You see every file and are asked twice."
@@ -1395,7 +1506,7 @@ class ToolsTabMixin:
             for path, why in result.skipped:
                 if why != vf2_copy_slot.REGENERATED_WHY:         # the reconciliation report: the Run Log says so
                     lines.append(f"Not copied: {path.name} ({why}).")
-                if path.parent.name.casefold() == vf2_copy_slot.TIME_SKIP_FOLDER.casefold():
+                if vf2_save_layout.data_kind(path.relative_to(where)) == vf2_copy_slot.TIME_SKIP_FOLDER:
                     self._append_log(f"Copy Player Slot: {path.relative_to(where)} was not copied ({why}).\n")
             report_left = [p for p, why in result.skipped if why == vf2_copy_slot.REGENERATED_WHY]
             if report_left:
@@ -1468,7 +1579,7 @@ class ToolsTabMixin:
                 "Virtual Families 2 has no family surname: a family is shown under the player name typed when it was "
                 "started (on the main menu and in Change Player). This changes that name inside its save. The game "
                 "must be closed: it saves by itself every 2 minutes and when you quit it, which would put the old name back. The save folder is "
-                "backed up first, into <save folder>\\Backups\\Backup <date and time> (before rename), and the "
+                "backed up first, into <save folder>\\Backups\\<date and time> Before Rename, and the "
                 "family's Family History log gets one line noting the new name."
             ),
             wraplength=560, justify="left",
@@ -1651,7 +1762,7 @@ class ToolsTabMixin:
         if repair:
             intro = ("Puts right what is confirmed wrong in a family's save and the patcher's files for it, where that "
                      "can be done safely: you tick what to repair. The game must be closed. The save folder is backed "
-                     "up first, into <save folder>\\Backups\\Backup <date and time> (before repair).")
+                     "up first, into <save folder>\\Backups\\<date and time> Before Repair.")
         else:
             intro = ("Checks every log and data file the patcher keeps for one family against its save, and shows what "
                      "agrees and what does not. It only reads: nothing is changed, so the game may be running.")
@@ -1773,8 +1884,8 @@ class ToolsTabMixin:
         ttk.Label(frame, text="Writes one text file listing the family members living at home in the chosen save "
                               "(only the living, as the Virtual Villagers roster; the departed stay in the logs and on "
                               "the family tree): name, age, sex, head and body, parents, spouse, career, skin tone and "
-                              "whether they were revived. It goes in <save folder>\\Virtual Families 2 Patcher\\Save "
-                              "<N>\\Logs\\Family Roster, replacing the one written before. The save is only read, so "
+                              "whether they were revived. It goes in <save folder>\\Patcher\\Save <N>\\Logs, as "
+                              "Roster.txt, replacing the one written before. The save is only read, so "
                               "the game may be running.",
                   wraplength=560, justify="left").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         folder_var = tk.StringVar()
@@ -2029,7 +2140,7 @@ class ToolsTabMixin:
         ttk.Label(frame, text=f"{folder.name}\n{_who(info)}: {result.summary}", font=("Segoe UI", 10, "bold"),
                   wraplength=640, justify="left").pack(anchor="w")
         ttk.Label(frame, text=("Tick what to repair. The save folder is backed up first, into <save folder>\\Backups\\"
-                               "Backup <date and time> (before repair); if anything fails, every file is put back."),
+                               "<date and time> Before Repair; if anything fails, every file is put back."),
                   wraplength=640, justify="left").pack(anchor="w", pady=(4, 8))
         ticks: list[tuple[str, tk.BooleanVar]] = []
         shown_rows: list[tuple[str, ttk.Checkbutton]] = []
@@ -2219,6 +2330,9 @@ class ToolsTabMixin:
             if asked and not questions_button.winfo_ismapped():
                 questions_button.pack(side="left", before=answered_button)
                 answered_button.pack_configure(padx=(8, 0))
+            elif not asked:
+                questions_button.pack_forget()
+                answered_button.pack_configure(padx=(0, 0))
 
         ttk.Label(frame, text=("A question you leave at \"Don't know\" changes nothing and is asked again; any other "
                                f"answer is kept and not asked again ({len(held)} answered before, not asked now). "
@@ -2554,9 +2668,20 @@ class ToolsTabMixin:
         body = ttk.Frame(frame)
         body.pack(anchor="w", fill="x")
         asked_again = state.setdefault("asked_again", set())
-        choices = {r.ident: tk.StringVar(master=window, value=r.shown(state["changed"].get(r.ident, r.answer)))
+
+        def pending(row) -> str:
+            """The answer Repair would keep now: one changed here, or chosen since in Answer the questions."""
+            if row.ident in asked_again:
+                return answers.get(row.live.qid, row.answer)
+            return state["changed"].get(row.ident, row.answer)
+
+        def cleared_now(row) -> bool:
+            return (answered_questions.dont_know(pending(row)) if row.ident in asked_again
+                    else row.ident in state["cleared"])
+
+        choices = {r.ident: tk.StringVar(master=window, value=r.shown(r.answer if cleared_now(r) else pending(r)))
                    for r in rows}
-        clears = {r.ident: tk.BooleanVar(master=window, value=r.ident in state["cleared"]) for r in rows}
+        clears = {r.ident: tk.BooleanVar(master=window, value=cleared_now(r)) for r in rows}
         page = {"n": 0}
         pages = max(1, (len(rows) + answered_questions.PAGE - 1) // answered_questions.PAGE)
         page_label = ttk.Label(nav)
@@ -2618,6 +2743,11 @@ class ToolsTabMixin:
                     asked_again.add(row.ident)
                     if cleared:
                         state["cleared"].add(row.ident)
+                elif row.ident in asked_again:
+                    # Back to the answer kept: no longer asked again, and nothing is pending for it.
+                    asked[:] = [q for q in asked if q.qid != row.live.qid]
+                    answers.pop(row.live.qid, None)
+                    asked_again.discard(row.ident)
                 elif cleared:
                     state["cleared"].add(row.ident)
                 elif row.options and new != row.answer:
@@ -2680,7 +2810,7 @@ class ToolsTabMixin:
                 "name you gave someone yourself is never marked. Changed names show in red bold; nothing is "
                 "written until Apply. A living family member at home keeps the 18 bytes a name keeps; anyone else "
                 "may get a longer name, kept whole in the Names file. The game must be closed. The save folder is "
-                "backed up first, into <save folder>\\Backups\\Backup <date and time> (before last names); the "
+                "backed up first, into <save folder>\\Backups\\<date and time> Before Names; the "
                 "save, the data files, the Family Tree Maker's files and every Family History record of each renamed "
                 "person get the new name."
             ),
@@ -3430,7 +3560,7 @@ class ToolsTabMixin:
                 "time or one by one; their children and grandchildren then follow by the inheritance rule. Changed "
                 "tones show in red bold; nothing is written until you press Apply. The game must be closed: it "
                 "writes the tones itself when it saves. The save folder is backed up first, into "
-                "<save folder>\\Backups\\Backup <date and time> (before skin tones), and the family's Family "
+                "<save folder>\\Backups\\<date and time> Before Tones, and the family's Family "
                 "History log notes each change."
             ),
             wraplength=560, justify="left",
@@ -3947,8 +4077,8 @@ class ToolsTabMixin:
             frame,
             text=(
                 "Sets a family's game speed inside its save. The game must be closed: it saves by itself every 2 minutes and when you quit it, which "
-                "would put the old speed back. The save folder is backed up first, into <save folder>\\Backups\\Backup "
-                "<date and time> (before speed change). Paused works as if you paused just before the game last saved; "
+                "would put the old speed back. The save folder is backed up first, into <save folder>\\Backups\\"
+                "<date and time> Before Speed. Paused works as if you paused just before the game last saved; "
                 "Normal as if you unpaused it now, so the paused time is never aged in."
             ),
             wraplength=560, justify="left",

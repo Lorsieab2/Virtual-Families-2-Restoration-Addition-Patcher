@@ -32,8 +32,8 @@ What is checked (the source of truth for each is the save, `Virtual Families 2<N
     * the game's own log, `ldwLog.txt` (every family shares it; Keep the Game's Own Log): readable, no NUL bytes.
 
 Repair Saves & Logs puts right only what can be put right safely, only what the player ticks, only while the game
-is closed, and only after the whole save folder is backed up with Back Up Saves' own copier ("Backup <date> (before
-repair)", listed by Restore Saves):
+is closed, and only after the whole save folder is backed up with Back Up Saves' own copier ("<date> Before
+Repair", listed by Restore Saves):
     * End cut-off records: a Family History file that ends in the middle of a line (the game stopped while writing
       it) gets its line ended, so the next record starts on a line of its own; a run of NUL bytes at its end (left
       by a crash) is taken off first. Nothing already written is changed.
@@ -153,7 +153,6 @@ BACKUP_LABEL = save_backup.BEFORE_REPAIR
 PREVIOUS = reader.PREVIOUS_SAVE_OFFSET           # 20: ldwGameState::Save renames N to N+20 (docs section 1)
 RECORDS_PER_FILE = 2000                          # b200history.cpp: "after 2000 records the next one opens file <k+1>"
 STATISTICS_HEADER = "VF FAMILY STATISTICS v1 game=2"   # docs/FAMILY_STATISTICS.md, the state file's first line
-LOGS = gen.PATCHER_FOLDER                        # "Virtual Families 2 Patcher" (each slot's own folder)
 
 # The ranges the game's own setters keep each value in: (offset in CVillagerState, what it is, lowest, highest or None
 # when only the low end is established). CVillagerState is at villager record +0xA8 (vf2_save_reader._parse_villager,
@@ -326,6 +325,11 @@ def _rel(folder: Path, path: Path) -> str:
         return str(path)
 
 
+def _history_label(folder: Path, slot: int) -> str:
+    """The Family History log in the report: its folder, below the save folder."""
+    return _rel(folder, history.history_folder(folder, slot))
+
+
 def _names(values, limit: int = 12) -> str:
     values = list(values)
     more = f" and {len(values) - limit} more" if len(values) > limit else ""
@@ -481,7 +485,7 @@ def _looks(e) -> list[tuple[str, str, str]]:
 
 def _check_history(report: Report, folder: Path, slot: int) -> tuple[_Log | None, Repair | None]:
     paths = history.files(folder, slot)
-    label_root = f"{LOGS}\\Save {slot}\\Logs\\Family History"
+    label_root = _history_label(folder, slot)
     # A log, or a folder on its way, that is a link is never read (vf2_family_history.links): said as the reason,
     # not as a missing log.
     linked = history.links(folder, slot)
@@ -567,7 +571,7 @@ def _revived(e) -> bool:
 
 
 def _check_history_against_save(report: Report, folder: Path, slot: int, log: _Log, save) -> None:
-    label = f"{LOGS}\\Save {slot}\\Logs\\Family History (against the save)"
+    label = f"{_history_label(folder, slot)} (against the save)"
     part = family_part(log.entries)
     numbers: dict[tuple[str, int], int] = {}
     for e in log.entries:
@@ -715,13 +719,13 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
     repair = Repair("set_aside", "Set damaged data files aside")
     for kind, what in SIDECARS:
         for number in (slot, slot + PREVIOUS):
-            # the file the router reads (vf2_save_layout), and a second copy in the other place when there is one
+            # the file the router reads (vf2_save_layout), and a second copy in another place when there is one
             read_at = copy_slot.sidecar_path(Path(folder), kind, number)
             found = layout.places(Path(folder), kind, copy_slot.sidecar_name(number))
             for path in found or [read_at]:
                 label = _rel(folder, path)
                 if path != read_at and read_at in found:
-                    report.add(label, "NOTE", f"a second {what}, in the other place: the game reads "
+                    report.add(label, "NOTE", f"a second {what}, in another place: the game reads "
                                               f"{_rel(folder, read_at)}, the one written last; it is left as it is.")
                     continue
                 if path != read_at:
@@ -755,9 +759,10 @@ def _check_sidecars(report: Report, folder: Path, slot: int, saves: dict[int, by
                     report.add(label, "NOTE", f"the {what} describes another version of "
                                               f"{save_path(folder, number).name} (one written before it, or a backup), "
                                               "so the game does not use it for this save; it is left as it is.")
-        for root in layout.kind_folders(Path(folder), kind, slot):         # in either place
-            aside = sorted(p.name for number in (slot, slot + PREVIOUS)
-                           for p in lp.glob(root, f"{reader.save_file_name(number)}.unreadable-*.dat"))
+        for root in layout.kind_folders(Path(folder), kind, slot):         # in each of its places
+            names = tuple(f"{reader.save_file_name(number)}.".casefold() for number in (slot, slot + PREVIOUS))
+            aside = sorted(p.name for p in lp.glob(root, "*.unreadable-*.dat")
+                           if (layout.long_name(folder, p, kind) or "").casefold().startswith(names))
             if aside:
                 report.add(_rel(folder, root), "NOTE", f"{len(aside)} damaged file(s) set aside earlier are kept, "
                                                        f"never deleted: {_names(aside, 4)}.")
@@ -813,8 +818,9 @@ def _check_last_names(report: Report, folder: Path, slot: int) -> None:
 
 
 def _check_statistics(report: Report, folder: Path, slot: int) -> None:
-    root = gen.slot_root(folder, slot) / "Statistics"            # docs/FAMILY_STATISTICS.md
-    state, table = root / "Family Statistics.dat", root / "Family Statistics.txt"
+    state, table = (layout.slot_place(folder, slot, "Statistics", f"Family Statistics{end}")     # docs/FAMILY_STATISTICS.md
+                    for end in (".dat", ".txt"))
+    root = state.parent
     label = _rel(folder, state)
     try:
         raw = _read(state)
@@ -823,8 +829,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
         return
     if raw is None:
         if lp.long_path(table).is_file():
-            report.add(label, "NOTE", "is not there beside Family Statistics.txt; the game writes it again at its next "
-                                      "save.")
+            report.add(label, "NOTE", f"is not there beside {table.name}; the game writes it again at its next save.")
         return
     first = raw.split(b"\n", 1)[0].rstrip(b"\r").decode("utf-8", errors="replace")
     if first != STATISTICS_HEADER:
@@ -832,7 +837,7 @@ def _check_statistics(report: Report, folder: Path, slot: int) -> None:
                                   "it aside (never deleted) and starts the statistics again.")
     else:
         report.add(label, "OK", "the state file's version line is right.")
-    left = sorted(p.name for p in lp.glob(root, "*.tmp"))            # family_stats.h: written whole to "<path>.tmp" first
+    left = sorted(p.name for p in lp.glob(root, f"{state.stem}*.tmp"))   # family_stats.h: written whole to "<path>.tmp" first
     if left:
         report.add(_rel(folder, root), "NOTE", f"{len(left)} temporary file(s) left by a save that was cut off: "
                                                f"{_names(left, 4)}; the game never reads them.")
@@ -991,7 +996,7 @@ def _kind_cut_names(ctx: Context) -> Repair | None:
     whole name the Family History log keeps."""
     import vf2_cut_names as cut_names
     import vf2_tree_last_names as tree_names
-    label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (names the Details screen cut short)"
+    label = f"{_history_label(ctx.folder, ctx.slot)} (names the Details screen cut short)"
     if ctx.save is None:
         ctx.notes[cut_names.KIND_ID] = "not checked: the save could not be read."
         return None
@@ -1173,7 +1178,7 @@ def _log_behind_a_link(ctx: Context, kind_id: str) -> bool:
 
 
 def _kind_missing_deaths(ctx: Context) -> Repair | None:
-    label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Death records)"
+    label = f"{_history_label(ctx.folder, ctx.slot)} (Death records)"
     if ctx.save is None:
         ctx.notes[MISSING_DEATHS_ID] = "not checked: the save could not be read."
         return None
@@ -1219,7 +1224,7 @@ def _kind_missing_joins(ctx: Context) -> Repair | None:
     import vf2_missing_joins as joins
     import vf2_sex_changes
     import vf2_tree_memory
-    label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Birth, Arrived and Marriage records)"
+    label = f"{_history_label(ctx.folder, ctx.slot)} (Birth, Arrived and Marriage records)"
     if ctx.save is None:
         ctx.notes[MISSING_JOINS_ID] = "not checked: the save could not be read."
         return None
@@ -1335,7 +1340,7 @@ RENAMED_LABEL = "Renamed records for family members renamed between two saves wi
 
 def _kind_renamed(ctx: Context) -> Repair | None:
     import vf2_retro_renames as retro
-    label = f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History (Renamed records)"
+    label = f"{_history_label(ctx.folder, ctx.slot)} (Renamed records)"
     if ctx.save is None:
         ctx.notes[RENAMED_ID] = "not checked: the save could not be read."
         return None
@@ -1571,7 +1576,8 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
     dead record of her in the save), the player is asked, as the Virtual Villagers patcher asks when its records
     cannot settle it (src/vv_log_additions.py plan_lost; the owner's answer to Q47: "Ask like VV"): her "Yes" adds
     the two, "Don't know" adds nothing and asks again. Never guessed: when namesakes share her name and looks, the
-    player is asked which Death record is hers, as VV asks ("more than one record with her name and looks says she
+    player is asked which Death record is hers (also about the only one, when the save holds a namesake of hers who
+    died not expecting and no Conception leads to that record), as VV asks ("more than one record with her name and looks says she
     died"), with one "Yes" per record; a namesake who died before her Conception is not her, and the one her "Lost
     before birth" record follows is hers."""
     answers = answers or {}
@@ -1627,6 +1633,10 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
             old = (e.get("Name") or "", e.get("Old head", "").strip(), (e.get("Old body") or "").strip())
             if old in open_:
                 open_[(old[0], e.get("New head", "").strip(), (e.get("New body") or "").strip())] = open_.pop(old)
+        elif e.kind == "Renamed" and not e.backfilled:  # one recorded afterwards does not say when it was
+            old, new = _looks_key(e.get("Old name"), e), _looks_key(e.get("New name"), e)
+            if old in open_ and new[0] and new not in open_:
+                open_[new] = open_.pop(old)
         elif e.kind == LOST_KIND:
             death = last_death.get(_looks_key(e.get("Mother"), e.sub("Mother")))
             if death is not None:
@@ -1693,6 +1703,11 @@ def plan_lost_babies(texts: list[str], villagers, whole_of,
         if not recs:
             continue
         rec = recs[0]
+        if key in not_expecting and base is None and id(rec) not in recorded:
+            # The save holds two dead of her name and looks and only one died expecting: which of them this one record
+            # is, neither the save nor the log says.
+            ask(key, recs, base, babies, LOST_NAMESAKES, every)
+            continue
         line, lost = not rec.nursing, id(rec) not in recorded
         if line or lost:
             father = conceived[id(base)][0] if base is not None else None
@@ -1768,7 +1783,7 @@ def lost_babies_files(raws: list[bytes], planned: list[LostBabies], number: int)
 
 def _kind_lost_babies(ctx: Context) -> Repair | None:
     label = _fmt("{folder} (babies lost with their mother)",
-                 folder=f"{LOGS}\\Save {ctx.slot}\\Logs\\Family History")
+                 folder=_history_label(ctx.folder, ctx.slot))
     if ctx.save is None:
         ctx.notes[LOST_ID] = _fmt("not checked: the save could not be read.")
         return None

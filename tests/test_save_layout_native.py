@@ -52,6 +52,7 @@ CALLERS = {
     "b200revive/b200revive.cpp": ("VF2_KIND_REVIVE", True),
     "b200time/b200time_time.inc": ("VF2_KIND_TIME_SKIP", True),
     "b200unicode/b200names.inc": ("VF2_KIND_NAMES", True),
+    "b200upgrades/b200upgrades.cpp": ("VF2_KIND_DOUBLERS", True),
     "b200history/b200history.cpp": ("VF2_KIND_NAMES", False),
 }
 # The .cpp each caller is compiled in (an .inc is included by its DLL's .cpp): it includes the router.
@@ -111,15 +112,20 @@ def test_the_header_tables_are_the_python_routers():
     code = "\n".join(line for _n, line in code_lines(text))
     helper = re.search(r"static __inline int vf2_layout_helper_at\(.*?\n}\n", code, re.S)
     assert helper and helper.group(0).count("vf2_long_CreateDirectory(") == 1 and "if (make)" in helper.group(0)
-    rest = code.replace(helper.group(0), "")
+    parents = re.search(r"static __inline void vf2_layout_make_parents\(.*?\n}\n", code, re.S)    # a writer's, asked by name
+    assert parents and parents.group(0).count("vf2_long_CreateDirectory(") == 1
+    rest = code.replace(helper.group(0), "").replace(parents.group(0), "")
     for word in ("CreateDirectory", "MoveFile", "CreateFile", "WriteFile", "RemoveDirectory"):
         assert word not in rest, word
     for name, make in (("vf2_layout_temp", "1"), ("vf2_layout_helper", "0")):
         body = re.search(rf"static __inline int {name}\(const char \*path.*?\n}}(?:\n|$)", code, re.S)
         assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
-    # removals: vf2_layout_remove's two, and vf2_layout_moved's one (the other place's earlier copy, once the routed
-    # file was rotated away by its writer)
-    assert code.count("vf2_long_DeleteFile(") == 3 and "vf2_layout_remove(const char *older)" in code
+    # removals: vf2_layout_remove's two, the short place's one it asks for (vf2_layout_remove_short, never through a
+    # link), and vf2_layout_moved's one (the other place's earlier copy, once its writer rotated the routed file away)
+    for name, deletes in (("vf2_layout_remove", 2), ("vf2_layout_remove_short", 1)):
+        body = re.search(rf"static __inline void {name}\(const char \*older\).*?\n}}\n", code, re.S)
+        assert body and body.group(0).count("vf2_long_DeleteFile(") == deletes and "isLink" in body.group(0), name
+    assert code.count("vf2_long_DeleteFile(") == 4 and "vf2_layout_remove(const char *older)" in code
     moved = re.search(r"static __inline void vf2_layout_moved\(const char \*routed\).*?\n}\n", code, re.S)
     assert moved and moved.group(0).count("vf2_long_DeleteFile(") == 1
 
@@ -180,6 +186,7 @@ WRITER_TEMPS = {
     "b200revive/b200revive.cpp": ".revive-tmp",
     "b200time/b200time_time.inc": ".new",
     "b200unicode/b200names.inc": ".tmp",
+    "b200upgrades/b200upgrades.cpp": ".tmp",
 }
 
 
@@ -315,6 +322,8 @@ HARNESS = r'''// The test harness of runtime/native/common/save_layout.h (tests/
 //   aside <file> <name>       the DLLs' set-aside rename, vf2_long_MoveFileEx(file, name, 0): "moved", or "kept" <tab>
 //                             Windows' error <tab> the line the DLL then logs (vf2_layout_aside_note)
 //   asidenote <file> <error>  that line for this error number
+//   file <path>               a file with one long place (vf2_layout_file): where it is; "" when the wide form disagrees
+//   keeps <name>              1 when a slot's wipe leaves this short name alone (vf2_layout_wipe_keeps), else 0
 #include "save_layout.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -360,6 +369,30 @@ int main() {
         } else if (!lstrcmpA(field[0], "asidenote") && count == 3) {
             char note[VF2_LAYOUT_ASIDE_NOTE];
             printf("%s\n", vf2_layout_aside_note(field[1], (DWORD)strtoul(field[2], 0, 10), note, sizeof(note)));
+        } else if (!lstrcmpA(field[0], "file") && count == 2) {
+            wchar_t wide[VF2_LAYOUT_CAP];
+            char narrow[VF2_LAYOUT_CAP];
+            lstrcpynA(out, field[1], sizeof(out));
+            vf2_layout_file(out, sizeof(out));
+            MultiByteToWideChar(CP_ACP, 0, field[1], -1, wide, VF2_LAYOUT_CAP);
+            vf2_layout_file_w(wide, VF2_LAYOUT_CAP);
+            WideCharToMultiByte(CP_ACP, 0, wide, -1, narrow, sizeof(narrow), 0, 0);
+            printf("%s\n", lstrcmpA(out, narrow) ? "" : out);
+        } else if (!lstrcmpA(field[0], "wide") && count == 2) {
+            wchar_t wide[VF2_LAYOUT_CAP];                   // a path given as its UTF-16 letters' hex digits
+            char narrow[VF2_LAYOUT_CAP];
+            int n = 0;
+            BOOL lost = FALSE;
+            for (; n + 1 < VF2_LAYOUT_CAP && field[1][4 * n]; ++n) {
+                char digits[5] = { field[1][4 * n], field[1][4 * n + 1], field[1][4 * n + 2], field[1][4 * n + 3], 0 };
+                wide[n] = (wchar_t)strtoul(digits, 0, 16);
+            }
+            wide[n] = 0;
+            vf2_layout_file_w(wide, VF2_LAYOUT_CAP);
+            WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide, -1, narrow, sizeof(narrow), 0, &lost);
+            printf("%s\n", lost ? "LOST" : narrow);
+        } else if (!lstrcmpA(field[0], "keeps") && count == 2) {
+            printf("%d\n", vf2_layout_wipe_keeps(field[1]));
         } else if (!lstrcmpA(field[0], "kinds")) {
             for (int k = 0; k < VF2_KIND_COUNT; ++k)
                 printf("%d\t%s\t%s\n", k, vf2_layout_kind_name(k), vf2_layout_kind_ext(k));
@@ -1321,3 +1354,25 @@ def test_the_error_words_are_windows_own(router, tmp_path):
         assert router(f"asidenote\t{file}\t{error}") == [aside_note(file, error)]
     other = 1224                    # not in the table: a user-mapped section
     assert router(f"asidenote\t{file}\t{other}") == [aside_note(file, other, ctypes.FormatError(other).rstrip(". "))]
+
+
+@pytest.mark.parametrize("name", ["mail.dat", "Written Events.dat"])
+def test_a_save_folder_with_letters_the_ansi_code_page_lacks_uses_its_short_names_too(router, tmp_path, name):
+    """Codex on #820: the wide path has no ANSI spelling then, so it is routed by the save folder's 8.3 name."""
+    import ctypes
+    save = tmp_path / "Family \u0416\u5bb6\u65cf" / "LDW" / "Virtual Families 2"
+    save.mkdir(parents=True)
+    room = ctypes.create_unicode_buffer(400)
+    ctypes.windll.kernel32.GetShortPathNameW(str(save), room, 400)
+    if not room.value.isascii():
+        pytest.skip("this drive keeps no 8.3 names")
+    long = save / "Virtual Families 2 Patcher Data" / "Custom Events" / name
+    short = save / "Patcher" / "Events" / {"mail.dat": "mail.dat", "Written Events.dat": "Written.dat"}[name]
+    question = "wide\t" + "".join(f"{ord(c):04x}" for c in str(long))
+    long.parent.mkdir(parents=True)
+    long.write_bytes(b"long")
+    assert Path(router(question)[0]).read_bytes() == b"long"           # still at its longer place
+    short.parent.mkdir(parents=True)
+    long.rename(short)
+    short.write_bytes(b"short")
+    assert Path(router(question)[0]).read_bytes() == b"short"          # moved: found there

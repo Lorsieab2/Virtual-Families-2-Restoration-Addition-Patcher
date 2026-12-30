@@ -22,7 +22,7 @@ import skin_face_spots as FS  # noqa: E402
 WORKBENCH = os.environ.get("VF2_SKIN_WORKBENCH")
 HEADS = ("male_heads00", "male_heads10", "female_heads00", "female_heads10", "bigheads00", "bigheads10")
 # the reviewed list, per sheet: (cells, pixels)
-LISTED = {"male_heads00": (50, 52), "male_heads10": (42, 42), "female_heads00": (8, 8),
+LISTED = {"male_heads00": (50, 52), "male_heads10": (43, 43), "female_heads00": (8, 8),
           "female_heads10": (9, 11), "bigheads00": (3, 3), "bigheads10": (10, 12)}
 
 
@@ -38,6 +38,36 @@ def test_the_list_is_the_reviewed_one():
         assert sum(len(FS.pixels(v)) for v in mine.values()) == pixels, sheet
     assert {k[0] for k in table} == set(HEADS)
     assert "VF1" not in FS.FACE_SPOTS          # VF1's heads are its own; nothing is listed for them here
+
+
+# The owner, 2026-12-13 (VF2's bald old man, male_heads00 and male_heads10 row 48): the light scalp pixels by the crest
+# and on the shaved sides are skin, the brows never.  (sheet, column): (x, y) in the cell (56 x 56), toned; then the
+# brow pixels by them, left as drawn.  The crest edge of male_heads10 column 3 (23, 16) is FACE_SPOTS' own.
+SCALP = {("male_heads10", 0): ((27, 16), (28, 16), (22, 22)), ("male_heads10", 1): ((26, 16), (27, 16), (22, 22)),
+         ("male_heads10", 2): ((25, 16), (26, 16), (33, 22)),
+         ("male_heads10", 3): ((23, 16), (24, 16), (25, 16), (32, 22)),
+         ("male_heads10", 8): ((23, 15), (24, 15)), ("male_heads10", 9): ((31, 15), (32, 15)),
+         ("male_heads10", 10): ((31, 15), (32, 15)), ("male_heads10", 11): ((25, 21), (29, 21)),
+         ("male_heads00", 0): ((25, 16), (22, 21)), ("male_heads00", 1): ((22, 21),),
+         ("male_heads00", 2): ((25, 16), (26, 16), (32, 21)), ("male_heads00", 3): ((32, 21),),
+         ("male_heads00", 11): ((25, 21), (29, 21))}
+BROWS = {("male_heads10", 0): tuple((x, 21) for x in range(35, 39)), ("male_heads10", 8): ((23, 17), (24, 17)),
+         ("male_heads10", 9): tuple((x, 17) for x in range(30, 33)), ("male_heads10", 10): ((31, 17), (32, 17))}
+
+
+def test_the_old_mans_scalp_highlights_are_toned_and_his_brows_are_not():
+    """Row 48 of both small male head sheets: every SCALP pixel is in the shipped mask (as skin, not the outline), no
+    BROWS pixel is."""
+    import vf2_skin_art as A
+    masks = {}
+    for sheet in ("male_heads00", "male_heads10"):
+        w, h, weights = A.read_mask((ROOT / "patcher_assets" / "skin_masks" / f"{sheet}.png").read_bytes())
+        masks[sheet] = np.frombuffer(weights, np.uint8).reshape(h, w)
+    for table, want in ((SCALP, True), (BROWS, False)):
+        for (sheet, col), pixels in table.items():
+            for x, y in pixels:
+                v = int(masks[sheet][48 * 56 + y, col * 56 + x])
+                assert (v == 255) if want else (v == 0), f"{sheet} row 48 col {col} ({x}, {y}): {v}"
 
 
 def test_listed_pixels_are_in_their_cells_once():

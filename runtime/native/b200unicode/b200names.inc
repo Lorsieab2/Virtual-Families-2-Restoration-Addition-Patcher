@@ -360,18 +360,37 @@ static bool __fastcall UniGameSave(void *state, void *, int slot) {
 }
 
 // The short form a name box gives the game for its text (stored form w, n bytes) into dst's room; records the
-// whole name in `slot`'s Names file when it is a short form (record = false: only answer).
+// whole name in `slot`'s Names file when it is a short form (record = false: only answer). 0 (the stock rule) when the
+// whole name cannot be kept: a short form that stands for no name is never given.
 static unsigned StoreName(const unsigned char *w, unsigned n, unsigned room, unsigned slot, bool record,
                           unsigned char *out) {
     EnsureNames();
     unsigned k = ShortFor(w, n, room, out);
     if (!k) return 0;
     if (SameBytes(out, k, w, n)) return k;
-    ++B200Unicode_Status.shortForms;
-    if (record && !InSlot(slot, out, k) && AddEntry(slot, room, out, k, w, n, true)) {
-        if (slot) SaveSlot(slot);                      // no slot yet: pending until there is one (FlushNames)
+    if (record && !InSlot(slot, out, k)) {
+        if (AddEntry(slot, room, out, k, w, n, true)) {
+            if (slot) SaveSlot(slot);                  // no slot yet: pending until there is one (FlushNames)
+        } else if (!Taken(out, k)) return 0;               // another slot's entry of this very name still stands
     }
+    ++B200Unicode_Status.shortForms;
     return k;
+}
+
+// A name typed in another companion's Windows dialog (Story / Cheat Upgrades' Add children, the Virtual Families 1 Fun
+// Patcher's Family page): `stored`, n bytes of the stored form, for a name field of `room` bytes (the bio's 25-byte
+// name: 24). Its short form goes into out (room + 1 bytes, nul-terminated) and the whole name into the family's Names
+// file when it is a short form, exactly as a name box's GetText records it. Returns the length; 0 when names are off or
+// the name has no short form (the caller then cuts the name itself).
+extern "C" __declspec(dllexport) int __cdecl B200Unicode_StoreName(const char *stored, int n, int room, char *out) {
+    if (!NamesOn || !stored || !out || n <= 0 || (unsigned)n > kNameBoxBytes || room < 4 || room > (int)kMaxShort)
+        return 0;
+    static unsigned char shortForm[kMaxShort + 1];
+    unsigned k = StoreName((const unsigned char *)stored, (unsigned)n, (unsigned)room, CurrentSlot(), true, shortForm);
+    if (!k || k > (unsigned)room) return 0;
+    for (unsigned i = 0; i < k; ++i) out[i] = (char)shortForm[i];
+    out[k] = 0;
+    return (int)k;
 }
 
 // ---------------------------------------------------------------- whole names where short forms are drawn

@@ -2081,11 +2081,15 @@ def _append_records(w: HistoryWorld, *records):
 
 
 def scenario_a_namesake_childs_death_is_not_the_divorced_spouses(w: HistoryWorld):
-    """Ana divorces Ben; their son, also Ben, dies; Ana remarries. The earlier spouse left by divorce: the son's
-    Death (Family role: Child) is never read as the earlier spouse's."""
+    """Ana and Ben's son, also Ben, dies; Ana divorces Ben; another son Ben dies; Ana remarries. The earlier spouse left
+    by divorce: a son's Death (Family role: Child), before the divorce or after it, is never read as the earlier
+    spouse's."""
     founded(w)
-    w.divorce()
     _append_records(w, [STAMP + "Death 1", "  Name: Ben", "  Age at death: 6", "  Sex: Male",
+                        "  Cause of death: Illness", "  Head: 3", "  Body: 4", "  Family role: Child",
+                        "  Generation: 1"])
+    w.divorce()
+    _append_records(w, [STAMP + "Death 2", "  Name: Ben", "  Age at death: 4", "  Sex: Male",
                         "  Cause of death: Illness", "  Head: 3", "  Body: 4", "  Family role: Child",
                         "  Generation: 1"])
     w.set_villager(2, "Dan", MALE, age=640)
@@ -2168,7 +2172,7 @@ def scenario_whole_names_in_the_log(w: HistoryWorld):
     out = w.e.alloc(4 * 12)
     w.e.call(w.e.dll_export("B200History_TestBuffers"), (out,))
     line, body, size = (w.e.r32(out + 4 * i) for i in range(3))
-    assert size == 0x10000 and {(line, size), (body, size)} <= set(w.fs.heap), "the record buffers are heap buffers"
+    assert size == 0x20000 and {(line, size), (body, size)} <= set(w.fs.heap), "the record buffers are heap buffers"
     # the patcher's reader: the whole names, as they are (nothing left to expand); after Evict Family nothing is the
     # family's, so the records before it are read on their own
     h = FH.parse(FH.log_text(w.fs.read(w.history_path(1))))
@@ -2318,6 +2322,74 @@ def scenario_cheats_and_exact_values_are_logged(w: HistoryWorld):
                                              "  Old age: 26", "  New age: 30", "  Old Fed: 70", "  New Fed: 80",
                                              "  How: Set exact values", "  Generation: 1"])
     assert [h for h in w.headings() if h.startswith("Values")] == ["Values changed 1"], "nothing changed: no record"
+
+
+def scenario_add_children_writes_vf1s_arrived_record(w: HistoryWorld):
+    """Story / Cheat Upgrades' Add children (the owner's item #12): the executable's VF2StorySpawnChild calls
+    B200History_Arrived after the Family Tree took the child. Virtual Families 1's "Arrived" record: Spawn child in house
+    is "How: Spawn Child" with "Parents:" (each by their own sex; one parent in the house is listed once), Spawn outside
+    child in house is "How: Adopted (Adopt Outside Child)" with none. Nobody in the slot, or another kind: nothing."""
+    founded(w)
+    arrived = w.e.dll_export("B200History_Arrived")
+    e = w.e
+    assert not w.status()["installed"]
+    e.call(arrived, (0, 1, 0, 1))                                  # the hooks are not in (the world writes them itself)
+    e.w32(e.dll_export("B200History_Status") + 4 * 4, 1)
+
+    def child(slot, name, sex, age, place):
+        w.set_villager(slot, name, sex, age=age)
+        w.write_peep(place, name, sex, slot)
+        e.w32(w.record() + S.RECORD_CHILD_COUNT, place - 1)
+
+    child(4, "Zoe", FEMALE, 100, 2)
+    e.call(arrived, (4, 1, 0, 1))
+    child(5, "Max", MALE, 60, 3)
+    e.call(arrived, (5, 1, 1, 1))                                  # Ben alone stands for both parents
+    child(6, "Kim", MALE, 260, 4)
+    e.call(arrived, (6, 2, 0xFFFFFFFF, 0xFFFFFFFF))
+    e.call(arrived, (7, 1, 0, 1))                                  # nobody in slot 7: no record
+    e.call(arrived, (6, 3, 0, 1))                                  # no such kind: no record
+    parent = lambda label, name: [f"    {label}: {name}", "      Head: 3", "      Body: 4"]
+    assert w.records()[-3:] == [
+        ("Arrived 1", self_lines("Zoe", 5, FEMALE, "Age at arrival") + ["  How: Spawn Child", "  Parents:"]
+         + parent("Mother", "Ana") + parent("Father", "Ben") + ["  Family role: Child", "  Generation: 1"]),
+        ("Arrived 2", self_lines("Max", 3, MALE, "Age at arrival") + ["  How: Spawn Child", "  Parents:"]
+         + parent("Father", "Ben") + ["  Family role: Child", "  Generation: 1"]),
+        ("Arrived 3", self_lines("Kim", 13, MALE, "Age at arrival") + ["  How: Adopted (Adopt Outside Child)",
+                                                                       "  Family role: Child", "  Generation: 1"]),
+    ]
+    assert [h for h in w.headings() if h.startswith("Arrived")] == ["Arrived 1", "Arrived 2", "Arrived 3"]
+
+
+def scenario_a_refused_spawn_is_a_purchase_refused_record(w: HistoryWorld):
+    """Add children's refusals are logged (the main PC on item #12, 2026-12-13: everything is logged): the Story DLL's
+    LogSpawnRefusal calls B200History_Purchase kind 1 with the button's English name, the age as typed, a price of 0
+    (free) and the refusal in English. One "Purchase refused" record each, and no Arrived record."""
+    founded(w)
+    e = w.e
+    item, detail, how = e.alloc(64), e.alloc(64), e.alloc(128)
+    arrived = len([h for h in w.headings() if h.startswith("Arrived")])
+
+    def refused(item_text, detail_text, how_text):
+        e.write(item, item_text + b"\0")
+        e.write(detail, detail_text + b"\0")
+        e.write(how, how_text + b"\0")
+        e.call(e.dll_export("B200History_Purchase"), (1, item, 0, 0xFFFFFFFF, detail, 0, 0, how))
+
+    refused(b"Spawn child in house (male)", b"Age typed: 14", b"Enter an age from 2 to 13.")
+    refused(b"Spawn outside child in house (female)", b"Age typed: (blank)", b"Enter an age from 2 to 13.")
+    refused(b"Spawn child in house (female)", b"Age typed: 5", b"This family already has six children.")
+    assert w.records()[-3:] == [
+        ("Purchase refused 1", ["  Item: Spawn child in house (male)", "  Age typed: 14", "  Price: $0",
+                                "  Charged: nothing", "  Reason: Enter an age from 2 to 13.", "  Generation: 1"]),
+        ("Purchase refused 2", ["  Item: Spawn outside child in house (female)", "  Age typed: (blank)",
+                                "  Price: $0", "  Charged: nothing", "  Reason: Enter an age from 2 to 13.",
+                                "  Generation: 1"]),
+        ("Purchase refused 3", ["  Item: Spawn child in house (female)", "  Age typed: 5", "  Price: $0",
+                                "  Charged: nothing", "  Reason: This family already has six children.",
+                                "  Generation: 1"]),
+    ]
+    assert len([h for h in w.headings() if h.startswith("Arrived")]) == arrived
 
 
 def scenario_a_time_warp_is_logged(w: HistoryWorld):
@@ -2890,7 +2962,9 @@ DAILY = [scenario_daily_changes_one_record_a_game_day, scenario_daily_changes_si
          scenario_daily_changes_a_body_in_the_house_is_gone_not_health_0]
 
 
-ALL = [scenario_cheats_and_exact_values_are_logged, scenario_a_time_warp_is_logged,
+ALL = [scenario_cheats_and_exact_values_are_logged, scenario_add_children_writes_vf1s_arrived_record,
+       scenario_a_refused_spawn_is_a_purchase_refused_record,
+       scenario_a_time_warp_is_logged,
        scenario_time_warp_and_time_skip_say_what_changed_them,
        scenario_all_children_collect_together_is_logged,
        scenario_added_and_custom_events_name_the_person_and_the_effects,

@@ -366,6 +366,49 @@ def test_the_shipped_dll_builds_clean(tmp_path):
     assert pe.OPTIONAL_HEADER.DllCharacteristics & 0x40 and pe.OPTIONAL_HEADER.DllCharacteristics & 0x100   # ASLR, DEP
 
 
+PER_MILLE_PROBE = r"""
+#include "@SOURCE@"
+#include <stdio.h>
+int main(void) {
+    static const char english[] = "Awarded %d coins!", translated[] = "50\xE2\x80\xB0" "d: 5% %d";
+    static row r;
+    int mode;
+    for (r.is_format = 1; r.is_format >= 0; --r.is_format)
+        for (mode = 0; mode <= 1; ++mode) {
+            r.translation = (char *)translated;
+            r.translation_n = sizeof(translated) - 1;
+            text_mode = mode;
+            if (!tt_translation_ok(english, sizeof(english) - 1, r.translation, r.translation_n, &tmpl_english,
+                                   &tmpl_translation, r.is_format) || !escape_row(&r)) return 1;
+            printf("%s\n", render_out(r.translation, r.translation_n, &tmpl_translation, out_mode(&r)));
+        }
+    return 0;
+}
+"""
+
+
+def test_a_per_mille_sign_in_a_printf_format_line_is_no_conversion(tmp_path):
+    """The game's own letters have no per mille sign: it is written "%", and in a line printf reads as a format "%%",
+    so the letter after it never makes a conversion with no argument."""
+    if not VCVARS or not Path(VCVARS).is_file():
+        pytest.skip("VF2_VCVARS32 is not set to Visual Studio's vcvars32.bat")
+    (tmp_path / "probe.c").write_text(PER_MILLE_PROBE.replace("@SOURCE@", (SRC / "b200tr.c").as_posix()),
+                                      encoding="utf-8")
+    (tmp_path / "build.bat").write_text(
+        f'@echo off\r\ncall "{VCVARS}" >nul || exit /b 1\r\ncl /nologo /O2 /MT /TC /W4 /WX /wd4505 /GS probe.c '
+        "/link kernel32.lib || exit /b 1\r\n", encoding="ascii")
+    built = subprocess.run(["cmd.exe", "/d", "/c", str(tmp_path / "build.bat")], cwd=tmp_path, capture_output=True,
+                           text=True)
+    assert built.returncode == 0, built.stdout + built.stderr
+    out = subprocess.run([str(tmp_path / "probe.exe")], capture_output=True, timeout=60)
+    assert out.returncode == 0
+    assert out.stdout.decode("utf-8").splitlines() == [
+        "50%%d: 5%% %d", "50\u2030d: 5%% %d",           # a format: the game's letters, UTF-8
+        "50%d: 5% %d", "50\u2030d: 5% %d"]              # no format: as written (handed to printf by its escaped copy)
+    # both kinds of line, the game's and a patch's, are written that way
+    assert (SRC / "b200tr.c").read_text(encoding="utf-8-sig").count("&tmpl_translation, out_mode(r));") == 2
+
+
 @pytest.fixture(params=DELTAS, ids=["at_link_address", "relocated"])
 def world(request, test_dll):
     import b200_translations_scenarios as T
@@ -670,6 +713,31 @@ def test_a_patch_text_longer_than_its_room_shows_english(world):
     assert world.text_w("Resume") == "x" * 80
 
 
+def test_the_patchers_own_window_lines_are_passed_over_by_the_game(world):
+    """A translation holds the patcher's own windows' lines too (patch/window.*, src/vf2_window_text.py): the game never
+    uses one, not even for a patch text with the same English, and never logs one as refused (one longer than the DLL
+    takes and one with a {count: ...} choice the game knows nothing of). Ported from the Virtual Families 1 patcher's
+    test of its vf1tr."""
+    english = _by_id(world)[113][2].decode("cp1252")
+    files = "{count} {count: one=file | other=files}"
+    rows = [
+        (tf.make_key("strings", "113", english), english, RETRY),
+        (tf.make_key("patch", "window.test.same", "Pause"), "Pause", "Pas pour le jeu"),     # time.pause's English
+        (tf.make_key("patch", "window.test.files", files), files, "{count} {count: one=fichier | other=fichiers}"),
+        (tf.make_key("patch", "window.test.long", "Long"), "Long", "x" * 1500),
+    ]
+    f = tf.new_file("vf2", [tf.Entry(k, en) for k, en, _t in rows], "Français", "fr", "(TEST)")
+    for row, (_k, _en, text) in zip(f.rows, rows):
+        row.translation = text
+    assert world.install(tf.to_bytes(f)) == 1
+    st = world.status()
+    assert st["used"] == 1 and st["refused"] == 0 and st["patchLines"] == 0, (st, world.log())
+    assert world.get_string(113) == RETRY.encode("cp1252")
+    assert world.text_w("Pause") == "Pause"                  # the patch text's English, not the window's line
+    assert world.text_a("Pause", 80) == b"Pause"
+    assert "show English" not in world.log(), world.log()
+
+
 # ===================================================================== B209: every patch text is a record of its own
 # The two records B209 added (src/vf2_patch_strings.json): the Behavior Patches caption the generated code used to
 # copy itself, and Island Events' spoiled-food result that used to rewrite the stock line 2494.
@@ -758,7 +826,8 @@ def test_every_line_the_patches_add_translates_to_other_words_the_game_looks_up(
     entries = ts.entries_for(exe_bytes)
     table = {int(tf.split_key(e.key)[1]): e for e in entries if e.key.startswith("strings/")}
     patch_ids = sorted(i for i in table if i > original_to or i in changed)
-    literals = [e for e in entries if e.key.startswith("patch/")]
+    # the patcher's own windows' lines (patch/window.*) are the patcher's, never the game's: left out here
+    literals = [e for e in entries if e.key.startswith("patch/") and not ts.is_window_key(e.key)]
     assert CAPTION_ID in patch_ids and SPOILED_ID in patch_ids and len(patch_ids) >= 1400 and len(literals) >= 20
     chosen = [table[i] for i in patch_ids] + literals
     f = tf.new_file("vf2", chosen, "Français", "fr", "(TEST)")

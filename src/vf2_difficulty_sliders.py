@@ -25,6 +25,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from vf2_window_text import W   # the words the Settings... windows show (the patcher's own window lines)
+
 SECTION = ".vf2sldr"          # the executable's section: SLIDER_COUNT words, tenths
 SECTION_SYMBOL = "_gVF2SliderTenths"
 SLOT_BYTES = 4
@@ -109,40 +111,47 @@ class Slider:
 
 SLIDERS = (
     Slider(0, "prices", "prices_slider", "0.1-10x Prices", 20,
-           "everything in the store costs this many times its price (after Food Club, the Health Plan, sales and "
-           "the price cheats; rounded to the nearest dollar, never below $1 for an item that costs something)"),
+           W("sliders.meaning.prices", "everything in the store costs this many times its price (after Food Club, "
+             "the Health Plan, sales and the price cheats; rounded to the nearest dollar, never below $1 for an item "
+             "that costs something)")),
     Slider(1, "sickness", "sickness_slider", "0.1-10x Sickness Speed", 20,
-           "a healthy family member catches a symptom or an infection this many times as often"),
+           W("sliders.meaning.sickness", "a healthy family member catches a symptom or an infection this many times "
+             "as often")),
     Slider(2, "food_eaten", "food_eaten_slider", "0.1-10x Food Eaten", 20,
-           "each meal and each bit of wasted food takes this many times the food from the pantry"),
+           W("sliders.meaning.food_eaten", "each meal and each bit of wasted food takes this many times the food "
+             "from the pantry")),
     Slider(3, "career_progress", "career_progress_slider", "0.1-10x Career Progress Speed", 10,
-           "each piece of work done (and each career boost) moves the promotion bar this many times as far"),
+           W("sliders.meaning.career_progress", "each piece of work done (and each career boost) moves the "
+             "promotion bar this many times as far")),
     Slider(4, "salary", "salary_slider", "0.1-10x Salary Payouts", 5,
-           "the salary paid every half hour and the pay for each job done are this many times the normal pay, at "
-           "every career level"),
+           W("sliders.meaning.salary", "the salary paid every half hour and the pay for each job done are this many "
+             "times the normal pay, at every career level")),
     # The coordinator, 2026-11-29 (to match the Virtual Families 1 patcher): a whole-percent rate, not a multiplier,
     # so the Brokerage Account still adds 2% a purchase up to 11% from it.
     Slider(5, "interest_rate", "bank_interest_rate", "1-11% Bank Interest Rate", 1,
-           "the family's daily bank interest rate until they buy the Brokerage Account (the game's own is 10%); "
-           "each Brokerage Account purchase then adds 2% up to 11% as in the game", unit="%", minimum=1,
+           W("sliders.meaning.interest_rate", "the family's daily bank interest rate until they buy the Brokerage "
+             "Account (the game's own is 10%); each Brokerage Account purchase then adds 2% up to 11% as in the "
+             "game"), unit="%", minimum=1,
            maximum=11),
     Slider(6, "food_gain", "food_gain_slider", "0.1-10x Food Gained per Food Source", 10,
-           "every food source gives this many times its food: groceries, Food Club deliveries and top-ups, "
-           "events and the food cheats' + 100 and + 10,000 (their Max sets the most food there can be)"),
+           W("sliders.meaning.food_gain", "every food source gives this many times its food: groceries, Food Club "
+             "deliveries and top-ups, events and the food cheats' + 100 and + 10,000 (their Max sets the most food "
+             "there can be)")),
     Slider(7, "age_speed", "age_speed_slider", "0.1-10x Age Timer Speed", 10,
-           "the family's age clock runs this many times as fast: growing up, needs, pay, pregnancy and old age "
-           "all follow it"),
+           W("sliders.meaning.age_speed", "the family's age clock runs this many times as fast: growing up, needs, "
+             "pay, pregnancy and old age all follow it")),
     Slider(8, "skill_success", "skill_success_slider", "0.1-10x Skill/Career Practice Success", 10,
-           "each piece of work succeeds this many times as often (never more than every time)"),
+           W("sliders.meaning.skill_success", "each piece of work succeeds this many times as often (never more than "
+             "every time)")),
     # Event Frequency and Collectible Frequency (the owner, 2026-12-03: the one "Event and Collectible Frequency"
     # slider split in two, as the Virtual Villagers patcher's More Frequent Island Events and Collectible and Mushroom
     # Frequency; Owner's Defaults ticks both, Random Events at 4x and collectibles at 1x). Event Frequency keeps the
     # old slider's word, row and keys, so a saved number still reaches it; Collectible Frequency is a new word, 10,
     # and takes the old number too when a settings file has none of its own (collectible_migrated).
     Slider(9, "event_frequency", "event_frequency_slider", "0.1-10x Event Frequency", 40,
-           "Random Events (e-mail and pop-up) come this many times as often"),
+           W("sliders.meaning.event_frequency", "Random Events (e-mail and pop-up) come this many times as often")),
     Slider(10, "collectible_frequency", "collectible_frequency_slider", "0.1-10x Collectible Frequency", 10,
-           "collectibles come this many times as often"),
+           W("sliders.meaning.collectible_frequency", "collectibles come this many times as often")),
 )
 SLIDER_COUNT = len(SLIDERS)
 SLIDER_BY_SETTING = {slider.setting_id: slider for slider in SLIDERS}
@@ -166,6 +175,9 @@ NEVER_FAILS_TENTHS = MAXIMUM_TENTHS
 # a slider at its normal number (1x, or the game's own 10%) is unticked, any other is ticked. Normal is the normal
 # game. Owner's Defaults is separate and unchanged.
 PRESET_NAMES = ("Easy", "Normal", "Hard")
+# The presets' buttons, in the chosen translation (PRESET_NAMES are the presets' keys, and the Run Log's words).
+PRESET_WORDS = {"Easy": W("sliders.preset.easy", "Easy"), "Normal": W("sliders.preset.normal", "Normal"),
+                "Hard": W("sliders.preset.hard", "Hard")}
 PRESETS: dict[str, dict[str, int | float]] = {
     "Easy": {"prices_slider": 0.5, "sickness_slider": 0.5, "food_eaten_slider": 0.5, "career_progress_slider": 2,
              "salary_slider": 2, "bank_interest_rate": 11, "food_gain_slider": 2, "age_speed_slider": 1,
@@ -192,11 +204,13 @@ def preset_ticks(name: str) -> set[str]:
     return {slider.setting_id for slider in SLIDERS if numbers[slider.setting_id] != slider.default_number}
 
 # The Settings... window's lines (shown above the slider).
-SETTINGS_BUTTON = "Settings..."
-RATE_SETTINGS_INTRO = (
+SETTINGS_BUTTON = W("gui.patch_settings_button", "Settings...")
+RATE_SETTINGS_INTRO = W(
+    "sliders.rate_settings_intro",
     "Drag the slider or type a whole percent, 1% to 11%, in the box. It is used only while this patch is ticked. "
     "Apply the patches again after changing it.")
-SETTINGS_INTRO = (
+SETTINGS_INTRO = W(
+    "sliders.settings_intro",
     "The slider reads -10 to 10: 10 is 10 times, -10 a tenth, -2 half, and 1, in the middle, the normal game. Drag "
     "it or type a number in the box (0.5 and -2 both mean half). It is used only while this patch is ticked. Apply "
     "the patches again after changing it.")

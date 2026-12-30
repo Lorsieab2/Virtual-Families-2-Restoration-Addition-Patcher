@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -50,6 +51,22 @@ class MoveTests(Base):
         after = self.snapshot()
         self.assertEqual(after[Path(f"{PATCHER}/Save 4/Daily Changes/Daily Changes.dat")], data)
         self.assertNotIn(Path(f"{PATCHER}/Save 1/Daily Changes/Daily Changes.dat"), after)
+
+    def test_the_doublers_file_moves_with_the_family(self):
+        """The Money and Food Doublers file moves byte for byte with its save (it still names it); the source has
+        none left."""
+        from test_sidecar_rekey import doublers_sidecar
+        save, previous = self.save.read_bytes(), self.previous.read_bytes()
+        self.put(f"{DATA}/Doublers/Virtual Families 21.ldw.dat", doublers_sidecar(save, 2))
+        self.put(f"{DATA}/Doublers/Virtual Families 221.ldw.dat", doublers_sidecar(previous, 3))
+        before = self.snapshot()
+        self.move()
+        after = self.snapshot()
+        for old, new in ((1, 4), (21, 24)):
+            self.assertNotIn(Path(f"{DATA}/Doublers/Virtual Families 2{old}.ldw.dat"), after)
+            side = after[Path(f"{DATA}/Doublers/Virtual Families 2{new}.ldw.dat")]
+            self.assertEqual(side, before[Path(f"{DATA}/Doublers/Virtual Families 2{old}.ldw.dat")])
+            self.assertTrue(cs.sidecar_describes("Doublers", side, after[Path(f"Virtual Families 2{new}.ldw")]))
 
     def test_everything_of_the_slot_moves_and_the_source_is_left_empty(self):
         before = self.snapshot()
@@ -103,7 +120,7 @@ class MoveTests(Base):
         # The backup came first and holds the folder as it was.
         backups = sb.list_backups(self.folder)
         self.assertEqual(len(backups), 1)
-        self.assertTrue(backups[0].path.name.endswith("(before move)"))
+        self.assertTrue(backups[0].path.name.endswith("Before Move"))
         self.assertTrue(backups[0].label.endswith("(before move)"))
         self.assertEqual((backups[0].path / "Virtual Families 21.ldw").exists(), True)
         self.assertIsNone(result.set_aside)
@@ -177,26 +194,43 @@ class MoveTests(Base):
         self.assertEqual(tree["family"], "Lorsieab2")                          # the same family, the same name
         self.assertEqual(len(result.updated), 3)
 
+    def test_a_picture_pasted_into_the_tree_is_still_found_after_the_move(self):
+        import vf2_family_tree as ft
+        base = f"{PATCHER}/Save 1/Data/Family Tree"
+        pasted = self.put(f"{base}/Pictures/Pasted 1.png", b"\x89PNG pasted")
+        with tempfile.TemporaryDirectory() as elsewhere:
+            mine = Path(elsewhere) / "Mine.png"
+            mine.write_bytes(b"\x89PNG mine")
+            edits = {"format": 1, "background_image": str(pasted), "page_edits": {"2": {"background_image": str(pasted)}},
+                     "stickers": [{"kind": "picture", "picture": str(p)} for p in (pasted, mine)]}
+            self.put(f"{base}/Virtual Families 2 Family Tree Edits - Save 1.json", json.dumps(edits, indent=2).encode())
+            self.move()
+            moved = self.folder / PATCHER / "Save 4" / "Data" / "Family Tree"
+            after = json.loads((moved / "Virtual Families 2 Family Tree Edits - Save 4.json").read_text(encoding="utf-8"))
+            there = moved / "Pictures" / "Pasted 1.png"
+            self.assertEqual(ft.picture_path(after["background_image"], None), there)
+            self.assertEqual(after["page_edits"]["2"]["background_image"], str(there))
+            self.assertEqual([s["picture"] for s in after["stickers"]], [str(there), str(mine)])
+
     def test_the_target_slots_leftovers_are_set_aside(self):
         leftover = self.put(f"{DATA}/Outfits/Virtual Families 24.ldw.dat", b"an earlier family's outfits")
         log = self.put(f"{PATCHER}/Save 4/Logs/Family History/Family History 1.txt", b"Family: Gone (Save 4)\r\n")
         result = self.move()
         self.assertIsNotNone(result.set_aside)
-        self.assertTrue(result.set_aside.name.startswith("Replaced by move 2026-10-31 12-00-00 - Save 4 - "))
+        self.assertTrue(result.set_aside.name.startswith("2026-10-31 12-00-00 Replaced Save 4"))
         self.assertEqual((result.set_aside / leftover.relative_to(self.folder)).read_bytes(),
                          b"an earlier family's outfits")
         self.assertEqual((result.set_aside / log.relative_to(self.folder)).read_bytes(), b"Family: Gone (Save 4)\r\n")
         self.assertNotEqual(leftover.read_bytes(), b"an earlier family's outfits")      # the moved family's now
         self.assertEqual(sorted(result.removed), sorted([leftover, log]))
-        self.assertEqual([b.path.name for b in sb.list_backups(self.folder)],
-                         [b.path.name for b in sb.list_backups(self.folder) if b.path.name.startswith("Backup ")])
+        self.assertEqual([b.path.name for b in sb.list_backups(self.folder)], ["2026-10-31 12-00-00 Before Move"])
 
     def test_an_occupied_target_is_replaced_and_kept(self):
         before = self.snapshot()
         old = r.read_family_save(self.other).nickname
         result = self.move(source=1, target=2)
         self.assertEqual(result.overwritten, old)
-        self.assertTrue(result.set_aside.name.endswith(f" - Save 2 - {old}"))
+        self.assertTrue(result.set_aside.name.endswith(" Replaced Save 2"))
         for relative in (Path("Virtual Families 22.ldw"), Path(f"{DATA}/Children/Virtual Families 22.ldw.dat"),
                          Path(f"{PATCHER}/Save 2/Logs/Family History/Family History 1.txt")):
             self.assertEqual((result.set_aside / relative).read_bytes(), before[relative])
@@ -214,7 +248,7 @@ class MoveTests(Base):
                     self.move(_fail_after=fail_after)
                 self.assertEqual(self.snapshot(), before)
                 self.assertEqual(self.folders(), folders)
-                aside = [p for p in (self.folder / "Backups").iterdir() if p.name.startswith("Replaced by")]
+                aside = [p for p in (self.folder / "Backups").iterdir() if "Replaced Save" in p.name]
                 self.assertEqual(aside, [])
 
     def _read_only_cases(self):

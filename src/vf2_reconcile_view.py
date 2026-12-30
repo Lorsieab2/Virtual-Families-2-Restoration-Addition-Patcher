@@ -4,7 +4,7 @@ patcher's src/vv_reconcile_view.py, as the Virtual Families 1 patcher's patcher/
 Every family picker (Check Saves & Logs, Repair Saves & Logs, Rename Family, Last Names, Copy / Move / Delete Player
 Slot, Skin Tones, Game Speed and the Family Tree Maker) calls `show` when a family is chosen: the reconciliation runs
 on a worker thread, its one-line summary appears in the picker, and its report is written to the slot's own
-"Virtual Families 2 Patcher\\Save <N>\\Logs\\Reconciliation" folder -- except by Copy / Move / Delete Player Slot, whose
+"Patcher\\Save <N>\\Logs" folder -- except by Copy / Move / Delete Player Slot, whose
 slot's files are about to be copied, moved or deleted (`export=False`: only read). It never changes the save, a log or
 a data file.
 

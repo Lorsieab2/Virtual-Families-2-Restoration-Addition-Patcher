@@ -508,7 +508,7 @@ def save_folder_name(exe_file_name: str) -> str:
 
 
 def children_sidecar_name(slot: int) -> str:
-    """The Up to 28 Children DLL's sidecar: <save folder>\\Virtual Families 2 Patcher Data\\Children\\<save file>.dat."""
+    """The Up to 28 Children DLL's sidecar by its long name: <save file>.dat (where it is: vf2_save_layout.place)."""
     return save_file_name(slot) + ".dat"
 
 

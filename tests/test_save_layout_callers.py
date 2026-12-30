@@ -164,7 +164,7 @@ class BothPlaces(Callers):
         found = {file: (verdict, text) for file, verdict, text in report.lines if "Outfits" in file
                  and file.endswith("Virtual Families 21.ldw.dat")}
         self.assertEqual(found[f"{OWN}\\Save 1\\Data\\Outfits\\Virtual Families 21.ldw.dat"][0], "OK")
-        self.assertIn("in the other place", found[f"{layout.DATA}\\Outfits\\Virtual Families 21.ldw.dat"][1])
+        self.assertIn("in another place", found[f"{layout.DATA}\\Outfits\\Virtual Families 21.ldw.dat"][1])
 
     def test_slot_of_relative_and_file_slot_know_both_places(self):
         for relative, slot in ((Path(layout.DATA, "Children", "Virtual Families 221.ldw.dat"), 1),

@@ -56,6 +56,7 @@
 #include "b200lastnames_staff.h"      // the Maid's and the Gardener's site (runtime/b200_staff_sites.py)
 #include "b200unicode_text.h"    // the stored form (Encode / Decode), as every B200 companion reads names
 #include "../common/long_path.h"   // a file past MAX_PATH (a deep save folder) by its long form
+#include "../common/save_layout.h"  // where the file is: its longer place or its short name
 
 // ---------------------------------------------------------------- status
 struct LnStatus {
@@ -466,7 +467,9 @@ static bool DataPath(int slot, const char *what, char *out, unsigned cap) {
     at = Append(out, at, cap, " - Save ");
     at = Append(out, at, cap, digit);
     at = Append(out, at, cap, ".dat");
-    return at + 1 < cap;
+    if (at + 1 >= cap) return false;
+    vf2_layout_file(out, cap);              // or its short name, "Patcher\Save <N>\<what>.dat"
+    return true;
 }
 
 // ---------------------------------------------------------------- vf2lastnames.log
@@ -551,6 +554,7 @@ static void LogEnd() {
 // alone, for as long as the game stays open; each Last Names line that could not be kept is logged) or is removed
 // (by hand: it is written again, never the earlier family's file). Everything is logged in vf2lastnames.log.
 static const char kAsideTail[] = " (earlier family).dat", kWaitingTail[] = " (waiting to be set aside).dat";
+static const char kShortWaitingTail[] = " (waiting).dat";          // beside its short name, "Patcher\Save <N>\<what>.dat"
 static const char kHeader[] = "VF2 LAST NAMES v1\n", kNumbersHeader[] = "VF2 NUMBER NAMES v1\n";
 // The two kinds of file set aside: 0 the Last Names record, 1 the Number Names file (DataPath's `what`).
 static const char *const kKindHeader[2] = { kHeader, kNumbersHeader };
@@ -578,8 +582,12 @@ static bool Beside(const char *path, const char *tail, char *out, unsigned cap) 
 
 static bool SidePaths(int slot, const char *what, char *path, unsigned pcap, char *aside, unsigned acap, char *waiting,
                       unsigned wcap) {
-    return slot >= 1 && slot <= 5 && DataPath(slot, what, path, pcap) && Beside(path, kAsideTail, aside, acap)
-        && Beside(path, kWaitingTail, waiting, wcap);
+    if (slot < 1 || slot > 5 || !DataPath(slot, what, path, pcap) || !Beside(path, kAsideTail, aside, acap)) return false;
+    unsigned name = Len(path, pcap), n = Len(what, 32);
+    while (name && path[name - 1] != '\\') --name;
+    const bool shorter = Len(path + name, pcap) > n
+        && Same((const unsigned char *)path + name, n, (const unsigned char *)what, n);
+    return Beside(path, shorter ? kShortWaitingTail : kWaitingTail, waiting, wcap);
 }
 
 // "... (earlier family) <k>.dat" beside the file, the first k from 2 with no file there.
@@ -1167,10 +1175,14 @@ static void OnArrival(unsigned char *villager) {
 }
 
 // An adopted child: the family's last name (the owner, 2026-12-03; src/vf2_last_names.adopted_last_name). The couple
-// who adopt it stand in for the parents it has none of in the family.
-static void OnAdopted(unsigned char *villager) {
+// who adopt it stand in for the parents it has none of in the family. Not `adopted`: the couple's own child that Story
+// / Cheat Upgrades' Spawn child in house made (B200LastNames_Spawned), by the same rules as a baby of theirs, from its
+// parents in the house only (household slots `a` and `b`: one parent stands for both), with no family name when the
+// rules give none (a birth gets none then either).
+static void FromTheCouple(unsigned char *villager, bool adopted, int a = -1, int b = -1) {
     if (!villager) return;
-    ++B200LastNames_Status.arrivals;
+    if (adopted) ++B200LastNames_Status.arrivals;
+    else ++B200LastNames_Status.births;
     unsigned char *field = villager + LN_VILLAGER_NAME;
     unsigned n = Len((const char *)field, LN_VILLAGER_NAME_LEN - 1);
     if (!n || HasSpace(field, n) || EndsWithMark(field, n)) return;
@@ -1183,6 +1195,7 @@ static void OnAdopted(unsigned char *villager) {
     for (unsigned k = 0; rec && k < 2; ++k) {
         unsigned char *p = Peep(rec, k);
         if (!PeepValid(p)) continue;
+        if (!adopted && I32(p, LN_PEEP_SLOT) != a && I32(p, LN_PEEP_SLOT) != b) continue;   // not in the house
         bool female = I32(p, LN_PEEP_GENDER) != 0;
         if (female && !mother) mother = p;
         else if (!female && !father) father = p;
@@ -1215,13 +1228,14 @@ static void OnAdopted(unsigned char *villager) {
     // None by the rule: the family's name, the founder's (generation 1's first parent), else the current head's.
     unsigned char *founders = RecordOf(1);
     unsigned char *heads[2] = { founders ? Peep(founders, 0) : 0, rec ? Peep(rec, 0) : 0 };
-    for (unsigned k = 0; k < 2 && !last.n; ++k)
+    for (unsigned k = 0; adopted && k < 2 && !last.n; ++k)
         if (heads[k] && PeepValid(heads[k])) {
             LastOf(Rec, heads[k], Len((const char *)heads[k], LN_VILLAGER_NAME_LEN - 1), last);
             from = kFromFamily;
         }
     if (last.n && Fits(field, n, last)) Give(villager, last, slot, from);
 }
+static void OnAdopted(unsigned char *villager) { FromTheCouple(villager, true); }
 
 // The baby's last name. Returns where it came from when one was given (Born tells Family History once the baby is
 // numbered), else 0.
@@ -1620,7 +1634,8 @@ static bool Apply(Plan &plan) {
         HookWrite &w = plan.writes[i];
         for (unsigned j = 0; j < 5; ++j) w.original[j] = ((const unsigned char *)w.va)[j];
         if (!WriteCode(w.va, w.bytes)) {
-            for (unsigned j = 0; j < i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original);
+            // this write too: it may be in place with only its page's protection not put back
+            for (unsigned j = 0; j <= i; ++j) WriteCode(plan.writes[j].va, plan.writes[j].original);
             B200LastNames_Status.writeMask = 0;
             return false;
         }
@@ -1736,6 +1751,18 @@ extern "C" __declspec(dllexport) void __cdecl B200LastNames_Retry() {
 }
 
 // Called once by the executable's loader, before the game loop starts.
+// ---- for Story / Cheat Upgrades (Add children; the Virtual Families 1 Fun Patcher's Family page): the
+// child it just made in the house, before CFamilyTree::AddOffspring copies the name into the Family Tree. `adopted` 1:
+// Spawn outside child in house, an adopted child (the family's last name, as The Little Visitor's); 0: Spawn child in
+// house, the couple's own child (the parents' rules, as a baby of theirs), its parents in household slots `a` and `b`
+// (one parent in the house: the same slot twice). Returns 1 when a last name was given.
+extern "C" __declspec(dllexport) int __cdecl B200LastNames_Spawned(void *villager, int adopted, int a, int b) {
+    if (!B200LastNames_Status.installed || !villager) return 0;
+    const unsigned before = B200LastNames_Status.given;
+    FromTheCouple((unsigned char *)villager, adopted != 0, a, b);
+    return B200LastNames_Status.given != before ? 1 : 0;
+}
+
 extern "C" __declspec(dllexport) void __cdecl B200LastNames_Startup() {
     static bool started = false;
     if (started) return;

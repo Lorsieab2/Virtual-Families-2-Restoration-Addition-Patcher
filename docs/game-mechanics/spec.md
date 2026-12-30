@@ -259,7 +259,7 @@ The save does not say which route was taken (record +0x001 only).
 | Item | Rule | Status |
 |---|---|---|
 | Marriage e-mail timer | gs+0x25AE4 (game s). Set to **now + 180 s** at a new game and at a new generation; after a dating visit ends without a match, now + 300 s x visits (gs+0x25AE8) + 600 s per year the single head is over 26. When due, with exactly one adult, a current family record that `CanMarry`: e-mail 2 (the dating scene). | VERIFIED-C (writers in theGameState, CAdoptionScene, CDatingScene, theMainScene 0x4A2D94) |
-| Dating candidate | `CDatingScene::GeneratePeepCandidate` 0x452D80: age = head's age + 20 x (rand(6) - 3) units (**-3..+2 years**, uniform), **opposite gender** in the core build (the same-sex branch is a NOP'd jump; the cave still reads the Same-Sex Marriage flag byte at 0x6856AF but its jump was NOP'd). Career etc. from `SpawnSpecificPeep`. | VERIFIED-C |
+| Dating candidate | `CDatingScene::GeneratePeepCandidate` 0x452D80: age = head's age + 20 x (rand(6) - 3) units (**-3..+2 years**, uniform), **opposite gender** in the core build (the same-sex branch is a NOP'd jump; the cave still reads the Same-Sex Marriage flag byte at 0x6856AF but its jump was NOP'd). Career etc. from `SpawnSpecificPeep`. Cheat Upgrades builds (owner item #11, done by vf2story_b200.dll, runtime/native/b200story/story_game.inc): the Marriage Candidates byte (InventoryManager + 0x14C + 0x2A3) is 0 Opposite sex (the stock computation), 1 Same sex (the head's own gender) or 2 Either (`GetRandom(2) == 0` the head's own gender, so **50%**, one roll per candidate); without the DLL 2 is read as Same sex. Run over the published executables in tests/test_b200_story_game.py. | VERIFIED-C |
 | Marriage | Accepting runs `CFamilyTree::UpdateParents` (spouse = record parent 2, file 0x1848+4+0xDC), life event 1. | VERIFIED-C (call site) |
 | Founder adoption | `CAdoptionScene::GeneratePeepCandidate` 0x403660: gender rand(2), age 20 x (24 + rand(6)) units (**24-29 years**). New game money: $50 + rand(140) ($50-189) in `theGameState` init. | VERIFIED-C |
 | Next generation | `CFamilyTree::ReportDeath` sets "can start next generation" when a parent of children dies while a child survives. The house screen shows the notice (`NeedNextGenerationNotify`, scene 8); choosing an heir runs `StartNextGeneration` and **deactivates every other villager**, then `ResetForNextGeneration`. Allow Older Pregnancies (`.vf2preg` = 1) also allows it when the oldest living villager reaches 60 with a surviving child (`VF2CanStartNextGenerationAtOlderAge`). | VERIFIED-C (code path), UNCONFIRMED (heir choice is player input) |
@@ -584,7 +584,8 @@ groups:
 
 Weather names follow the owner (decision 2026-10-27): Normal (the plain sky) = type 0 `eWeather_Sunny`, Sunny (the
 grey tint with sun beams) = type 1 `eWeather_Cloudy`, Raining 2,
-Stormy 3, Foggy 4, Snowing 5 (CodeView enum `EWeather`, Weather.obj).
+Stormy 3, Foggy 4, Snowing 5 (CodeView enum `EWeather`, Weather.obj). *Superseded, wrong:* this section first said
+Sunny = type 0 and Normal = type 1. The two are the other way round.
 
 | What | Rule | Status |
 |---|---|---|
@@ -612,7 +613,7 @@ Tropical Sunshine: the owner says it gives Sunny weather; the code (B200 0x49D89
 `PlanToChangeWeather`; the plan step calls `OverrideNight(180)` at 0x4CAFDC) sets type 0, the plain sky the owner calls Normal. A
 contradiction to live-check.
 
-Baby wait clock: every writer of gs+0x25AE0 and its one reader use `GetSecondsFromGameStart` 0x475830 (`_time64` minus the save's start time): real time, running while paused or closed, unaffected by the speed option; the Time Warp moves it on by moving the start time back. A drop with more than 3,600 s left sets now + 3,300 s (0x49E773..0x49E78E), so a player never waits more than 55 minutes after trying. VERIFIED-C.
+Baby wait clock: every writer of gs+0x25AE0 and its one reader use `GetSecondsFromGameStart` 0x475830 (`_time64` minus the save's start time): real time, running while paused or closed, unaffected by the speed option; the Time Warp moves it on by moving the start time back. A drop with more than 3,600 s left sets now + 3,300 s (0x49E773..0x49E78E); with 3,600 s or less left nothing is cut, so after a drop at most 1 hour is left. *Superseded, wrong:* "never more than 55 minutes". VERIFIED-C.
 
 ## 25. Clocks (2026-10-27)
 
@@ -620,7 +621,7 @@ Baby wait clock: every writer of gs+0x25AE0 and its one reader use `GetSecondsFr
 |---|---|---|---|---|---|---|
 | Real time | `GetSecondsFromGameStart` 0x475830 = `_time64` - the save's start time | no effect | runs | runs | food groups, symptoms, the baby wait, collectibles on the floor, the unpatched Flea Market, the malfunction start (> 360 s, 0x4A28C0) | VERIFIED-C |
 | Real time while running | `ldwEventManager::GetSeconds` 0x474600 (the 2-second step, 0x4A266E); frames | no effect | step runs, frames' collectible rolls stop | stops | upkeep step, malfunctions, autosave; collectible rolls | VERIFIED-C |
-| Game time, age clock | real seconds since the stamp / 60 / speed option | scales | discarded (accumulator 0 at option >= 999, 0x4C4D99) | capped catch-up: options 10, 2, 1: in full to 31,000 s; 5: in full to 38,200 s, then 31,000; 20: in full to 23,800 s, then 31,000; over 86,400 s: 86,400 (emulated at 10, 5, 20, 2, 1) | ageing, needs, health, salary, pregnancy, body removal (uncapped) | VERIFIED-E |
+| Game time, age clock | real seconds since the stamp / 60 / speed option | scales | discarded (accumulator 0 at option >= 999, 0x4C4D99) | capped catch-up: options 10, 2, 1: in full to 31,000 s; 5: in full to 38,200 s, then 31,000; 20: in full to 23,800 s, then 31,000; over 86,400 s: 86,400 (emulated at 10, 5, 20, 2, 1). These are the core routine's figures: the Time Controls write Normal (10), or paused, into every save (`GameStateSaveSlot`, `GameStateLoadSlot` in b200time_time.inc), so a played save catches up at option 10 | ageing, needs, health, salary, pregnancy, body removal (uncapped) | VERIFIED-E |
 | Game time, game clock | `CGameTime::Seconds` 0x468B00 = banked + (real - anchor) x 10 / speed (emulated: 10,000 real s -> 10,000 at 10, 20,000 at 5, 5,000 at 20, 0 at 0) | scales | stopped (`SetSpeed(999)` stores 0) | Save/LoadState keep speed, anchor and banked seconds, so the whole time closed counts at the saved speed (none if saved paused) | Random Events, messes, weather, interest, Food Club, On Sale, Maid / Gardener, dating and college e-mails, outfit restock, OverrideNight | VERIFIED-E (Seconds), VERIFIED-C (load) |
 
 Speeds: gs+0x25B18 / `CGameTime`+0x20: Normal 10 (the stock game's only speed besides Pause); the patcher's Time

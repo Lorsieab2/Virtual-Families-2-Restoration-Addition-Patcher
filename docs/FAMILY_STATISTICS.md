@@ -4,8 +4,8 @@ The patch **Family Statistics** (setting `family_statistics`, an Optional patch,
 History log**) is the Virtual Villagers Fun Patcher's Village Statistics (`native/statistics_export/` in that repository) for
 a family game. At every successful save of a family slot it writes a plain text file beside the save:
 
-    <save folder>\Virtual Families 2 Patcher\Save <N>\Statistics\Family Statistics.txt     the statistics
-    <save folder>\Virtual Families 2 Patcher\Save <N>\Statistics\Family Statistics.dat     which family they are
+    <save folder>\Patcher\Save <N>\Statistics.txt     the statistics
+    <save folder>\Patcher\Save <N>\Statistics.dat     which family they are
 
 Nothing is written into the save. **Not live tested**: the counting, the same-family rules and the files run in
 `tests/test_b200_family_statistics.py` through `runtime/native/b200stats/family_stats_harness.cpp`, which includes the very

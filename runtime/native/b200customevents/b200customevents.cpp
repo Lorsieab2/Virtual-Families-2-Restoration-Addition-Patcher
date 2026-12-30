@@ -35,8 +35,9 @@
 // only on the first CIslandEvents::Get (not at startup) and never saves; the executable's loader calls Get before
 // this DLL's startup, so it is built here. The filtered objects are kept here and never freed.
 //
-// CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens only when the
-// player picks it, so it is never part of the game's random draw and the game's own events keep exactly their odds.
+// CUSTOM EVENTS ("Custom Events.dat" beside this DLL, compiled by the patcher): a custom event happens when the player
+// picks it and, with More Events and CustomNatural=1, also by itself in More Events' draw (B200CustomEvents_Natural); it
+// is never part of the game's own draw, so the game's own events keep exactly their odds among themselves.
 // With host version 3 every event (custom and More Events) shows in the game's own island-event popup (or, for an
 // Email Event, the game's e-mail look once a family member reads the e-mail at the computer), drawn by the executable
 // (VF2CustomEventsHost::popup), in the game's own fonts; its text scrolls there, so no text is ever cut. No event is
@@ -53,6 +54,10 @@
 // B200Gender_SetPresentation, as Story / Cheat Upgrades' Looks area does (b200story story_looks.inc): only that DLL's
 // Gender Presentation file is written, never the save. The DLL is found with GetModuleHandle and GetProcAddress, never
 // loaded here; without it the change is not made and the outcome's line says so (CePresentationMake).
+//
+// A SEX CHANGE (CE_SEX_CHANGE, the Virtual Villagers patcher's "sex_change", code 22: cie-v6-binary.md section 29) goes
+// through the same DLL's B200Gender_ChangeSex, as the store's Change sex does: that DLL writes the sex the game keeps,
+// tells the other companions and writes the Family History record (CeSexChangeMake).
 //
 // A NEW HAIRSTYLE (CE_HAIR, More Events' "Hair: random"; the owner: "hairstyles can change. same as vv") is the Virtual
 // Villagers patcher's appearance effect with "head": "random" (VVFP-ref origin/main docs/event-collection/
@@ -73,7 +78,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-#include "../common/long_path.h"   // the written events' file in a deep save folder (CeLongName)
+#include "../common/save_layout.h" // where the written events are; long_path.h, their file in a deep save folder (CeLongName)
 
 #pragma comment(lib, "user32.lib")
 
@@ -272,35 +277,60 @@ static int ApplyStockContentFilters(void **list, int end, unsigned filters) {
 }
 
 // ---- the compiled events
-struct CeEffect { int code, a, b, target; };
+// `made` (CE_LIKE, CE_DISLIKE, CE_AGE, while their outcome is shown): 1 made, -1 not, 0 not yet; never in a file.
+struct CeEffect { int code, a, b, target, made; };
 // `condition`: its If: (0 none, CE_IF_PRESENTATION), the last field of its compiled line when it has one
 struct CeOutcome { int weight, next, effectCount; wchar_t *result; CeEffect *effects; int condition; };
 struct CeChoice { wchar_t *label; int outcomeCount; CeOutcome *outcomes; };
 struct CePage { wchar_t *text; int choiceCount; CeChoice *choices; };
 // `written`: an event the player wrote in the game (the Custom Events window's Write a New Event...), read from
 // CeWrittenPath's file after the patcher's compiled ones; only those can be edited or deleted in the game.
-struct CeEvent { wchar_t *title; bool risky; int pageCount; CePage *pages; bool written; };
+// `kind`: CE_KIND_POPUP or CE_KIND_EMAIL; `subject` and `from`: an e-mail's ("" or 0: the title, "Your Neighbors");
+// `drawWeight` and `natural`: how it comes by itself. A version 1 or 2 file has none of these: a popup, weight 1, natural.
+struct CeEvent {
+    wchar_t *title; bool risky; int pageCount; CePage *pages; bool written;
+    int kind; wchar_t *subject, *from; int drawWeight; bool natural;
+};
+enum { CE_KIND_POPUP = 1, CE_KIND_EMAIL = 2 };   // the compiled file's numbers (src/vf2_custom_events.py KINDS)
+static bool CeIsEmail(const CeEvent &ev) { return ev.kind == CE_KIND_EMAIL; }
 // CE_MAX_EVENTS: the patcher's compiled events (src/vf2_custom_events.py MAX_EVENTS); CE_MAX_WRITTEN more written in
 // the game.
-enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOICES = 4, CE_MAX_OUTCOMES = 8,
+enum { CE_MAX_EVENTS = 200, CE_MAX_WRITTEN = 200, CE_MAX_PAGES = 32, CE_MAX_CHOICES = 7, CE_MAX_OUTCOMES = 8,
        CE_MAX_EFFECTS = 16 };
+// CE_CHOICES_BEFORE_3: a page's most answers in a version 1 or 2 file. CE_POPUP_CHOICES: the most the executable's popup
+// takes at once (VF2CustomEventsPopup's own arrays; it leaves out any more), so no more are ever passed to it.
+enum { CE_CHOICES_BEFORE_3 = 4, CE_POPUP_CHOICES = 4, CE_MAX_HEADER = 60, CE_MAX_DRAW_WEIGHT = 10000 };
 enum { CE_MONEY = 1, CE_FOOD, CE_FOOD_SET, CE_HAPPINESS, CE_HEALTH, CE_ENERGY, CE_FED, CE_SICK, CE_CURE, CE_PROMOTE,
        CE_HOUSE_MESS, CE_WEEDS, CE_CLEAN_HOUSE, CE_CLEAN_YARD };
 // The gender presentation (src/vf2_custom_events.py EFFECT_CODES "presentation", after More Events' 15..19 and
 // ME_EVENT_DONE 20): a = 1 the other sex's style, 0 their own again; b = 0 in a file (CeApplyAll keeps 1 made / -1
 // refused there while it is made). Both lists have it.
 enum { CE_PRESENTATION = 21 };
-// A new hairstyle for the event's person (src/vf2_more_events.py MORE_CODES "hair", More Events only: a player's
-// Custom Events.dat never holds it, the reader stops at it); b as CE_PRESENTATION's: 1 made, -1 refused (CeApplyAll).
-enum { CE_HAIR = CE_PRESENTATION + 1 };
+// A sex change for the event's person (EFFECT_CODES "sex_change"; Virtual Families 1's and the Virtual Villagers
+// patcher's number too): a = b = 0 in a file; b while it is made as CE_PRESENTATION's.
+enum { CE_SEX_CHANGE = 22 };
+// A new hairstyle for the event's person (src/vf2_more_events.py MORE_CODES "hair", and a player's
+// "Hairstyle: random", EFFECT_CODES "hairstyle"); b as CE_PRESENTATION's: 1 made, -1 refused (CeApplyAll).
+enum { CE_HAIR = 28 };
+// The other effects of a version 3 file (src/vf2_custom_events.py EFFECT_KEYWORDS_3), for the event's person: a like or a
+// dislike (a: its place in the game's list), the age (a: years, b 1: set); for the house: a collectible and a tray item
+// (as ME_COLLECTIBLE, ME_TRAY_ITEM). 26, 29 and 30 are the Virtual Families 1 patcher's rename, adoption and child.
+enum { CE_LIKE = 23, CE_DISLIKE, CE_AGE, CE_GIVE_COLLECTIBLE = 31, CE_GIVE_TRAY_ITEM };
+enum { CE_MAX_AGE_CHANGE = 35, CE_AGE_SET_LOW = 5, CE_AGE_SET_HIGH = 75 };
+static bool CeIsNewEffect(int code) {
+    return (code >= CE_LIKE && code <= CE_AGE) || code == CE_HAIR || code == CE_GIVE_COLLECTIBLE || code == CE_GIVE_TRAY_ITEM;
+}
+
 // An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
 // (CePresentationReady).
 enum { CE_IF_PRESENTATION = 5 };
-// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_2): 1, and 2 (If: and Presentation).
-enum { CE_FILE_VERSION = 2 };
+// The newest VF2CE version this reads (src/vf2_custom_events.py FORMAT_LINE_3): 1, 2 (If: and Presentation) and 3 (E lines
+// of 9 fields: the kind, subject, from, draw weight and natural; up to 7 answers on a page).
+enum { CE_FILE_VERSION = 3 };
 static CeEvent gCustomEvents[CE_MAX_EVENTS + CE_MAX_WRITTEN];
 static int gCustomEventCount;
 static bool gCustomEventsLoaded;
+static bool CeDataPath(wchar_t *out, const wchar_t *name, bool make);   // a file of ours beside the save, and
 static bool CeWrittenPath(wchar_t *out, bool make);   // the written events' file (b200customevents_writer.inc)
 static bool CeLongName(const wchar_t *plain, wchar_t *out);   // its name for a file call (past MAX_PATH: long form)
 // The written events' file was not read whole (damaged, or edited by hand past the rules): only the events before the
@@ -357,6 +387,35 @@ static int CeFields(char *line, char **field, int *len, int max) {
 static bool CeEffectValid(const CeEffect &x);
 static bool CeEffectRisky(const CeEffect &x);
 static bool CeWeightValid(int weight);
+static int CeLength(const wchar_t *s);
+
+// A field that is only digits, `low` to `high`; else false.
+static bool CeFieldNumber(const char *s, int n, int low, int high, int *out) {
+    if (n < 1 || n > 9) return false;
+    int v = 0;
+    for (int i = 0; i < n; ++i) {
+        if (s[i] < '0' || s[i] > '9') return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    *out = v;
+    return v >= low && v <= high;
+}
+
+// A version 3 E line's fields past the page count (src/vf2_custom_events.py compile_events): kind, subject, from, draw
+// weight and natural. False when one is not what the patcher writes; only an e-mail has a subject or a sender.
+static bool CeReadHeader(CeEvent &ev, char **field, const int *len) {
+    int natural = 0;
+    if (!CeFieldNumber(field[4], len[4], CE_KIND_POPUP, CE_KIND_EMAIL, &ev.kind)
+        || !CeFieldNumber(field[7], len[7], 1, CE_MAX_DRAW_WEIGHT, &ev.drawWeight)
+        || !CeFieldNumber(field[8], len[8], 0, 1, &natural))
+        return false;
+    ev.natural = natural == 1;
+    ev.subject = CeText(field[5], len[5]);
+    ev.from = CeText(field[6], len[6]);
+    if (!ev.subject || !ev.from) return false;
+    if (!CeIsEmail(ev) && (ev.subject[0] || ev.from[0])) return false;
+    return CeLength(ev.subject) <= CE_MAX_HEADER && CeLength(ev.from) <= CE_MAX_HEADER;
+}
 
 // One file's events (its whole text, `data`, changed in place), after those already read, up to `limit` events in
 // all; an event that is not complete or breaks a limit stops the reading (the earlier ones stay). True when the whole
@@ -366,10 +425,11 @@ static bool CeWeightValid(int weight);
 // cg_load).
 static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
     const int first = gCustomEventCount;
-    char *line = data, *field[6];
-    int len[6];
+    enum { FIELDS = 10 };                 // one more than the longest line has (E in version 3: 9)
+    char *line = data, *field[FIELDS];
+    int len[FIELDS];
     bool header = false;
-    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:
+    int version = 0;                      // the file's VF2CE version: 2 when it can hold Presentation and If:, 3 more
     *newer = false;
     CeEvent *ev = 0;
     CePage *page = 0;
@@ -381,7 +441,7 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
         char *end = strchr(line, '\n');
         char *next = end ? end + 1 : line + strlen(line);
         if (end) { *end = 0; if (end > line && end[-1] == '\r') end[-1] = 0; }
-        int n = CeFields(line, field, len, 6);
+        int n = CeFields(line, field, len, FIELDS);
         char kind = len[0] == 1 ? field[0][0] : 0;
         if (!header) {
             version = n == 2 && len[0] == 5 && strncmp(field[0], "VF2CE", 5) == 0 ? atoi(field[1]) : 0;
@@ -391,7 +451,7 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             }
             header = version >= 1;
             if (!header) bad = true;
-        } else if (kind == 'E' && n == 4 && !pages && !choices && !outcomes && !effects
+        } else if (kind == 'E' && n == (version >= 3 ? 9 : 4) && !pages && !choices && !outcomes && !effects
                    && gCustomEventCount < limit) {
             int count = atoi(field[3]);
             if (count < 1 || count > CE_MAX_PAGES) { bad = true; break; }
@@ -400,13 +460,16 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             ev->written = written;
             ev->title = CeText(field[1], len[1]);
             ev->risky = field[2][0] == '1';
+            ev->kind = CE_KIND_POPUP;
+            ev->drawWeight = 1;
+            ev->natural = true;
             ev->pageCount = 0;
             ev->pages = (CePage *)calloc(count, sizeof(CePage));
             pages = count;
-            if (!ev->title || !ev->pages) bad = true;
+            if (!ev->title || !ev->pages || (version >= 3 && !CeReadHeader(*ev, field, len))) bad = true;
         } else if (kind == 'P' && n == 3 && ev && pages && !choices && !outcomes && !effects) {
             int count = atoi(field[2]);
-            if (count < 0 || count > CE_MAX_CHOICES) { bad = true; break; }
+            if (count < 0 || count > (version >= 3 ? CE_MAX_CHOICES : CE_CHOICES_BEFORE_3)) { bad = true; break; }
             page = &ev->pages[ev->pageCount++];
             --pages;
             page->text = CeText(field[1], len[1]);
@@ -444,7 +507,8 @@ static bool CeParseEvents(char *data, int limit, bool written, bool *newer) {
             CeEffect *x = &outcome->effects[outcome->effectCount++];
             --effects;
             x->code = atoi(field[1]); x->a = atoi(field[2]); x->b = atoi(field[3]); x->target = atoi(field[4]);
-            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2)) bad = true;
+            if (!CeEffectValid(*x) || (x->code == CE_PRESENTATION && version < 2) || ((x->code == CE_SEX_CHANGE || CeIsNewEffect(x->code)) && version < 3))
+                bad = true;
             else if (ev && CeEffectRisky(*x)) ev->risky = true;   // asked at the player's own risk, whatever the file says
         } else if (n == 1 && len[0] == 0) {
             // a blank line
@@ -582,11 +646,33 @@ static int CePresentationMake(int person, int on) {
     int done = set ? set(person, on ? 1 : 0) : -1;
     return done == 1 ? 1 : done == 0 ? 0 : -1;
 }
+// ---- a sex change (CE_SEX_CHANGE): vf2gender_b200.dll's B200Gender_ChangeSex, looked up the same way
+// The sex the game keeps for `person` now (0 male, 1 female), or -1: the DLL is not in the game or not started, nobody at
+// home there, or a sex the game does not use.
+static int CeSexNow(int person) {
+    typedef int (__cdecl *NowFn)(int slot, int *sex, int *head, int *body);
+    NowFn now = (NowFn)CeGenderProc("B200Gender_Now");
+    int sex = -1, head = 0, body = 0;
+    if (person < 0 || !now || now(person, &sex, &head, &body) != 1) return -1;
+    return sex == 0 || sex == 1 ? sex : -1;
+}
+static bool CeSexChangeReady(int person) { return CeGenderProc("B200Gender_ChangeSex") && CeSexNow(person) >= 0; }
+// The person's sex changed to the other one, once. 1 made; 0 its file could not be written; -1 not ready for them.
+static int CeSexChangeMake(int person) {
+    typedef int (__cdecl *ChangeFn)(int);
+    if (!CeSexChangeReady(person)) return -1;
+    const int done = ((ChangeFn)CeGenderProc("B200Gender_ChangeSex"))(person);
+    return done == 1 ? 1 : done == 0 ? 0 : -1;
+}
 // A presentation effect's b once it was made (CeApplyAll): 1 made, or why it was not.
 enum { CE_REFUSED_NOT_READY = -1, CE_REFUSED_FILE = -2 };
 // A new hairstyle (CE_HAIR, below the Family Tree's helpers): If: hair available for `person` now, and the change made.
 static bool CeHairReady(int person);
 static bool CeHairMake(int person);
+// b200customevents_effects.inc: CE_LIKE, CE_DISLIKE and CE_AGE made (once), and their line
+static bool CeMadeHere(int code);
+static int CePersonMake(const CeEffect &x, int person);
+static void CePersonLine(const CeEffect &x, int person, wchar_t *out, int cap);
 // Why it could not be made, for the Family History only (the popup's line says "could not be made").
 static const wchar_t *CePresentationWhy(int b) {
     return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
@@ -599,8 +685,16 @@ static void CeApply(const CeEffect &x, int person) {
         if (!x.b) CePresentationMake(person, x.a);
         return;
     }
+    if (x.code == CE_SEX_CHANGE) {     // the same
+        if (!x.b) CeSexChangeMake(person);
+        return;
+    }
     if (x.code == CE_HAIR) {           // the same
         if (!x.b) CeHairMake(person);
+        return;
+    }
+    if (CeMadeHere(x.code)) {          // the same
+        if (!x.made) CePersonMake(x, person);
         return;
     }
     if (!gHost) return;
@@ -772,6 +866,14 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
             wcsncpy_s(out, cap, x.a ? TRW(L"{name} now dresses in the other style.")
                                     : TRW(L"{name} is back to their own style."), _TRUNCATE);
         return;
+    // VV's "<R> is now male." / "<R> is now female." (CG_AUTO_LINES "sex_change"); made: the sex now is the new one
+    case CE_SEX_CHANGE:
+        if (x.b < 0 || (x.b == 0 && !CeSexChangeReady(person)))
+            wcsncpy_s(out, cap, TRW(L"The change to {name}'s sex could not be made."), _TRUNCATE);
+        else
+            wcsncpy_s(out, cap, (CeSexNow(person) == 0) == (x.b > 0) ? TRW(L"{name} is now male.")
+                                                                    : TRW(L"{name} is now female."), _TRUNCATE);
+        return;
     // VV's "<R>'s head changes." (story_graph.inc CG_AUTO_LINES "head"), for a hairstyle; b as the presentation's
     case CE_HAIR:
         if (x.b < 0 || (x.b == 0 && !CeHairReady(person)))
@@ -779,6 +881,7 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
         else
             wcsncpy_s(out, cap, TRW(L"{name}'s hairstyle changes."), _TRUNCATE);
         return;
+    case CE_LIKE: case CE_DISLIKE: case CE_AGE: CePersonLine(x, person, out, cap); return;
     }
 }
 
@@ -879,7 +982,7 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
         CeEffectLine(fx[k], person, line, CE_LINE_CAP + 1);   // the amounts are drawn already (CeLinesFor)
         if (!line[0]) continue;
         CeLogAdd("Effect", line);
-        if (fx[k].code == CE_PRESENTATION && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
+        if ((fx[k].code == CE_PRESENTATION || fx[k].code == CE_SEX_CHANGE) && fx[k].b < 0) CeLogAdd("Why", CePresentationWhy(fx[k].b));
         ++written;
     }
     if (!written) CeLogAdd("Effect", L"(no effect)");
@@ -887,8 +990,8 @@ static void CeLogEffects(const CeEffect *fx, int n, int person) {
     gCeLogEffects += written ? written : 1;
 }
 
-// A gender presentation or a hairstyle is made first, so the Family History says what was made (b 1 made, or why it was
-// not: CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
+// A gender presentation, a sex change, a hairstyle, a like, a dislike or an age is made first, so the Family History says
+// what was made (b, or made, 1; or why it was not: CE_REFUSED_*). The popup is one page (the owner, 2026-12-14: "one popup only"): its line was written before the
 // click, as the change could be made then (CePresentationReady), so only a change that fails as it is made (its file
 // not written) differs from it, and the Family History says so, and why.
 static void CeApplyAll(const CeEffect *fx, int n, int person) {
@@ -896,10 +999,11 @@ static void CeApplyAll(const CeEffect *fx, int n, int person) {
     if (n > CE_MAX_EFFECTS) n = CE_MAX_EFFECTS;
     for (int k = 0; k < n; ++k) {
         made[k] = fx[k];
-        if (made[k].code == CE_PRESENTATION && !made[k].b) {
-            int done = CePresentationMake(person, made[k].a);
+        if ((made[k].code == CE_PRESENTATION || made[k].code == CE_SEX_CHANGE) && !made[k].b) {
+            int done = made[k].code == CE_SEX_CHANGE ? CeSexChangeMake(person) : CePresentationMake(person, made[k].a);
             made[k].b = done == 1 ? 1 : done == 0 ? CE_REFUSED_FILE : CE_REFUSED_NOT_READY;
         }
+        if (CeMadeHere(made[k].code) && !made[k].made) made[k].made = CePersonMake(made[k], person);
         if (made[k].code == CE_HAIR && !made[k].b) made[k].b = CeHairMake(person) ? 1 : CE_REFUSED_NOT_READY;
     }
     CeLogEffects(made, n, person);
@@ -950,6 +1054,7 @@ static bool CeEndsNoEffect(const wchar_t *s) {
 
 // An outcome's effects, drawn: the copy CeResultText's lines were written from, made by CeApplyAll as they say.
 struct CeDrawn { int count; CeEffect fx[CE_MAX_EFFECTS]; };
+static bool CeTrayFree();   // More Events' own question (below)
 
 // The answer when no outcome of it can come (a choice with no outcome, or every If: not true and nothing else left:
 // the patcher keeps such an event out, so only a file it did not check can hold one): nothing is made, the event
@@ -962,8 +1067,15 @@ static const CeOutcome kCeNoOutcome = { 1, -1, 0, (wchar_t *)L"", 0, 0 };
 // event goes on to its next page). A new string the caller frees, as long as all of it (a Result may be 20,000
 // letters: nothing here has a fixed size); 0 only when memory runs out.
 static wchar_t *CeResultText(const CeOutcome &o, const wchar_t *words, int person, bool ends, CeDrawn &drawn) {
-    drawn.count = o.effectCount < CE_MAX_EFFECTS ? o.effectCount : CE_MAX_EFFECTS;
-    for (int k = 0; k < drawn.count; ++k) drawn.fx[k] = o.effects[k];
+    drawn.count = 0;
+    for (int k = 0; k < o.effectCount && k < CE_MAX_EFFECTS; ++k) {
+        CeEffect x = o.effects[k];
+        // a player's collectible and tray item are More Events' own; with no free place in the tray, nothing changes
+        if (x.code == CE_GIVE_TRAY_ITEM && !CeTrayFree()) continue;
+        if (x.code == CE_GIVE_COLLECTIBLE) x.code = ME_COLLECTIBLE;
+        else if (x.code == CE_GIVE_TRAY_ITEM) x.code = ME_TRAY_ITEM;
+        drawn.fx[drawn.count++] = x;
+    }
     wchar_t *lines = CeLinesFor(drawn.fx, drawn.count, person);
     if (!words) words = L"";
     const wchar_t *tail = lines ? lines : ends && !CeEndsNoEffect(words) ? TRW(L"(no effect)") : L"";
@@ -1100,13 +1212,16 @@ static const int CE_NOT_SHOWN = -2;   // CeAsk: the game's popup could not show 
 // popup says -3): no choice's effects are made, and the event was shown (the VV-to-VF porting audit, 2026-12-10)
 static const int CE_UNANSWERED = -3;
 
-// One question: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
+static int CeAnswersKeys(const VF2CustomEventsPopup &p);
+static int CeAnswersInOne(const VF2CustomEventsPopup &question, int count, const char *const *labels);
+
+// One popup: its text, up to four choices and each one's result. With the game's popup (host version 3) all of it
 // is one popup (the result replaces the text after the click, as in the game's own events); without it, this DLL's
 // window asks and then shows the result in a second window, as before. The choice made (0 with no choices).
-static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
-                 const wchar_t *const *labels, const wchar_t *const *results) {
+static int CeAskFour(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                     const wchar_t *const *labels, const wchar_t *const *results) {
     if (count < 0) count = 0;
-    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    if (count > CE_POPUP_CHOICES) count = CE_POPUP_CHOICES;
     bool game = gHost && gHost->version >= 3 && gHost->popup;
 #ifdef B200CUSTOMEVENTS_TEST
     if (gTestGamePopup) game = true;
@@ -1136,7 +1251,7 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
             if (gTestGamePopup) pick = gTestGamePopup(&p);
             else
 #endif
-            pick = gHost->popup(&p);
+            pick = CeAnswersKeys(p);
         }
         for (int k = 0; k < 2 + 2 * CE_MAX_CHOICES; ++k) free(owned[k]);
         if (pick >= 0) return count ? (pick < count ? pick : 0) : 0;
@@ -1161,6 +1276,53 @@ static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool ema
     if (pick < 0 || pick >= count) pick = 0;
     if (count && results && results[pick] && results[pick][0]) CeShowPopup(title, results[pick], person, 0);
     return pick;
+}
+
+// 5 to 7 answers in one of the game's popups (b200customevents_answers.inc), then the chosen one's result in a second.
+// CE_NOT_SHOWN: they do not fit in one.
+static int CeAskInOne(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                      const wchar_t *const *labels, const wchar_t *const *results) {
+    char *owned[2 + CE_MAX_CHOICES] = { 0 };
+    owned[0] = CeGameText(title, -1);
+    owned[1] = CeGameText(text, person);
+    bool ok = owned[0] && owned[1];
+    for (int k = 0; k < count && ok; ++k) ok = (owned[2 + k] = CeGameText(labels[k], person)) != 0;
+    int pick = CE_NOT_SHOWN;
+    if (ok) {
+        VF2CustomEventsPopup p;
+        memset(&p, 0, sizeof(p));
+        p.size = (int)sizeof(p);
+        p.email = email ? 1 : 0;
+        p.person = person;
+        p.title = owned[0];
+        p.text = owned[1];
+        p.choices = CE_POPUP_CHOICES;
+        for (int k = 0; k < CE_POPUP_CHOICES; ++k) { p.labels[k] = owned[2 + k]; p.results[k] = ""; }
+        pick = CeAnswersInOne(p, count, owned + 2);
+    }
+    for (int k = 0; k < 2 + CE_MAX_CHOICES; ++k) free(owned[k]);
+    if (pick >= 0 && results && results[pick] && results[pick][0]) CeAskFour(title, results[pick], person, email, 0, 0, 0);
+    return pick;
+}
+
+// One question with up to CE_MAX_CHOICES answers: the choice made (0 with no choices), CE_NOT_SHOWN or CE_UNANSWERED.
+// More than the popup's four that do not fit in one go on two: the first three and "More answers...", then the others
+// under the same text. A second popup that is not answered, or not shown, is a question not answered.
+static int CeAsk(const wchar_t *title, const wchar_t *text, int person, bool email, int count,
+                 const wchar_t *const *labels, const wchar_t *const *results) {
+    if (count > CE_MAX_CHOICES) count = CE_MAX_CHOICES;
+    if (count <= CE_POPUP_CHOICES) return CeAskFour(title, text, person, email, count, labels, results);
+    int pick = CeAskInOne(title, text, person, email, count, labels, results);
+    if (pick != CE_NOT_SHOWN) return pick;
+    const int first = CE_POPUP_CHOICES - 1;
+    const wchar_t *names[CE_POPUP_CHOICES], *says[CE_POPUP_CHOICES];
+    for (int k = 0; k < first; ++k) { names[k] = labels[k]; says[k] = results ? results[k] : L""; }
+    names[first] = TRW(L"More answers...");
+    says[first] = TRW(L"(The other answers come next.)");
+    pick = CeAskFour(title, text, person, email, CE_POPUP_CHOICES, names, says);
+    if (pick != first) return pick;
+    pick = CeAskFour(title, text, person, email, count - first, labels + first, results ? results + first : 0);
+    return pick < 0 ? CE_UNANSWERED : first + pick;
 }
 
 // One of the choice's outcomes whose If: holds now for the event's person (CeConditionHolds), by their chances
@@ -1228,9 +1390,12 @@ static void CeDollars(int v, wchar_t *out, int cap) {
 
 // The risk question, before a risky event is queued: VV's own box (its caption, OK/Cancel, Cancel the default, on
 // top). True: go on.
-static bool CeRiskOk(HWND owner) {
+// `body`: its health or food effects; `family`: one that changes a family member for good (CeEffectForGood).
+static bool CeRiskOk(HWND owner, bool body, bool family) {
     CeWide text;
-    text.Add(TRW(L"This event can lower health or set the food to 0."));
+    if (family) text.Add(TRW(L"This event can change a family member or the family for good."));
+    if (family && body) text.Add(L"\n");
+    if (body) text.Add(TRW(L"This event can lower health or set the food to 0."));
     text.Add(L"\n\n");
     text.Add(TRW(L"Recommended to make a backup of the save. May cause issues with gameplay. Continue at your own "
                  L"risk!"));
@@ -1252,39 +1417,65 @@ static bool CePriceOk(HWND owner) {
 // The checks in VV's order once an event is picked or queued: the Content Filters (a refusal), the risk, the price.
 // True: it goes ahead; false: the purchase ends (gCeChooseWhy says why; the executable gives the money back and logs
 // it).
-static bool CeConfirm(HWND owner, unsigned filters, bool risky) {
+static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {
     if (filters & gContentFilters) {
         CeRefuse(owner, CeFilteredWhy(filters & gContentFilters,
             TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and "
                 L"medical emergencies). Edit it, or untick that filter in the patcher. Your money is given back."),
-            TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a villager "
-                L"out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. Your money "
-                L"is given back."),
-            TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both out (F08 "
+            TRN(L"This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting changes to "
+                L"a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the patcher. "
+                L"Your money is given back."),
+            TRN(L"This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both out (F08 "
                 L"Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit it, or untick "
                 L"those filters in the patcher. Your money is given back.")));
         gCeChooseWhy = CE_WHY_FILTERED;
         return false;
     }
-    if (risky && !CeRiskOk(owner)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
+    if ((risky || family) && !CeRiskOk(owner, risky, family)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
     if (!CePriceOk(owner)) { gCeChooseWhy = CE_WHY_PRICE_NO; return false; }
     return true;
 }
 
 // The family member each queued event shows (the editor's "Family member in the picture:"), by the event's
-// fingerprint, kept in memory until it plays: a slot, and the name it had (another member in that slot: Random).
-struct CeWho { int check; int slot; wchar_t name[64]; };
+// fingerprint and the family's name, kept in memory until it plays: a slot, and the name it had (another member in that
+// slot: Random). Every bought event has its entry, Random (-1) too, so the same event bought twice plays each with its
+// own: a family's waiting events play in the order they were bought. At most 32 wait at once.
+struct CeWho { int check, family, slot; wchar_t name[64]; };
 static CeWho gCeWho[32];
-static int gCeWhoNext;
+static int gCeWhoNext;          // the oldest entry, the next one written
+static CeWho *gCeWhoNew;        // the last purchase's, until it is queued (B200CustomEvents_Said)
 static int CeFingerprint(const wchar_t *title, const wchar_t *text);
 
+static int CeWhoFamily() {
+    unsigned h = 2166136261u;
+    for (const char *s = MeHasFamilyName() ? gHost->familyName() : 0; s && *s; ++s) {
+        h ^= (unsigned char)*s;
+        h *= 16777619u;
+    }
+    return (int)h;
+}
+
 static void CeKeepWho(int index, int slot) {
-    if (slot < 0 || index < 0 || index >= gCustomEventCount) return;
+    if (index < 0 || index >= gCustomEventCount) return;
     const CeEvent &e = gCustomEvents[index];
-    CeWho &w = gCeWho[gCeWhoNext++ % 32];
+    CeWho &w = gCeWho[gCeWhoNext];
+    gCeWhoNext = (gCeWhoNext + 1) % 32;
+    gCeWhoNew = &w;
     w.check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    w.family = CeWhoFamily();
     w.slot = slot;
-    PersonName(slot, w.name, 64);
+    w.name[0] = 0;
+    if (slot >= 0) PersonName(slot, w.name, 64);
+}
+
+// `slot` when it is still at home under that name, else -1.
+static int CeStillHome(int slot, const wchar_t *name) {
+    int slots[30];
+    int n = slot >= 0 && gHost ? gHost->people(slots, 30) : 0;
+    wchar_t now[64];
+    for (int i = 0; i < n && i < 30; ++i)
+        if (slots[i] == slot && !wcscmp(PersonName(slot, now, 64), name)) return slot;
+    return -1;
 }
 
 // The member picked for event `index` when still at home under the same name (that pick is used up), else -1.
@@ -1292,19 +1483,20 @@ static int CeTakeWho(int index) {
     if (index < 0 || index >= gCustomEventCount) return -1;
     const CeEvent &e = gCustomEvents[index];
     int check = CeFingerprint(e.title, e.pageCount > 0 ? e.pages[0].text : L"");
+    int family = CeWhoFamily();
     for (int k = 0; k < 32; ++k) {
-        CeWho &w = gCeWho[k];
-        if (!w.check || w.check != check) continue;
+        CeWho &w = gCeWho[(gCeWhoNext + k) % 32];       // the one bought first
+        if (!w.check || w.check != check || w.family != family) continue;
         w.check = 0;
-        int slots[30];
-        int n = gHost ? gHost->people(slots, 30) : 0;
-        wchar_t now[64];
-        for (int i = 0; i < n && i < 30; ++i)
-            if (slots[i] == w.slot && !wcscmp(PersonName(w.slot, now, 64), w.name)) return w.slot;
-        return -1;
+        return CeStillHome(w.slot, w.name);
     }
     return -1;
 }
+
+// An e-mail event's carrying (b200customevents_mail.inc).
+static bool CeMailCan(HWND owner);                  // one can be queued now; if not, why was said
+static bool CeMailBuy(int index, int paid);         // the event just chosen is kept in mail.dat
+static wchar_t *CeMailText(const CeEvent &ev, const wchar_t *text);
 
 // The library's "Not offered:" note: one line "<file or event>: <why>" for each event that cannot be played now (an
 // event two Content Filters keep out has a line for each: F08 its Sick effect, F27 its Presentation effect).
@@ -1367,8 +1559,8 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
     case WM_INITDIALOG:
         SetDlgItemTextW(dlg, ID_CE_NOTE,
             TRW(L"Events from the patcher's Custom Events folder, and events written here (kept on this computer; "
-                L"only those can be edited or deleted here). The picked one pops up in the game once the store is "
-                L"closed. Cancel plays none."));
+                L"only those can be edited or deleted here). A picked Popup Event comes once the store is closed; an "
+                L"Email Event waits on the computer. Cancel plays none."));
         SendMessageW(dlg, CE_REFILL, (WPARAM)-1, 0);
         CeTestStep(dlg, CE_DLG_LIST);
         scroll_both_attach(dlg);   // both scroll bars, always (the owner, 2026-12-12)
@@ -1379,10 +1571,12 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
         int select = 0;
         for (int i = 0; i < gCustomEventCount; ++i) {
-            wchar_t line[CE_LINE_CAP + 1];
+            wchar_t line[CE_LINE_CAP + 1], title[CE_LINE_CAP + 1];
             const CeEvent &e = gCustomEvents[i];
-            if (e.written) _snwprintf_s(line, CE_LINE_CAP + 1, _TRUNCATE, TRW(L"%s (written in the game)"), e.title);
-            else wcsncpy_s(line, CE_LINE_CAP + 1, e.title ? e.title : L"", _TRUNCATE);
+            _snwprintf_s(title, CE_LINE_CAP + 1, _TRUNCATE, L"%s: %s",
+                         CeIsEmail(e) ? TRW(L"Email Event") : TRW(L"Popup Event"), e.title ? e.title : L"");
+            if (e.written) _snwprintf_s(line, CE_LINE_CAP + 1, _TRUNCATE, TRW(L"%s (written in the game)"), title);
+            else wcscpy_s(line, CE_LINE_CAP + 1, title);
             if (CeEventFilters(e) & gContentFilters) {
                 wcsncat_s(line, CE_LINE_CAP + 1, kCeDash, _TRUNCATE);
                 wcsncat_s(line, CE_LINE_CAP + 1, TRW(L"kept out by your Content Filters"), _TRUNCATE);
@@ -1436,27 +1630,29 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             CeTestStep(dlg, CE_DLG_LIST_BACK);
         } else if (id == ID_CE_PLAY || id == IDOK || (id == ID_CE_LIST && HIWORD(wp) == LBN_DBLCLK)) {
             if (index < 0) return TRUE;
+            if (CeIsEmail(gCustomEvents[index]) && !CeMailCan(dlg)) return TRUE;
             // From the Custom Event editor: the purchase's checks in VV's order (a refusal, the risk, the price); a
             // No ends the purchase (1), and the executable gives the money back and logs why.
             if (gCeEditing) {
-                EndDialog(dlg, CeConfirm(dlg, CeEventFilters(gCustomEvents[index]), gCustomEvents[index].risky)
-                                   ? 2 + index : 1);
+                EndDialog(dlg, CeConfirm(dlg, CeEventFilters(gCustomEvents[index]), gCustomEvents[index].risky,
+                                         CeEventForGood(gCustomEvents[index])) ? 2 + index : 1);
                 return TRUE;
             }
             if (const unsigned blocked = CeEventFilters(gCustomEvents[index]) & gContentFilters) {
                 CeRefuse(dlg, CeFilteredWhy(blocked,
                     TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious "
                         L"illness and medical emergencies). Edit it, or untick that filter in the patcher."),
-                    TRN(L"This event has a Presentation effect, and your Content Filters keep lasting changes to a "
-                        L"villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
+                    TRN(L"This event has a Presentation, Sex change or New hairstyle effect, and your Content Filters keep lasting "
+                        L"changes to a villager out (F27 Lasting changes to a villager). Edit it, or untick that filter in the "
                         L"patcher."),
-                    TRN(L"This event has a Sick effect and a Presentation effect, and your Content Filters keep both "
+                    TRN(L"This event has a Sick effect and a Presentation, Sex change or New hairstyle effect, and your Content Filters keep both "
                         L"out (F08 Serious illness and medical emergencies, F27 Lasting changes to a villager). Edit "
                         L"it, or untick those filters in the patcher.")));
                 return TRUE;
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.
-            if (gCustomEvents[index].risky && !CeRiskOk(dlg)) return TRUE;
+            const bool risky = gCustomEvents[index].risky, family = CeEventForGood(gCustomEvents[index]);
+            if ((risky || family) && !CeRiskOk(dlg, risky, family)) return TRUE;
             EndDialog(dlg, 2 + index);
         } else if (id == IDCANCEL) {
             EndDialog(dlg, 0);                         // nothing played: the money is given back
@@ -1532,15 +1728,14 @@ static void CeNotInThisGame(CeWide &w) {
     w.Line(TRW(L"- Bringing someone back: that is the store's Revive row, not an event."));
     w.Line(TRW(L"- Puzzles, technologies and food sources: this game has none of them."));
     w.Line(TRW(L"- Villager skills: this game has none to raise. Promote moves someone up at work."));
-    w.Line(TRW(L"- Making someone older: an event cannot add years. Choose Time Skip Amount (the Details screen's "
-               L"Upgrade Me!, with Time Controls) moves the whole family forward."));
-    w.Line(TRW(L"- More than 4 buttons: the game's popup holds at most 4."));
+    w.Line(TRW(L"- A new name, an adoption or a child of the couple: only the Virtual Families 1 patcher's events have "
+               L"them."));
     w.Line(TRW(L"- Pages that branch: an event written here has one page. Pages are written in the patcher's Custom "
                L"Events folder (see the example file there)."));
 }
 
 static void CeEditorHelp(CeWide &w) {
-    w.Line(TRW(L"Write your own event here: its title, what the popup says, and up to 4 answers. Each answer can have "
+    w.Line(TRW(L"Write your own event here: its title, what the popup says, and up to 7 answers. Each answer can have "
                L"outcomes (each with its chance) and each outcome its effects."));
     w.Add(L"\r\n");
     w.Line(TRW(L"Family member in the picture: Random, or the family member the event is about ({name} in the "
@@ -1549,7 +1744,7 @@ static void CeEditorHelp(CeWide &w) {
                L"Play This Event queues that one instead; Edit... and Delete change the written ones."));
     w.Line(TRW(L"Not in this game...: what the Virtual Villagers patcher's events can do that this game cannot."));
     w.Add(L"\r\n");
-    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0) ask first, then the price is asked. "
+    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. "
                L"The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the "
                L"window's X: nothing is queued, the money is given back, and what you typed waits for the next "
                L"time."));
@@ -1585,7 +1780,13 @@ static void CeEditorKeep(HWND dlg, CeWriterEdit *s) {
     } else {
         free(title); free(text);
     }
+    CeKeepHeader(dlg, s->e);
     s->who = CeEditorWho(dlg);
+}
+
+static void CeNotKept(HWND dlg) {
+    CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so it was not queued. Check that the folder "
+                      L"can be written to, then click Queue event again."));
 }
 
 static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id) {
@@ -1605,6 +1806,12 @@ static void CeEditorCommand(HWND dlg, CeWriterEdit *s, int id) {
         if (picked >= 2) {
             s->pick = (int)picked - 2;
             CeKeepWho(s->pick, s->who);
+            if (CeIsEmail(gCustomEvents[s->pick]) && !CeMailBuy(s->pick, gCePaid)) {
+                s->pick = -1;
+                CeNotKept(dlg);
+                CeTestStep(dlg, CE_DLG_EDITOR_BACK);
+                return;
+            }
         }
         EndDialog(dlg, picked >= 2 ? IDOK : IDABORT);
     }
@@ -1619,24 +1826,29 @@ static bool CeEditorQueue(HWND dlg, CeWriterEdit *s) {
         CeRefuse(dlg, TRW(L"At most 200 events can be written here. Delete one first (From the library...)."));
         return false;
     }
+    if (s->e.email && !CeMailCan(dlg)) return false;
     unsigned filters = 0;
     for (int a = 0; a < s->e.answerCount; ++a)
         for (int o = 0; o < s->e.answers[a].outcomeCount; ++o)
             for (int x = 0; x < s->e.answers[a].outcomes[o].effectCount; ++x)
                 filters |= CeEffectFilters(s->e.answers[a].outcomes[o].effects[x]);
     s->who = CeEditorWho(dlg);
-    if (!CeConfirm(dlg, filters, WRisky(s->e))) {
+    if (!CeConfirm(dlg, filters, WRisky(s->e), WForGood(s->e))) {
         EndDialog(dlg, IDABORT);
         return false;
     }
     int at = CeCommit(-1, &s->e);
     if (at < 0) {
-        CeRefuse(dlg, TRW(L"The event could not be saved in your Documents folder, so it was not queued. Check that "
-                          L"the folder can be written to, then click Queue event again."));
+        CeNotKept(dlg);
+        return false;
+    }
+    CeKeepWho(at, s->who);
+    if (s->e.email && !CeMailBuy(at, gCePaid)) {
+        CeCommit(at, 0);                // clicked again, it is saved again
+        CeNotKept(dlg);
         return false;
     }
     s->saved = at;
-    CeKeepWho(at, s->who);
     return true;
 }
 
@@ -1656,6 +1868,8 @@ static int CeRunEditor(HWND owner) {
     } else {
         s.e.title = CeDup(L"");
         s.e.text = CeDup(L"");
+        s.e.subject = CeDup(L"");
+        s.e.from = CeDup(L"");
     }
     if (!s.e.title || !s.e.text) { WFreeEvent(s.e); gCeChooseWhy = CE_WHY_NO_WINDOW; return 0; }
     gCeChooseWhy = CE_WHY_CANCEL;
@@ -1707,17 +1921,17 @@ static void CeLogPrepend(const char *label, const wchar_t *value) {
     gCeLog[gCeLogUsed] = 0;
 }
 
-static bool PlayCustomPages(const CeEvent &ev, int person);
-static bool PlayCustomEvent(int index) {
+// `email`: in the game's e-mail look, its first page under the letter's head (CeMailText).
+static bool PlayCustomPages(const CeEvent &ev, int person, bool email);
+static bool PlayCustomEventFor(int index, int person, bool email) {
     if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
-    int person = CeTakeWho(index);            // the editor's "Family member in the picture:", when still at home
     if (person < 0) person = CePickPerson();
     CeLogReset();
     CeWide choices;
     gCeChoices = &choices;
     gCeLogging = true;
-    bool happened = PlayCustomPages(ev, person);
+    bool happened = PlayCustomPages(ev, person, email);
     gCeLogging = false;
     gCeChoices = 0;
     if (happened && choices.p && choices.p[0]) CeLogPrepend("Choice", choices.p);
@@ -1725,19 +1939,26 @@ static bool PlayCustomEvent(int index) {
     return happened;
 }
 
-static bool PlayCustomPages(const CeEvent &ev, int person) {
+// A bought event, now: with the editor's "Family member in the picture:", when still at home.
+static bool PlayCustomEvent(int index) { return PlayCustomEventFor(index, CeTakeWho(index), false); }
+
+static bool PlayCustomPages(const CeEvent &ev, int person, bool email) {
     int page = 0;
+    const wchar_t *title = CeTitleRow(ev, email);
     for (int steps = 0; page >= 0 && page < ev.pageCount && steps < CE_MAX_PAGES; ++steps) {
         const CePage &p = ev.pages[page];
         int shownPage = page;
         page = -1;
+        wchar_t *letter = email && steps == 0 ? CeMailText(ev, p.text) : 0;
+        const wchar_t *words = letter ? letter : p.text;
         int count = p.choiceCount < CE_MAX_CHOICES ? p.choiceCount : CE_MAX_CHOICES;
         if (count <= 0) {
             // no choices: the event ends here with nothing changed, and its popup says so as the log does ("(no
             // effect)", never after a text that already ends with it; the VV-to-VF porting audit, 2026-12-10)
-            wchar_t *said = CeEndsNoEffect(p.text) ? 0 : CeWithResult(p.text, TRW(L"(no effect)"));
-            int shownNone = CeAsk(ev.title, said ? said : p.text, person, false, 0, 0, 0);
+            wchar_t *said = CeEndsNoEffect(p.text) ? 0 : CeWithResult(words, TRW(L"(no effect)"));
+            int shownNone = CeAsk(title, said ? said : words, person, email, 0, 0, 0);
             free(said);
+            free(letter);
             if (shownNone == CE_NOT_SHOWN && steps == 0) return false;
             break;
         }
@@ -1756,11 +1977,12 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
             results[c] = shown[c] ? shown[c] : L"";
         }
         // A page with only OK: its result in the same popup, under its text (CeWithResult).
-        wchar_t *joined = labelled ? 0 : CeWithResult(p.text, results[0]);
-        int pick = labelled ? CeAsk(ev.title, p.text, person, false, count, labels, results)
-                            : CeAsk(ev.title, joined ? joined : p.text, person, false, 0, 0, 0);
+        wchar_t *joined = labelled ? 0 : CeWithResult(words, results[0]);
+        int pick = labelled ? CeAsk(title, words, person, email, count, labels, results)
+                            : CeAsk(title, joined ? joined : words, person, email, 0, 0, 0);
         if (pick == CE_NOT_SHOWN || pick == CE_UNANSWERED) {   // not shown, or not answered: none of its effects
             free(joined);
+            free(letter);
             for (int c = 0; c < count; ++c) free(shown[c]);
             return pick == CE_UNANSWERED || steps > 0;
         }
@@ -1774,8 +1996,9 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
         if (labelled) CeChoiceAdd(labels[pick]);    // the button's own words, never a letter
         if (outcome[pick] < 0) CeLogAdd("Effect", L"No outcome of this answer could come.");
         CeApplyAll(drawn[pick].fx, drawn[pick].count, person);   // each as its line says
-        if (!labelled && !joined && results[pick][0]) CeAsk(ev.title, results[pick], person, false, 0, 0, 0);
+        if (!labelled && !joined && results[pick][0]) CeAsk(title, results[pick], person, email, 0, 0, 0);
         free(joined);
+        free(letter);
         for (int c = 0; c < count; ++c) free(shown[c]);
         page = o.next;
     }
@@ -1802,7 +2025,8 @@ static bool PlayCustomPages(const CeEvent &ev, int person) {
 // it as a Random Event (vf2history_b200.dll's B200History_AddedEvent).
 //
 // "More Events.ini" beside this DLL (written by the patcher only while More Events and Custom Events are both on):
-// [MoreEvents] On=1, Notes=1 with Content Notes, FamilyEventPacks=1 with Family Event Packs, ReplacePercent=N (the
+// [MoreEvents] On=1, Notes=1 with Content Notes, FamilyEventPacks=1 with Family Event Packs, CustomNatural=1 when the
+// player's own events join the draw (each weighs its Draw weight:, an added event 1), ReplacePercent=N (the
 // replacement chance). Without it, or with a version 1 executable, nothing here happens.
 
 // A More Events text is marked TRN (above): it is translated with TRW where it is shown.
@@ -1862,6 +2086,8 @@ static bool gMoreOn, gMoreNotes, gEveryEventCanHappen;
 static bool gMePacksOn;
 // The replacement chance in 100 (ReadMoreEvents reads it): 0 never replaces, 100 always tries.
 static int gMeReplacePercent = ME_REPLACE_DEFAULT;
+// "My custom events also come by themselves" (Custom Events' Settings... window; CustomNatural=1, off when missing).
+static bool gMeCustomNatural;
 
 // Every Random Event Can Happen (the row every_event_can_happen; the patcher writes EveryEventCanHappen=1 in More
 // Events.ini while it is on). An added event then skips its Who: ages and every Needs: but a TV (an event that shows
@@ -1873,7 +2099,7 @@ static bool MeEveryEventCanHappen(const wchar_t *ini) {
 
 static void ReadMoreEvents() {
     gMoreOn = gMoreNotes = gEveryEventCanHappen = false;
-    gMePacksOn = false;
+    gMePacksOn = gMeCustomNatural = false;
     gMeReplacePercent = ME_REPLACE_DEFAULT;
     wchar_t path[MAX_PATH];
     if (!gHost || gHost->version < 2 || !FolderFile(path, L"More Events.ini")) return;
@@ -1881,6 +2107,7 @@ static void ReadMoreEvents() {
     gMoreNotes = GetPrivateProfileIntW(L"MoreEvents", L"Notes", 0, path) == 1;
     gEveryEventCanHappen = MeEveryEventCanHappen(path);
     gMePacksOn = GetPrivateProfileIntW(L"MoreEvents", L"FamilyEventPacks", 0, path) == 1;
+    gMeCustomNatural = GetPrivateProfileIntW(L"MoreEvents", L"CustomNatural", 0, path) == 1;
     // The replacement chance (ReplacePercent), kept to 0..100.
     int percent = (int)GetPrivateProfileIntW(L"MoreEvents", L"ReplacePercent", ME_REPLACE_DEFAULT, path);
     gMeReplacePercent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
@@ -1896,6 +2123,8 @@ static bool MeHasEffect(const MeInfo &m, int code) {
                 if (p.choices[c].outcomes[o].effects[k].code == code) return true;
     return false;
 }
+
+static bool CeTrayFree() { return MeCanQuery() && gHost->query(ME_Q_TRAY_FREE, -1) != 0; }
 
 static int MeFirstOutcome(const MeInfo &m, int choice) {   // the choice's first outcome in the flat (choice) order
     int flat = 0;
@@ -2234,7 +2463,7 @@ static bool CeHairMake(int person) {
     if (LastLookFn last = (LastLookFn)gCeLook(L"vf2lastnames_b200.dll", "B200LastNames_LookChanged"))
         last(v, oldHead, oldBody);
     if (HistLookFn changed = (HistLookFn)gCeLook(L"vf2history_b200.dll", "B200History_AppearanceChanged"))
-        changed(person, oldHead, oldBody, head, oldBody, sex, sex, LOG_TEXT("Random Event"));
+        changed(person, oldHead, oldBody, head, oldBody, sex, sex, gMePlaying ? LOG_TEXT("Random Event") : LOG_TEXT("Custom Event"));
     return true;
 }
 
@@ -3096,10 +3325,44 @@ static bool MeUnicodeText() {     // the game draws UTF-8 (the Unicode text DLL 
     return false;
 }
 
+#include "b200customevents_mail.inc"
+#include "b200customevents_effects.inc"
+#include "b200customevents_answers.inc"
+
 // ---------------------------------------------------------------- More Events: the executable's calls
+// A custom event that comes by itself (gMeCustomNatural): only the patcher's own files' events, never one written in the
+// game, and never one with Natural: no.
+
+// Event `ev` can come by itself now about `person`: every answer of its first page has an outcome that can come.
+static bool CeCanComeNow(const CeEvent &ev, bool email, int person) {
+    if (ev.written || !ev.natural || CeIsEmail(ev) != email || person < 0 || ev.pageCount <= 0) return false;
+    for (int c = 0; c < ev.pages[0].choiceCount; ++c) {
+        const CeChoice &choice = ev.pages[0].choices[c];
+        bool comes = false;
+        for (int o = 0; o < choice.outcomeCount && !comes; ++o) comes = CeConditionHolds(choice.outcomes[o].condition, person);
+        if (!comes) return false;
+    }
+    return true;
+}
+
+// The weights of every custom event that can come by itself now, added up; or, with `at` below that sum, the place in
+// gCustomEvents of the one it falls on (*found).
+static unsigned CeNaturalWeights(bool email, int person, unsigned at = 0, int *found = 0) {
+    LoadCustomEvents();
+    unsigned sum = 0;
+    for (int i = 0; i < gCustomEventCount; ++i) {
+        if (!CeCanComeNow(gCustomEvents[i], email, person)) continue;
+        sum += (unsigned)gCustomEvents[i].drawWeight;
+        if (found && at < sum) { *found = i; return sum; }
+    }
+    return sum;
+}
+
 // A natural event is due (kind 1: the player opened an Email Event's e-mail; 2: a Popup Event). 1 when an added event
-// was played instead (the executable then skips the game's own call), 0 when the game's own event comes.
+// was played instead (the executable then skips the game's own call), 0 when the game's own event comes. An e-mail event
+// the player bought comes first, whatever More Events is (CeMailOpen).
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) {
+    if (kind == 1 && CeMailOpen()) return 1;
     if (!gHost || !gMoreOn || (kind != 1 && kind != 2)) return 0;
     if ((int)CeRandom(100) >= gMeReplacePercent) return 0;
     int which[ME_ALL], who[ME_ALL], n = 0;
@@ -3108,9 +3371,17 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Natural(int kind) 
         int person = MeCanHappenAt(i);
         if (person >= 0) { which[n] = i; who[n] = person; ++n; }
     }
-    if (!n) return 0;
-    int k = (int)CeRandom((unsigned)n);
-    return MeHappen(which[k], who[k]);
+    // the player's own events in the same draw: each as likely as its Draw weight: says, an added event weighing 1
+    const int someone = gMeCustomNatural ? CePickPerson() : -1;
+    const unsigned custom = someone >= 0 ? CeNaturalWeights(kind == 1, someone) : 0;
+    if (!n && !custom) return 0;
+    const unsigned k = CeRandom((unsigned)n + custom);
+    if (k < (unsigned)n) return MeHappen(which[k], who[k]);
+    int index = -1;
+    CeNaturalWeights(kind == 1, someone, k - (unsigned)n, &index);
+    if (index < 0 || !PlayCustomEventFor(index, someone, kind == 1)) return 0;    // free: nothing is asked or charged
+    gHost->effect(ME_EVENT_DONE, 0, -1);          // the game's two event achievements, as an added event
+    return 1;
 }
 
 // Pick an Event: how many added events it lists after the game's own (0 with More Events off).
@@ -3196,6 +3467,7 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Startup(const VF2C
     gContentFilters = ReadContentFilters();
     ReadMoreEvents();
     ApplyStockContentFilters(host->eventList, host->eventListEnd, gContentFilters);
+    CeMailStart();
     return 1;
 }
 
@@ -3220,6 +3492,8 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Play() {
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseFor(int paid) {
     gCeChooseWhy = CE_WHY_NOT_STARTED;
     gCePaid = paid;
+    gCeWhoNew = 0;
+    gCeMailNew = false;
     if (!gHost) return 0;
     LoadCustomEvents();
     LeaveFullscreen windowed;
@@ -3239,9 +3513,17 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_ChooseWhy() { retu
 // was not opened: the money given back (`paid`), or nothing charged. 1 when it was said.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_Said(int what, int paid) {
     if (!gHost) return 0;
+    if (what == 0 && gCeWhoNew) gCeWhoNew->check = 0;   // chosen, but it could not be queued: its member goes with it
+    if (what != 2) gCeWhoNew = 0;
+    const bool email = gCeMailNew;
+    if (what == 0) CeMailUnbuy();
+    if (what != 2) gCeMailNew = false;
     wchar_t text[400], dollars[24];
     CeDollars(paid, dollars, 24);
-    if (what == 1)
+    if (what == 1 && email)
+        wcsncpy_s(text, 400, TRW(L"Your custom event is on its way. It comes as an e-mail: drop a family member on the "
+                                 L"computer to read it."), _TRUNCATE);
+    else if (what == 1)
         wcsncpy_s(text, 400, TRW(L"Your custom event is on its way."), _TRUNCATE);
     else if (what == 3 && paid > 0)
         _snwprintf_s(text, 400, _TRUNCATE, TRW(L"32 bought events are already waiting to happen, so no more can be "
@@ -3315,14 +3597,21 @@ extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomFind(int che
     LoadCustomEvents();
     for (int i = 0; i < gCustomEventCount; ++i)
         if (B200CustomEvents_CustomCheck(i) == check) return i;
+    CeMailGone(check);                  // the executable gives its money back
     return -1;
 }
 
-// The picked custom event, now (the store is closed): 1 when it was played.
+// The picked custom event, now (the store is closed): 1 when it was played, or its e-mail is on the computer.
 extern "C" __declspec(dllexport) int __cdecl B200CustomEvents_CustomPlay(int index) {
     if (!gHost) return 0;
     LoadCustomEvents();
     if (index < 0 || index >= gCustomEventCount) return 0;
+    const int check = B200CustomEvents_CustomCheck(index), posted = CeMailPost(check);
+    if (posted >= 0) return posted;
+    for (int i = index; CeIsEmail(gCustomEvents[index]); ++i) {   // bought as a popup: one with the same words
+        if (i >= gCustomEventCount) return 0;                     // an e-mail is never shown as a popup
+        if (!CeIsEmail(gCustomEvents[i]) && B200CustomEvents_CustomCheck(i) == check) index = i;
+    }
     return PlayCustomEvent(index) ? 1 : 0;   // 0: the game's popup could not show it
 }
 

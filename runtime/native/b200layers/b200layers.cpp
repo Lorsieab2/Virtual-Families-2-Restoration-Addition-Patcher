@@ -309,7 +309,7 @@ static void ApplyPending(unsigned char *manager) {
         if (p.place < 0 || p.place >= count) continue;
         const unsigned char *rec = Record(manager, p.place);
         if (I32(rec, LY_REC_ITEM) != p.item || I32(rec, LY_REC_X) != p.x || LoadedY(rec) != p.y
-            || I32(rec, LY_REC_ORIENTATION) != p.orientation) continue;
+            || I32(rec, LY_REC_ORIENTATION) != p.orientation || FindStep(I32(rec, LY_REC_ID), p.item)) continue;
         SetStep(I32(rec, LY_REC_ID), p.item, p.step);
         ++applied;
     }
@@ -488,13 +488,18 @@ static const int kNoIndex = (int)(~0u >> 1);           // more than any place in
 static int LastIndex = kNoIndex;
 static int LastNextId;
 static unsigned char *Manager;
+static unsigned long long ShutHash;     // the save a file found shut was loaded with, ShutSize bytes long
+static unsigned ShutSize;               // (0: not known, or a new family since)
 
 // Once per frame (the first piece of Draw(bool)'s loop): a new family forgets every step, a load's steps are given
 // to their pieces, then the keys.
 static void NewFrame(unsigned char *manager) {
     Manager = manager;
     int nextId = I32(manager, LY_FM_NEXT_ID);
-    if (nextId < LastNextId && !PendingActive) ClearSteps();      // the ids start again: a new family
+    if (nextId < LastNextId && !PendingActive) {                  // the ids start again: a new family
+        ClearSteps();
+        ShutSize = 0;
+    }
     LastNextId = nextId;
     ApplyPending(manager);
     int target = Target(manager);
@@ -867,6 +872,8 @@ static void AfterLoad(void *state, int slot) {
     int r = ReadSidecar(path, &Loaded);
     if (r == FILE_SHUT) {
         ShutSlot = slot;
+        ShutHash = hash;
+        ShutSize = hashed ? size : 0;
         B200Layers_Status.lastLoad = 6;
         Log("slot %u: the furniture layers file could not be opened (in use?); it is left as it is", (unsigned)slot);
     } else if (r == FILE_DAMAGED) {
@@ -920,7 +927,15 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     static Sidecar mineFile, oldFile;
     int mine = Classify(path, save, &mineFile);
     bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
-    if (ShutSlot == slot && mine != FILE_SHUT) ShutSlot = -1;
+    if (ShutSlot == slot && mine != FILE_SHUT) {         // read at last: what it holds for the save that was loaded
+        ShutSlot = -1;
+        // Its steps go to the pieces still where it describes them, but for the ones given a step since.
+        if ((mine == FILE_OK || mine == FILE_FOREIGN) && ShutSize && mineFile.saveHash == ShutHash
+            && mineFile.saveSize == ShutSize && !PendingActive) {
+            Adopt(mineFile);
+            if (Manager) ApplyPending(Manager);
+        }
+    }
     if (mine == FILE_SHUT || ShutSlot == slot) {
         Log("slot %u: the furniture layers file could not be opened (in use?); it is left as it is", (unsigned)slot);
         return false;

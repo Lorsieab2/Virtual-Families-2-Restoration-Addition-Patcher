@@ -45,40 +45,51 @@ static void CeMakeFolder(const wchar_t *plain) {
     if (CeLongName(plain, name)) CreateDirectoryW(name, 0);
 }
 
-static bool CeWrittenPath(wchar_t *out, bool make) {
+// Every file this DLL keeps beside the save is in that one folder (`name`: "Written Events.dat", mail.dat).
+static bool CeDataPath(wchar_t *out, const wchar_t *name, bool make) {
 #ifdef B200CUSTOMEVENTS_TEST
     if (!gTestWrittenFolder) return false;
     if (make) CeMakeFolder(gTestWrittenFolder);
-    return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, kCeWrittenFile) > 0;
+    return _snwprintf_s(out, CE_PATH_ROOM, _TRUNCATE, L"%s\\%s", gTestWrittenFolder, name) > 0;
 #else
-    // the game's own save folder, then two of ours (written as one path, made one at a time).
+    // the game's own save folder, then two of ours.
     wchar_t path[CE_PATH_ROOM];
     if (!vf_save_folder_w(path, CE_PATH_ROOM, make ? 1 : 0)) return false;
     const wchar_t *parts[2] = { L"\\Virtual Families 2 Patcher Data", L"\\Custom Events" };
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < 2; ++k)
         if (wcscat_s(path, CE_PATH_ROOM, parts[k]) != 0) return false;
-        if (make) CeMakeFolder(path);
+    if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, name) != 0) return false;
+    vf2_layout_file_w(path, CE_PATH_ROOM);          // or its short place, "Patcher\Events\Written.dat" and "mail.dat"
+    wchar_t *last = wcsrchr(path, L'\\'), *above = last;
+    while (make && above > path && *--above != L'\\') {}
+    if (make && last && above > path) {
+        *above = 0; CeMakeFolder(path); *above = L'\\';
+        *last = 0; CeMakeFolder(path); *last = L'\\';
     }
-    if (wcscat_s(path, CE_PATH_ROOM, L"\\") != 0 || wcscat_s(path, CE_PATH_ROOM, kCeWrittenFile) != 0) return false;
     return wcscpy_s(out, CE_PATH_ROOM, path) == 0;
 #endif
 }
 
+static bool CeWrittenPath(wchar_t *out, bool make) { return CeDataPath(out, kCeWrittenFile, make); }
+
 // ---------------------------------------------------------------- the rules (src/vf2_custom_events.py)
 enum { CE_MAX_TITLE = 60, CE_MAX_CHOICE = 60, CE_MAX_TEXT = 20000, CE_MAX_WEIGHT = 1000, CE_MAX_MONEY = 1000000,
-       CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100 };
+       CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100, CE_LIKE_COUNT = 120 };
 enum { CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6 };   // vf2_custom_events.SYMPTOMS
 enum { CE_FILTER_F08 = 1u << 7 };                                          // EFFECT_FILTERS: "sick" carries F08
-enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation" carries F27
+enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation", "sex_change", "hairstyle": F27
 
-// An effect's Content Filters (bit k = F(k+1)): sickness carries F08 and a gender presentation F27 ("Lasting changes
-// to a villager"), as in the Virtual Villagers patcher.
+// An effect's Content Filters (bit k = F(k+1)): sickness carries F08, a gender presentation, a sex change and a hairstyle F27
+// ("Lasting changes to a villager"), as in the Virtual Villagers patcher.
 static unsigned CeEffectFilters(const CeEffect &x) {
-    return x.code == CE_SICK ? (unsigned)CE_FILTER_F08 : x.code == CE_PRESENTATION ? (unsigned)CE_FILTER_F27 : 0u;
+    return x.code == CE_SICK ? (unsigned)CE_FILTER_F08
+         : x.code == CE_PRESENTATION || x.code == CE_SEX_CHANGE || x.code == CE_HAIR ? (unsigned)CE_FILTER_F27 : 0u;
 }
 static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting the food to 0
     return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_FOOD_SET && x.a == 0);
 }
+// Effect.changes_family: it changes a family member for good, so the event asks "at your own risk" first too.
+static bool CeEffectForGood(const CeEffect &x) { return x.code == CE_SEX_CHANGE || x.code == CE_AGE; }
 static bool CeWeightValid(int weight) { return weight >= 1 && weight <= CE_MAX_WEIGHT; }
 // An effect as the compiler's _effect and CeEffectRead allow it (a file's line is checked again when it is read).
 static bool CeEffectValid(const CeEffect &x) {
@@ -96,6 +107,12 @@ static bool CeEffectValid(const CeEffect &x) {
     case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
     case CE_CLEAN_HOUSE: case CE_CLEAN_YARD: return x.target == 0;
     case CE_PRESENTATION: return x.target == 0 && (x.a == 0 || x.a == 1) && x.b == 0;
+    case CE_SEX_CHANGE: case CE_HAIR: case CE_GIVE_COLLECTIBLE: case CE_GIVE_TRAY_ITEM:
+        return x.target == 0 && x.a == 0 && x.b == 0;
+    case CE_LIKE: case CE_DISLIKE: return x.target == 0 && x.a >= 0 && x.a < CE_LIKE_COUNT && x.b == 0;
+    case CE_AGE:
+        return x.target == 0 && (x.b ? x.b == 1 && x.a >= CE_AGE_SET_LOW && x.a <= CE_AGE_SET_HIGH
+                                     : x.a && x.a >= -CE_MAX_AGE_CHANGE && x.a <= CE_MAX_AGE_CHANGE);
     default: return false;
     }
 }
@@ -197,7 +214,12 @@ static void CeRefuse(HWND owner, const wchar_t *text) { CeMessage(owner, text, M
 // `condition`: a written event's outcome keeps the If: its file line had (CeOutcome::condition), written back as read.
 struct WOutcome { int weight; wchar_t *result; int effectCount; CeEffect effects[CE_MAX_EFFECTS]; int condition; };
 struct WAnswer { wchar_t *label; int outcomeCount; WOutcome outcomes[CE_MAX_OUTCOMES]; };
-struct WEvent { wchar_t *title; wchar_t *text; int answerCount; WAnswer answers[CE_MAX_CHOICES]; };
+// `email`, `subject`, `from`: how it comes (a popup keeps its two words 0 or typed, never written); `drawWeight` 0 is 1;
+// `unnatural`: it never comes by itself. An event all 0 is a popup as one written before version 3 was.
+struct WEvent {
+    wchar_t *title; wchar_t *text; int answerCount; WAnswer answers[CE_MAX_CHOICES];
+    bool email; wchar_t *subject, *from; int drawWeight; bool unnatural;
+};
 
 // Every word the game will draw: without the Unicode text patch the game draws Windows-1252 (CeGameText), so a letter
 // that code page does not have would show as "?". Such an event is refused before it is saved (the VV-to-VF porting
@@ -211,6 +233,7 @@ static bool CeDrawable(const wchar_t *s) {
 }
 static bool CeEventDrawable(const wchar_t *title, const wchar_t *text, const WEvent &e) {
     if (!CeDrawable(title) || !CeDrawable(text)) return false;
+    if (e.email && (!CeDrawable(e.subject) || !CeDrawable(e.from))) return false;
     for (int a = 0; a < e.answerCount; ++a) {
         if (!CeDrawable(e.answers[a].label)) return false;
         for (int o = 0; o < e.answers[a].outcomeCount; ++o)
@@ -227,6 +250,7 @@ static void WFreeAnswer(WAnswer &a) {
 }
 static void WFreeEvent(WEvent &e) {
     free(e.title); free(e.text); e.title = e.text = 0;
+    free(e.subject); free(e.from); e.subject = e.from = 0;
     for (int k = 0; k < e.answerCount; ++k) WFreeAnswer(e.answers[k]);
     e.answerCount = 0;
 }
@@ -250,7 +274,12 @@ static bool WFromEvent(WEvent &to, const CeEvent &ev) {
     const CePage *p = ev.pageCount > 0 ? &ev.pages[0] : 0;
     to.title = CeDup(ev.title);
     to.text = CeDup(p ? p->text : L"");
-    bool ok = to.title && to.text;
+    to.email = CeIsEmail(ev);
+    to.subject = CeDup(ev.subject);
+    to.from = CeDup(ev.from);
+    to.drawWeight = ev.drawWeight;
+    to.unnatural = !ev.natural;
+    bool ok = to.title && to.text && to.subject && to.from;
     for (int c = 0; p && ok && c < p->choiceCount && c < CE_MAX_CHOICES; ++c) {
         const CeChoice &from = p->choices[c];
         WAnswer &a = to.answers[to.answerCount++];
@@ -275,6 +304,22 @@ static bool WRisky(const WEvent &e) {
         for (int o = 0; o < e.answers[a].outcomeCount; ++o)
             for (int x = 0; x < e.answers[a].outcomes[o].effectCount; ++x)
                 if (CeEffectRisky(e.answers[a].outcomes[o].effects[x])) return true;
+    return false;
+}
+
+static bool WForGood(const WEvent &e) {
+    for (int a = 0; a < e.answerCount; ++a)
+        for (int o = 0; o < e.answers[a].outcomeCount; ++o)
+            for (int x = 0; x < e.answers[a].outcomes[o].effectCount; ++x)
+                if (CeEffectForGood(e.answers[a].outcomes[o].effects[x])) return true;
+    return false;
+}
+static bool CeEventForGood(const CeEvent &e) {
+    for (int p = 0; p < e.pageCount; ++p)
+        for (int c = 0; c < e.pages[p].choiceCount; ++c)
+            for (int o = 0; o < e.pages[p].choices[c].outcomeCount; ++o)
+                for (int x = 0; x < e.pages[p].choices[c].outcomes[o].effectCount; ++x)
+                    if (CeEffectForGood(e.pages[p].choices[c].outcomes[o].effects[x])) return true;
     return false;
 }
 
@@ -339,24 +384,38 @@ struct CeBytes {
 
 // The lines of written events, exactly as src/vf2_custom_events.py compile_events writes an event of one page: an
 // answer with no outcome gets the one empty outcome the compiler gives it (the button just closes the event).
-// The written events need version 2 (an If: or a Presentation): a file without them stays version 1, which every
-// vf2customevents_b200.dll reads.
-static bool CeNeedsVersion2(const WEvent *const *events, int n) {
-    for (int e = 0; e < n; ++e)
-        for (int a = 0; a < events[e]->answerCount; ++a)
-            for (int o = 0; o < events[e]->answers[a].outcomeCount; ++o) {
-                const WOutcome &w = events[e]->answers[a].outcomes[o];
-                if (w.condition) return true;
-                for (int k = 0; k < w.effectCount; ++k)
-                    if (w.effects[k].code == CE_PRESENTATION) return true;
-            }
-    return false;
-}
-static void CeWriteEvents(CeBytes &b, const WEvent *const *events, int n) {
-    b.Str(CeNeedsVersion2(events, n) ? "VF2CE\t2" : "VF2CE\t1"); b.End();
+// The version the written events need (src/vf2_custom_events.py needed_version): 3 for an e-mail, a draw weight, one that
+// never comes by itself, a page of more than 4 answers, a Sex change or a new effect (CeIsNewEffect), 2 for an If: or a
+// Presentation; a file without them stays version 1, which every vf2customevents_b200.dll reads.
+static int CeNeededVersion(const WEvent *const *events, int n) {
+    int version = 1;
     for (int e = 0; e < n; ++e) {
         const WEvent &v = *events[e];
-        b.Str("E\t"); b.Text(v.title); b.Str(WRisky(v) ? "\t1\t1" : "\t0\t1"); b.End();
+        if (v.email || v.drawWeight > 1 || v.unnatural || v.answerCount > CE_CHOICES_BEFORE_3) return 3;
+        for (int a = 0; a < v.answerCount; ++a)
+            for (int o = 0; o < v.answers[a].outcomeCount; ++o) {
+                const WOutcome &w = v.answers[a].outcomes[o];
+                if (w.condition) version = 2;
+                for (int k = 0; k < w.effectCount; ++k) {
+                    if (w.effects[k].code == CE_SEX_CHANGE || CeIsNewEffect(w.effects[k].code)) return 3;
+                    if (w.effects[k].code == CE_PRESENTATION) version = 2;
+                }
+            }
+    }
+    return version;
+}
+static void CeWriteEvents(CeBytes &b, const WEvent *const *events, int n) {
+    const int version = CeNeededVersion(events, n);
+    b.Str("VF2CE\t"); b.Int(version); b.End();
+    for (int e = 0; e < n; ++e) {
+        const WEvent &v = *events[e];
+        b.Str("E\t"); b.Text(v.title); b.Str(WRisky(v) ? "\t1\t1" : "\t0\t1");
+        if (version >= 3) {                         // the 5 fields every version 3 E line goes on with
+            b.Str(v.email ? "\t2\t" : "\t1\t"); if (v.email) b.Text(v.subject);
+            b.Str("\t"); if (v.email) b.Text(v.from);
+            b.Str("\t"); b.Int(v.drawWeight > 1 ? v.drawWeight : 1); b.Str(v.unnatural ? "\t0" : "\t1");
+        }
+        b.End();
         b.Str("P\t"); b.Text(v.text); b.Str("\t"); b.Int(v.answerCount); b.End();
         for (int a = 0; a < v.answerCount; ++a) {
             const WAnswer &ans = v.answers[a];
@@ -387,7 +446,7 @@ static void CeFreeEvent(CeEvent &e) {
         }
         free(page.choices); free(page.text);
     }
-    free(e.pages); free(e.title);
+    free(e.pages); free(e.title); free(e.subject); free(e.from);
     memset(&e, 0, sizeof(e));
 }
 
@@ -515,14 +574,21 @@ static int CeWrittenCount() {
 }
 
 // ---------------------------------------------------------------- words for an effect (the lists, the window's box)
-// The Effect dialog's list: the codes in order (CE_MONEY first), then the gender presentation (CE_PRESENTATION, 21),
-// as the Virtual Villagers patcher's event editor offers "A villager's gender presentation" (vv_cie_library_window.py).
-enum { CE_EFFECT_ROWS = 15 };
-static const wchar_t *const gCeEffectNames[15] = {
-    TRN(L"Money"), TRN(L"Food"), TRN(L"Food: set to"), TRN(L"Happiness"), TRN(L"Health"), TRN(L"Energy"), TRN(L"Fed"),
-    TRN(L"Sick"), TRN(L"Cure"), TRN(L"Promote"), TRN(L"House mess"), TRN(L"Weeds"), TRN(L"Clean house"),
-    TRN(L"Clean yard"), TRN(L"Presentation"),
+// The Effect dialog's list, in its order: the first version's effects, then the gender presentation, as the Virtual
+// Villagers patcher's event editor offers "A villager's gender presentation" (vv_cie_library_window.py), the sex change
+// and the effects of version 3 (CeIsNewEffect).
+static const struct { int code; const wchar_t *name; } gCeEffectRows[] = {
+    { CE_MONEY, TRN(L"Money") }, { CE_FOOD, TRN(L"Food") }, { CE_FOOD_SET, TRN(L"Food: set to") },
+    { CE_HAPPINESS, TRN(L"Happiness") }, { CE_HEALTH, TRN(L"Health") }, { CE_ENERGY, TRN(L"Energy") },
+    { CE_FED, TRN(L"Fed") }, { CE_SICK, TRN(L"Sick") }, { CE_CURE, TRN(L"Cure") }, { CE_PROMOTE, TRN(L"Promote") },
+    { CE_HOUSE_MESS, TRN(L"House mess") }, { CE_WEEDS, TRN(L"Weeds") }, { CE_CLEAN_HOUSE, TRN(L"Clean house") },
+    { CE_CLEAN_YARD, TRN(L"Clean yard") }, { CE_PRESENTATION, TRN(L"Presentation") },
+    { CE_SEX_CHANGE, TRN(L"Sex change") }, { CE_LIKE, TRN(L"Give a like") }, { CE_DISLIKE, TRN(L"Give a dislike") },
+    { CE_AGE, TRN(L"Change age (years)") }, { CE_HAIR, TRN(L"New hairstyle") },
+    { CE_GIVE_COLLECTIBLE, TRN(L"A collectible") }, { CE_GIVE_TRAY_ITEM, TRN(L"A tray item") },
 };
+enum { CE_EFFECT_ROWS = sizeof(gCeEffectRows) / sizeof(gCeEffectRows[0]) };
+static const wchar_t *CeLikeWord(int at, bool dislike);
 static const int gCeSymptoms[3] = { CE_SYMPTOM_NOSE, CE_SYMPTOM_STOMACH, CE_SYMPTOM_RASH };
 static const wchar_t *const gCeSymptomNames[3] = {
     TRN(L"runny nose (allergies)"), TRN(L"upset stomach"), TRN(L"skin rash"),
@@ -570,9 +636,21 @@ static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
         wcsncpy_s(out, cap, x.a ? TRW(L"Gender presentation: the other style")
                                 : TRW(L"Gender presentation: their own style"), _TRUNCATE);
         break;
+    case CE_SEX_CHANGE: wcsncpy_s(out, cap, TRW(L"Sex change: the person"), _TRUNCATE); break;
+    case CE_HAIR: wcsncpy_s(out, cap, TRW(L"New hairstyle: the person"), _TRUNCATE); break;
+    case CE_LIKE: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Give a like: %s, the person"), CeLikeWord(x.a, false)); break;
+    case CE_DISLIKE:
+        _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Give a dislike: %s, the person"), CeLikeWord(x.a, true));
+        break;
+    case CE_AGE:
+        if (x.b) _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Change age (years): set to %d, the person"), x.a);
+        else _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Change age (years): %s, the person"), amount);
+        break;
+    case CE_GIVE_COLLECTIBLE: wcsncpy_s(out, cap, TRW(L"A collectible"), _TRUNCATE); break;
+    case CE_GIVE_TRAY_ITEM: wcsncpy_s(out, cap, TRW(L"A tray item"), _TRUNCATE); break;
     default: _snwprintf_s(out, cap, _TRUNCATE, L"%d", x.code); break;
     }
-    if (CeEffectRisky(x)) {
+    if (CeEffectRisky(x) || CeEffectForGood(x)) {
         wcsncat_s(out, cap, L" ", _TRUNCATE);
         wcsncat_s(out, cap, TRW(L"(at your own risk)"), _TRUNCATE);
     }
@@ -608,15 +686,30 @@ struct CeWide {
 
 // What the window shows beside the list for event `i`: where it comes from, whether it asks first or is kept out,
 // its text, and each answer's outcomes (chance, Result text, effects). Never shown in the game: only here.
+// An event's title row: its title, or an e-mail's subject.
+static const wchar_t *CeTitleRow(const CeEvent &ev, bool email) {
+    return email && ev.subject && ev.subject[0] ? ev.subject : ev.title;
+}
+static const wchar_t *CeSender(const CeEvent &ev) {
+    return ev.from && ev.from[0] ? ev.from : TRW(L"Your Neighbors");
+}
+
 static void CeDescribe(int i, CeWide &w) {
     const CeEvent &e = gCustomEvents[i];
     wchar_t line[CE_LINE_CAP + 1];
     w.Line(e.title);
+    if (CeIsEmail(e)) {
+        w.Add(TRW(L"Subject:")); w.Add(L" "); w.Line(CeTitleRow(e, true));
+        w.Add(TRW(L"From:")); w.Add(L" "); w.Line(CeSender(e));
+    }
     w.Line(e.written ? TRW(L"Written in the game: Edit... and Delete change it.")
                      : TRW(L"From the patcher's Custom Events folder: change it there, then click Enable/Disable "
                            L"Patches."));
     if (e.risky) w.Line(TRW(L"Risky: it asks you to go on at your own risk before it is queued (it can lower health or "
                             L"set the food to 0)."));
+    if (CeEventForGood(e))
+        w.Line(TRW(L"It can change a family member or the family for good, so it asks \"at your own risk\" before it "
+                   L"plays."));
     if (CeEventFilters(e) & gContentFilters & CE_FILTER_F08)
         w.Line(TRW(L"Kept out by your Content Filters (F08 Serious illness and medical emergencies): it cannot be "
                    L"played. Edit it, or untick the filter in the patcher."));
@@ -668,7 +761,8 @@ static void CeDescribe(int i, CeWide &w) {
 enum {
     ID_CE_ABOUT = 880, ID_CE_WRITE, ID_CE_EDIT, ID_CE_DELETE, ID_CE_NOT_OFFERED,
     ID_WR_TITLE = 900, ID_WR_TITLE_COUNT, ID_WR_TEXT, ID_WR_TEXT_COUNT, ID_WR_ANSWERS, ID_WR_ADD, ID_WR_CHANGE,
-    ID_WR_REMOVE, ID_WR_NOTE, ID_WR_WHO, ID_WR_OMITTED, ID_WR_LIBRARY, ID_WR_HELP,
+    ID_WR_REMOVE, ID_WR_NOTE, ID_WR_WHO, ID_WR_OMITTED, ID_WR_LIBRARY, ID_WR_HELP, ID_WR_POPUP,
+    ID_WR_EMAIL, ID_WR_SUBJECT, ID_WR_FROM,
     ID_AN_LABEL = 930, ID_AN_LABEL_COUNT, ID_AN_OUTCOMES, ID_AN_ADD, ID_AN_CHANGE, ID_AN_REMOVE, ID_AN_NOTE,
     ID_OC_CHANCE = 950, ID_OC_RESULT, ID_OC_RESULT_COUNT, ID_OC_EFFECTS, ID_OC_ADD, ID_OC_CHANGE, ID_OC_REMOVE,
     ID_EF_KIND = 970, ID_EF_FROM, ID_EF_TO, ID_EF_SYMPTOM, ID_EF_WHO, ID_EF_HINT, ID_EF_FROM_LABEL, ID_EF_TO_LABEL,
@@ -731,24 +825,43 @@ struct CeEffectEdit { CeEffect x; };
 
 static int CeEffectKind(HWND dlg) {
     int k = (int)SendDlgItemMessageW(dlg, ID_EF_KIND, CB_GETCURSEL, 0, 0);
-    return k < 0 ? CE_MONEY : k == CE_EFFECT_ROWS - 1 ? CE_PRESENTATION : k + CE_MONEY;
+    return k >= 0 && k < CE_EFFECT_ROWS ? gCeEffectRows[k].code : (int)CE_MONEY;
+}
+// The row of an effect's code (Money's for one the window does not make).
+static int CeEffectRow(int code) {
+    for (int k = 0; k < CE_EFFECT_ROWS; ++k) if (gCeEffectRows[k].code == code) return k;
+    return 0;
 }
 
 // The choice box (ID_EF_SYMPTOM): the sickness, or for a gender presentation the style -- as the Virtual Villagers
-// patcher's event editor offers it, the other sex's look or their own again. Row `pick` chosen; the box remembers
-// which list it holds (GWLP_USERDATA 1 the sicknesses, 2 the styles).
-static void CeEffectChoice(HWND dlg, bool style, int pick) {
+// patcher's event editor offers it, the other sex's look or their own again --, the like or dislike, or how the age
+// changes. Row `pick` chosen; the box remembers which list it holds (GWLP_USERDATA, CeChoiceList).
+enum { CE_CHOICE_SICKNESS = 1, CE_CHOICE_STYLE, CE_CHOICE_LIKE, CE_CHOICE_DISLIKE, CE_CHOICE_AGE };
+static int CeChoiceList(int code) {
+    return code == CE_PRESENTATION ? CE_CHOICE_STYLE : code == CE_LIKE ? CE_CHOICE_LIKE
+         : code == CE_DISLIKE ? CE_CHOICE_DISLIKE : code == CE_AGE ? CE_CHOICE_AGE : CE_CHOICE_SICKNESS;
+}
+static void CeEffectChoice(HWND dlg, int list, int pick) {
     HWND box = GetDlgItem(dlg, ID_EF_SYMPTOM);
     SendMessageW(box, CB_RESETCONTENT, 0, 0);
-    if (style) {
+    if (list == CE_CHOICE_STYLE) {
         SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"The other style"));
         SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Their own style"));
+    } else if (list == CE_CHOICE_AGE) {
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Add or take years"));
+        SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(L"Set the age"));
+    } else if (list == CE_CHOICE_LIKE || list == CE_CHOICE_DISLIKE) {
+        for (int k = 0; k < CE_LIKE_COUNT; ++k)
+            SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)CeLikeWord(k, list == CE_CHOICE_DISLIKE));
     } else {
         for (int k = 0; k < 3; ++k) SendMessageW(box, CB_ADDSTRING, 0, (LPARAM)TRW(gCeSymptomNames[k]));
     }
     SendMessageW(box, CB_SETCURSEL, (WPARAM)pick, 0);
-    SetWindowLongPtrW(box, GWLP_USERDATA, style ? 2 : 1);
-    SetDlgItemTextW(dlg, ID_EF_CHOICE_LABEL, style ? TRW(L"Style:") : TRW(L"Sickness:"));
+    SetWindowLongPtrW(box, GWLP_USERDATA, list);
+    SetDlgItemTextW(dlg, ID_EF_CHOICE_LABEL, list == CE_CHOICE_STYLE ? TRW(L"Style:")
+                                             : list == CE_CHOICE_LIKE ? TRW(L"Like:")
+                                             : list == CE_CHOICE_DISLIKE ? TRW(L"Dislike:")
+                                             : list == CE_CHOICE_AGE ? TRW(L"How:") : TRW(L"Sickness:"));
 }
 
 // The fields the chosen effect uses, and what it takes.
@@ -756,16 +869,16 @@ static void CeEffectFields(HWND dlg) {
     int code = CeEffectKind(dlg);
     bool range = code == CE_MONEY || code == CE_FOOD;
     bool number = range || code == CE_FOOD_SET || (code >= CE_HAPPINESS && code <= CE_FED) || code == CE_HOUSE_MESS
-                  || code == CE_WEEDS;
+                  || code == CE_WEEDS || code == CE_AGE;
     bool who = (code >= CE_HAPPINESS && code <= CE_PROMOTE);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM_LABEL), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO), range);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO_LABEL), range);
-    bool style = code == CE_PRESENTATION;
-    if (GetWindowLongPtrW(GetDlgItem(dlg, ID_EF_SYMPTOM), GWLP_USERDATA) != (style ? 2 : 1))
-        CeEffectChoice(dlg, style, 0);   // the other list: its first row
-    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || code == CE_PRESENTATION);
+    const int list = CeChoiceList(code);
+    if (GetWindowLongPtrW(GetDlgItem(dlg, ID_EF_SYMPTOM), GWLP_USERDATA) != list)
+        CeEffectChoice(dlg, list, 0);    // the other list: its first row
+    EnableWindow(GetDlgItem(dlg, ID_EF_SYMPTOM), code == CE_SICK || list != CE_CHOICE_SICKNESS);
     EnableWindow(GetDlgItem(dlg, ID_EF_WHO), who);
     const wchar_t *hint = L"";
     switch (code) {
@@ -791,6 +904,30 @@ static void CeEffectFields(HWND dlg) {
                    L"stays. It needs Change Sex and Gender Presentation: without it the change is not made. Content "
                    L"filter F27 (Lasting changes to a villager) keeps it out.");
         break;
+    case CE_SEX_CHANGE:
+        hint = TRW(L"The event's person's sex changes, as Change sex does: the same head and body numbers, and a "
+                   L"pregnancy goes on. It needs Change Sex and Gender Presentation: without it the change is not "
+                   L"made. Content filter F27 (Lasting changes to a villager) keeps it out. The event asks \"at your "
+                   L"own risk\" first.");
+        break;
+    case CE_LIKE:
+        hint = TRW(L"The event's person likes it from now on, and no longer dislikes it. With no free place among their "
+                   L"likes, nothing changes.");
+        break;
+    case CE_DISLIKE:
+        hint = TRW(L"The event's person dislikes it from now on, and no longer likes it. With no free place among their "
+                   L"dislikes, nothing changes.");
+        break;
+    case CE_AGE:
+        hint = TRW(L"From -35 to 35 years, not 0, or an age from 5 to 75. A grown-up stays 18 or older and a child 5 or "
+                   L"older. The event asks \"at your own risk\" first.");
+        break;
+    case CE_HAIR:
+        hint = TRW(L"Another hairstyle of their own sex, at random. Content filter F27 (Lasting changes to a villager) "
+                   L"keeps it out.");
+        break;
+    case CE_GIVE_COLLECTIBLE: hint = TRW(L"A collectible appears in the yard."); break;
+    case CE_GIVE_TRAY_ITEM: hint = TRW(L"An item is put in the tray. With no free place there, nothing changes."); break;
     }
     SetDlgItemTextW(dlg, ID_EF_HINT, hint);
 }
@@ -844,10 +981,21 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
         x.a = k == 1 ? 0 : 1; x.b = 0; x.target = 0;
         break;
     }
-    default: x.target = 0; break;     // the cleanings: nothing to fill in
+    case CE_LIKE: case CE_DISLIKE: {
+        int k = (int)SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_GETCURSEL, 0, 0);
+        x.a = k < 0 ? 0 : k; x.target = 0;
+        break;
+    }
+    case CE_AGE:
+        x.a = a; x.target = 0;
+        x.b = SendDlgItemMessageW(dlg, ID_EF_SYMPTOM, CB_GETCURSEL, 0, 0) == 1 ? 1 : 0;
+        if (!hasA || !CeEffectValid(x))
+            refused = TRW(L"Change age is a whole number of years from -35 to 35, not 0, or an age from 5 to 75.");
+        break;
+    default: x.target = 0; break;     // the cleanings and the like: nothing to fill in
     }
     if (!refused && (CeEffectFilters(x) & gContentFilters))
-        refused = x.code == CE_PRESENTATION
+        refused = CeEffectFilters(x) == (unsigned)CE_FILTER_F27
                 ? TRW(L"Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be "
                       L"used. To use it, untick that filter in the patcher's Content Filters settings and patch again.")
                 : TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so "
@@ -864,20 +1012,21 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         s = (CeEffectEdit *)lp;
         SetWindowLongPtrW(dlg, DWLP_USER, (LONG_PTR)s);
         for (int k = 0; k < CE_EFFECT_ROWS; ++k)
-            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectNames[k]));
+            SendDlgItemMessageW(dlg, ID_EF_KIND, CB_ADDSTRING, 0, (LPARAM)TRW(gCeEffectRows[k].name));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"The event's person"));
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_ADDSTRING, 0, (LPARAM)TRW(L"Everyone at home"));
         const CeEffect &x = s->x;
-        int code = (x.code >= CE_MONEY && x.code <= CE_CLEAN_YARD) || x.code == CE_PRESENTATION ? x.code : CE_MONEY;
-        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL,
-                            (WPARAM)(code == CE_PRESENTATION ? CE_EFFECT_ROWS - 1 : code - CE_MONEY), 0);
+        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, (WPARAM)CeEffectRow(x.code), 0);
+        const int code = CeEffectKind(dlg);
         int symptom = 0;
         for (int k = 0; k < 3; ++k) if (gCeSymptoms[k] == x.a && code == CE_SICK) symptom = k;
-        if (code == CE_PRESENTATION) CeEffectChoice(dlg, true, x.a ? 0 : 1);   // the other style first
-        else CeEffectChoice(dlg, false, symptom);
+        CeEffectChoice(dlg, CeChoiceList(code), code == CE_PRESENTATION ? (x.a ? 0 : 1)   // the other style first
+                                                : code == CE_LIKE || code == CE_DISLIKE ? x.a
+                                                : code == CE_AGE ? x.b : symptom);
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_SETCURSEL, x.target == 1 ? 1 : 0, 0);
         if (x.code && code != CE_SICK && code != CE_CURE && code != CE_PROMOTE && code != CE_CLEAN_HOUSE
-            && code != CE_CLEAN_YARD && code != CE_PRESENTATION) {
+            && code != CE_CLEAN_YARD && code != CE_PRESENTATION && code != CE_SEX_CHANGE
+            && (code == CE_AGE || !CeIsNewEffect(code))) {
             wchar_t number[16];
             _snwprintf_s(number, 16, _TRUNCATE, L"%d", x.a);
             SetDlgItemTextW(dlg, ID_EF_FROM, number);
@@ -1204,6 +1353,29 @@ static void CeWriterRows(HWND dlg, CeWriterEdit *s, int select) {
     CeListRows(dlg, ID_WR_ANSWERS, select, ID_WR_CHANGE, ID_WR_REMOVE);
 }
 
+// "How it comes:": the subject and the sender only with Email (their words stay in the boxes), and the editor's note.
+static void CeHowItComes(HWND dlg, bool purchase) {
+    const bool email = IsDlgButtonChecked(dlg, ID_WR_EMAIL) == BST_CHECKED;
+    EnableWindow(GetDlgItem(dlg, ID_WR_SUBJECT), email);
+    EnableWindow(GetDlgItem(dlg, ID_WR_FROM), email);
+    if (!purchase) return;
+    SetDlgItemTextW(dlg, ID_WR_NOTE,
+        email ? TRW(L"It comes as an e-mail: drop a family member on the computer to read it. Queue event also keeps it "
+                    L"on this computer (From the library... lists it); Cancel keeps what you typed for the next time.")
+              : TRW(L"It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on "
+                    L"this computer (From the library... lists it); Cancel keeps what you typed for the next time."));
+}
+
+// How it comes, its subject and its sender, from the boxes to the event being written. False when memory runs out.
+static bool CeKeepHeader(HWND dlg, WEvent &e) {
+    wchar_t *subject = CeControlText(dlg, ID_WR_SUBJECT), *from = CeControlText(dlg, ID_WR_FROM);
+    if (!subject || !from) { free(subject); free(from); return false; }
+    free(e.subject); free(e.from);
+    e.subject = subject; e.from = from;
+    e.email = IsDlgButtonChecked(dlg, ID_WR_EMAIL) == BST_CHECKED;
+    return true;
+}
+
 static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     CeWriterEdit *s = (CeWriterEdit *)GetWindowLongPtrW(dlg, DWLP_USER);
     switch (msg) {
@@ -1215,6 +1387,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         SetDlgItemTextW(dlg, ID_WR_TEXT, s->e.text);
         CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE);
         CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT);
+        CheckRadioButton(dlg, ID_WR_POPUP, ID_WR_EMAIL, s->e.email ? ID_WR_EMAIL : ID_WR_POPUP);
+        SetDlgItemTextW(dlg, ID_WR_SUBJECT, s->e.subject ? s->e.subject : L"");
+        SetDlgItemTextW(dlg, ID_WR_FROM, s->e.from ? s->e.from : L"");
+        CeHowItComes(dlg, s->purchase);
         CeWriterRows(dlg, s, 0);
         if (s->purchase) CeEditorInit(dlg, s);
         CeTestStep(dlg, s->purchase ? CE_DLG_EDITOR : CE_DLG_WRITER);
@@ -1226,11 +1402,12 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
             CeEditorCommand(dlg, s, id);
             return TRUE;
         }
+        if ((id == ID_WR_POPUP || id == ID_WR_EMAIL) && HIWORD(wp) == BN_CLICKED) { CeHowItComes(dlg, s->purchase); return TRUE; }
         if (id == ID_WR_TITLE && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TITLE, ID_WR_TITLE_COUNT, CE_MAX_TITLE); return TRUE; }
         if (id == ID_WR_TEXT && HIWORD(wp) == EN_CHANGE) { CeShowCount(dlg, ID_WR_TEXT, ID_WR_TEXT_COUNT, CE_MAX_TEXT); return TRUE; }
         if (id == ID_WR_ANSWERS && HIWORD(wp) == LBN_SELCHANGE) { CeListRows(dlg, ID_WR_ANSWERS, CeListPick(dlg, ID_WR_ANSWERS), ID_WR_CHANGE, ID_WR_REMOVE); return TRUE; }
         if (id == ID_WR_ADD) {
-            if (s->e.answerCount >= CE_MAX_CHOICES) { CeRefuse(dlg, TRW(L"An event can have at most 4 answers.")); return TRUE; }
+            if (s->e.answerCount >= CE_MAX_CHOICES) { CeRefuse(dlg, TRW(L"An event has at most 7 answers.")); return TRUE; }
             WAnswer a;
             memset(&a, 0, sizeof(a));
             a.label = CeDup(L"");
@@ -1261,8 +1438,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         if (id == IDOK) {
             wchar_t *title = CeControlText(dlg, ID_WR_TITLE), *text = CeControlText(dlg, ID_WR_TEXT);
             const wchar_t *refused = 0;
-            if (!title || !text) refused = TRW(L"There is not enough memory to save the event.");
+            if (!title || !text || !CeKeepHeader(dlg, s->e)) refused = TRW(L"There is not enough memory to save the event.");
             else if (!title[0] || CeLength(title) > CE_MAX_TITLE) refused = TRW(L"The title must be 1 to 60 characters long.");
+            else if (s->e.email && CeLength(s->e.subject) > CE_MAX_HEADER) refused = TRW(L"The subject is longer than 60 characters.");
+            else if (s->e.email && CeLength(s->e.from) > CE_MAX_HEADER) refused = TRW(L"The sender is longer than 60 characters.");
             else if (!text[0] || CeLength(text) > CE_MAX_TEXT) refused = TRW(L"The text must be 1 to 20,000 characters long.");
             else if (s->e.answerCount > 1 && CeOtherIsOk(s->e, -1))
                 refused = TRW(L"Only an event's one answer can be left without words. Write the button's words.");
@@ -1282,10 +1461,10 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
                         TRN(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies): "
                             L"remove the Sick effect, or untick that filter in the patcher."),
                         TRN(L"Your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
-                            L"villager): remove the Presentation effect, or untick that filter in the patcher."),
+                            L"villager): remove the Presentation, Sex change or New hairstyle effect, or untick that filter in the patcher."),
                         TRN(L"Your Content Filters keep sickness and lasting changes to a villager out (F08 Serious "
-                            L"illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick and "
-                            L"Presentation effects, or untick those filters in the patcher."));
+                            L"illness and medical emergencies, F27 Lasting changes to a villager): remove the Sick, "
+                            L"Presentation, Sex change and New hairstyle effects, or untick those filters in the patcher."));
             }
             if (refused) { free(title); free(text); CeRefuse(dlg, refused); return TRUE; }
             free(s->e.title); free(s->e.text);
@@ -1319,27 +1498,39 @@ static INT_PTR CALLBACK CeWriterProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
     return FALSE;
 }
 
+// The two rows under the title: how the event comes, and an e-mail's subject and sender.
+static void CeHeaderItems(Template &t) {
+    t.Item(STATIC, SS_LEFT, 10, 28, 86, 10, -1, TRW(L"How it comes:"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 98, 27, 100, 12, ID_WR_POPUP, TRW(L"Popup"));
+    t.Item(BUTTON, BS_AUTORADIOBUTTON, 204, 27, 100, 12, ID_WR_EMAIL, TRW(L"Email"));
+    t.Item(STATIC, SS_LEFT | WS_GROUP, 10, 44, 50, 10, -1, TRW(L"Subject:"));
+    t.Item(EDIT, kCeLine, 62, 42, 148, 13, ID_WR_SUBJECT, L"");
+    t.Item(STATIC, SS_LEFT, 218, 44, 40, 10, -1, TRW(L"From:"));
+    t.Item(EDIT, kCeLine, 262, 42, 148, 13, ID_WR_FROM, L"");
+}
+
 static Template &CeWriterTemplate() {
     static Template t;
-    t.Begin(TRW(L"Write an Event"), 420, 330);
+    t.Begin(TRW(L"Write an Event"), 420, 362);
     t.Item(STATIC, SS_LEFT, 10, 12, 40, 10, -1, TRW(L"Title:"));
     t.Item(EDIT, kCeLine, 52, 10, 244, 13, ID_WR_TITLE, L"");
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 30, 400, 10, -1,
-           TRW(L"Text (what the popup says; {name} is the event's person's first name):"));
-    t.Item(EDIT, kCeMultiline, 10, 42, 400, 110, ID_WR_TEXT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 154, 400, 10, ID_WR_TEXT_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 170, 400, 10, -1,
-           TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
-    t.Item(LISTBOX, kCeList, 10, 182, 316, 80, ID_WR_ANSWERS, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 182, 76, 16, ID_WR_ADD, TRW(L"Add..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 202, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 222, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
-    t.Item(STATIC, SS_LEFT, 10, 268, 400, 30, ID_WR_NOTE,
+    CeHeaderItems(t);
+    t.Item(STATIC, SS_LEFT, 10, 62, 400, 10, -1,
+           TRW(L"Text (what the popup says; {name} is the event's person's name):"));
+    t.Item(EDIT, kCeMultiline, 10, 74, 400, 110, ID_WR_TEXT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
+           TRW(L"Answers (up to 7 buttons; none: one OK button; double-click to edit):"));
+    t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 254, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
+    t.Item(STATIC, SS_LEFT, 10, 300, 400, 30, ID_WR_NOTE,
            TRW(L"An event written here has one page. Pages that branch are written in the patcher's Custom Events "
                L"folder. OK saves the event on this computer; Cancel keeps nothing of what you changed here."));
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 276, 306, 64, 16, IDOK, TRW(L"OK"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 306, 64, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 276, 338, 64, 16, IDOK, TRW(L"OK"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 338, 64, 16, IDCANCEL, TRW(L"Cancel"));
     return t;
 }
 
@@ -1348,31 +1539,30 @@ static Template &CeWriterTemplate() {
 // in the picture, "Not in this game...", "From the library...", Queue event (the default) and Cancel.
 static Template &CeEditorTemplate() {
     static Template t;
-    t.Begin(TRW(L"Custom Event"), 420, 350);
+    t.Begin(TRW(L"Custom Event"), 420, 382);
     t.Item(STATIC, SS_LEFT, 10, 12, 86, 10, -1, TRW(L"Event title:"));
     t.Item(EDIT, kCeLine, 98, 10, 198, 13, ID_WR_TITLE, L"");
     t.Item(STATIC, SS_LEFT, 302, 12, 108, 10, ID_WR_TITLE_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 28, 400, 10, -1, TRW(L"Description:"));
-    t.Item(STATIC, SS_LEFT, 10, 39, 400, 10, -1, TRW(L"(what the popup says; {name} is the first name of the family "
+    CeHeaderItems(t);
+    t.Item(STATIC, SS_LEFT, 10, 60, 400, 10, -1, TRW(L"Description:"));
+    t.Item(STATIC, SS_LEFT, 10, 71, 400, 10, -1, TRW(L"(what the popup says; {name} is the name of the family "
                                                      L"member in the picture)"));
-    t.Item(EDIT, kCeMultiline, 10, 51, 400, 101, ID_WR_TEXT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 154, 400, 10, ID_WR_TEXT_COUNT, L"");
-    t.Item(STATIC, SS_LEFT, 10, 170, 400, 10, -1,
-           TRW(L"Answers (up to 4 buttons; none: one OK button; double-click to edit):"));
-    t.Item(LISTBOX, kCeList, 10, 182, 316, 80, ID_WR_ANSWERS, L"");
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 182, 76, 16, ID_WR_ADD, TRW(L"Add..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 202, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 222, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
-    t.Item(STATIC, SS_LEFT, 10, 270, 120, 10, -1, TRW(L"Family member in the picture:"));
-    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 132, 268, 194, 120, ID_WR_WHO, L"");
-    t.Item(STATIC, SS_LEFT, 10, 288, 400, 30, ID_WR_NOTE,
-           TRW(L"It happens shortly, once the store is closed, as a bought event does. Queue event also keeps it on "
-               L"this computer (From the library... lists it); Cancel keeps what you typed for the next time."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 324, 84, 16, ID_WR_OMITTED, TRW(L"Not in this game..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 100, 324, 100, 16, ID_WR_LIBRARY, TRW(L"From the library..."));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 206, 324, 16, 16, ID_WR_HELP, L"?");
-    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 266, 324, 74, 16, IDOK, TRW(L"Queue event"));
-    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 324, 64, 16, IDCANCEL, TRW(L"Cancel"));
+    t.Item(EDIT, kCeMultiline, 10, 83, 400, 101, ID_WR_TEXT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 186, 400, 10, ID_WR_TEXT_COUNT, L"");
+    t.Item(STATIC, SS_LEFT, 10, 202, 400, 10, -1,
+           TRW(L"Answers (up to 7 buttons; none: one OK button; double-click to edit):"));
+    t.Item(LISTBOX, kCeList, 10, 214, 316, 80, ID_WR_ANSWERS, L"");
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 214, 76, 16, ID_WR_ADD, TRW(L"Add..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 234, 76, 16, ID_WR_CHANGE, TRW(L"Edit..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 334, 254, 76, 16, ID_WR_REMOVE, TRW(L"Remove"));
+    t.Item(STATIC, SS_LEFT, 10, 302, 120, 10, -1, TRW(L"Family member in the picture:"));
+    t.Item(COMBOBOX, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 132, 300, 194, 120, ID_WR_WHO, L"");
+    t.Item(STATIC, SS_LEFT, 10, 320, 400, 30, ID_WR_NOTE, L"");   // CeHowItComes
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 10, 356, 84, 16, ID_WR_OMITTED, TRW(L"Not in this game..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 100, 356, 100, 16, ID_WR_LIBRARY, TRW(L"From the library..."));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 206, 356, 16, 16, ID_WR_HELP, L"?");
+    t.Item(BUTTON, BS_DEFPUSHBUTTON | WS_TABSTOP, 266, 356, 74, 16, IDOK, TRW(L"Queue event"));
+    t.Item(BUTTON, BS_PUSHBUTTON | WS_TABSTOP, 346, 356, 64, 16, IDCANCEL, TRW(L"Cancel"));
     return t;
 }
 

@@ -731,6 +731,11 @@ def test_a_file_another_program_holds_is_never_replaced(world):
     assert w.save() == 1 and w.status()["lastSave"] == 4
     w.fs.shut.clear()
     assert w.fs.get(w.sidecar_path(1)) == before
+    # read at last: the next save takes its layers over, and writes them again
+    assert w.save() == 1 and w.status()["lastSave"] == 1
+    assert w.load() == 1 and w.status()["lastLoad"] == 1
+    w.draw()
+    assert w.status()["applied"] == 1 and w.status()["steps"] == 1
 
 
 def test_the_games_backup_gets_the_previous_file(world):
