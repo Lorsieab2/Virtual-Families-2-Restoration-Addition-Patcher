@@ -52,6 +52,7 @@ CALLERS = {
     "b200revive/b200revive.cpp": ("VF2_KIND_REVIVE", True),
     "b200time/b200time_time.inc": ("VF2_KIND_TIME_SKIP", True),
     "b200unicode/b200names.inc": ("VF2_KIND_NAMES", True),
+    "b200upgrades/b200upgrades.cpp": ("VF2_KIND_DOUBLERS", True),
     "b200history/b200history.cpp": ("VF2_KIND_NAMES", False),
 }
 # The .cpp each caller is compiled in (an .inc is included by its DLL's .cpp): it includes the router.
@@ -111,15 +112,20 @@ def test_the_header_tables_are_the_python_routers():
     code = "\n".join(line for _n, line in code_lines(text))
     helper = re.search(r"static __inline int vf2_layout_helper_at\(.*?\n}\n", code, re.S)
     assert helper and helper.group(0).count("vf2_long_CreateDirectory(") == 1 and "if (make)" in helper.group(0)
-    rest = code.replace(helper.group(0), "")
+    parents = re.search(r"static __inline void vf2_layout_make_parents\(.*?\n}\n", code, re.S)    # a writer's, asked by name
+    assert parents and parents.group(0).count("vf2_long_CreateDirectory(") == 1
+    rest = code.replace(helper.group(0), "").replace(parents.group(0), "")
     for word in ("CreateDirectory", "MoveFile", "CreateFile", "WriteFile", "RemoveDirectory"):
         assert word not in rest, word
     for name, make in (("vf2_layout_temp", "1"), ("vf2_layout_helper", "0")):
         body = re.search(rf"static __inline int {name}\(const char \*path.*?\n}}(?:\n|$)", code, re.S)
         assert body and re.search(rf"vf2_layout_helper_at\([^;]*, {make}\);", body.group(0)), name
-    # removals: vf2_layout_remove's two, and vf2_layout_moved's one (the other place's earlier copy, once the routed
-    # file was rotated away by its writer)
-    assert code.count("vf2_long_DeleteFile(") == 3 and "vf2_layout_remove(const char *older)" in code
+    # removals: vf2_layout_remove's two, the short place's one it asks for (vf2_layout_remove_short, never through a
+    # link), and vf2_layout_moved's one (the other place's earlier copy, once its writer rotated the routed file away)
+    for name, deletes in (("vf2_layout_remove", 2), ("vf2_layout_remove_short", 1)):
+        body = re.search(rf"static __inline void {name}\(const char \*older\).*?\n}}\n", code, re.S)
+        assert body and body.group(0).count("vf2_long_DeleteFile(") == deletes and "isLink" in body.group(0), name
+    assert code.count("vf2_long_DeleteFile(") == 4 and "vf2_layout_remove(const char *older)" in code
     moved = re.search(r"static __inline void vf2_layout_moved\(const char \*routed\).*?\n}\n", code, re.S)
     assert moved and moved.group(0).count("vf2_long_DeleteFile(") == 1
 
@@ -180,6 +186,7 @@ WRITER_TEMPS = {
     "b200revive/b200revive.cpp": ".revive-tmp",
     "b200time/b200time_time.inc": ".new",
     "b200unicode/b200names.inc": ".tmp",
+    "b200upgrades/b200upgrades.cpp": ".tmp",
 }
 
 

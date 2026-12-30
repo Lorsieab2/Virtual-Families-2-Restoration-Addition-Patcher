@@ -1040,15 +1040,7 @@ static bool DoublersPath(void *state, int slot, char *out, unsigned cap, char *s
     unsigned cut = n;
     while (cut > 0 && save[cut - 1] != '\\' && save[cut - 1] != '/') --cut;
     if (cut == 0 || cut == n) return false;
-    static const char middle[] = "Virtual Families 2 Patcher Data\\Doublers\\";
-    char older[kSidecarPathCap];
-    unsigned m = sizeof(middle) - 1;
-    if (n + m + 5 >= sizeof(older)) return false;
-    CopyA(older, save, cut);
-    CopyA(older + cut, middle, m);
-    CopyA(older + cut + m, save + cut, n - cut);
-    CopyA(older + cut + m + (n - cut), ".dat", 5);
-    if (vf2_layout_route(older, out, cap, link, link ? kSidecarPathCap : 0) == VF2_LAYOUT_FAILED) return false;
+    if (!vf2_layout_place(save, VF2_KIND_DOUBLERS, out, cap, 0, link, link ? kSidecarPathCap : 0)) return false;
     if (folder) {
         cut = LengthA(out);
         while (cut > 0 && out[cut - 1] != '\\') --cut;
