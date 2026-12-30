@@ -1137,7 +1137,11 @@ def _plan_mail(plan: RestorePlan, slot: int) -> None:
 
     path = rename.mail_path(plan.save_folder)
     relative = path.relative_to(plan.save_folder)
-    stored = next((p for r, p in plan.sources.items() if str(r).casefold() == str(relative).casefold()), None)
+    # by its long name: the backup's copy counts at any of the places the file can have, as the live one may still be at
+    # a longer place than the backup's is planned for (a move to the short names that stopped part-way)
+    stored = max((p for r, p in plan.sources.items()
+                  if str(layout.key(r)).casefold() == str(layout.key(relative)).casefold()),
+                 key=lambda p: os.stat(lp.long_path(p)).st_mtime_ns, default=None)     # the one the game read: last written
 
     def read(file: Path | None) -> bytes | None:
         try:

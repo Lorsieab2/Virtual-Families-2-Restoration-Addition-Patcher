@@ -190,3 +190,14 @@ def test_a_failed_restore_puts_the_letters_back(family):
     with mock.patch.object(sb, "_place_made", side_effect=OSError("the disk is full")), pytest.raises(sb.BackupError):
         restore(family, backup)
     assert family.path.read_bytes() == before and rf.save_name(family.save.read_bytes()) == b"Newname"
+
+
+def test_one_slots_restore_while_the_move_to_short_names_is_half_done(family):
+    """The Patcher folder is there and mail.dat is still at its longer place, where the game goes on reading it."""
+    backup = rf.rename_family(family.folder, 1, "Newname", processes=tc.NoGame(), now=tc.WHEN).backup.backup_folder
+    (family.folder / "Patcher").mkdir()
+    assert rf.mail_path(family.folder) == family.path
+    restore(family, backup)
+    assert rf.mail_path(family.folder) == family.path
+    assert waiting(family) == [(1, 1, family.one, 600), (2, 2, family.two, 700), (2, 1, family.one, 500),
+                               (2, 1, b"An earlier family", 800)]
