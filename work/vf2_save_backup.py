@@ -1032,7 +1032,7 @@ _RESTORED_RECORDS = re.compile(rb"(?:\[[^\]\r\n]*\] Backup restored \d+\r\n(?:  
 
 
 def _is_family_history(relative: Path) -> bool:
-    parts = [p.casefold() for p in relative.parts]
+    parts = [p.casefold() for p in layout.key(relative).parts]              # by its long name, whatever layout it is in
     return (len(parts) == 5 and parts[0] == PATCHER_FOLDER.casefold() and re.fullmatch(r"save [1-5]", parts[1])
             is not None and parts[2:4] == ["logs", "family history"]
             and re.fullmatch(r"family history \d+\.txt", parts[4]) is not None)

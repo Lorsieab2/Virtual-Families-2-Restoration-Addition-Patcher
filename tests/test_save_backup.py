@@ -418,7 +418,7 @@ class RestoreIsLogged(TempSaves):
         plan = sb.plan_restore(self.folder, backup, 5)
         self.assertEqual(plan.changes, 0)
         self.assertIn(self.LOG, plan.unchanged)
-        self.assertEqual(sb.plan_restore(self.folder, backup).changes, 1)        # slot 1 still differs
+        self.assertEqual(sb.plan_restore(self.folder, backup).replace, [Path("Virtual Families 21.ldw")])    # slot 1 still differs
         again = sb.restore_backup(self.folder, backup, 5, FakeProcesses(), self.tick())
         self.assertIsNone(again.before_restore)                                    # nothing done, nothing logged
         self.write("Virtual Families 25.ldw", b"family five again")
@@ -455,6 +455,11 @@ class RestoreIsLogged(TempSaves):
         self.assertEqual((self.folder / "Virtual Families 25.ldw").read_bytes(), b"family five")
         self.assertEqual(log.read_bytes(), self.OLD)
         self.assertFalse(list(log.parent.glob("*.tmp")))
+
+
+class RestoreIsLoggedWithShortNames(RestoreIsLogged):
+    """The same, with the log at its short place ("Patcher\\Save 5\\Logs\\History 1.txt")."""
+    LOG = Path("Patcher") / "Save 5" / "Logs" / "History 1.txt"
 
 
 if __name__ == "__main__":
