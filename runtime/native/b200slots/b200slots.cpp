@@ -580,10 +580,13 @@ static bool __fastcall MouseUp(void *tray, void *, int x, int y) {
     return NextMouseUp(tray, x, y);
 }
 
+static unsigned long long ShutHash;     // the save a file found shut was loaded with, ShutSize bytes long
+static unsigned ShutSize;               // (0: not known, or a new family since)
 // CToolTray::Reset from a new family or a new game: the list goes with the tray.
 static void __fastcall ResetTray(void *tray, void *) {
     if (tray == (void *)Tray()) {
         Clear();
+        ShutSize = 0;
         Dragging = false;
         InterlockedExchange(&Wheel, 0);
     }
@@ -918,6 +921,8 @@ static void AfterLoad(void *state, int slot) {
     int r = ReadSidecar(path, &Loaded);
     if (r == FILE_SHUT) {
         ShutSlot = slot;
+        ShutHash = hash;
+        ShutSize = hashed ? size : 0;
         B200Slots_Status.lastLoad = 6;
         Log("slot %u: the item slots file could not be opened (in use?); it is left as it is", (unsigned)slot);
     } else if (r == FILE_DAMAGED) {
@@ -972,7 +977,21 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     static Sidecar mineFile, oldFile;
     int mine = Classify(path, save, &mineFile);
     bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
-    if (ShutSlot == slot && mine != FILE_SHUT) ShutSlot = -1;
+    if (ShutSlot == slot && mine != FILE_SHUT) {         // read at last: what it holds for the save that was loaded
+        ShutSlot = -1;
+        // Its items out of sight: the whole list when nothing changed, else each in a free place.
+        const bool his = (mine == FILE_OK || mine == FILE_FOREIGN) && ShutSize && mineFile.saveHash == ShutHash
+            && mineFile.saveSize == ShutSize;
+        if (his && !CountHidden() && Binds(mineFile)) {
+            Adopt(mineFile);
+        } else if (his) {
+            for (unsigned p = 0; p < SLOT_LIST_PLACES; ++p) {
+                const int to = mineFile.list[p].item ? FreeOutside() : -1;
+                if (to >= 0) List[to] = mineFile.list[p];
+            }
+            Counted();
+        }
+    }
     if (mine == FILE_SHUT || ShutSlot == slot) {
         Log("slot %u: the item slots file could not be opened (in use?); it is left as it is", (unsigned)slot);
         return false;

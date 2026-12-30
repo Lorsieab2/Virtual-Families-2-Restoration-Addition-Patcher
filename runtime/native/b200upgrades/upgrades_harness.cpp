@@ -275,6 +275,8 @@ static bool StoreAge18(HMODULE dll, int slot, bool replaced) {
     return true;
 }
 
+static HANDLE Held;
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     Answers = argv[1];
@@ -397,6 +399,11 @@ int main(int argc, char **argv) {
             DoublerWords[2] = (unsigned)atoi(argv[++i]);
         } else if (!strcmp(c, "folder") && i + 1 < argc) {
             strcpy_s(SaveFolder, argv[++i]);
+        } else if (!strcmp(c, "hold") && i + 1 < argc) {                // as another program holding the file open
+            Held = CreateFileA(argv[++i], GENERIC_READ, 0, 0, OPEN_EXISTING, 0, 0);
+            if (Held == INVALID_HANDLE_VALUE) { printf("NOT HELD\n"); return 7; }
+        } else if (!strcmp(c, "release")) {
+            CloseHandle(Held);
         } else if (!strcmp(c, "save") && i + 1 < argc) {
             printf("SAVED %d\n", save(State, atoi(argv[++i])));
         } else if (!strcmp(c, "load") && i + 1 < argc) {

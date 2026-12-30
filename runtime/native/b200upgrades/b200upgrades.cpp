@@ -837,8 +837,10 @@ static ResetFn gNextReset;
 static void __fastcall DoublerPay(void *money, void *, float amount, int earned) { gNextPay(money, DoubledPay(amount), earned); }
 static void __fastcall DoublerFood(void *store, void *, int amount) { gNextFood(store, DoubledFood(amount)); }
 // theGameState::Init: a new family, Start Over or the start of a load owns none; a load then reads its save's file.
+static unsigned gShutSize;                                // below: the unread file is the family's before this one
 static void __fastcall DoublerNewFamily(void *self, void *) {
     SetDoublerBits(0);
+    gShutSize = 0;
     gNextReset(self);
 }
 
@@ -1180,6 +1182,8 @@ static int Classify(const char *path, const char *save, DoublersFile *out) {
 
 // A load found this slot's file shut: it is unread, and no save replaces or moves it until it is read.
 static int gShutSlot = -1;
+static unsigned long long gShutHash;        // the save it was loaded with, gShutSize bytes long (0: not known, or a new
+                                            // family since)
 
 // After a family's load: the bits are the save's own (its file, or the backup's file when the save is the backup's
 // save, else none). A file that describes another save is not used: it is moved aside at the next save.
@@ -1195,6 +1199,8 @@ static void AfterLoad(void *state, int slot) {
     int r = ReadDoublers(path, &file);
     if (r == FILE_SHUT) {
         gShutSlot = slot;
+        gShutHash = hash;
+        gShutSize = hashed ? size : 0;
         B200Upgrades_Status.lastLoad = 6;
         Log("The Doublers file could not be opened (in use?); it is left as it is", path);
     } else if (r == FILE_DAMAGED) {
@@ -1227,7 +1233,12 @@ static bool RotateDoublers(int slot, const char *path, const char *save, const c
     DoublersFile mineFile = { 0, 0, 0 }, oldFile = { 0, 0, 0 };
     int mine = Classify(path, save, &mineFile);
     bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
-    if (gShutSlot == slot && mine != FILE_SHUT) gShutSlot = -1;
+    if (gShutSlot == slot && mine != FILE_SHUT) {        // read at last: what it holds for the save that was loaded
+        gShutSlot = -1;
+        if (mine != FILE_DAMAGED && mine != FILE_MISSING && gShutSize && mineFile.saveHash == gShutHash
+            && mineFile.saveSize == gShutSize)
+            SetDoublerBits(DoublerBits() | mineFile.bits);                   // and any Doubler bought since
+    }
     if (mine == FILE_SHUT || gShutSlot == slot) return false;
     int old = Classify(backup, backupSave, &oldFile);
     bool clear = old == FILE_MISSING;

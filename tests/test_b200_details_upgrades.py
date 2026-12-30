@@ -718,6 +718,25 @@ def test_the_doublers_file_follows_the_save_its_backup_and_a_new_family(harness,
     assert _bits(out) == [0]
 
 
+@pytest.mark.parametrize("saves", [0, 1, 2], ids=["at once", "a save later", "two saves later"])
+def test_a_doublers_file_read_only_after_the_load_gives_its_doublers_back(harness, tmp_path, saves):
+    """Codex on #820: another program held the file while the family loaded; the first save that can read it takes its
+    Doublers over (with any bought since) before it is rotated."""
+    folder, side = str(tmp_path), _doublers_file(tmp_path, 1)
+    harness("", "folder", folder, "setbits", str(S.DOUBLER_MONEY_BIT), "save", "1")
+    out = harness("", "folder", folder, "hold", str(side), "load", "1", "bits", *["save", "1"] * saves, "setbits",
+                  str(S.DOUBLER_FOOD_BIT), "release", "save", "1", "bits", "load", "1", "bits")
+    both = S.DOUBLER_MONEY_BIT | S.DOUBLER_FOOD_BIT
+    assert _bits(out) == [0, both, both]
+    # a file of another family's, put there meanwhile, gives nothing
+    held = side.read_bytes()
+    (tmp_path / "Virtual Families 22.ldw").write_bytes(b"another family")
+    _doublers_file(tmp_path, 2).write_bytes(held)
+    out = harness("", "folder", folder, "hold", str(_doublers_file(tmp_path, 2)), "load", "2", "release", "save", "2",
+                  "bits")
+    assert _bits(out) == [0]
+
+
 def test_the_doublers_hook_the_game_state_as_the_other_companions_do():
     code = _c(SOURCE)
     for name in ("gs_ctor", "gs_load", "gs_save"):

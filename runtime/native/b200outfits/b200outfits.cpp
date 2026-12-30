@@ -845,9 +845,12 @@ static bool RotateSidecars(int slot, const char *path, const char *save, const c
     int mine = Classify(path, save, &mineFile);
     // Written with the save now at slot + 20 (a save was made while it was shut): it goes with that save.
     bool backups = mine == FILE_FOREIGN && Describes(mineFile, backupSave) == FILE_OK;
-    // First read since the load found it shut: it is a sidecar of the save on disk, so it rotates with it
-    // (its pictures were never used: this session showed the stock ones for those places).
-    if (ShutSlot == slot && mine != FILE_SHUT) ShutSlot = -1;
+    // First read since the load found it shut: its pictures are used when the tray and the outfits are still the ones
+    // it describes and this session kept no picture of its own; it rotates with its save either way.
+    if (ShutSlot == slot && mine != FILE_SHUT) {
+        ShutSlot = -1;
+        if ((mine == FILE_OK || mine == FILE_FOREIGN) && !AnyKnown() && Binds(mineFile)) Adopt(mineFile);
+    }
     if (mine == FILE_SHUT || ShutSlot == slot) {
         Log("slot %u: the sidecar could not be opened (in use?); it is left as it is", (unsigned)slot);
         return false;
