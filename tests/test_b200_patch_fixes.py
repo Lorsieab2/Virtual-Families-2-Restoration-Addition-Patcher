@@ -1,4 +1,4 @@
-"""Four fixes in the patcher's own code of the Virtual Families 2 executable that vf2outfits_b200.dll and vf2kids_b200.dll
+"""Five fixes in the patcher's own code of the Virtual Families 2 executable that vf2outfits_b200.dll and vf2kids_b200.dll
 make in memory (runtime/b200_patchfix_sites.py says what each is). Nothing here starts the game; there is no live test.
 
 * always: the header is a fresh render, the sources hold no game address, the added tray rows are the generator's;
@@ -34,7 +34,7 @@ FULL = next((e for e in EXES if Path(e).name == "final_all_enabled.exe"), None)
 PLAIN = next((e for e in EXES if "behavior" not in Path(e).name and "final" not in Path(e).name), None)
 needs_exes = pytest.mark.skipif(not FULL or not PLAIN, reason="VF2_B200_MATRIX_GLOB is not set")
 BY = {p.name: p for p in S.PINS}
-TRAY, DROPS, PREPARERS = 1, 2, 4                        # B200Outfits_TestPatchFixes
+TRAY, DROPS, PREPARERS, WORDS = 1, 2, 4, 16                        # B200Outfits_TestPatchFixes
 SOURCES = (RUNTIME / "native" / "b200outfits" / "patch_fixes.inc", RUNTIME / "native" / "b200kids" / "revive_child.inc",
            RUNTIME / "native" / "common" / "game_pins.h")
 
@@ -64,7 +64,7 @@ def test_the_added_tray_rows_are_the_generators():
 @pytest.mark.parametrize("exe", EXES, ids=lambda e: Path(e).stem)
 def test_every_published_executable_resolves(exe):
     sites = G.resolve(Path(exe))
-    assert sites["full_tray"] and sites["preparers"] and sites["revive_child"]
+    assert sites["full_tray"] and sites["preparers"] and sites["revive_child"] and sites["collect_text"]
     assert (sites["drops"] is not None) == ("behavior" in Path(exe).name or "final" in Path(exe).name)
 
 
@@ -110,6 +110,8 @@ class World:
         e.imports.update(write_seams())
         if damage:
             spoil(e, damage, next(s[damage] for s in self.sites.values() if s and damage in s))
+        if install:                                     # no string manager here: the words are left (Lines has it)
+            e.seam(self.sites["collect_text"]["string_get"], lambda em: (0, 0))
         self.installed = e.call(e.dll_export("B200Outfits_TestPatchFixes"), []) if install else 0
         self.villager = e.alloc(0x1C000)
 
@@ -412,3 +414,61 @@ def test_a_changed_run_leaves_revive_as_it_was(kids, pin):
     from b200_time_emu import Emu
     clean = Emu(FULL, str(kids), 0x1A0000)
     assert w.e.read(w.e.a(k.sites[other]), n) == clean.read(clean.a(k.sites[other]), n)
+
+
+# ===================================================================== "Collecting an item for the scientists"
+NEW_WORDS = b"Collecting another item"
+
+
+class Lines(World):
+    """The game's own string table, indexed as theStringManager's constructor does it when Get() is first called."""
+
+    def __init__(self, exe, dll, case="stock", damage=None):
+        super().__init__(exe, dll, install=False, damage=damage)
+        import b200_translations_sites as T
+        e, f = self.e, self.sites["collect_text"]
+        scan = e.a(f["string_scan"])
+        table, count = e.r32(scan + 1), e.r32(scan + 17)
+        self.index = e.r32(scan + S.SCAN_INDEX) if damage != "string_scan" else e.a(f["index"])
+        self.table, self.size, self.built = table, count * T.RECORD_SIZE, []
+        self.line = next(r for r in range(table, table + self.size, T.RECORD_SIZE) if e.r32(r) == S.COLLECT_AGAIN_LINE)
+        assert e.read(e.r32(self.line + T.RECORD_TEXT), 38) == b"Collecting an item for the scientists\0"
+        theirs = e.alloc(64)
+        e.write(theirs, b"Un autre objet\0")
+
+        def get(em):
+            self.built.append(1)
+            em.w32(self.index + 4 * S.COLLECT_AGAIN_LINE, self.line)
+            em.w32(self.line + T.RECORD_OVERRIDE, theirs if case == "translated" else 0)
+            return 0x7100, 0
+        if damage != "string_get":
+            e.seam(f["string_get"], get)
+        if case == "other words":
+            image = next(r for r in range(table, table + self.size, T.RECORD_SIZE) if e.r32(r) == 1)
+            e.w32(self.line + T.RECORD_TEXT, e.r32(image + T.RECORD_TEXT))
+        self.before = e.read(table, self.size)
+        self.installed = e.call(e.dll_export("B200Outfits_TestPatchFixes"), [])
+        self.after = e.read(table, self.size)
+
+
+@needs_exes
+@pytest.mark.parametrize("exe", (FULL, PLAIN), ids=("full", "plain"))
+@pytest.mark.parametrize("case", ("stock", "translated", "other words"))
+def test_an_owned_collectible_is_another_item(outfits, exe, case):
+    w = Lines(exe, outfits, case)
+    e, at = w.e, w.line - w.table
+    assert w.built and bool(w.installed & WORDS) == (case != "other words")
+    assert w.before[:at + 12] + w.before[at + 16:] == w.after[:at + 12] + w.after[at + 16:]
+    shown = e.r32(w.line + 12)
+    if case == "other words":
+        assert shown == 0
+    else:
+        want = NEW_WORDS if case == "stock" else b"Un autre objet"
+        assert e.read(shown, len(want) + 1) == want + b"\0" and len(want) < 0x27
+
+
+@needs_exes
+@pytest.mark.parametrize("pin", [p.name for p in S.COLLECT_TEXT])
+def test_a_changed_run_leaves_the_words(outfits, pin):
+    w = Lines(FULL, outfits, damage=pin)
+    assert not w.installed & WORDS and not w.built and w.before == w.after

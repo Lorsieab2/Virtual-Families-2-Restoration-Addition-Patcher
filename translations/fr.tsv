@@ -1948,7 +1948,7 @@ strings/1943~327a4868	Picking a mushroom	Cueille un champignon	eSayPickingMushro
 strings/1944~2c430617	Found a new item	A trouvé un nouvel objet	eSayPickingCollectable; at most 38 letters (an accented letter counts 2, a non-Latin one 2 or 3)
 strings/1945~24c11857	Found a new uncommon item	A trouvé un nouvel objet peu commun	eSayPickingUncommonCollectable
 strings/1946~d933c6a6	Found a new rare item	A trouvé un nouvel objet rare	eSayPickingRareCollectable
-strings/1947~6d8e684d	Collecting an item for the scientists	Ramasse un objet pour les savants	eSayPickingOldCollectable; at most 38 letters (an accented letter counts 2, a non-Latin one 2 or 3)
+strings/1947~6d8e684d	Collecting an item for the scientists	Ramasse un autre objet	eSayPickingOldCollectable; at most 38 letters (an accented letter counts 2, a non-Latin one 2 or 3)
 strings/1948~8683d40e	Going swimming	Va nager	eSaySwimming
 strings/1949~7ca3d38f	Diving into the pond	Plonge dans l'étang	eSayDiving
 strings/1950~ec68be0d	Story time!	C'est l'heure de l'histoire !	eSayTellStory

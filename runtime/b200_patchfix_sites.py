@@ -1,7 +1,7 @@
-"""Four fixes in the patcher's own code of the B200 Virtual Families 2 executable that companion DLLs make in memory.
+"""Five fixes in the patcher's own code of the B200 Virtual Families 2 executable that companion DLLs make in memory.
 
 The published executables' base object files are lost, so the generator (work/patch_mobile_furniture_pack.py) can no
-longer relink them; each fix retargets calls the patcher's code already makes:
+longer relink them; each fix but the last retargets calls the patcher's code already makes:
 
 * FULL_TRAY (vf2outfits_b200.dll): the store asked whether the storage tray is full only for the stock tray items, so an
   added outfit or hairstyle was paid for and lost. For those rows the count the click asks for answers 0 while
@@ -15,6 +15,10 @@ longer relink them; each fix retargets calls the patcher's code already makes:
   one of these actions is taken off the two lists of preparers.
 * REVIVE_CHILD (vf2kids_b200.dll): Revive of a dead child 7 to 28 took another of the 28 places (refused with none left);
   they now get their own entry back.
+* COLLECT_TEXT (vf2outfits_b200.dll): picking up a collectible the family already has shows the game's own line 79Bh,
+  "Collecting an item for the scientists", left over from Virtual Villagers; it says "Collecting another item". The
+  line's record gets the words as its override (theStringManager's own hook, b200_translations_sites); no code changes,
+  and a translation of the line, set later, takes the override's place.
 
 Each group is all or none by itself: a run that is not found exactly once leaves the game as it is (the DLL's log says
 so). runtime/tools/gen_b200_patchfix_sites.py proves the bytes and renders runtime/native/common/b200patchfix_sites.h.
@@ -102,12 +106,28 @@ SPA_FREE = Pin(
     "VF2HandleMobileSpaLoungerReceiving(CVillager &) (the patcher's): the first spa lounger nobody receives a "
     "treatment on or walks to: the furniture records, the occupant test and the 30 claims.")
 
+STRING_SCAN = Pin(
+    "string_scan",
+    "B8B8C0580033C93910740E4183C01081F9E80D000072F033C0890495180070004281FAF30F00007CD7",
+    (1, 17, 28, 35),
+    "theStringManager's constructor (b200_translations_sites string_table_scan): every line's record by its id.")
+STRING_GET = Pin(
+    "string_get",
+    "558BEC6AFF689F334F0064A1000000005051A100C6590033C5508D45F464A300000000A11000700085C0753A6A24E86D60020083C40489"
+    "45F0C745FC0000000085C0741B8BC8E815FCFFFFA3100070008B4DF464890D00000000598BE55DC333C0A3100070008B4DF464890D0000"
+    "0000598BE55DC3",
+    (6, 19, 36, 47, 71, 76, 98),
+    "theStringManager::Get() (string_manager_get): the first call builds the manager, whose constructor clears the "
+    "overrides.")
+
 FULL_TRAY = (STORE_REFUSAL,)
 DROPS = (DROP_ADDED, DROP_TAIL)                         # only an executable with the furniture behaviors has them
 PREPARERS = (DROP_HEAD, AUTO_SPA, AUTO_PICNIC, AUTO_PATIO, AUTO_ROLL, SPA_FREE)
 REVIVE_CHILD = (REVIVE_ROOM, REVIVE_ADD)
-GROUPS = {"full_tray": FULL_TRAY, "drops": DROPS, "preparers": PREPARERS, "revive_child": REVIVE_CHILD}
-PINS = FULL_TRAY + DROPS + PREPARERS + REVIVE_CHILD
+COLLECT_TEXT = (STRING_SCAN, STRING_GET)
+GROUPS = {"full_tray": FULL_TRAY, "drops": DROPS, "preparers": PREPARERS, "revive_child": REVIVE_CHILD,
+          "collect_text": COLLECT_TEXT}
+PINS = FULL_TRAY + DROPS + PREPARERS + REVIVE_CHILD + COLLECT_TEXT
 
 # Offsets in the pins: E8 calls (their first byte), jumps' and addresses' fields. The generator checks each.
 REFUSAL_TRAY = 0x01                     # store_refusal: mov ecx, offset ToolTray
@@ -161,6 +181,9 @@ RECORDS_MOST = 0x200
 SPA_CLAIMS = 30
 PREPARER_COUNT = 32                     # a preparer: the villager, then three numbers
 PREPARER_SIZE = 0x10
+SCAN_INDEX = 0x1C                       # string_scan: mov [edx*4 + the records by id], eax
+SCAN_MAX_ID = 0x23                      # ... cmp edx, one past the last id
+COLLECT_AGAIN_LINE = 0x79B              # eSayPickingOldCollectable, "Collecting an item for the scientists"
 CANDIDATE_SEX = 0x0C                    # VF2ReviveCandidate (b200revive.cpp B200ReviveCandidate)
 CANDIDATE_HEAD = 0x10
 CANDIDATE_BODY = 0x14
