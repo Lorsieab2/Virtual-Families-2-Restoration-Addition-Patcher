@@ -5975,7 +5975,7 @@ After B212: Add children (Story / Cheat Upgrades)
   typed, one record each; none for a success) and a Family History
   scenario (tests/b200_history_scenarios.py) for the record's lines.
 
-After B220: four fixes without new executables
+B221: four fixes without new executables
 ----------------------------------------------
 - The base object files the executables are linked from are lost, so faults in
   the code the patcher adds to them are corrected in memory by companion DLLs.
@@ -5995,7 +5995,7 @@ After B220: four fixes without new executables
   the DLLs over the executable's own code, each fault first shown without the
   fix). Not yet tested in a running game.
 
-After B220: Custom Events: Popup or Email, 7 answers, own draw, new effects
+B221: Custom Events: Popup or Email, 7 answers, own draw, new effects
 ---------------------------------------------------------------------------
 - Request: the owner, "Please change the custom events functionality to be
   identical to the Virtual Villagers one. AND ADD THE ABILITY TO CHOOSE EITHER
