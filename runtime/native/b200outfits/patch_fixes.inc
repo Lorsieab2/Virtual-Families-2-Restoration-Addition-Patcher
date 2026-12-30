@@ -1,7 +1,7 @@
-// patch_fixes.inc -- three fixes in the patcher's own code of the executable. Included by b200outfits.cpp.
+// patch_fixes.inc -- four fixes in memory, three of them in the patcher's own code of the executable. Included by b200outfits.cpp.
 //
 // The published executables' base object files are lost, so the code the patcher once added to them can no longer be
-// changed there; vf2outfits_b200.dll, which starts Fix Vanilla Game Bugs' other fixes, makes these three in memory.
+// changed there; vf2outfits_b200.dll, which starts Fix Vanilla Game Bugs' other fixes, makes these in memory.
 // They have nothing to do with Outfit Pictures and are installed without it. runtime/b200_patchfix_sites.py says what
 // each run is; each fix is all or none by itself, and the log beside the DLL names one that was not installed.
 
@@ -206,6 +206,33 @@ static bool InstallPreparers() {
     return pins::RetargetAll(calls, 4);
 }
 
+// ---------------------------------------------------------------- a family has no scientists
+// Picking up a collectible the family already has shows line 79Bh, "Collecting an item for the scientists", left over
+// from Virtual Villagers (the owner, 2026-12-30: "Collecting another item"). The game's own record of the line gets the
+// new words as its override, which theStringManager::GetString returns first; its text stays, so a translation of the
+// line still finds it and, set later by vf2tr_b200.dll, takes this override's place (one set before stays). The
+// manager is built first: its constructor clears every override.
+struct GameLine { unsigned id; const char *key; const char *text; const char *shown; };
+
+static bool InstallCollectText() {
+    static const char stock[] = "Collecting an item for the scientists";
+    unsigned at[PF_COLLECT_TEXT_PINS];
+    if (!pins::Find(kPf_collect_text, PF_COLLECT_TEXT_PINS, at)) return false;
+    const unsigned index = pins::Dword(at[PF_STRING_SCAN] + PF_SCAN_INDEX);
+    if (pins::Dword(at[PF_STRING_SCAN] + PF_SCAN_MAX_ID) <= PF_COLLECT_AGAIN_LINE ||
+        !pins::In(pins::gData, pins::gDataCount, index, 4 * (PF_COLLECT_AGAIN_LINE + 1)))
+        return false;
+    if (!((void *(__cdecl *)())at[PF_STRING_GET])()) return false;
+    GameLine *line = ((GameLine **)index)[PF_COLLECT_AGAIN_LINE];
+    if (!pins::In(pins::gData, pins::gDataCount, (unsigned)line, sizeof(GameLine)) || line->id != PF_COLLECT_AGAIN_LINE ||
+        !pins::In(pins::gData, pins::gDataCount, (unsigned)line->text, sizeof stock))
+        return false;
+    for (unsigned i = 0; i < sizeof stock; ++i)
+        if (line->text[i] != stock[i]) return false;
+    if (!line->shown) line->shown = "Collecting another item";
+    return true;
+}
+
 #ifndef B200OUTFITS_TEST
 // Once, from B200Outfits_Startup.
 static void InstallPatchFixes() {
@@ -215,11 +242,14 @@ static void InstallPatchFixes() {
         Log("Drops on added furniture: the executable could not be proved, nothing changed");
     if (!InstallPreparers())
         Log("Full spas and interrupted preparers: the executable could not be proved, nothing changed");
+    if (!InstallCollectText())
+        Log("The words for a collectible the family already has: the executable could not be proved, nothing changed");
 }
 
 #else
 extern "C" __declspec(dllexport) int __cdecl B200Outfits_TestPatchFixes() {
     const int tray = InstallFullTray() ? 1 : 0, drops = InstallDrops(), preparers = InstallPreparers() ? 1 : 0;
-    return tray | (drops == 1 ? 2 : drops < 0 ? 8 : 0) | (preparers ? 4 : 0);
+    const int words = InstallCollectText() ? 16 : 0;
+    return tray | (drops == 1 ? 2 : drops < 0 ? 8 : 0) | (preparers ? 4 : 0) | words;
 }
 #endif

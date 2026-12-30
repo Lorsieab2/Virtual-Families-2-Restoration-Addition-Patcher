@@ -6043,3 +6043,16 @@ B222: Custom Events: happiness, health, energy and Fed set to 0 to 100
 - Tests: tests/test_vf2_new_event_effects.py. Tried in a running game: three
   stats set to 0 on the Details screen; a death with a second page, the game's
   own message and the Death record; everyone dead, then a new adoption.
+
+B222, added the same day: "Collecting another item"
+---------------------------------------------------
+- Request: the owner, about children "collecting items for the scientists".
+- The original game's line 79Bh, eSayPickingOldCollectable, "Collecting an
+  item for the scientists", is shown when someone picks up a collectible the
+  family already has. The patcher did not add it.
+- vf2outfits_b200.dll (Fix Vanilla Game Bugs; patch_fixes.inc) sets the
+  override of the game's own record of the line to "Collecting another item",
+  after theStringManager::Get() has built the manager. A translation of the
+  line is kept. A record with other words is left alone.
+- No executable change.
+- Tests: tests/test_b200_patch_fixes.py.

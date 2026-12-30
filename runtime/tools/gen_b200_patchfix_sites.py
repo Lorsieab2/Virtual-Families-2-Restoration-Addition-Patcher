@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prove the four fixes' sites (runtime/b200_patchfix_sites.py) and emit the header their DLLs share.
+"""Prove the five fixes' sites (runtime/b200_patchfix_sites.py) and emit the header their DLLs share.
 
     gen_b200_patchfix_sites.py [--write] [--exe "<Virtual Families 2 - B200>.exe" ...]
 
@@ -40,6 +40,7 @@ FIELDS = {                                              # pin -> (the offset of 
     "auto_picnic": ((S.PICNIC_LIST, "68"),), "auto_patio": ((S.PATIO_LIST, "68"),),
     "spa_free": ((S.FREE_COUNT, "8B35"), (S.FREE_ITEM, "8B87"), (S.FREE_FLAGS, "F687"), (S.FREE_HANDLE, "3B87"),
                  (S.FREE_CLAIMS, "8B0CF5")),
+    "string_scan": ((S.SCAN_INDEX, "890495"), (S.SCAN_MAX_ID, "81FA")),
 }
 
 
@@ -155,6 +156,11 @@ def resolve(exe: Path) -> dict[str, dict[str, int] | None]:
         f.update(room=follow(f["revive_room"] + S.REVIVE_ROOM_CALL + 1), add=follow(f["revive_add"] + S.REVIVE_ADD_CALL + 1))
         if not 0 < f["revive_add"] - f["revive_room"] < 0x400:
             raise SiteError(f"{Path(exe).name}: the revival's two runs are not one function")
+    f = out["collect_text"]
+    if f:
+        f.update(index=u32(f["string_scan"] + S.SCAN_INDEX), max_id=u32(f["string_scan"] + S.SCAN_MAX_ID))
+        if not S.COLLECT_AGAIN_LINE < f["max_id"] <= 0x2000:
+            raise SiteError(f"{Path(exe).name}: the lines' index is not as expected")
     return out
 
 
