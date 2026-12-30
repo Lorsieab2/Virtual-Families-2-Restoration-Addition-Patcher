@@ -371,6 +371,19 @@ int main() {
             vf2_layout_file_w(wide, VF2_LAYOUT_CAP);
             WideCharToMultiByte(CP_ACP, 0, wide, -1, narrow, sizeof(narrow), 0, 0);
             printf("%s\n", lstrcmpA(out, narrow) ? "" : out);
+        } else if (!lstrcmpA(field[0], "wide") && count == 2) {
+            wchar_t wide[VF2_LAYOUT_CAP];                   // a path given as its UTF-16 letters' hex digits
+            char narrow[VF2_LAYOUT_CAP];
+            int n = 0;
+            BOOL lost = FALSE;
+            for (; n + 1 < VF2_LAYOUT_CAP && field[1][4 * n]; ++n) {
+                char digits[5] = { field[1][4 * n], field[1][4 * n + 1], field[1][4 * n + 2], field[1][4 * n + 3], 0 };
+                wide[n] = (wchar_t)strtoul(digits, 0, 16);
+            }
+            wide[n] = 0;
+            vf2_layout_file_w(wide, VF2_LAYOUT_CAP);
+            WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide, -1, narrow, sizeof(narrow), 0, &lost);
+            printf("%s\n", lost ? "LOST" : narrow);
         } else if (!lstrcmpA(field[0], "keeps") && count == 2) {
             printf("%d\n", vf2_layout_wipe_keeps(field[1]));
         } else if (!lstrcmpA(field[0], "kinds")) {
@@ -1334,3 +1347,25 @@ def test_the_error_words_are_windows_own(router, tmp_path):
         assert router(f"asidenote\t{file}\t{error}") == [aside_note(file, error)]
     other = 1224                    # not in the table: a user-mapped section
     assert router(f"asidenote\t{file}\t{other}") == [aside_note(file, other, ctypes.FormatError(other).rstrip(". "))]
+
+
+@pytest.mark.parametrize("name", ["mail.dat", "Written Events.dat"])
+def test_a_save_folder_with_letters_the_ansi_code_page_lacks_uses_its_short_names_too(router, tmp_path, name):
+    """Codex on #820: the wide path has no ANSI spelling then, so it is routed by the save folder's 8.3 name."""
+    import ctypes
+    save = tmp_path / "Family \u0416\u5bb6\u65cf" / "LDW" / "Virtual Families 2"
+    save.mkdir(parents=True)
+    room = ctypes.create_unicode_buffer(400)
+    ctypes.windll.kernel32.GetShortPathNameW(str(save), room, 400)
+    if not room.value.isascii():
+        pytest.skip("this drive keeps no 8.3 names")
+    long = save / "Virtual Families 2 Patcher Data" / "Custom Events" / name
+    short = save / "Patcher" / "Events" / {"mail.dat": "mail.dat", "Written Events.dat": "Written.dat"}[name]
+    question = "wide\t" + "".join(f"{ord(c):04x}" for c in str(long))
+    long.parent.mkdir(parents=True)
+    long.write_bytes(b"long")
+    assert Path(router(question)[0]).read_bytes() == b"long"           # still at its longer place
+    short.parent.mkdir(parents=True)
+    long.rename(short)
+    short.write_bytes(b"short")
+    assert Path(router(question)[0]).read_bytes() == b"short"          # moved: found there
