@@ -23,7 +23,7 @@ VCVARS = os.environ.get("VF2_VCVARS32")
 
 HARNESS = r'''
 #include "@SOURCE@"
-enum { LINE = 20, BH = 40, BW = 300, LETTER = 7, HEAD = 60 };
+enum { LINE = 20, BH = 40, BW = 300, LETTER = 7, HEAD = 60, TAIL = 20 };
 static int gWindow = 600, gClick = -1, gKey = 0, gHeld = 0, gShown, gLive, gFrame;
 static unsigned char *gModal;
 struct Button { void **vt; int id; int pad[2]; int *parts; };
@@ -64,7 +64,7 @@ static void __fastcall RemoveControl(void *scene, void *, void *control) {
 static int __fastcall TextWidth(void *, void *, const char *text, float) { return LETTER * (int)strlen(text); }
 
 // The executable's popup.
-static struct { const VF2CustomEventsPopup *p; void *own[4]; void *ok; bool answered, over; int choice, words, lines, firstLine; } S;
+static struct { const VF2CustomEventsPopup *p; void *own[4]; void *ok; bool answered, over; int choice, words, lines, firstLine, top; } S;
 static unsigned char gDialog[0x900];
 static void *gTable[15];
 static char gParts[0x40];
@@ -86,6 +86,7 @@ static bool Shown(void *dialog, int id) {
 }
 static bool __fastcall Done(void *, void *) { return S.over; }
 static void Show(void *dialog) {
+    printf("PANEL|%d|%d|%d\n", *(int *)(gDialog + 0x18), *(int *)(gDialog + 0x20), S.top - BH / 2);
     printf("SHOWN|%d", S.words);
     for (int id = 2; id < 40; ++id)
         for (Node *n = *Head(dialog); n; n = n->next) {
@@ -120,13 +121,18 @@ static int __cdecl Popup(const VF2CustomEventsPopup *p) {
     *(void **)(gDialog + 4) = gParts;
     *Head(gDialog) = 0;
     const int slots = p->choices ? BH / 2 + p->choices * (BH + BH / 2) : BH;
-    int height = HEAD + lines * LINE + slots;
-    while (height > gWindow - 24 && lines > 3) { --lines; height -= LINE; }
+    // The panel grows in steps of 64 pixels and what is on it stays in its middle (measured in the running game).
+    struct Panel { static int Of(int content) { int h = 46; while (h < content) h += 64; return h; } };
+    int content = HEAD + lines * LINE + slots + TAIL;
+    while (Panel::Of(content) > gWindow - 24 && lines > 3) { --lines; content -= LINE; }
+    const int height = Panel::Of(content);
     *(int *)(gDialog + 0x18) = (gWindow - height) / 2;
     *(int *)(gDialog + 0x20) = (gWindow - height) / 2 + height;
     static int font, grid;
     S.ok = NewButton(calloc(1, sizeof(Button)), 0, 1, &grid, 0, 0, gDialog, 0);
-    int top = HEAD + lines * LINE + BH / 2;
+    int top = (height - content) / 2 + HEAD    // from the panel's top
+         + lines * LINE + BH / 2;
+    S.top = top;
     for (int k = 0; k < p->choices; ++k, top += BH + BH / 2) {
         S.own[k] = NewButton(calloc(1, sizeof(Button)), 0, 2 + k, &grid, 50, top, gDialog, 0);
         SetText(S.own[k], 0, p->labels[k], 0xFFFFFF, 0xFFFFFE, 0xFFFFFD, &font);
@@ -215,12 +221,14 @@ def ask(built, count, *args):
     run = subprocess.run([str(built), str(count), *args], capture_output=True, timeout=60)
     assert run.returncode == 0, (run.returncode, run.stdout, run.stderr)
     lines = run.stdout.decode().splitlines()
-    out = {"shown": [], "results": []}
+    out = {"shown": [], "results": [], "panel": []}
     for line in lines:
         kind, _, rest = line.partition("|")
         if kind == "SHOWN":
             words, *buttons = rest.split("|")
             out["shown"].append((int(words), [(int(i), t, int(x), int(y)) for i, t, x, y in (b.split(":") for b in buttons)]))
+        elif kind == "PANEL":
+            out["panel"].append([int(n) for n in rest.split("|")])
         elif kind == "RESULT":
             out["results"].append(rest)
         elif kind == "PICK":
@@ -245,19 +253,28 @@ def test_all_the_answers_are_in_one_popup(built, count):
         tops = [b[3] for b in buttons]
         assert {b[2] for b in buttons} == {50}                                  # one under the other
         steps = {b - a for a, b in zip(tops, tops[1:])}
-        assert len(steps) == 1 and steps.pop() >= 44                            # evenly, never touching
-        assert tops[0] >= 60 + 20 + 20                                          # under the text's one line
-        assert tops[-1] + 40 <= 60 + words * 20 + 20 + 4 * 60                   # inside the panel
+        assert steps == {60}                                                    # evenly, as the popup's own four
+        top, bottom, box = out["panel"][0]
+        assert tops[0] >= box - (words - 1) * 20 + 6                            # under the text's one line
+        assert 0 <= top and tops[-1] + 40 <= bottom - top - 24                        # inside the panel
         assert len(out["shown"]) == 2 and out["shown"][1] == (1, [])            # then the chosen one's result, with OK
 
 
 def test_on_a_low_screen_the_buttons_come_closer(built):
-    wide, close = ask(built, 7, "click=32", "window=768"), ask(built, 7, "click=32", "window=470")
-    gap = lambda out: out["shown"][0][1][1][3] - out["shown"][0][1][0][3]
-    assert (gap(wide), gap(close)) == (60, 44) and wide["pick"] == close["pick"] == 6
+    gaps = []
+    for window in range(768, 380, -8):
+        out = ask(built, 7, "click=32", f"window={window}")
+        if len(out["shown"][0][1]) != 7:
+            break
+        tops = [b[3] for b in out["shown"][0][1]]
+        top, bottom, box = out["panel"][0]
+        assert tops[0] >= box - (out["shown"][0][0] - 1) * 20 + 6 and tops[-1] + 40 <= bottom - top - 24
+        assert out["pick"] == 6 and 0 <= top
+        gaps.append(tops[1] - tops[0])
+    assert gaps == sorted(gaps, reverse=True) and set(gaps) == {60, 44, 33}
 
 
-@pytest.mark.parametrize("why", [["other"], ["locked"], ["lines"], ["long"], ["window=400"]])
+@pytest.mark.parametrize("why", [["other"], ["locked"], ["lines"], ["long"], ["window=300"]])
 def test_what_does_not_fit_goes_on_two_popups(built, why):
     out = ask(built, 7, *why, "click=5")
     first, second = out["shown"][:2]
