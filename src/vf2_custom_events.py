@@ -14,11 +14,12 @@ never part of the game's own random draw, so the 96 stock Random Events keep the
 
 Every effect is one the game's own Random Events (or the patcher's proven cheats) already make, through the same
 code the executable already uses: money, food (The Trainer's "set to 0" too), happiness, health, energy and fed (the
-cheats' own CVillagerState setters, kept within 0..100; health never below 1, so no event kills), a sickness
+cheats' own CVillagerState setters, kept within 0..100; lowering health stops at 1, and only
+"Health: set 0" lets someone die), a sickness
 (Allergy Season's runny nose, the Power Failure's upset stomach, the EPA Visit's skin rash), a cure (the cheats'
 VF2ClearIllnesses), a career promotion (Professional Career Training's AdvanceCareer), house mess (The Blowing
 Trash), weeds (The Free Lawn Service) and cleaning (Housekeeping and Landscaping Services).  Nothing else can be
-set.  "Risky" effects (lowering health, setting food to 0) are allowed behind a "Do this at your own risk" question
+set.  "Risky" effects (lowering health, setting health under 100 or food to 0) are allowed behind a "Do this at your own risk" question
 (Cancel is the default).
 
 THE FORMAT.  As vf1_custom_events (the example file explains it to players too):
@@ -200,7 +201,12 @@ EFFECT_CODES = {
     "sex_change": 22,
     # Version: 3 only; b200customevents.cpp CE_LIKE .. CE_GIVE_TRAY_ITEM (the hairstyle is More Events' own CE_HAIR)
     "like": 23, "dislike": 24, "age": 25, "hairstyle": 28, "give_collectible": 31, "give_tray_item": 32,
+    # a stat set to 0..100 (Health: set 0 person; the owner, 2026-12-30): CE_HAPPINESS_SET ..
+    "happiness_set": 33, "health_set": 34, "energy_set": 35, "fed_set": 36,
 }
+STAT_SETS = ("happiness_set", "health_set", "energy_set", "fed_set")
+# A health of 0 is a death (Effect.kills): "Child and baby deaths" and "All deaths in events", whoever it is for.
+DEATH_FILTERS = ("F01", "F03")
 TARGET_PERSON, TARGET_EVERYONE = 0, 1
 # CVillagerState::SetSymptom numbers (spec.md section 3): the Power Failure's stomach (2), the EPA Visit's skin rash
 # (5) and Allergy Season's runny nose (6; "allergies" is the Virtual Families 1 word, kept so a file works in both).
@@ -244,7 +250,7 @@ KEYWORDS = ("event", "enabled", "example", "content", "text", "page", "choice", 
 HEADER_KEYWORDS_3 = ("kind", "subject", "from", "draw weight", "natural")
 EFFECT_KEYWORDS_3 = ("sex change", "like", "dislike", "age", "rename", "hairstyle", "adopt", "child", "collectible",
                      "tray item")
-_EFFECT_KINDS_3 = frozenset(("sex_change", "like", "dislike", "age", "hairstyle", "give_collectible", "give_tray_item"))
+_EFFECT_KINDS_3 = frozenset(("sex_change", "like", "dislike", "age", "hairstyle", "give_collectible", "give_tray_item") + STAT_SETS)
 # The Virtual Families 1 patcher's own: this game's side cannot make them, so an event with one says so and is left out.
 _VF1_ONLY = ("rename", "adopt", "child")
 KEYWORDS_3 = HEADER_KEYWORDS_3 + EFFECT_KEYWORDS_3
@@ -260,7 +266,13 @@ class Effect:
 
     @property
     def risky(self) -> bool:
-        return (self.kind == "health" and self.a < 0) or (self.kind == "food_set" and self.a == 0)
+        return ((self.kind == "health" and self.a < 0) or (self.kind == "food_set" and self.a == 0)
+                or (self.kind == "health_set" and self.a < 100))
+
+    @property
+    def kills(self) -> bool:
+        """Health set to 0: how the game marks a death."""
+        return self.kind == "health_set" and self.a == 0
 
     @property
     def changes_family(self) -> bool:
@@ -338,6 +350,8 @@ def outcome_tags(o: Outcome) -> set[str]:
     tags = set(o.content)
     for e in o.effects:
         tags |= set(EFFECT_FILTERS.get(e.kind, ()))
+        if e.kills:
+            tags |= set(DEATH_FILTERS)
     return tags
 
 
@@ -427,12 +441,20 @@ def _effect(key: str, value: str) -> tuple[Effect | None, str]:
             return None, f"{key.capitalize()}: 0 changes nothing"
         return Effect(key, a, b), ""
     if key in ("happiness", "health", "energy", "fed"):
+        if low.startswith("set"):
+            m = re.fullmatch(r"set\s+(\d+)\s*(.*)", low)
+            if not m or int(m.group(1)) > 100:
+                return None, f"{key.capitalize()}: set needs a number from 0 to 100, then everyone or person"
+            target = _target(m.group(2))
+            if target is None:
+                return None, f"{key.capitalize()}: after the number write everyone or person"
+            return Effect(key + "_set", int(m.group(1)), 0, target), ""
         m = re.fullmatch(r"([+-]?\d+)\s*(.*)", low)
         if not m:
             return None, f"{key.capitalize()}: needs a number from -100 to +100, then everyone or person"
         n, target = int(m.group(1)), _target(m.group(2))
         if not -100 <= n <= 100 or n == 0:
-            return None, f"{key.capitalize()}: the number must be from -100 to +100 (not 0)"
+            return None, f"{key.capitalize()}: the number must be from -100 to +100 (not 0; write set 0 to make it 0)"
         if target is None:
             return None, f"{key.capitalize()}: after the number write everyone or person"
         return Effect(key, n, 0, target), ""
@@ -718,7 +740,9 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
         if ev.kind != "email" and (ev.subject or ev.sender):
             ev.problems.append(f"line {ev.line}: Subject: and From: are only for an event with Kind: email")
         needed = needed_version(ev)
-        if ev.version < needed == 2:
+        if ev.version < 3 and any(x.kind in STAT_SETS for p in ev.pages for c in p.choices for o in c.outcomes for x in o.effects):
+            ev.problems.append(f"line {ev.line}: " + _needs_3("Happiness:, Health:, Energy: or Fed: with set"))
+        elif ev.version < needed == 2:
             ev.problems.append(f"line {ev.line}: an event with Presentation: or If: starts with Version: 2 (older "
                                f"patchers then leave it out instead of misreading it)")
         elif ev.version < needed:      # its own lines were not even read without it: only the choices are left
@@ -729,7 +753,7 @@ def parse(text: str, file: str = "", more=None) -> list[CustomEvent]:
 
 def needed_version(ev: CustomEvent) -> int:
     """The lowest version that holds the event: 3 with an e-mail, a draw weight, Natural: no, a page of more than 4
-    choices or one of EFFECT_KEYWORDS_3, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
+    choices or one of EFFECT_KEYWORDS_3 or STAT_SETS, 2 with a Presentation: or an If: (the lines an older reader does not know), else 1."""
     outcomes = [o for p in ev.pages for c in p.choices for o in c.outcomes]
     kinds = {x.kind for o in outcomes for x in o.effects}
     if (kinds & _EFFECT_KINDS_3 or ev.kind == "email" or ev.draw_weight != 1 or not ev.natural

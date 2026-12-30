@@ -355,7 +355,7 @@ LATER: dict[str, tuple[str, ...]] = {
                          "rename_family", "restore_saves", "revive_records", "show_how_to_use_guide", "skin_tones"),
     "vf2_backup_details_window.py": ("INTRO", "TITLE", "show_backup_details"),
     "vf2_close_check.py": ("HOW_TO_STOP", "SETTING", "TITLE", "build_prompt"),
-    "vf2_custom_event_library.py": ("CHANGES_FAMILY", "ENDS", "EVERYONE", "HELP_TEXT", "INTRO", "NOT_SAVED", "NO_EVENTS", "OK_WORDS",
+    "vf2_custom_event_library.py": ("CHANGES_FAMILY", "DIES", "ENDS", "EVERYONE", "HELP_TEXT", "INTRO", "NOT_SAVED", "NO_EVENTS", "OK_WORDS",
                                     "PERSON", "SCROLLING", "TITLE", "_build_bottom", "_build_top", "_build_tree",
                                     "_count_chars", "_effect_form", "_label_count", "_saved", "_show_text",
                                     "_tab_check", "_tab_effects", "_tab_event", "_tab_next", "_tab_text",

@@ -98,6 +98,47 @@ def test_a_hairstyle_carries_f27_and_the_lasting_ones_ask_first():
     assert ce.compile_events([one(with_effect("Age: 5 person"))])[1] == ["t.txt: X: ready (asks 'at your own risk' first)"]
 
 
+# ===================================================================== a stat set to 0..100 (the owner, 2026-12-30)
+SETS = {"Happiness": 33, "Health": 34, "Energy": 35, "Fed": 36}
+
+
+@pytest.mark.parametrize("stat", SETS)
+@pytest.mark.parametrize("who, target", (("person", 0), ("everyone", 1)))
+@pytest.mark.parametrize("n", (0, 1, 100))
+def test_every_stat_can_be_set_to_0(stat, who, target, n):
+    line = f"{stat}: set {n} {who}"
+    ev = one(with_effect(line))
+    assert ev.ok, ev.problems
+    [x] = ev.pages[0].choices[0].outcomes[0].effects
+    kills = stat == "Health" and n == 0
+    assert (x.kind, x.a, x.b, x.target, x.kills) == (stat.lower() + "_set", n, 0, target, kills)
+    assert ev.risky == (stat == "Health" and n < 100)
+    assert ce.outcome_tags(ev.pages[0].choices[0].outcomes[0]) == ({"F01", "F03"} if kills else set())
+    assert lib.effect_line(x) == line and ("dies" in lib.describe_effect(x)) == kills
+    assert lib.shape(one(lib.write_event(ev).text)) == lib.shape(ev)
+    data = ce.compile_events([ev])[0].decode()
+    assert data.startswith("VF2CE\t3\r\n") and f"\r\nX\t{SETS[stat]}\t{n}\t0\t{target}\r\n" in data
+
+
+@pytest.mark.parametrize("stat", SETS)
+def test_a_set_outside_0_to_100_is_refused_and_older_versions_say_so(stat):
+    why = f"line 4: {stat}: set needs a number from 0 to 100, then everyone or person"
+    for wrong in ("set 101 person", "set -1 person", "set person", "set"):
+        assert one(with_effect(f"{stat}: {wrong}")).problems == [why], wrong
+    assert one(with_effect(f"{stat}: 0 person")).problems == [
+        f"line 4: {stat}: the number must be from -100 to +100 (not 0; write set 0 to make it 0)"]
+    for version in ("", "Version: 2\n"):
+        [said] = one(with_effect(f"{stat}: set 0 person", version)).problems
+        assert "with set needs Version: 3" in said
+
+
+@pytest.mark.parametrize("ticked", ("F01", "F03"))
+def test_a_death_is_kept_out_by_either_filter(ticked):
+    ev = one("Event: X\nVersion: 3\nText: a\nChoice: b\nHealth: set 0 person\n")
+    assert ce.apply_filters(ev, {ticked}).event is None and ce.apply_filters(ev, {"F08", "F27"}).event is not None
+    assert ce.apply_filters(one("Event: X\nVersion: 3\nText: a\nChoice: b\nHealth: set 1 person\n"), {ticked}).event is not None
+
+
 # ===================================================================== the places in the game
 def test_the_dlls_words_are_the_games():
     text = (SRC / "b200customevents_effects.inc").read_text(encoding="utf-8")
@@ -163,9 +204,14 @@ static void State() {
            At(UP_VILLAGER_STATE + UP_STATE_PREGNANT));
     for (int i = 0; i < 6; ++i) printf("%d%s", At(UP_VILLAGER_LIKES + 4 * i), i < 5 ? "," : "\n");
 }
+static int gStatTarget;
+static void __fastcall TSetHealth(void *state, void *, int health, int cause) {
+    printf("sethealth|%d|%d|%d\n", (int)((unsigned char *)state - gV) == UP_VILLAGER_STATE, health, cause);
+    *(int *)((unsigned char *)state + UP_STATE_HEALTH) = health;
+}
 // One effect as the popup shows it (before the click), then as the picked answer makes it.
 static void Play(int code, int a, int b, int person) {
-    CeEffect fx[1] = { { code, a, b, 0 } };
+    CeEffect fx[1] = { { code, a, b, gStatTarget } };
     CeOutcome o = { 1, -1, 1, (wchar_t *)L"", fx, 0 };
     CeDrawn drawn;
     wchar_t *text = CeResultText(o, L"", person, true, drawn);
@@ -196,6 +242,24 @@ int wmain(int argc, wchar_t **argv) {
     // argv: age, lived, pregnant, the six words "l,l,l,d,d,d" or -, code, a, b, person, flags
     if (!wcscmp(argv[1], L"target")) {
         printf("%d\n", CeAgeTarget(_wtoi(argv[2]), _wtoi(argv[3]) != 0, _wtoi(argv[4]), _wtoi(argv[5]) != 0));
+        return 0;
+    }
+    // stats: code, a, person, target; how it is shown, what is made, and the state after the event
+    if (!wcscmp(argv[1], L"stat")) {
+        if (wcscmp(argv[6], L"no")) { gEvFound[EV_GROUP_HEALTH] = 1; gEvAt[EV_SET_HEALTH] = (unsigned)(size_t)&TSetHealth; }
+        else gEvFound[EV_GROUP_HEALTH] = -1;
+        At(UP_VILLAGER_STATE + UP_STATE_HEALTH) = 50;
+        At(UP_VILLAGER_STATE + UP_STATE_HAPPINESS) = 50;
+        At(UP_VILLAGER_STATE + UP_STATE_ENERGY) = 50;
+        At(ME_V_BIO) = 600;
+        gStatTarget = _wtoi(argv[5]);
+        Play(_wtoi(argv[2]), _wtoi(argv[3]), 0, _wtoi(argv[4]));
+        for (int k = 0; k < 2; ++k) {
+            printf("stats|%d|%d|%d|%d\n", At(UP_VILLAGER_STATE + UP_STATE_HEALTH), At(UP_VILLAGER_STATE + UP_STATE_HAPPINESS),
+                   At(UP_VILLAGER_STATE + UP_STATE_ENERGY), At(UP_VILLAGER_STATE + UP_STATE_HUNGER));
+            if (!k) CeDeathsNow();
+        }
+        CeDeathsNow();
         return 0;
     }
     if (!wcscmp(argv[1], L"load")) {
@@ -318,5 +382,41 @@ def test_the_file_is_read_checked_and_written_back_the_same(built):
         assert load(data.replace(b"VF2CE\t3", b"VF2CE\t2"))[0] == "events|0"
         for wrong in (x[:-1] + "1", f"X\t{ce.EFFECT_CODES[kind]}\t{a + 200}\t{b}\t0", f"X\t{ce.EFFECT_CODES[kind]}\t{a}\t2\t0"):
             assert load(data.replace(x.encode(), wrong.encode()))[0] == "events|0", wrong
-    for code in (26, 27, 29, 30, 33):
+    for code in (26, 27, 29, 30, 37):
         assert load(data.replace(b"X\t32\t", b"X\t%d\t" % code))[0] == "events|0", code
+
+
+@pytest.mark.parametrize("target, who", ((0, "{name}'s"), (1, "Everyone's")))
+@pytest.mark.parametrize("n", (0, 7, 100))
+def test_a_stat_is_set(built, target, who, n):
+    for code, word, stats in ((33, "happiness", (50, n, 50, 30)), (35, "energy", (50, 50, n, 30)),
+                              (36, "Fed", (50, 50, 50, 100 - n))) + (((34, "health", (n, 50, 50, 30)),) if n else ()):
+        out = run(built, "stat", code, n, 5, target, "yes")
+        assert out[:2] == [f"shown|{who} {word} is now {n}.", f"log|Effect: {who} {word} is now {n}.;"]
+        assert out[3:] == ["stats|" + "|".join(map(str, stats))] * 2, word
+
+
+@pytest.mark.parametrize("target, words", ((0, "{name} dies."), (1, "Everyone dies.")))
+def test_a_health_of_0_is_a_death_once_the_event_is_over(built, target, words):
+    out = run(built, "stat", 34, 0, 5, target, "yes")
+    assert out[:2] == [f"shown|{words}", f"log|Effect: {words};"]
+    assert out[3:] == ["stats|50|50|50|30", "sethealth|1|0|-1", "stats|0|50|50|30"]              # once, by the game's own
+
+
+def test_with_no_set_health_nobody_dies_and_the_line_says_so(built):
+    out = run(built, "stat", 34, 0, 5, 0, "no")
+    assert out[0] == "shown|The health could not be set to 0." and out[3:] == ["stats|50|50|50|30"] * 2
+
+
+def test_happiness_and_energy_can_be_lowered_to_0(built):
+    """The executable's setters stop at 1 (the stand-in changes nothing here): all of it taken is 0."""
+    assert run(built, "stat", 4, -50, 5, 0, "yes")[-1] == "stats|50|0|50|30"
+    assert run(built, "stat", 6, -100, 5, 1, "yes")[-1] == "stats|50|50|0|30"
+    assert run(built, "stat", 6, -49, 5, 0, "yes")[-1] == "stats|50|50|50|30"
+    assert run(built, "stat", 5, -100, 5, 0, "yes")[-1] == "stats|50|50|50|30"                    # health stops at 1
+
+
+def test_the_pages_after_a_death_still_know_them():
+    play_for = (SRC / "b200customevents.cpp").read_text(encoding="utf-8").split(
+        "static bool PlayCustomEventFor(int index, int person, bool email) {", 1)[1].split("\n}\n", 1)[0]
+    assert play_for.index("PlayCustomPages(") < play_for.index("CeLogEvent(") < play_for.index("CeDeathsNow();")

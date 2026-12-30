@@ -1088,7 +1088,8 @@ release bundle, like almost everything else)
   one example file there is marked as an example and off); `src/vf2_custom_events.py` is Virtual Families 1's format,
   checks and compiler (a file works in both games, but for `Rename:`, `Adopt:` and `Child:`, which are Virtual Families 1's only): a title, text, up to 7 answers, weighted random outcomes and pages
   that branch (never in a loop), with only effects the game's own events or cheats already make (money, food and
-  "set 0", happiness, health never below 1, energy, fed, a runny nose, upset stomach or skin rash, a cure, a
+  "set 0", happiness, health, energy, fed (lowering health stops at 1; `Version: 3` can also set each to 0-100, and `Health: set
+  0` lets them die through the game's own SetHealth, kept out by F01 and F03), a runny nose, upset stomach or skin rash, a cure, a
   promotion, house mess, weeds, cleaning), plus the Virtual Villagers patcher's gender presentation: `Presentation:
   other` dresses the person in the other sex's style (the recorded sex stays) and `Presentation: own` brings their own
   style back, through vf2gender_b200.dll's `B200Gender_SetPresentation` (Change Sex and Gender Presentation; without

@@ -258,7 +258,7 @@ def test_the_shared_refusals_name_the_filter_that_keeps_the_event_out():
     note = _joined(DLL.split("static void CeNotOffered(CeWide &w) {", 1)[1].split("\n}\n", 1)[0])
     assert 'TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a villager).")' \
         in note
-    assert "f == 0 ? (unsigned)CE_FILTER_F08 : (unsigned)CE_FILTER_F27" in note
+    assert "f == 0 ? (unsigned)CE_FILTER_F08 : f == 1 ? (unsigned)CE_FILTER_F27 : (unsigned)CE_FILTER_DEATHS" in note
 
 
 def test_a_written_event_keeps_its_presentation_lines():

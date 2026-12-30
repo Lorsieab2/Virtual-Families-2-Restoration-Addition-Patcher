@@ -280,9 +280,10 @@ int wmain(int argc, wchar_t **argv) {
             gTestExe = Lay(v + 1);
             if (!gTestExe) return 5;
             if (EvFind()) **(unsigned char ***)(size_t)(gEvAt[EV_GAME_STATE] + EV_GAME_STATE_FIELD) = gState;
-            printf("FOUND|%d|%d|%d\n", EvFind() ? 1 : 0, CeGameState() == gState ? 1 : 0, EvFindGroup(1) ? 1 : 0);
+            printf("FOUND|%d|%d|%d|%d\n", EvFind() ? 1 : 0, CeGameState() == gState ? 1 : 0, EvFindGroup(1) ? 1 : 0,
+                   CeCanKill() ? 1 : 0);
         }
-        else if (!wcsncmp(a, L"risk=", 5)) printf("RISK|%d\n", CeRiskOk(0, (n & 1) != 0, (n & 2) != 0) ? 1 : 0);
+        else if (!wcsncmp(a, L"risk=", 5)) printf("RISK|%d\n", CeRiskOk(0, (n & 1) != 0, (n & 2) != 0, (n & 4) != 0) ? 1 : 0);
         else if (!wcsncmp(a, L"choose=", 7)) {
             gPlan = n;
             printf("CHOSEN|%d\n", B200CustomEvents_ChooseFor(2000));
@@ -541,7 +542,9 @@ def test_the_at_your_own_risk_question_keeps_its_sentences_apart(dll):
     """Whatever the event can change, a line break stands between any two of the question's sentences."""
     body, family = "This event can lower health or set the food to 0.", \
         "This event can change a family member or the family for good."
-    for which, first in ((1, body), (2, family), (3, family + "\n" + body)):
+    dies = "A family member can die in this event."
+    for which, first in ((1, body), (2, family), (3, family + "\n" + body), (5, dies + "\n" + body),
+                         (7, "\n".join((dies, family, body)))):
         text = "\n".join(dll(f"risk={which}"))
         assert text.startswith("MSG|" + first + "\n\nRecommended to make a backup of the save.") and "RISK|1" in text
 
@@ -550,7 +553,7 @@ def test_the_at_your_own_risk_question_keeps_its_sentences_apart(dll):
 def test_the_dll_finds_and_runs_the_games_own_queue(dll):
     core_exe()
     out = dll(f"exe={CORE_EXE}", *MAILED, "letters", "tick", "letters", "open", "letters")
-    assert out[0] == "FOUND|1|1|1" and [line for line in out if line.startswith("LETTERS")] == [
+    assert out[0] == "FOUND|1|1|1|1" and [line for line in out if line.startswith("LETTERS")] == [
         "LETTERS|1", "LETTERS|1", "LETTERS"]
 
 
@@ -563,8 +566,8 @@ def test_the_dll_refuses_a_changed_executable(dll, tmp_path):
         path = tmp_path / f"{name}.exe"
         path.write_bytes(changed)
         at = [p.name for p in S.PINS].index(name)                      # the e-mail's, the answers', the words'
-        want = "FOUND|0|0|1" if at < S.MAIL_PIN_COUNT else "FOUND|1|1|0" if at < S.MAIL_PIN_COUNT + S.ANSWER_PIN_COUNT \
-            else "FOUND|1|1|1"
+        want = "FOUND|0|0|1|1" if at < S.MAIL_PIN_COUNT else "FOUND|1|1|0|1" if at < S.MAIL_PIN_COUNT + S.ANSWER_PIN_COUNT \
+            else "FOUND|1|1|1|0" if name == "ev_set_health" else "FOUND|1|1|1|1"
         assert dll(f"exe={path}")[0] == want, name
         path.unlink()
 
@@ -578,4 +581,4 @@ def test_the_answers_are_found_while_unicode_text_has_the_games_text_width(dll, 
     at = G.G.Exe(data).pe.get_offset_from_rva(G.prove(data)["ev_text_width"] - G.G.Exe(data).base)
     path = tmp_path / "unicode.exe"
     path.write_bytes(data[:at] + b"\xE9\x11\x22\x33\x04" + data[at + 5:])
-    assert dll(f"exe={path}")[0] == "FOUND|1|1|1"
+    assert dll(f"exe={path}")[0] == "FOUND|1|1|1|1"

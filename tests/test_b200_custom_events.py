@@ -655,7 +655,7 @@ static void __cdecl Step(HWND dlg, int which) {
         Post(dlg, IDOK);
         break;
     case CE_DLG_EFFECT:
-        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, CE_SICK - CE_MONEY, 0);
+        SendDlgItemMessageW(dlg, ID_EF_KIND, CB_SETCURSEL, CeEffectRow(CE_SICK), 0);
         CeEffectFields(dlg);
         Post(dlg, IDOK);
         break;

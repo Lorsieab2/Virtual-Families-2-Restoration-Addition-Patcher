@@ -142,3 +142,51 @@ static void CePersonLine(const CeEffect &x, int person, wchar_t *out, int cap) {
                      CeLikeWord(x.a, x.code == CE_DISLIKE));
     }
 }
+
+// ---- a stat set to a number (CE_HAPPINESS_SET ..), and the deaths
+// Health goes through the game's own SetHealth with cause -1, "Unknown" (kept only at 0), as the Story page's Set exact
+// values: at 0 the game treats them as it does everyone who died, and Revive keeps its record of them. The others are the
+// state's fields; the game's own setters stop at 1, so a 0 is written, as the Story page does.
+// Whoever dies does so once the event is over and written in the Family History: its later pages still have their name and
+// picture, and nothing a later page does brings them back.
+enum { CE_CAUSE_UNKNOWN = -1 };
+static unsigned gCeDying;      // bit k = the family member in slot k dies when the event is over
+
+static bool CeCanKill() { return EvFindGroup(EV_GROUP_HEALTH); }
+
+static void CeStatSet(int code, int value, int slot) {
+    unsigned char *v = (unsigned char *)MeVillager(slot);
+    if (!v) return;
+    value = ClampTo(value, 0, 100);
+    int *const state = (int *)(v + UP_VILLAGER_STATE);
+    switch (code) {
+    case CE_HAPPINESS_SET: state[UP_STATE_HAPPINESS / 4] = value; return;
+    case CE_ENERGY_SET: state[UP_STATE_ENERGY / 4] = value; return;
+    case CE_FED_SET: state[UP_STATE_HUNGER / 4] = 100 - value; return;
+    case CE_HEALTH_SET:
+        if (value) state[UP_STATE_HEALTH / 4] = value;
+        else if (slot < 32) gCeDying |= 1u << slot;
+        return;
+    }
+}
+
+// Happiness or energy lowered by the executable, which stops at 1: 0 when that much was there.
+static void CeStatLower(int code, int amount, int slot) {
+    const unsigned at = UP_VILLAGER_STATE + (code == CE_ENERGY ? UP_STATE_ENERGY : UP_STATE_HAPPINESS);
+    const unsigned char *v = MeVillager(slot);
+    const bool none = v && PersonI32(v, at) + amount <= 0;
+    gHost->effect(code, amount, slot);
+    if (none) *(int *)(v + at) = 0;
+}
+
+static void CeDeathsNow() {
+    const unsigned dying = gCeDying;
+    gCeDying = 0;
+    if (!dying || !CeCanKill()) return;
+    typedef void (__fastcall *SetHealthFn)(void *state, void *edx, int health, int cause);
+    for (int slot = 0; slot < 32; ++slot) {
+        if (!(dying >> slot & 1)) continue;
+        if (unsigned char *v = (unsigned char *)MeVillager(slot))
+            ((SetHealthFn)(size_t)gEvAt[EV_SET_HEALTH])(v + UP_VILLAGER_STATE, 0, 0, CE_CAUSE_UNKNOWN);
+    }
+}

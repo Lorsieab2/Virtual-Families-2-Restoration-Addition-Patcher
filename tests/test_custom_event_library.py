@@ -712,7 +712,7 @@ def test_help_scrolls_and_says_what_is_left_out(window):
     help_window = window.library.show_help()
     text = window.library.help_box.get("1.0", "end")
     assert help_window.winfo_exists() and window.library.help_box.cget("yscrollcommand")
-    for words in ("kill someone", "puzzle", "skills, titles or faith", "Roles tab", "Lists tab",
+    for words in ("send someone away", "puzzle", "skills, titles or faith", "Roles tab", "Lists tab",
                   f"at most {ce.MAX_EVENTS} events", "Library Backups", "Nothing is written until you click Save"):
         assert words in text, words
     assert window.library.show_help() is help_window                       # one at a time
@@ -793,7 +793,7 @@ def test_a_button_in_custom_events_settings_and_a_tools_link_each_with_its_guide
 # When VF1's patcher windows go through its window-text lookup (its translatable windows), VF1's copy pins its own hash
 # and records this one as VF2_LAST_SYNCED_SHA256. After changing this pin, port the change to VF1 and update
 # VF2_LAST_SYNCED_SHA256 there, until VF2 gets the same lookup and the two are twins again.
-TWIN_SHA256 = "a03dd6a5e6dff4f70268e4ed54521ea80a333114dc75f78db7b894b0cdf11beb"
+TWIN_SHA256 = "e071e2f0551002e9ee453aaa86f57185bbd94f5b13c5e90388053b74ef5659a9"
 
 
 def twin_text(text: str) -> str:

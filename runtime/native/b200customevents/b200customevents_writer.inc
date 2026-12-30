@@ -77,16 +77,18 @@ enum { CE_MAX_TITLE = 60, CE_MAX_CHOICE = 60, CE_MAX_TEXT = 20000, CE_MAX_WEIGHT
        CE_MAX_FOOD = 100000, CE_MAX_MESS = 15, CE_MAX_STAT = 100, CE_LIKE_COUNT = 120 };
 enum { CE_SYMPTOM_STOMACH = 2, CE_SYMPTOM_RASH = 5, CE_SYMPTOM_NOSE = 6 };   // vf2_custom_events.SYMPTOMS
 enum { CE_FILTER_F08 = 1u << 7 };                                          // EFFECT_FILTERS: "sick" carries F08
+enum { CE_FILTER_DEATHS = 1u << 0 | 1u << 2 };   // DEATH_FILTERS: a health of 0, F01 and F03 (it may be a child)
 enum { CE_FILTER_F27 = 1u << 26 };                               // EFFECT_FILTERS: "presentation", "sex_change", "hairstyle": F27
 
 // An effect's Content Filters (bit k = F(k+1)): sickness carries F08, a gender presentation, a sex change and a hairstyle F27
 // ("Lasting changes to a villager"), as in the Virtual Villagers patcher.
 static unsigned CeEffectFilters(const CeEffect &x) {
     return x.code == CE_SICK ? (unsigned)CE_FILTER_F08
+         : CeKills(x) ? (unsigned)CE_FILTER_DEATHS
          : x.code == CE_PRESENTATION || x.code == CE_SEX_CHANGE || x.code == CE_HAIR ? (unsigned)CE_FILTER_F27 : 0u;
 }
-static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting the food to 0
-    return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_FOOD_SET && x.a == 0);
+static bool CeEffectRisky(const CeEffect &x) {           // Effect.risky: lowering health, setting it or the food to 0
+    return (x.code == CE_HEALTH && x.a < 0) || (x.code == CE_HEALTH_SET && x.a < 100) || (x.code == CE_FOOD_SET && x.a == 0);
 }
 // Effect.changes_family: it changes a family member for good, so the event asks "at your own risk" first too.
 static bool CeEffectForGood(const CeEffect &x) { return x.code == CE_SEX_CHANGE || x.code == CE_AGE; }
@@ -102,6 +104,8 @@ static bool CeEffectValid(const CeEffect &x) {
     case CE_FOOD_SET: return x.target == 0 && x.a >= 0 && x.a <= CE_MAX_FOOD;
     case CE_HAPPINESS: case CE_HEALTH: case CE_ENERGY: case CE_FED:
         return x.a >= -CE_MAX_STAT && x.a <= CE_MAX_STAT && x.a != 0;
+    case CE_HAPPINESS_SET: case CE_HEALTH_SET: case CE_ENERGY_SET: case CE_FED_SET:
+        return x.a >= 0 && x.a <= CE_MAX_STAT && x.b == 0;
     case CE_SICK: return x.a == CE_SYMPTOM_STOMACH || x.a == CE_SYMPTOM_RASH || x.a == CE_SYMPTOM_NOSE;
     case CE_CURE: case CE_PROMOTE: return true;
     case CE_HOUSE_MESS: case CE_WEEDS: return x.target == 0 && x.a >= 1 && x.a <= CE_MAX_MESS;
@@ -340,6 +344,9 @@ static unsigned CeEventFilters(const CeEvent &e) {
 // a Presentation effect was refused as sickness).
 static const wchar_t *CeFilteredWhy(unsigned blocked, const wchar_t *sick, const wchar_t *lasting,
                                     const wchar_t *both) {
+    if (blocked & CE_FILTER_DEATHS)
+        return TRW(L"Your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events): take out "
+                   L"the effect that sets health to 0, or untick those filters in the patcher.");
     const bool f08 = (blocked & CE_FILTER_F08) != 0, f27 = (blocked & CE_FILTER_F27) != 0;
     return TRW(f08 && f27 ? both : f27 ? lasting : sick);
 }
@@ -580,7 +587,8 @@ static int CeWrittenCount() {
 static const struct { int code; const wchar_t *name; } gCeEffectRows[] = {
     { CE_MONEY, TRN(L"Money") }, { CE_FOOD, TRN(L"Food") }, { CE_FOOD_SET, TRN(L"Food: set to") },
     { CE_HAPPINESS, TRN(L"Happiness") }, { CE_HEALTH, TRN(L"Health") }, { CE_ENERGY, TRN(L"Energy") },
-    { CE_FED, TRN(L"Fed") }, { CE_SICK, TRN(L"Sick") }, { CE_CURE, TRN(L"Cure") }, { CE_PROMOTE, TRN(L"Promote") },
+    { CE_FED, TRN(L"Fed") }, { CE_HAPPINESS_SET, TRN(L"Happiness: set to") }, { CE_HEALTH_SET, TRN(L"Health: set to") },
+    { CE_ENERGY_SET, TRN(L"Energy: set to") }, { CE_FED_SET, TRN(L"Fed: set to") }, { CE_SICK, TRN(L"Sick") }, { CE_CURE, TRN(L"Cure") }, { CE_PROMOTE, TRN(L"Promote") },
     { CE_HOUSE_MESS, TRN(L"House mess") }, { CE_WEEDS, TRN(L"Weeds") }, { CE_CLEAN_HOUSE, TRN(L"Clean house") },
     { CE_CLEAN_YARD, TRN(L"Clean yard") }, { CE_PRESENTATION, TRN(L"Presentation") },
     { CE_SEX_CHANGE, TRN(L"Sex change") }, { CE_LIKE, TRN(L"Give a like") }, { CE_DISLIKE, TRN(L"Give a dislike") },
@@ -622,6 +630,13 @@ static void CeEffectWords(const CeEffect &x, wchar_t *out, int cap) {
     case CE_HEALTH: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Health: %s, %s"), amount, who); break;
     case CE_ENERGY: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Energy: %s, %s"), amount, who); break;
     case CE_FED: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Fed: %s, %s"), amount, who); break;
+    case CE_HAPPINESS_SET: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Happiness: set to %d, %s"), x.a, who); break;
+    case CE_HEALTH_SET:
+        if (x.a) _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Health: set to %d, %s"), x.a, who);
+        else _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Health: set to 0 (a death), %s"), who);
+        break;
+    case CE_ENERGY_SET: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Energy: set to %d, %s"), x.a, who); break;
+    case CE_FED_SET: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Fed: set to %d, %s"), x.a, who); break;
     case CE_SICK: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Sick: %s, %s"), CeSymptomName(x.a), who); break;
     case CE_CURE: _snwprintf_s(out, cap, _TRUNCATE, TRW(L"Cure: %s"), who); break;
     case CE_PROMOTE:
@@ -710,6 +725,10 @@ static void CeDescribe(int i, CeWide &w) {
     if (CeEventForGood(e))
         w.Line(TRW(L"It can change a family member or the family for good, so it asks \"at your own risk\" before it "
                    L"plays."));
+    if (CeEventFilters(e) & CE_FILTER_DEATHS) w.Line(TRW(L"A family member can die in it."));
+    if (CeEventFilters(e) & gContentFilters & CE_FILTER_DEATHS)
+        w.Line(TRW(L"Kept out by your Content Filters (F01 Child and baby deaths or F03 All deaths in events): it cannot be "
+                   L"played. Edit it, or untick those filters in the patcher."));
     if (CeEventFilters(e) & gContentFilters & CE_FILTER_F08)
         w.Line(TRW(L"Kept out by your Content Filters (F08 Serious illness and medical emergencies): it cannot be "
                    L"played. Edit it, or untick the filter in the patcher."));
@@ -869,8 +888,8 @@ static void CeEffectFields(HWND dlg) {
     int code = CeEffectKind(dlg);
     bool range = code == CE_MONEY || code == CE_FOOD;
     bool number = range || code == CE_FOOD_SET || (code >= CE_HAPPINESS && code <= CE_FED) || code == CE_HOUSE_MESS
-                  || code == CE_WEEDS || code == CE_AGE;
-    bool who = (code >= CE_HAPPINESS && code <= CE_PROMOTE);
+                  || code == CE_WEEDS || code == CE_AGE || CeIsStatSet(code);
+    bool who = (code >= CE_HAPPINESS && code <= CE_PROMOTE) || CeIsStatSet(code);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_FROM_LABEL), number);
     EnableWindow(GetDlgItem(dlg, ID_EF_TO), range);
@@ -889,7 +908,12 @@ static void CeEffectFields(HWND dlg) {
     case CE_FOOD_SET: hint = TRW(L"The family's food becomes this number, from 0 to 100,000. Setting it to 0 is "
                                  L"risky: the event then asks you to go on at your own risk first."); break;
     case CE_HEALTH: hint = TRW(L"From -100 to +100 (not 0). Lowering health is risky: the event then asks you to go "
-                               L"on at your own risk first. Health never goes below 1."); break;
+                               L"on at your own risk first. This stops at 1: to let someone die, use Health: set to, with 0."); break;
+    case CE_HEALTH_SET: hint = TRW(L"From 0 to 100. Warning: 0 means they die (content filters F01 and F03 keep that "
+                                   L"out). Anything under 100 is risky: the event then asks you to go on at your own "
+                                   L"risk first."); break;
+    case CE_HAPPINESS_SET: case CE_ENERGY_SET: case CE_FED_SET:
+        hint = TRW(L"It becomes this number, from 0 to 100, for the event's person or everyone at home."); break;
     case CE_HAPPINESS: case CE_ENERGY: case CE_FED:
         hint = TRW(L"From -100 to +100 (not 0), for the event's person or everyone at home."); break;
     case CE_SICK: hint = TRW(L"Sickness is content filter F08 (Serious illness and medical emergencies): it cannot be "
@@ -963,7 +987,13 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
         break;
     case CE_HAPPINESS: case CE_HEALTH: case CE_ENERGY: case CE_FED:
         if (!hasA || a < -CE_MAX_STAT || a > CE_MAX_STAT || a == 0)
-            refused = TRW(L"The amount must be a whole number from -100 to +100, and not 0.");
+            refused = hasA && a == 0
+                    ? TRW(L"0 changes nothing here. To make it 0, pick the same effect with \"set to\" in the list.")
+                    : TRW(L"The amount must be a whole number from -100 to +100, and not 0.");
+        x.a = a;
+        break;
+    case CE_HAPPINESS_SET: case CE_HEALTH_SET: case CE_ENERGY_SET: case CE_FED_SET:
+        if (!hasA || a < 0 || a > CE_MAX_STAT) refused = TRW(L"It can be set to a whole number from 0 to 100.");
         x.a = a;
         break;
     case CE_SICK: {
@@ -995,7 +1025,11 @@ static bool CeEffectRead(HWND dlg, CeEffect &x) {
     default: x.target = 0; break;     // the cleanings and the like: nothing to fill in
     }
     if (!refused && (CeEffectFilters(x) & gContentFilters))
-        refused = CeEffectFilters(x) == (unsigned)CE_FILTER_F27
+        refused = CeKills(x)
+                ? TRW(L"Your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in events), so "
+                      L"health cannot be set to 0. To use it, untick those filters in the patcher's Content Filters "
+                      L"settings and patch again.")
+                : CeEffectFilters(x) == (unsigned)CE_FILTER_F27
                 ? TRW(L"Your Content Filters keep lasting changes to a villager out (F27), so this effect cannot be "
                       L"used. To use it, untick that filter in the patcher's Content Filters settings and patch again.")
                 : TRW(L"Your Content Filters keep sickness out (F08 Serious illness and medical emergencies), so "
@@ -1026,7 +1060,7 @@ static INT_PTR CALLBACK CeEffectProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp) {
         SendDlgItemMessageW(dlg, ID_EF_WHO, CB_SETCURSEL, x.target == 1 ? 1 : 0, 0);
         if (x.code && code != CE_SICK && code != CE_CURE && code != CE_PROMOTE && code != CE_CLEAN_HOUSE
             && code != CE_CLEAN_YARD && code != CE_PRESENTATION && code != CE_SEX_CHANGE
-            && (code == CE_AGE || !CeIsNewEffect(code))) {
+            && (code == CE_AGE || CeIsStatSet(code) || !CeIsNewEffect(code))) {
             wchar_t number[16];
             _snwprintf_s(number, 16, _TRUNCATE, L"%d", x.a);
             SetDlgItemTextW(dlg, ID_EF_FROM, number);

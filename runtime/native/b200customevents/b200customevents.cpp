@@ -317,8 +317,12 @@ enum { CE_HAIR = 28 };
 // (as ME_COLLECTIBLE, ME_TRAY_ITEM). 26, 29 and 30 are the Virtual Families 1 patcher's rename, adoption and child.
 enum { CE_LIKE = 23, CE_DISLIKE, CE_AGE, CE_GIVE_COLLECTIBLE = 31, CE_GIVE_TRAY_ITEM };
 enum { CE_MAX_AGE_CHANGE = 35, CE_AGE_SET_LOW = 5, CE_AGE_SET_HIGH = 75 };
+// A stat set to a number, 0 to 100 (EFFECT_CODES "happiness_set" ..), for the event's person or everyone at home. Health 0
+// is a death (CeKills): the owner, 2026-12-30.
+enum { CE_HAPPINESS_SET = CE_GIVE_TRAY_ITEM + 1, CE_HEALTH_SET, CE_ENERGY_SET, CE_FED_SET };
+static bool CeIsStatSet(int code) { return code >= CE_HAPPINESS_SET && code <= CE_FED_SET; }
 static bool CeIsNewEffect(int code) {
-    return (code >= CE_LIKE && code <= CE_AGE) || code == CE_HAIR || code == CE_GIVE_COLLECTIBLE || code == CE_GIVE_TRAY_ITEM;
+    return CeIsStatSet(code) || (code >= CE_LIKE && code <= CE_AGE) || code == CE_HAIR || code == CE_GIVE_COLLECTIBLE || code == CE_GIVE_TRAY_ITEM;
 }
 
 // An outcome's If: (src/vf2_custom_events.py CONDITIONS): the presentation can be made for the event's person now
@@ -673,6 +677,11 @@ static bool CeHairMake(int person);
 static bool CeMadeHere(int code);
 static int CePersonMake(const CeEffect &x, int person);
 static void CePersonLine(const CeEffect &x, int person, wchar_t *out, int cap);
+// b200customevents_effects.inc: a stat set (CE_HAPPINESS_SET ..), one lowered to 0, and the deaths
+static bool CeKills(const CeEffect &x) { return x.code == CE_HEALTH_SET && x.a == 0; }
+static bool CeCanKill();
+static void CeStatSet(int code, int value, int slot);
+static void CeStatLower(int code, int amount, int slot);
 // Why it could not be made, for the Family History only (the popup's line says "could not be made").
 static const wchar_t *CePresentationWhy(int b) {
     return b == CE_REFUSED_FILE ? L"Its Gender Presentation file could not be written."
@@ -708,16 +717,18 @@ static void CeApply(const CeEffect &x, int person) {
     case CE_CLEAN_HOUSE: gHost->effect(CE_CLEAN_HOUSE, 0, -1); return;
     case CE_CLEAN_YARD: gHost->effect(CE_CLEAN_YARD, 0, -1); return;
     }
-    if (x.code > CE_CLEAN_YARD) { MeApply(x); return; }   // More Events' own effects
+    if (x.code > CE_CLEAN_YARD && !CeIsStatSet(x.code)) { MeApply(x); return; }   // More Events' own effects
     int amount = x.code == CE_SICK ? x.a : ClampTo(x.a, -100, 100);
+    void (*const each)(int, int, int) = CeIsStatSet(x.code) ? CeStatSet
+        : (x.code == CE_HAPPINESS || x.code == CE_ENERGY) && amount < 0 ? CeStatLower : gHost->effect;
     if (x.code == CE_SICK && amount != 2 && amount != 5 && amount != 6) return;
     if (x.target == 1 || x.target == 2) {     // everyone at home; 2: everyone but the event's person (More Events)
         int slots[30];
         int n = gHost->people(slots, 30);
         for (int k = 0; k < n && k < 30; ++k)
-            if (x.target == 1 || slots[k] != person) gHost->effect(x.code, amount, slots[k]);
+            if (x.target == 1 || slots[k] != person) each(x.code, amount, slots[k]);
     } else if (person >= 0) {
-        gHost->effect(x.code, amount, person);
+        each(x.code, amount, person);
     }
 }
 
@@ -790,6 +801,12 @@ static const wchar_t *const gCeWhoLines[3][3] = {        // [sick, cure, promote
     { TRN(L"{name} is cured."), TRN(L"Everyone is cured."), TRN(L"Everyone else is cured.") },
     { TRN(L"{name} is promoted."), TRN(L"Everyone with a career is promoted."),
       TRN(L"Everyone else with a career is promoted.") },
+};
+static const wchar_t *const gCeSetLines[4][2] = {        // [happiness, health, energy, fed][person, everyone]
+    { TRN(L"{name}'s happiness is now %d."), TRN(L"Everyone's happiness is now %d.") },
+    { TRN(L"{name}'s health is now %d."), TRN(L"Everyone's health is now %d.") },
+    { TRN(L"{name}'s energy is now %d."), TRN(L"Everyone's energy is now %d.") },
+    { TRN(L"{name}'s Fed is now %d."), TRN(L"Everyone's Fed is now %d.") },
 };
 enum { ME_WEATHER_RAINING = 2, ME_WEATHER_FOGGY = 4, ME_TRAY_FIRST = 24, ME_TRAY_ITEMS = 6 };
 static bool CeHasCareer(int slot);   // More Events' own question (below)
@@ -882,6 +899,12 @@ static void CeEffectLine(const CeEffect &x, int person, wchar_t *out, int cap) {
             wcsncpy_s(out, cap, TRW(L"{name}'s hairstyle changes."), _TRUNCATE);
         return;
     case CE_LIKE: case CE_DISLIKE: case CE_AGE: CePersonLine(x, person, out, cap); return;
+    case CE_HAPPINESS_SET: case CE_HEALTH_SET: case CE_ENERGY_SET: case CE_FED_SET:
+        if (!CeReachesAnyone(x, person)) return;
+        if (!CeKills(x)) _snwprintf_s(out, cap, _TRUNCATE, TRW(gCeSetLines[x.code - CE_HAPPINESS_SET][who == 1]), n);
+        else if (!CeCanKill()) wcsncpy_s(out, cap, TRW(L"The health could not be set to 0."), _TRUNCATE);
+        else wcsncpy_s(out, cap, who == 1 ? TRW(L"Everyone dies.") : TRW(L"{name} dies."), _TRUNCATE);
+        return;
     }
 }
 
@@ -1390,9 +1413,11 @@ static void CeDollars(int v, wchar_t *out, int cap) {
 
 // The risk question, before a risky event is queued: VV's own box (its caption, OK/Cancel, Cancel the default, on
 // top). True: go on.
-// `body`: its health or food effects; `family`: one that changes a family member for good (CeEffectForGood).
-static bool CeRiskOk(HWND owner, bool body, bool family) {
+// `body`: its health or food effects; `family`: one that changes a family member for good (CeEffectForGood); `kills`:
+// a health of 0.
+static bool CeRiskOk(HWND owner, bool body, bool family, bool kills) {
     CeWide text;
+    if (kills) { text.Add(TRW(L"A family member can die in this event.")); text.Add(L"\n"); }
     if (family) text.Add(TRW(L"This event can change a family member or the family for good."));
     if (family && body) text.Add(L"\n");
     if (body) text.Add(TRW(L"This event can lower health or set the food to 0."));
@@ -1418,6 +1443,13 @@ static bool CePriceOk(HWND owner) {
 // True: it goes ahead; false: the purchase ends (gCeChooseWhy says why; the executable gives the money back and logs
 // it).
 static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {
+    if (filters & gContentFilters & CE_FILTER_DEATHS) {
+        CeRefuse(owner, TRW(L"Someone can die in this event, and your Content Filters keep deaths out (F01 Child and baby "
+                            L"deaths or F03 All deaths in events). Edit it, or untick those filters in the patcher. Your "
+                            L"money is given back."));
+        gCeChooseWhy = CE_WHY_FILTERED;
+        return false;
+    }
     if (filters & gContentFilters) {
         CeRefuse(owner, CeFilteredWhy(filters & gContentFilters,
             TRN(L"This event has a Sick effect, and your Content Filters keep sickness out (F08 Serious illness and "
@@ -1431,7 +1463,7 @@ static bool CeConfirm(HWND owner, unsigned filters, bool risky, bool family) {
         gCeChooseWhy = CE_WHY_FILTERED;
         return false;
     }
-    if ((risky || family) && !CeRiskOk(owner, risky, family)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
+    if ((risky || family) && !CeRiskOk(owner, risky, family, (filters & CE_FILTER_DEATHS) != 0)) { gCeChooseWhy = CE_WHY_RISK_CANCEL; return false; }
     if (!CePriceOk(owner)) { gCeChooseWhy = CE_WHY_PRICE_NO; return false; }
     return true;
 }
@@ -1505,14 +1537,17 @@ static void CeNotOffered(CeWide &w) {
     int lines = 0;
     for (int i = 0; i < gCustomEventCount; ++i) {
         const unsigned blocked = CeEventFilters(gCustomEvents[i]) & gContentFilters;
-        for (int f = 0; f < 2; ++f) {
-            if (!(blocked & (f == 0 ? (unsigned)CE_FILTER_F08 : (unsigned)CE_FILTER_F27))) continue;
+        for (int f = 0; f < 3; ++f) {
+            if (!(blocked & (f == 0 ? (unsigned)CE_FILTER_F08 : f == 1 ? (unsigned)CE_FILTER_F27 : (unsigned)CE_FILTER_DEATHS)))
+                continue;
             w.Add(L"\r\n");
             w.Add(gCustomEvents[i].title);
             w.Add(L": ");
             w.Add(f == 0 ? TRW(L"your Content Filters keep sickness out (F08 Serious illness and medical emergencies).")
-                         : TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
-                               L"villager)."));
+                 : f == 1 ? TRW(L"your Content Filters keep out lasting changes to a villager (F27 Lasting changes to a "
+                                L"villager).")
+                          : TRW(L"your Content Filters keep deaths out (F01 Child and baby deaths or F03 All deaths in "
+                                L"events)."));
             ++lines;
         }
     }
@@ -1652,7 +1687,7 @@ static INT_PTR CALLBACK CustomEventsProc(HWND dlg, UINT msg, WPARAM wp, LPARAM) 
             }
             // The Virtual Villagers patcher's rule for risky (never crashing) effects: allowed, at the player's own risk.
             const bool risky = gCustomEvents[index].risky, family = CeEventForGood(gCustomEvents[index]);
-            if ((risky || family) && !CeRiskOk(dlg, risky, family)) return TRUE;
+            if ((risky || family) && !CeRiskOk(dlg, risky, family, (CeEventFilters(gCustomEvents[index]) & CE_FILTER_DEATHS) != 0)) return TRUE;
             EndDialog(dlg, 2 + index);
         } else if (id == IDCANCEL) {
             EndDialog(dlg, 0);                         // nothing played: the money is given back
@@ -1724,7 +1759,8 @@ static void CeNotInThisGame(CeWide &w) {
     w.Line(TRW(L"- Tech points: this game has none. Prices and gifts are money here (the Money effect)."));
     w.Line(TRW(L"- New villagers: an event cannot add a family member. Family members come only in the game's own "
                L"ways."));
-    w.Line(TRW(L"- Deaths and disappearances: an event cannot take a family member away. The game decides that."));
+    w.Line(TRW(L"- Disappearances: nobody ever just vanishes. An event can let someone die: the effect Health: set to, "
+               L"with 0."));
     w.Line(TRW(L"- Bringing someone back: that is the store's Revive row, not an event."));
     w.Line(TRW(L"- Puzzles, technologies and food sources: this game has none of them."));
     w.Line(TRW(L"- Villager skills: this game has none to raise. Promote moves someone up at work."));
@@ -1744,7 +1780,7 @@ static void CeEditorHelp(CeWide &w) {
                L"Play This Event queues that one instead; Edit... and Delete change the written ones."));
     w.Line(TRW(L"Not in this game...: what the Virtual Villagers patcher's events can do that this game cannot."));
     w.Add(L"\r\n");
-    w.Line(TRW(L"Queue event: risky events (lowering health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. "
+    w.Line(TRW(L"Queue event: risky events (lowering or setting health, setting the food to 0, changing an age or a sex) ask first, then the price is asked. "
                L"The event is kept on this computer too, and pops up once the store is closed. Cancel, Esc or the "
                L"window's X: nothing is queued, the money is given back, and what you typed waits for the next "
                L"time."));
@@ -1923,6 +1959,7 @@ static void CeLogPrepend(const char *label, const wchar_t *value) {
 
 // `email`: in the game's e-mail look, its first page under the letter's head (CeMailText).
 static bool PlayCustomPages(const CeEvent &ev, int person, bool email);
+static void CeDeathsNow();   // b200customevents_effects.inc
 static bool PlayCustomEventFor(int index, int person, bool email) {
     if (index < 0 || index >= gCustomEventCount) return false;
     const CeEvent &ev = gCustomEvents[index];
@@ -1936,6 +1973,7 @@ static bool PlayCustomEventFor(int index, int person, bool email) {
     gCeChoices = 0;
     if (happened && choices.p && choices.p[0]) CeLogPrepend("Choice", choices.p);
     if (happened) CeLogEvent(2, ev.title, -1, person);
+    CeDeathsNow();
     return happened;
 }
 
