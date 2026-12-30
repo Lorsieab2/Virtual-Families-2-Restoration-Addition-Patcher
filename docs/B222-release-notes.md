@@ -27,10 +27,18 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 ## What was fixed
 
 - **"Collecting an item for the scientists" is now "Collecting another item"** (added December 30, 2026, to this same version). It is what a family member says when they pick up a collectible you already have. The original game has that line, left over from Virtual Villagers. **Fix Vanilla Game Bugs** changes it; keep it ticked.
+- **The game may now use 4 GB of memory instead of 2 GB** (added December 30, 2026, to this same version). With 4x HD Graphics or 2x HD Graphics and a big house it ran short, and pictures were released and loaded again while you played. 64-bit Windows gives it the 4 GB; 32-bit Windows still gives 2 GB. Closing the game frees all of it.
+- **The patcher says how much memory the game needs** (added December 30, 2026, to this same version). When you click **Enable/Disable Patches**, the question also shows what the game uses with your HD Graphics choice, how much memory this PC has and how much is free, and warns you if that may not be enough.
+
+  | HD Graphics | Memory (RAM) in our test | Most, after a long time |
+  | --- | --- | --- |
+  | Disabled | about 0.6 GB | about 0.6 GB |
+  | 2x | about 1.2 GB | up to about 3.0 GB |
+  | 4x | about 1.4 GB | up to about 1.9 GB |
 
 ## Updating
 
-Already have B222 from earlier on December 30? Download it again, unzip it and click **Enable/Disable Patches** to get the new line. Your B222 saves stay where they are.
+Already have B222 from earlier on December 30? Download it again, unzip it and click **Enable/Disable Patches** to get the new line and the memory changes. Your B222 saves stay where they are.
 
 1. Unzip the whole `VF2-B222-Release.zip`, and keep its folders as they are.
 2. **B222 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B222`, because Virtual Families 2 names its save folder after the executable. To bring your B221 families along, copy everything in `Documents\LDW\Virtual Families 2 - Modded B221` except the `Backups` folder into it. If B221 was using your own save folder, do the same inside that folder's `LDW` folder, then pick the same folder in B222's Save Folder window.

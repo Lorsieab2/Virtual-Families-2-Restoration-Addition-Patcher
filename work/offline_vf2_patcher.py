@@ -55,6 +55,7 @@ EXECUTABLE_OVERLAY_MATRIX_SETTINGS = EXECUTABLE_OVERLAY_SETTINGS - {
 }
 RT_ICON = 3
 RT_GROUP_ICON = 14
+LARGE_ADDRESS_AWARE = 0x20              # the PE header's Characteristics: IMAGE_FILE_LARGE_ADDRESS_AWARE
 INVALID_INSTALL_MESSAGE = (
     "No valid Virtual Families 2 Installation detected! Are you sure you downloaded it from the official website?\n\n"
     "Links:\n"
@@ -511,6 +512,52 @@ def compute_pe_checksum(data: bytes | bytearray) -> int:
     checksum = (checksum & 0xFFFF) + (checksum >> 16)
     checksum = (checksum & 0xFFFF) + (checksum >> 16)
     return (checksum + len(data)) & 0xFFFFFFFF
+
+
+def _with_4gb_memory(data: bytes, allow: bool) -> bytes:
+    """The executable with the PE header's "large address aware" mark set or cleared, and its checksum recomputed.
+
+    Marked, Windows gives the 32-bit game 4 GB of addresses instead of 2 GB, so 4x HD Graphics and Skin Tones have
+    room. It uses no more memory than before by itself. Anything that is not a PE file comes back as it is.
+    """
+    try:
+        checksum_offset = pe_checksum_offset(data)
+    except PatchError:
+        return data
+    characteristics_offset = struct.unpack_from("<I", data, 0x3C)[0] + 22
+    out = bytearray(data)
+    flags = struct.unpack_from("<H", out, characteristics_offset)[0]
+    flags = flags | LARGE_ADDRESS_AWARE if allow else flags & ~LARGE_ADDRESS_AWARE
+    struct.pack_into("<H", out, characteristics_offset, flags)
+    struct.pack_into("<I", out, checksum_offset, compute_pe_checksum(out))
+    return bytes(out)
+
+
+def allow_4gb_memory(path: Path) -> bool:
+    """Let the finished modded executable use 4 GB; True if the file changed. Runs last: nothing hashes it after."""
+    data = path.read_bytes()
+    marked = _with_4gb_memory(data, True)
+    if marked == data:
+        return False
+    path.chmod(path.stat().st_mode | 0o200)
+    atomic_write(path, marked)
+    return True
+
+
+def has_4gb_memory(data: bytes) -> bool:
+    try:
+        pe_checksum_offset(data)
+    except PatchError:
+        return False
+    return bool(struct.unpack_from("<H", data, struct.unpack_from("<I", data, 0x3C)[0] + 22)[0] & LARGE_ADDRESS_AWARE)
+
+
+def _with_checksum_of(data: bytes | bytearray, source: bytes) -> bytes:
+    """data with source's stored checksum (both PE files): allow_4gb_memory recomputed data's own."""
+    out = bytearray(data)
+    struct.pack_into("<I", out, pe_checksum_offset(out),
+                     struct.unpack_from("<I", source, pe_checksum_offset(source))[0])
+    return bytes(out)
 
 
 def refresh_pe_checksum(path: Path) -> int:
@@ -3755,6 +3802,7 @@ def icon_preserved_payload_matches(
     base_sources: dict[str, Path],
     raw_post_patches: list[Any],
     output_key: str,
+    marked_4gb: bool = False,
 ) -> bool:
     """True only if the output EXE is a bundled payload after the apply-time icon rewrite.
 
@@ -3764,6 +3812,10 @@ def icon_preserved_payload_matches(
     uses (with the icons the output already carries) and the whole file must
     match byte for byte.  Anything else -- a hand-edited EXE, a foreign build,
     or an unreadable icon set -- is rejected.
+
+    marked_4gb: current_data had allow_4gb_memory's mark, cleared by the caller.
+    That step also recomputed the checksum, over the toggles, so the stored
+    checksum is left out of the comparison and every other byte still counts.
     """
     current_sections = _pe_raw_sections(current_data)
     if current_sections is None:
@@ -3801,7 +3853,10 @@ def icon_preserved_payload_matches(
                 write_executable_icon_resources_atomic(candidate, icons)
             except (PatchError, OSError, AttributeError):
                 continue
-            if candidate.read_bytes() == bytes(normalized):
+            wanted = candidate.read_bytes()
+            if len(wanted) != len(normalized):
+                continue
+            if wanted == (_with_checksum_of(normalized, wanted) if marked_4gb else bytes(normalized)):
                 return True
     return False
 
@@ -3901,10 +3956,14 @@ def verify_reconfigure_executable_identity(
             )
         if not target.is_file():
             raise PatchError(f"Output-only executable target is missing: {output_path}")
-        current_sha = sha256_file(target)
+        current_data = target.read_bytes()
+        current_sha = hashlib.sha256(current_data).hexdigest()
+        # allow_4gb_memory ran last on it: the checks below are of the program without that mark
+        marked_4gb = has_4gb_memory(current_data) and current_sha not in allowed_hashes
+        if marked_4gb:
+            current_data = _with_4gb_memory(current_data, False)
         composed_toggle_match = False
         if current_sha not in allowed_hashes:
-            current_data = target.read_bytes()
             for base_sha in base_candidates.get(output_key, set()):
                 normalized = bytearray(current_data)
                 recognized_ranges = 0
@@ -3959,9 +4018,12 @@ def verify_reconfigure_executable_identity(
                         break
                     normalized[offset:end] = expected
                     recognized_ranges += 1
+                if marked_4gb and valid:
+                    normalized = bytearray(_with_checksum_of(
+                        normalized, base_sources[output_key][base_sha].read_bytes()))
                 if (
                     valid
-                    and recognized_ranges > 0
+                    and (recognized_ranges > 0 or marked_4gb)
                     and hashlib.sha256(normalized).hexdigest() == base_sha
                 ):
                     composed_toggle_match = True
@@ -3982,6 +4044,7 @@ def verify_reconfigure_executable_identity(
                 base_sources.get(output_key, {}),
                 raw_post_patches if isinstance(raw_post_patches, list) else [],
                 output_key,
+                marked_4gb,
             )
         if current_sha not in allowed_hashes and not composed_toggle_match:
             raise PatchError(
@@ -5637,6 +5700,11 @@ def apply_manifest(args: argparse.Namespace) -> int:
                 post_asset_checks,
             )
             apply_post_asset_patches(output_dir, post_asset_checks, args, process_log)
+            if (enforced_exe_name and "core_executable" in enabled_settings
+                    and resolve_under_game_dir(output_dir, enforced_exe_name).is_file()):
+                changed = allow_4gb_memory(resolve_under_game_dir(output_dir, enforced_exe_name))
+                log_process_event(process_log, phase="apply", kind="4gb_memory", status="success",
+                                  output_file_path=enforced_exe_name, changed=changed)
             write_skin_tone_preference(args, output_dir, enabled_settings, process_log, kept_skin_tone_preference)
             write_skin_tone_random(args, output_dir, enabled_settings, process_log, kept_skin_tone_random)
             write_skin_tone_twins(args, output_dir, enabled_settings, process_log, kept_skin_tone_twins)
