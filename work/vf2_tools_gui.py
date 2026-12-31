@@ -3416,6 +3416,8 @@ class ToolsTabMixin:
                     if not answer:
                         for i in asked:
                             state["base"][i] = snapshot["base"].get(i, by_id[i].last)
+                        state["held"].update(asked)         # left as they are: the rules do not fill them in
+                        state["given"] -= set(asked) - snapshot["given"]
                         refill()
                 state["random_used"] = True
                 settings.update(who=who_var.get(), families=families_var.get() == "family", seed=seed())

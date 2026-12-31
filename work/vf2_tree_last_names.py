@@ -801,7 +801,7 @@ def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln
     set, or a rule changed, and everyone the player did not name follows). A box the player typed (``typed``) is as
     typed. Any other child's comes from their parents' NEW names by the rules, so every generation is connected to the
     one before; their name in ``base`` (the names before this) stays when the rules allow it or decide nothing,
-    and is removed when the rules give none. ``given``: names the player gave earlier, kept, except when an
+    and is removed when the rules give none (or one too long for them). ``given``: names the player gave earlier, kept, except when an
     ancestor's box was typed and their parents' name changed. ``held``: rows left as they are until a parent's changes."""
     by_id = tree.by_id
     whole = record.whole
@@ -831,6 +831,8 @@ def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln
             got = kin[row.id]
         elif changed:
             got = derived(by_id, row, values, record)
+            if got and want is not None and last_problem(row, got, whole) is not None:
+                got = next((n for n in want.names if n), "")            # too long for them: what else the rules allow
         elif want is not None and value not in want.names and (not value or value != earlier.get(row.id)):
             names = [n for n in (earlier.get(row.id),) if n] or [n for n in want.names if n] or [""]
             got = names[0] if len(names) == 1 else _rng("coin", row.key, row.id).choice(names)

@@ -340,3 +340,30 @@ def test_random_for_everyone_frees_every_child_whose_name_stays_the_same_too(app
     sub._vf2_cancel()
     assert children <= state["given"]
     dialog.destroy()
+
+
+def test_no_to_an_earlier_records_name_leaves_them_as_they_are(app, folder, monkeypatch):  # noqa: F811
+    import vf2_tools_gui as tools
+    dialog = app.last_names()
+    tree = dialog._vf2_state["tree"]
+    monkeypatch.setattr(tools.messagebox, "askyesnocancel", lambda *a, **k: False)
+    sub = dialog._vf2_random_dialog()
+    kid = next(r for r in tree.rows if T.in_the_family(r) and not r.problem and dialog._vf2_values()[r.id])
+    tree.earlier[kid.id] = ["Wilde"]
+    sub._vf2_use()
+    assert dialog._vf2_values()[kid.id] == "" and kid.id not in dialog._vf2_state["given"]
+    other = next(v for r, _o, v in dialog._vf2_state["rows"]
+                 if r.how == "married in" and not r.problem and r.id not in (kid.father, kid.mother))
+    other.set("Quinn")
+    assert dialog._vf2_values()[kid.id] == "", "still, after another box is set"
+    dialog.destroy()
+
+
+@pytest.mark.parametrize("rule", ["father", "mother", "random"])
+def test_random_names_of_any_length_then_another_rule_leaves_nothing_wrong(folder, rule):
+    tree = T.read_tree(folder, 1)
+    rec = L.Record(rule=rule)
+    for seed in range(40):
+        drawn, _unfit = T.random_last_names(tree, seed, "everyone", True, None, tree.record)
+        got = T.autofill(tree, {**now(tree), **drawn}, {}, rec)
+        assert T.wrong_last_names(tree, got, rec) == {}, seed
