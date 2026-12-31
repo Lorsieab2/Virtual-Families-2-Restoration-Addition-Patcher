@@ -330,6 +330,44 @@ OPTIONAL_SONG_SOURCE_DIR = Path("OptionalSongMods")
 OPTIONAL_SONG_TARGET_DIR = Path("Sounds")
 DEFAULT_OPTIONAL_SONG_MODS_SOURCE = OPTIONAL_PATCH_ASSET_DIR / "optional_song_mods" / "OptionalSongMods"
 MOBILE_SOUND_ASSET_SOURCE_DIR = OPTIONAL_PATCH_ASSET_DIR / "mobile_sound_assets"
+LOUDER_PET_SOUNDS_SOURCE_DIR = OPTIONAL_PATCH_ASSET_DIR / "louder_pet_sounds"
+# file: (the game's own SHA-256, the louder one's); work/louder_pet_sounds.py made the louder ones
+LOUDER_PET_SOUNDS = {
+    "sfx_catmeow.ogg": ("a04f3b8aa0bc7baeedc5d6234b59046848ca73a872bac018198c0d1901fd9f6a",
+                        "d73fdd572fb79918b0880db7ed9cb55450033ee6e6eb9f7fdb6203c584d53258"),
+    "sfx_catmeow_2.ogg": ("222087c17e3cb7705b5d76aa6042af4dbff25e5d7b32d8a21461b82f19d4aa8c",
+                          "d97394bc5ce1ece383d1b5fb1e0eacb04ac245d5b82942654347faf769778a0c"),
+    "sfx_catmeow_3.ogg": ("e93c5dfc544dc4e5dcb461cd881a618da0a4c9d510ec4f00565e547096f5373f",
+                          "07877d25594c34ed454335c541a1f7ba77d527711c8ae6963821745dd6a98b5e"),
+    "sfx_catmeow_4.ogg": ("72743c270e3b1afeaa563475f827becb10c71b9c490a56f81b1ea51dda5d69f8",
+                          "d2255fb4ac5f1908c4da311b714f30da9020edb653e7c6012bc4db495d03b5a3"),
+    "sfx_catmeow_5.ogg": ("30ca6d4a5e7f2d08d540248002d9b705746be26c8091bd859bfcba31be4e75b4",
+                          "e81b33c6d3d887edc6e8d6bc14c8cb220587bcdc262a4c41d5ad5f1ae87c186c"),
+    "sfx_dog.ogg": ("1fe3688cb4ee5214678fda3e2cae84f25584e2dea3126c038326ff29ada42d36",
+                    "dfcb5b8c7157644a974fc0353073d4793a92e84bc796b4b03352e60d3225ee89"),
+    "sfx_dog_2.ogg": ("c0ebd51ee72180f83049205e9469256c887b8388221fb613cbc90c346c224a7c",
+                      "9168d5ae56e571ecbd5e16009dcc34f070bb887e8a3d10cb3e63cda830bff7f2"),
+    "sfx_dog_3.ogg": ("133e4a67eeafd65fdbe78ef9a8ef118ee89e7b9e5e286279627e3c1711ae4747",
+                      "fa8d55dc23e1d9bc8212dbad3a82db88cf8fb9cc764256e5232d35f4f8b393e5"),
+    "sfx_dog_4.ogg": ("80d693775c5346d0e56c8ca4014a4a9f15bac7ed3a1aaae861c87cddcd040dad",
+                      "40834064284051805e4029371d1e2591473bb90d8de89d865a3445fa97ad6fc6"),
+    "sfx_dog_5.ogg": ("1e2acea15ebfc207a88246ee2b5ee67b5609a64df5be9a24e6590fd6fa2411e3",
+                      "337f4c67ccf107575dc4a890c4619da051c717ffb2430b084f526e20bf69dded"),
+    "sfx_dog_6.ogg": ("5c9303ee371f25deffa4b7745b0283be3a9d9bc0b89bc14c0bd1eb5672b6d4fe",
+                      "b28c96ff2c0bd214bc1111dd77bb38b1a934aa29d95561dfca05a43bb25aebf8"),
+    "sfx_dog_7.ogg": ("e98506f96097e571741a63d5e45c2e42076b72747090c75ead3ce20bf3319c72",
+                      "fab473e4f046e39a47e98bf0771b31ed8d1617f63579c20a71993b5988f7cd15"),
+    "sfx_dog_8.ogg": ("a77d351a8b1a90ff2e574386912d8b24f18872d56e5f05f0ec2f0789ef0ef7c9",
+                      "1e1c37e15af25e62c926a32895c8c0cc79011a53e51acee906e763030b96fde9"),
+    "sfx_dog_9.ogg": ("58ec06b2027ce3d96fb5ba1de231e5d7bb21bc3460f4d5c99d0c3212691eee40",
+                      "1adae8647fcae87d771a1263e061768d405555c5472458aa7889d474c727f1dc"),
+    "sfx_hamster.ogg": ("24c51552c1a8963e57f7e75c66761d42bda12d737db320623d5399ebd8b9280c",
+                        "e3901155e41fdb18f6e5d7df706f430321ddd26121dee4add6ac7e8bcf49d76e"),
+    "sfx_lizard.ogg": ("1fa454ef5f58110da4d6decf80d12156ecb172f1fba260617ccac6b50f5634f1",
+                       "4f7b7bf84234467adaa662e82d5a2d496a8fdee0b61fde11593bd905e7c242b0"),
+    "sfx_spider.ogg": ("7cc81d14c8603b8f4b76a4d0608cc13c9c0dbcee590167465c507e4acf69d6df",
+                       "a08dad66556e7264673d34243a694aa79843463d04a2b224e261114da9514894"),
+}
 MOBILE_SOUND_PARITY_CONTRACT = ROOT / "data" / "vf2" / "mobile-sound-parity-contract.json"
 NO_AI_ICON_SOURCE_DIR = OPTIONAL_PATCH_ASSET_DIR / "no_ai_icons"
 AI_BATHROOM2_SOURCE_DIR = OPTIONAL_PATCH_ASSET_DIR / "ai_generated_bathroom2_renovations"
@@ -453,6 +491,7 @@ SOURCE_BACKED_OPTIONAL_SETTINGS = {
     "older_villager_mortality",
     "invisible_upgrades_graphics",
     "optional_song_mods",
+    "louder_pet_sounds",
     "mobile_furniture_behaviors",
     "white_birds",
     "transparent_menu_bar",
@@ -1116,6 +1155,13 @@ SETTINGS = [
         "id": "optional_song_mods",
         "label": "Add optional song mods",
         "description": "Adds both Virtual Families 1 and 2 songs to the game. When unchecked, click Enable/Disable Patches again to rebuild the modded folder with the original vanilla songs.",
+        "default": True,
+        "category": "optional",
+    },
+    {
+        "id": "louder_pet_sounds",
+        "label": "Louder Pet Sounds",
+        "description": "Makes the sounds of the pets louder when you click them: the dog, the cat, the hamster, the lizard and the spider. The game's own files are quiet; these are the same 17 sounds, made as loud as the game's other sounds. They still follow the game's sound volume. The turtle has no sound in this game. Uncheck it and click Enable/Disable Patches to get the original sounds back. Saves are not changed.",
         "default": True,
         "category": "optional",
     },
@@ -5416,6 +5462,48 @@ def optional_song_asset_patches(
     return records
 
 
+def louder_pet_sound_asset_patches(
+    bundle_dir: Path,
+    base_payload: Path,
+    source_dir: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Louder Pet Sounds: the game's 17 pet sounds made louder, swapped in while louder_pet_sounds is on; the original
+    goes along to be put back. A base payload without these sounds (the tests' small ones) gets no records."""
+    present = [name for name in LOUDER_PET_SOUNDS if (base_payload / "Sounds" / name).is_file()]
+    if not present:
+        return []
+    if len(present) != len(LOUDER_PET_SOUNDS):
+        raise ValueError(f"The base payload lacks pet sounds: {sorted(set(LOUDER_PET_SOUNDS) - set(present))}")
+    source_dir = source_dir or LOUDER_PET_SOUNDS_SOURCE_DIR
+    records: list[dict[str, Any]] = []
+    for name, (original_sha, louder_sha) in LOUDER_PET_SOUNDS.items():
+        original, louder = base_payload / "Sounds" / name, source_dir / name
+        if sha256_file(original) != original_sha:
+            raise ValueError(f"Not Virtual Families 2's own pet sound: {original}")
+        if not louder.is_file() or sha256_file(louder) != louder_sha:
+            raise ValueError(f"Louder pet sound identity mismatch: {louder}")
+        staged = {}
+        for folder, source in (("LouderPetSounds", louder), ("OriginalPetSounds", original)):
+            staged[folder] = bundle_dir / "payload" / folder / name
+            staged[folder].parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, staged[folder])
+        records.append({
+            "file_path": f"Sounds/{name}",
+            "source_path": relative_posix(staged["LouderPetSounds"].relative_to(bundle_dir)),
+            "source_sha256": louder_sha,
+            "source_size": louder.stat().st_size,
+            "expected_target_sha256": original_sha,
+            "expected_target_size": original.stat().st_size,
+            "restore_source_path": relative_posix(staged["OriginalPetSounds"].relative_to(bundle_dir)),
+            "restore_source_sha256": original_sha,
+            "restore_source_size": original.stat().st_size,
+            "overwrite_existing": True,
+            "requires": ["louder_pet_sounds"],
+            "note": "Louder Pet Sounds: the game's own pet sound, louder. Disabling the setting puts the original back.",
+        })
+    return records
+
+
 def mobile_sound_asset_patches(
     bundle_dir: Path,
     base_payload: Path,
@@ -7714,6 +7802,7 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
         DEFAULT_OPTIONAL_SONG_MODS_SOURCE if DEFAULT_OPTIONAL_SONG_MODS_SOURCE.is_dir() else None
     )
     asset_patches.extend(optional_song_asset_patches(bundle_dir, base_payload, optional_song_source))
+    asset_patches.extend(louder_pet_sound_asset_patches(bundle_dir, base_payload))
     mobile_sound_source = Path(args.mobile_sound_assets_dir).resolve() if args.mobile_sound_assets_dir else (
         MOBILE_SOUND_ASSET_SOURCE_DIR if MOBILE_SOUND_ASSET_SOURCE_DIR.is_dir() else None
     )

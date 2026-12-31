@@ -1,6 +1,6 @@
 # VF2 B222 release notes
 
-**Custom events can now set every stat to an exact number, all the way down to 0, and health at 0 is a death.** The settings and their defaults are the same as in B221, with one new patch: Fraternal Twins/Triplets, off by default.
+**Custom events can now set every stat to an exact number, all the way down to 0, and health at 0 is a death.** The settings and their defaults are the same as in B221, with two new patches: Louder Pet Sounds, on by default, and Fraternal Twins/Triplets, off by default.
 
 ## Custom Events: every stat can be 0
 
@@ -40,6 +40,10 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 - **Family History:** when the babies of a birth are not all identical, each Birth record says who is identical to whom.
 - It works from the next pregnancy on. It needs **Fix Vanilla Game Bugs**; keep it ticked.
 
+## Louder Pet Sounds (added December 31, 2026, to this same version)
+
+**Louder Pet Sounds** is a new patch, on by default and ticked in Owner's Defaults. The dog, the cat, the hamster, the lizard and the spider are louder when you click them. They are the game's own sounds and still follow its sound volume; the turtle has none in this game. Untick it to get the original sounds back.
+
 ## What was fixed
 
 - **"Collecting an item for the scientists" is now "Collecting another item"** (added December 30, 2026, to this same version). It is what a family member says when they pick up a collectible you already have. The original game has that line, left over from Virtual Villagers. **Fix Vanilla Game Bugs** changes it; keep it ticked.
@@ -57,7 +61,7 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 
 ## Updating
 
-Already have B222 from December 30? Download it again, unzip it and click **Enable/Disable Patches** to get Fraternal Twins/Triplets, and any of the December 30 additions you do not have yet. The new patch is off until you tick it or click Owner's Defaults. Your B222 saves stay where they are.
+Already have B222 from before? Download it again, unzip it and click **Enable/Disable Patches** to get Louder Pet Sounds, Fraternal Twins/Triplets and any of the December 30 additions you do not have yet. Tick Louder Pet Sounds if it is not ticked. Fraternal Twins/Triplets is off until you tick it or click Owner's Defaults. Your B222 saves stay where they are.
 
 1. Unzip the whole `VF2-B222-Release.zip`, and keep its folders as they are.
 2. **B222 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B222`, because Virtual Families 2 names its save folder after the executable. To bring your B221 families along, copy everything in `Documents\LDW\Virtual Families 2 - Modded B221` except the `Backups` folder into it. If B221 was using your own save folder, do the same inside that folder's `LDW` folder, then pick the same folder in B222's Save Folder window.

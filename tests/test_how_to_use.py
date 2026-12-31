@@ -23,7 +23,8 @@ SLIDER_GUIDES = ["prices_slider", "sickness_slider", "food_eaten_slider", "caree
 # "both patchers should have the same additional tools"), after Fix Vanilla Game Bugs'.
 PARITY_GUIDES = ["behavior_patches", "allow_older_pregnancies", "same_sex_marriage", "older_villager_mortality",
                  "mobile_purchases", "time_controls", "up_to_28_children", "render_unicode_in_game_fonts",
-                 "use_unicode_font", "custom_lorsieab2_map_images", "optional_song_mods", "glowing_collectibles",
+                 "use_unicode_font", "custom_lorsieab2_map_images", "optional_song_mods", "louder_pet_sounds",
+                 "glowing_collectibles",
                  "cheat_upgrades", "free_guaranteed_cheats"]
 
 

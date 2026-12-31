@@ -653,6 +653,10 @@ as:
   swaps. Furniture graphics target `Images/Furniture`; future Workshop,
   Kitchen, and Office upgrade graphics target `Images/Upgrades`; other loose
   images target `Images`.
+- `louder_pet_sounds` - The game's 17 pet sounds made louder
+  (`patcher_assets/optional_patches/louder_pet_sounds`, made by
+  `work/louder_pet_sounds.py`), copied from `payload/LouderPetSounds/` into
+  `Sounds/`; unticking it puts `payload/OriginalPetSounds/` back.
 - `optional_song_mods` - Optional song swap that copies
   `payload/OptionalSongMods/*.ogg` into `Sounds/*.ogg`.
 - `no_ai_icons` - **No AI Icons** and dependent on
