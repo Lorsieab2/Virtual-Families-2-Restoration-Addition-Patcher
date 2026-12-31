@@ -204,9 +204,10 @@ class ReadmeCountsTests(unittest.TestCase):
             # Thirty-one since B213's in-place update: Family Event Packs (#770, on in Owner's Defaults),
             # Random Events Scale With Money (#776) and Number Duplicate Names Automatically (#732; the
             # owner, 2026-12-17: "Off by default", on in Owner's Defaults and Select All) are off by default.
+            # Thirty-two since B222's in-place update: Fraternal Twins/Triplets (on in Owner's Defaults).
             self.assertEqual(
-                31, off,
-                "the legend names exactly thirty-one default-off settings; update it "
+                32, off,
+                "the legend names exactly thirty-two default-off settings; update it "
                 "if the bundle ever ships a different number",
             )
 
