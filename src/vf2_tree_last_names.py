@@ -800,8 +800,8 @@ def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln
     """Every box's last name, living and dead, oldest generation first (the Virtual Villagers patcher's by_rule: a box
     set, or a rule changed, and everyone the player did not name follows). A box the player typed (``typed``) is as
     typed. Any other child's comes from their parents' NEW names by the rules, so every generation is connected to the
-    one before; their name in ``base`` (the names before this) stays when the rules allow it, when the rules decide
-    nothing or none, or when the new one does not fit. ``given``: names the player gave earlier, kept, except when an
+    one before; their name in ``base`` (the names before this) stays when the rules allow it or decide nothing,
+    and is removed when the rules give none. ``given``: names the player gave earlier, kept, except when an
     ancestor's box was typed and their parents' name changed. ``held``: rows left as they are until a parent's changes."""
     by_id = tree.by_id
     whole = record.whole
@@ -832,9 +832,8 @@ def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln
         elif changed:
             got = derived(by_id, row, values, record)
         elif want is not None and value not in want.names and (not value or value != earlier.get(row.id)):
-            names = [n for n in (earlier.get(row.id),) if n] or [n for n in want.names if n]
-            if names:
-                got = names[0] if len(names) == 1 else _rng("coin", row.key, row.id).choice(names)
+            names = [n for n in (earlier.get(row.id),) if n] or [n for n in want.names if n] or [""]
+            got = names[0] if len(names) == 1 else _rng("coin", row.key, row.id).choice(names)
         if got is not None and last_problem(row, got, whole) is None:
             values[row.id] = got
     return values

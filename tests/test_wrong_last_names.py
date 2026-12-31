@@ -142,6 +142,11 @@ def test_the_window_highlights_marks_fixes_and_empties(app, folder):  # noqa: F8
     # the state a save opened with a wrong name has: a last name nobody typed
     state["base"][kid.id] = "Wan"
     dialog._vf2_rule_var.set("father")
+    assert dialog._vf2_values()[kid.id] == "", "picking a rule puts it right at once"
+    state["base"][kid.id] = "Wan"
+    state["held"].add(kid.id)
+    other = next(v for r, _o, v in state["rows"] if r.how == "married in" and not r.problem and r.id != kid.mother)
+    other.set(other.get())                                   # the boxes are filled in again
     assert "the rule gives" in state["marks"][kid.id].get() and "not what the rules give" in dialog._vf2_wrong_var.get()
     assert str(label(kid.id).cget("background")) != tools.NO_LAST_NAME_BACKGROUND
     dialog._vf2_fix_wrong()
@@ -315,3 +320,9 @@ def test_random_last_names_keeps_the_family_connected_unless_asked_not_to(app, f
     rec = L.Record(rule="mother")
     assert T.wrong_last_names(tree, dialog._vf2_values(), rec) == {}, "another rule: every generation follows"
     dialog.destroy()
+
+
+def test_a_rule_that_gives_no_last_name_removes_the_old_one():
+    tree = family(mum="Ann", rec=L.Record(rule="mother"))
+    got = T.autofill(tree, now(tree), {}, tree.record)
+    assert got[3] == "" and got[5] == "Qin" and T.wrong_last_names(tree, got, tree.record) == {}
