@@ -1,6 +1,6 @@
 # VF2 B222 release notes
 
-**Custom events can now set every stat to an exact number, all the way down to 0, and health at 0 is a death.** The settings and their defaults are the same as in B221.
+**Custom events can now set every stat to an exact number, all the way down to 0, and health at 0 is a death.** The settings and their defaults are the same as in B221, with one new patch: Fraternal Twins/Triplets, off by default.
 
 ## Custom Events: every stat can be 0
 
@@ -24,6 +24,22 @@ An event that comes by itself does not ask first. Write `Natural: no` in a deadl
 
 An event that uses "set to" starts with `Version: 3`. B221 and older leave the whole event out.
 
+## Fraternal Twins/Triplets (added December 31, 2026, to this same version)
+
+**Fraternal Twins/Triplets** is a new patch, off by default and ticked only in Owner's Defaults. In the original game every twin and triplet is a copy of the first baby. With this patch:
+
+| Birth | Chance |
+| --- | --- |
+| Twins, identical / fraternal | 50% / 50% |
+| Triplets, all identical | 50% |
+| Triplets, two identical and one fraternal | 25% |
+| Triplets, all fraternal | 25% |
+
+- **A fraternal baby is a baby of its own** from the same two parents: its own sex, head, body, likes and dislikes. Twins and triplets come as often as before.
+- **Skin Tones:** with **Same tone**, only identical babies share a tone. A fraternal baby gets its own from the parents.
+- **Family History:** when the babies of a birth are not all identical, each Birth record says who is identical to whom.
+- It works from the next pregnancy on. It needs **Fix Vanilla Game Bugs**; keep it ticked.
+
 ## What was fixed
 
 - **"Collecting an item for the scientists" is now "Collecting another item"** (added December 30, 2026, to this same version). It is what a family member says when they pick up a collectible you already have. The original game has that line, left over from Virtual Villagers. **Fix Vanilla Game Bugs** changes it; keep it ticked.
@@ -41,7 +57,7 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 
 ## Updating
 
-Already have B222 from earlier on December 30? Download it again, unzip it and click **Enable/Disable Patches** to get the new line, the memory changes, the last-names fix and the hair fix. Your B222 saves stay where they are.
+Already have B222 from December 30? Download it again, unzip it and click **Enable/Disable Patches** to get Fraternal Twins/Triplets, and any of the December 30 additions you do not have yet. The new patch is off until you tick it or click Owner's Defaults. Your B222 saves stay where they are.
 
 1. Unzip the whole `VF2-B222-Release.zip`, and keep its folders as they are.
 2. **B222 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B222`, because Virtual Families 2 names its save folder after the executable. To bring your B221 families along, copy everything in `Documents\LDW\Virtual Families 2 - Modded B221` except the `Backups` folder into it. If B221 was using your own save folder, do the same inside that folder's `LDW` folder, then pick the same folder in B222's Save Folder window.
