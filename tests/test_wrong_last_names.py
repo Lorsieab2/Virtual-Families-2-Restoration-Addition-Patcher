@@ -367,3 +367,23 @@ def test_random_names_of_any_length_then_another_rule_leaves_nothing_wrong(folde
         drawn, _unfit = T.random_last_names(tree, seed, "everyone", True, None, tree.record)
         got = T.autofill(tree, {**now(tree), **drawn}, {}, rec)
         assert T.wrong_last_names(tree, got, rec) == {}, seed
+
+
+@pytest.mark.parametrize("families", ["family", "each"])
+def test_random_starts_from_the_names_a_rule_just_filled_in(app, folder, families):  # noqa: F811
+    dialog = app.last_names()
+    dialog._vf2_suggest()                                    # everyone has a last name, from the fathers
+    state = dialog._vf2_state
+    for row, _o, _v in state["rows"]:
+        state["start"][row.id] = state["base"][row.id]
+    dialog._vf2_rule_var.set("mother")
+    shown = dict(dialog._vf2_values())
+    assert shown != state["base"], "the rule filled names in"
+    sub = dialog._vf2_random_dialog()
+    sub._vf2_families_var.set(families)
+    missing = {i for i, last in shown.items() if not last}
+    kept = {i: last for i, last in dialog._vf2_values().items() if i not in missing}
+    assert kept == {i: last for i, last in shown.items() if i not in missing}, "nobody with a name is changed"
+    sub._vf2_use()
+    assert {i: last for i, last in dialog._vf2_values().items() if i not in missing} == kept
+    dialog.destroy()

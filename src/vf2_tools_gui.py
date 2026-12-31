@@ -3364,6 +3364,8 @@ class ToolsTabMixin:
                 changed, unfit = T.random_last_names(tree, number, who_var.get(), families_var.get() == "family",
                                                      shown_before, record(), set(state["typed"]))
                 by_id = tree.by_id
+                # from the names the boxes show, those a rule filled in too, not the ones the save has
+                state["base"].update({i: last for i, last in shown_before.items() if i not in state["typed"]})
                 state["base"].update(changed)
                 # one name a family shares: a child's is their parents' by the rules, not one the player gave them, so
                 # it still follows when a parent's name or a rule changes
@@ -3415,7 +3417,7 @@ class ToolsTabMixin:
                         return
                     if not answer:
                         for i in asked:
-                            state["base"][i] = snapshot["base"].get(i, by_id[i].last)
+                            state["base"][i] = shown_before[i]
                         state["held"].update(asked)         # left as they are: the rules do not fill them in
                         state["given"] -= set(asked) - snapshot["given"]
                         refill()
