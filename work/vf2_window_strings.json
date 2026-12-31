@@ -2938,6 +2938,22 @@
    ]
   },
   {
+   "name": "setting.louder_pet_sounds.description",
+   "english": "Makes the sounds of the pets louder when you click them: the dog, the cat, the hamster, the lizard and the spider. The game's own files are quiet; these are the same 17 sounds, made as loud as the game's other sounds. They still follow the game's sound volume. The turtle has no sound in this game. Uncheck it and click Enable/Disable Patches to get the original sounds back. Saves are not changed.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.louder_pet_sounds.label",
+   "english": "Louder Pet Sounds",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
    "name": "setting.misc_graphics_fixes.description",
    "english": "Fixes various graphics bugs, including the Super Fridge ice maker position.",
    "room": 225,

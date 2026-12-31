@@ -198,7 +198,7 @@ class ToolsTabTests(unittest.TestCase):
                                                 "behavior_patches", "allow_older_pregnancies", "same_sex_marriage",
                                                 "older_villager_mortality", "mobile_purchases", "time_controls",
                                                 "up_to_28_children", "render_unicode_in_game_fonts", "use_unicode_font",
-                                                "custom_lorsieab2_map_images", "optional_song_mods",
+                                                "custom_lorsieab2_map_images", "optional_song_mods", "louder_pet_sounds",
                                                 "glowing_collectibles", "cheat_upgrades", "free_guaranteed_cheats"])
         rows = [{"id": "family_history", "label": "Family History log", "description": "The log.",
                  "default": False, "category": "experimental"},

@@ -896,6 +896,16 @@
         "Untick it and click Enable/Disable Patches to get only the original songs."
       ]
     },
+    "louder_pet_sounds": {
+      "section": "Patching",
+      "title": "Louder Pet Sounds",
+      "setting": true,
+      "guide": [
+        "Nothing to click but the pets: the dog, the cat, the hamster, the lizard and the spider are louder when you click them.",
+        "They are the game's own sounds, and they still follow the game's sound volume. The turtle has no sound in this game.",
+        "Untick it and click Enable/Disable Patches to get the original sounds back."
+      ]
+    },
     "glowing_collectibles": {
       "section": "Patching",
       "title": "Glowing Collectibles",

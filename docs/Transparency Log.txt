@@ -6094,3 +6094,13 @@ B222, added after the release: Fraternal Twins/Triplets
 - No executable change.
 - Tests: tests/test_b200_fraternal_twins.py. Tried in a running game: 299
   triplet and 62 twin conceptions, and a mixed triplet birth with its records.
+
+B222, added after the release: Louder Pet Sounds
+------------------------------------------------
+- Request: the owner, 2026-12-31: make the pet sounds louder, as in the
+  Virtual Families 1 Fun Patcher.
+- louder_pet_sounds (new, on by default): 17 files in Sounds (9 dog, 5 cat,
+  hamster, lizard, spider) are swapped for louder ones made from the game's
+  own by work/louder_pet_sounds.py. Unticking it puts the originals back.
+- No executable or DLL change.
+- Tests: tests/test_louder_pet_sounds.py.

@@ -656,7 +656,8 @@ checked against `manifest.json`, the release notes and the owner's confirmed
 play reports; superseded claims are marked rather than deleted.*
 
 The GUI reads its checkboxes from the shipped manifest, so the exact list follows
-the release you downloaded. The B222, B221, B220 and B219 bundles offer the same 86 settings as B218's, and no default changed. The B218 bundle offers 86 settings: B217's 85 plus **Custom
+the release you downloaded. The B222 bundle offers 88 settings: B221's 86 plus **Fraternal Twins/Triplets**, off by default, and **Louder Pet Sounds**, on by
+default, both from B222's in-place updates. The B221, B220 and B219 bundles offer the same 86 settings as B218's, and no default changed. The B218 bundle offers 86 settings: B217's 85 plus **Custom
 Stuff: Your Own Likes and Dislikes**, on by default. The B217 bundle offers 85: B216's 84 plus **Custom Stuff: Your
 Own Names**, on by default. The B216, B215 and B214 bundles offer the same 84 settings as B213's, and no default changed. The B213
 bundle offers 84 settings: B212's 81 plus **Number Duplicate Names
@@ -668,11 +669,11 @@ Children Collect Together**, and from its in-place update **Details Screen Upgra
 **Free Placement** (B212's first build offered 78).
 
 That number is not simply the count of settings the patcher defines, which is
-87 now (86 before **Custom Stuff: Your Own Likes and Dislikes**; 85 before **Custom Stuff: Your Own Names**; 84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
+89 now (88 before **Louder Pet Sounds**; 87 before **Fraternal Twins/Triplets**; 86 before **Custom Stuff: Your Own Likes and Dislikes**; 85 before **Custom Stuff: Your Own Names**; 84 before **Random Events Scale With Money**; 83 before **Family Event Packs**, the row of its own the owner gave More Events' family-friendly packs; 82 before **Number Duplicate Names Automatically**, as for B213's first upload; 79 for B212's first build, before **Details Screen Upgrades**, **Furniture Layering** and **Free Placement**; 72 for B211). The settings list drops any optional setting that has no packaged source
 assets -- in B201, as in B180, the two named just below -- and the export adds
 one setting of its own, `core_assets`, which copies the support files and
-generated assets that are not tied to a single feature. So 87 defined, less 2
-without packaged assets, plus 1 generated, is the 86 the GUI shows now (85 before Custom Stuff: Your Own Likes and Dislikes; 84 before Custom Stuff: Your Own Names; 83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
+generated assets that are not tied to a single feature. So 89 defined, less 2
+without packaged assets, plus 1 generated, is the 88 the GUI shows now (87 before Louder Pet Sounds; 86 before Fraternal Twins/Triplets; 85 before Custom Stuff: Your Own Likes and Dislikes; 84 before Custom Stuff: Your Own Names; 83 before Random Events Scale With Money; 82 before Family Event Packs; 81 before Number Duplicate Names Automatically, as B213's first upload and B212's in-place update offered; B212's first build: 79 - 2 + 1 = 78; B211: 72 - 2 + 1 = 71). (B211 offered 71: B210's 49 plus the ten
 **Difficulty Sliders**, **Learning Skills Never Fails**, **Last Names**, **Keep the Game's Own Log (ldwLog.txt)**,
 **Pick an Event**, **Family Statistics**, **Custom Events**, **Content Filters**, **Content Notes**, **More Events**,
 **Every Random Event Can Happen**, **Sharp Full Screen Picture (AI 4K Filter)** and **Skin Tones**, which B210 held
@@ -765,6 +766,9 @@ verified against the shipped `manifest.json`.
   inside the window the same way, and puts both lines of a child's name on the Family Tree screen below the portrait,
   on a slightly taller label. `tests/test_b200_details_names.py`.
 - **Add visible mobile version purchases** - Brokerage Account, Food Club, Health Plan, and Lucky Rock rows under Special Upgrades.
+- **Louder Pet Sounds** (`louder_pet_sounds`, on by default) - the game plays its pet sounds at full volume, but the 17
+  files (9 dog, 5 cat, hamster, lizard, spider) are quiet. This swaps them for louder ones made from the game's own by
+  `work/louder_pet_sounds.py`; unticking it puts the originals back. The turtle has no sound in this game.
 - **Fraternal Twins/Triplets** (`fraternal_twins`, **off by default** and in Select All, Owner's Defaults ticks it,
   **needs Fix Vanilla Game Bugs**, DLL only) - the original game's twins and triplets are copies of the first baby
   (`CVillager::InitTwin`). With this on, twins are 50% identical and 50% fraternal; triplets 50% all identical, 25% two
@@ -1631,8 +1635,8 @@ release bundle, like almost everything else)
 - **Add optional song mods** - optional music replacements.
 - **No AI Icons** - requires Cheat Upgrades; swaps the late Special Upgrade icons for non-AI artwork.
 
-**Most of the release bundle is on by default.** Of B222's 86
-settings, the same as B221's, B220's, B219's and B218's (B217's 85 plus **Custom Stuff: Your Own Likes and Dislikes**), 55 arrive enabled when you pick **Default Patches**; the 31 off are the seven B210 had off (the four
+**Most of the release bundle is on by default.** Of B222's 88
+settings (the 86 of B221, B220, B219 and B218 plus **Fraternal Twins/Triplets** and **Louder Pet Sounds**), 56 arrive enabled when you pick **Default Patches**; the 32 off are **Fraternal Twins/Triplets** (on in Owner's Defaults) and the seven B210 had off (the four
 cheats above, **Swap Invisible Furniture Graphics with Transparent Graphics**, **Use Unicode Font (overrides
 in-game fonts)** (the other way to show Unicode; **Render Unicode with In-Game Fonts** is on), and **Up to 28
 Children**, which is Experimental and which **Select All Patches** leaves off too), the eleven **Difficulty
