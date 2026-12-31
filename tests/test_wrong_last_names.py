@@ -326,3 +326,17 @@ def test_a_rule_that_gives_no_last_name_removes_the_old_one():
     tree = family(mum="Ann", rec=L.Record(rule="mother"))
     got = T.autofill(tree, now(tree), {}, tree.record)
     assert got[3] == "" and got[5] == "Qin" and T.wrong_last_names(tree, got, tree.record) == {}
+
+
+def test_random_for_everyone_frees_every_child_whose_name_stays_the_same_too(app, folder, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(T, "random_last_names", lambda *a, **k: ({}, []))      # nobody's name happens to change
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    children = {r.id for r in state["tree"].rows if T.in_the_family(r) and not r.problem}
+    state["given"] |= children
+    sub = dialog._vf2_random_dialog()
+    sub._vf2_who_var.set("everyone")
+    assert children and not children & (state["given"] | state["held"])
+    sub._vf2_cancel()
+    assert children <= state["given"]
+    dialog.destroy()

@@ -3367,10 +3367,13 @@ class ToolsTabMixin:
                 state["base"].update(changed)
                 # one name a family shares: a child's is their parents' by the rules, not one the player gave them, so
                 # it still follows when a parent's name or a rule changes
-                follows = ({i for i in changed if T.in_the_family(by_id[i])} if families_var.get() == "family" else set())
+                # (theirs too when it is the name they had)
+                follows = ({i for i in by_id if T.in_the_family(by_id[i]) and i not in state["typed"] and i not in unfit
+                            and not by_id[i].problem and (who_var.get() == "everyone" or not shown_before[i])}
+                           if families_var.get() == "family" else set())
                 state["given"] -= follows
                 state["given"] |= set(changed) - follows
-                state["held"] = {i for i in by_id if i not in changed and i not in state["given"]}
+                state["held"] = {i for i in by_id if i not in changed and i not in follows and i not in state["given"]}
                 refill()
                 text = f"{len(changed)} people get a new last name."
                 if unfit:
