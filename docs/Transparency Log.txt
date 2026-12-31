@@ -6056,3 +6056,20 @@ B222, added the same day: "Collecting another item"
   line is kept. A record with other words is left alone.
 - No executable change.
 - Tests: tests/test_b200_patch_fixes.py.
+
+B222, added the same day: 4 GB of memory, and how much the game needs
+---------------------------------------------------------------------
+- Request: the owner, about the games' memory limits.
+- As the last step of patching, allow_4gb_memory sets the "large address aware"
+  mark in the modded executable's PE header and recomputes its checksum. 64-bit
+  Windows then gives the game 4 GB of addresses instead of 2 GB. The bundled
+  executables are unchanged, so their hashes are too. A folder patched earlier
+  is recognized and gets the mark on the next Enable/Disable Patches.
+- vf2sharp_b200.dll: the HD loader (hd_art.h, copied from the Virtual Villagers
+  Fun Patcher) counts the pictures still waiting to load against the free
+  address space, and leaves 1 GB free when the game has 4 GB.
+- The question before a patch says how much memory the game uses with the
+  chosen HD Graphics, what this PC has and what is free, and warns when that
+  may not be enough.
+- Tests: work/test_offline_vf2_patcher.py, tests/test_b200_hd_renderer.py.
+  Tried in a running game with everything placed above 2 GB.
