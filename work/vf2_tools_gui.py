@@ -2826,8 +2826,8 @@ class ToolsTabMixin:
         # player's own changes (Random last names and Suggest by the rules set it); typed: the boxes the player set
         state: dict = {"slots": [], "family": None, "tree": None, "rows": [], "error": None, "start": {}, "base": {},
                        "typed": {}, "filling": False, "random_used": False, "widgets": {},
-                       "given": set(), "marks": {}, "ticks": {},
-                       "random": {"who": "missing", "families": False, "seed": T.random_seed()}}
+                       "given": set(), "held": set(), "marks": {}, "ticks": {},
+                       "random": {"who": "missing", "families": True, "seed": T.random_seed()}}
 
         ttk.Label(frame, text="Save folder:").grid(row=1, column=0, sticky="w")
         folder_box = ttk.Combobox(frame, textvariable=folder_var, values=[folder.name for folder in folders],
@@ -2949,12 +2949,14 @@ class ToolsTabMixin:
 
         def fix_wrong() -> None:
             """Every last name the rules do not give, put right; a name the player gave is kept."""
+            state["held"].clear()
             for row_id, (last, _want) in wrong_now().items():
                 state["base"][row_id] = last
             refill()
 
         def none_for_all() -> None:
             """Nobody has a last name: every box empty, as the player's own choice."""
+            state["held"].clear()
             for row, _own_var, _last_var in state["rows"]:
                 if not row.problem:
                     set_typed(row.id, "")
@@ -3014,11 +3016,13 @@ class ToolsTabMixin:
             fix_button.configure(state="normal" if wrong else "disabled")
 
         def refill() -> None:
-            """Every box the player did not set: the rules' name from the names in the boxes (autofill)."""
+            """Every box the player did not set, in every generation, living or dead: the rules' name from the names in
+            the boxes (autofill)."""
             tree = state["tree"]
             if tree is None:
                 return
-            got = T.autofill(tree, state["base"], state["typed"], record())
+            got = T.autofill(tree, state["base"], state["typed"], record(), frozenset(state["given"]),
+                             frozenset(state["held"]))
             state["given"] -= {i for i, last in got.items() if i not in state["typed"] and last != state["base"].get(i)}
             state["filling"] = True
             try:
@@ -3029,6 +3033,11 @@ class ToolsTabMixin:
                 state["filling"] = False
             restyle()
             refresh_check()
+
+        def rules_changed(*_args) -> None:
+            """The family's rule, or someone's own, picked: every generation follows it at once."""
+            state["held"].clear()
+            refill()
 
         def set_typed(row_id: int, last: str) -> None:
             state["typed"][row_id] = last
@@ -3174,7 +3183,7 @@ class ToolsTabMixin:
             for child in people.winfo_children():
                 child.destroy()
             state.update(family=None, tree=None, rows=[], error=None, start={}, base={}, typed={}, widgets={},
-                         random_used=False, given=set(), marks={}, ticks={})
+                         random_used=False, given=set(), held=set(), marks={}, ticks={})
             cannot_var.set("")
             info, where = chosen_slot(), folder()
             if info is not None and where is not None and not info.problem:
@@ -3211,7 +3220,7 @@ class ToolsTabMixin:
                         if row.key in clash or row.member.stored != row.member.name:   # the game could not tell them
                             own_box.configure(state="disabled")
                         own_box.grid(row=n, column=1, sticky="w", padx=(10, 0), pady=1)
-                        own_var.trace_add("write", lambda *_a: refill())
+                        own_var.trace_add("write", rules_changed)
                     state["start"][row.id] = state["base"][row.id] = row.last
                     last_var = tk.StringVar(value=show(row.last))
                     last_box = ttk.Combobox(people, textvariable=last_var, width=22,
@@ -3271,16 +3280,20 @@ class ToolsTabMixin:
             load_family()
 
         def suggest() -> None:
-            """The living members' last names by the rules (vf2_last_names.proposed); a box you typed is kept."""
-            family = state["family"]
-            if family is None:
+            """Everyone's last name by the rules, every generation, living or dead (vf2_tree_last_names.by_the_rules);
+            a box you typed is kept."""
+            tree = state["tree"]
+            if tree is None:
                 return
-            got = L.proposed(family, record())
-            state["given"] = {i for i in state["given"] if i in state["typed"] or got.get(state["tree"].by_id[i].key)
-                              in (None, state["base"].get(i))}
-            for row, _own_var, _last_var in state["rows"]:
-                if row.member is not None and not row.problem and row.id not in state["typed"]:
-                    state["base"][row.id] = got.get(row.key) or ""
+            state["held"].clear()
+            got = T.by_the_rules(tree, state["base"], state["typed"], record())
+            for i, last in got.items():
+                if i not in state["typed"]:
+                    if last != state["base"].get(i):
+                        state["given"].discard(i)
+                    state["base"][i] = last
+            # a child named by the rules is not one the player named: they follow the next change too
+            state["given"] -= {row.id for row in tree.rows if T.in_the_family(row) and row.id not in state["typed"]}
             refill()
 
         def random_dialog() -> tk.Toplevel | None:
@@ -3291,7 +3304,7 @@ class ToolsTabMixin:
             if tree is None:
                 return None
             snapshot = {"base": dict(state["base"]), "typed": dict(state["typed"]),
-                        "given": set(state["given"]), "random_used": state["random_used"]}
+                        "given": set(state["given"]), "held": set(state["held"]), "random_used": state["random_used"]}
             shown_before = values()
             settings = state["random"]
             sub = tk.Toplevel(dialog)
@@ -3316,7 +3329,7 @@ class ToolsTabMixin:
                             value="everyone").pack(anchor="w")
             family_box = ttk.LabelFrame(sub_frame, text="Families", padding=8)
             family_box.pack(fill="x", pady=(8, 0))
-            ttk.Radiobutton(family_box, text="Fully random per person", variable=families_var,
+            ttk.Radiobutton(family_box, text="Fully random per person (the family rules are not followed)", variable=families_var,
                             value="each").pack(anchor="w")
             ttk.Radiobutton(family_box, text="Each family shares one random name (children follow their parents by "
                             "the parents' own rules, else the family's; adopted children take the family's)",
@@ -3332,6 +3345,7 @@ class ToolsTabMixin:
                 state["base"] = dict(snapshot["base"])
                 state["typed"] = dict(snapshot["typed"])
                 state["given"] = set(snapshot["given"])
+                state["held"] = set(snapshot["held"])
                 state["random_used"] = snapshot["random_used"]
                 refill()
 
@@ -3349,10 +3363,15 @@ class ToolsTabMixin:
                     return
                 changed, unfit = T.random_last_names(tree, number, who_var.get(), families_var.get() == "family",
                                                      shown_before, record(), set(state["typed"]))
-                state["base"].update(changed)
-                state["given"] |= set(changed)
-                refill()
                 by_id = tree.by_id
+                state["base"].update(changed)
+                # one name a family shares: a child's is their parents' by the rules, not one the player gave them, so
+                # it still follows when a parent's name or a rule changes
+                follows = ({i for i in changed if T.in_the_family(by_id[i])} if families_var.get() == "family" else set())
+                state["given"] -= follows
+                state["given"] |= set(changed) - follows
+                state["held"] = {i for i in by_id if i not in changed and i not in state["given"]}
+                refill()
                 text = f"{len(changed)} people get a new last name."
                 if unfit:
                     text += (f" {len(unfit)} could not be given one that fits: "
@@ -3487,7 +3506,7 @@ class ToolsTabMixin:
         random_generation_button.configure(command=random_generation)
         folder_box.bind("<<ComboboxSelected>>", load_slots)
         slot_list.bind("<<ListboxSelect>>", load_family)
-        rule_var.trace_add("write", lambda *_a: refill())
+        rule_var.trace_add("write", rules_changed)
         generation_var.trace_add("write", filter_rows)
         frame.columnconfigure(1, weight=1)
         folder_box.current(0)

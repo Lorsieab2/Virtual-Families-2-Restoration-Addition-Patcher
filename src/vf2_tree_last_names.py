@@ -775,11 +775,84 @@ def derived(tree_by_id: dict[int, Row], row: Row, values: dict[int, str], record
     return got
 
 
-def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln.Record) -> dict[int, str]:
-    """Every box's last name: a box the player typed (``typed``) as typed; any other box, when a parent's (or an
-    adopted child's family's) name differs from ``base`` (the names before the player's changes), the one the rules
-    derive from the new names -- generation after generation -- else its ``base``. A derived name that does not fit
-    leaves the box at its ``base``."""
+def in_the_family(row: Row) -> bool:
+    """A child whose parents are recorded: the rules give their last name. A founder, a married-in spouse and anyone
+    whose family is not recorded bring their own."""
+    return row.how in ("born", "adopted") and (row.father is not None or row.mother is not None)
+
+
+def with_siblings(tree: Tree, values: dict[int, str], fixed) -> dict[int, str]:
+    """id -> last name for the brothers and sisters (the same two parents) of the people ``fixed``, whose last name the
+    player gave, except those in ``fixed`` themselves: a couple's children share the name the player gives one of them
+    (the Virtual Villagers patcher's with_siblings; the first one's, where the player gave two)."""
+    fixed = set(fixed)
+    named: dict[tuple, str] = {}
+    for row in tree.rows:
+        if row.id in fixed and in_the_family(row) and values.get(row.id):
+            named.setdefault((row.father, row.mother), values[row.id])
+    return {row.id: named[row.father, row.mother] for row in tree.rows
+            if row.id not in fixed and in_the_family(row) and (row.father, row.mother) in named
+            and last_problem(row, named[row.father, row.mother], tree.record.whole) is None}
+
+
+def autofill(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln.Record, given=frozenset(),
+             held=frozenset()) -> dict[int, str]:
+    """Every box's last name, living and dead, oldest generation first (the Virtual Villagers patcher's by_rule: a box
+    set, or a rule changed, and everyone the player did not name follows). A box the player typed (``typed``) is as
+    typed. Any other child's comes from their parents' NEW names by the rules, so every generation is connected to the
+    one before; their name in ``base`` (the names before this) stays when the rules allow it, when the rules decide
+    nothing or none, or when the new one does not fit. ``given``: names the player gave earlier, kept, except when an
+    ancestor's box was typed and their parents' name changed. ``held``: rows left as they are until a parent's changes."""
+    by_id = tree.by_id
+    whole = record.whole
+    start = {**{row.id: row.last for row in tree.rows}, **base}
+    earlier = with_siblings(tree, start, given)
+    kin = with_siblings(tree, {**start, **typed}, typed)
+    follow: set[int] = set()                                        # a typed box's descendants
+    values: dict[int, str] = {}
+    for row in tree.rows:                               # oldest generation first: the parents before the children
+        if row.id in typed:
+            values[row.id] = typed[row.id]
+            continue
+        value = values[row.id] = start[row.id]
+        if row.problem:
+            continue
+        sources = [x for x in (row.father, row.mother) if x in by_id]
+        if row.how == "adopted":
+            sources += [x for x in row.family if x in by_id]
+        if any(x in follow or (x in typed and typed[x] != start[x]) for x in sources):
+            follow.add(row.id)
+        changed = any(values.get(x, start[x]) != start[x] for x in sources)
+        if (row.id in given and not (changed and row.id in follow)) or (row.id in held and not changed):
+            continue
+        want = expected(by_id, row, values, record)
+        got = None
+        if want is not None and row.id in kin:
+            got = kin[row.id]
+        elif changed:
+            got = derived(by_id, row, values, record)
+        elif want is not None and value not in want.names and (not value or value != earlier.get(row.id)):
+            names = [n for n in (earlier.get(row.id),) if n] or [n for n in want.names if n]
+            if names:
+                got = names[0] if len(names) == 1 else _rng("coin", row.key, row.id).choice(names)
+        if got is not None and last_problem(row, got, whole) is None:
+            values[row.id] = got
+    return values
+
+
+def by_the_rules(tree: Tree, base: dict[int, str], typed: dict[int, str], record: ln.Record) -> dict[int, str]:
+    """Suggest by the rules: every box's last name for the whole family tree, living and dead. A box typed in this visit
+    is kept; a founder or spouse keeps the name they have, or gets one from the list; every child follows their
+    parents, generation after generation, whatever name they were given earlier."""
+    start = {**{row.id: row.last for row in tree.rows}, **base}
+    living = ln.proposed(tree.family, record) if tree.family is not None else {}
+    for row in tree.rows:
+        if row.id in typed:
+            start[row.id] = typed[row.id]
+        elif not start[row.id] and row.member is not None and not row.problem and not in_the_family(row):
+            start[row.id] = living.get(row.key) or ""
+    drawn, _unfit = random_last_names(tree, 0, "missing", True, start, record, set(typed))
+    return autofill(tree, {**start, **drawn}, typed, record)
     by_id = tree.by_id
     whole = record.whole
     values: dict[int, str] = {}
@@ -856,13 +929,18 @@ def wrong_last_names(tree: Tree, values: dict[int, str], record: ln.Record,
     one of these right leaves none. ``mine``: people whose last name the player gave, never wrong."""
     by_id = tree.by_id
     right = dict(values)
+    kin = with_siblings(tree, right, mine)
     out: dict[int, tuple[str, Expected]] = {}
     for row in tree.rows:
         if row.id in mine:
             continue
         want = expected(by_id, row, right, record)
-        if want is None or right.get(row.id, row.last) in want.names:
+        also = kin.get(row.id)                      # a brother's or sister's the player gave is right as well
+        have = right.get(row.id, row.last)
+        if want is None or have in want.names or (also and have == also):
             continue
+        if also:
+            want = Expected((also,))
         pick = want.names[0] if len(want.names) == 1 else _rng("coin", row.key, row.id).choice(want.names)
         out[row.id] = (pick, want)
         right[row.id] = pick
@@ -946,7 +1024,7 @@ def sorted_rows(rows: list[Row], sort: str) -> list[Row]:
     return list(rows)
 
 
-def random_last_names(tree: Tree, seed: int, who: str = "missing", families: bool = False,
+def random_last_names(tree: Tree, seed: int, who: str = "missing", families: bool = True,
                       current: dict[int, str] | None = None, record: ln.Record | None = None,
                       keep: set[int] | frozenset = frozenset()) -> tuple[dict[int, str], list[int]]:
     """(the new last names, the people none fits): the Virtual Villagers patcher's Random last names for everyone the

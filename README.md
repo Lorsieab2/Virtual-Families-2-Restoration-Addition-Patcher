@@ -355,13 +355,14 @@ Virtual Villagers Fun Patcher's lists; the owner, 2026-11-11: scroll bars everyw
   logs" and Random last names; Virtual Families 2 has no Repair window, so it is a window of its own). The family
   rule (From the father, the default; From the mother; 50:50; Random from the names the family has ever used) and
   each living member's own rule for their children (the same, or Random from the list), which always beats the
-  family's. Every person is listed with their generation; set one last name and every box the rules derive from it
-  fills in down the generations (a box typed by hand is never filled over). **By generation** (1-30) lists one
+  family's. Every person is listed with their generation; set one last name or pick another rule, and every
+  generation's boxes, living and dead, fill in by the rules; brothers and sisters share a name you give one of them (a
+  box typed by hand is never filled over). **By generation** (1-30) lists one
   generation, each person with their own box and Random button, and sets or draws one name for all of it.
   **Random last names...** draws from the pool of 151 names for those with none or for everyone, per person or one
   per family (children follow their parents' new names by the rules; adopted children the family's), with a seed
   and Reroll; an earlier record's last name for a living person is asked about, never overridden. **Suggest by the
-  rules** fills in the living members' names. A last name the rules do not give is marked with the one they do (never one
+  rules** gives every generation, living and dead, the names the rules give. A last name the rules do not give is marked with the one they do (never one
   you gave yourself), and **Fix wrong last names** puts them right; **None for all** empties every box; a row with no
   last name is highlighted; **Sort by** orders the list; a tick says whether the second word of a name such as "Mary
   Ann" is a last name. Changed names show in red bold; nothing is written until **Apply**,

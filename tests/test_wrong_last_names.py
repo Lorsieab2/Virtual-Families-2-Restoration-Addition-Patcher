@@ -246,3 +246,72 @@ def test_from_the_mother_with_no_mother_recorded_gives_none():
     tree = family("Cid", "Gus", rec=L.Record("mother"))
     tree.by_id[3].mother = None
     assert "Cid" not in wrong(tree) and T.expected(tree.by_id, tree.by_id[3], now(tree), tree.record).names == ("",)
+
+
+# ---- the owner, 2026-12-30: "there's a bug when setting last names retroactively to dead/past generations. the
+# generations aren't considered "connected" so everyone not in the current gen disobeys the set rules".
+def dead_line(rec=None, kid="Cid", grandkid="Gus") -> T.Tree:
+    """Bob Hopkins + Ann Ali; Cid and Dee; Cid + Eve Qin; Gus; Gus + Kim Wan; Jon, the only one alive."""
+    rows = [row(1, "Ann Ali", "married in", sex="Female", generation=1), row(2, "Bob Hopkins", "founder", generation=1),
+            row(3, kid, "born", 2, 1), row(6, "Dee", "born", 2, 1, sex="Female"),
+            row(4, "Eve Qin", "married in", sex="Female"), row(5, grandkid, "born", 3, 4, generation=3),
+            row(7, "Kim Wan", "married in", sex="Female", generation=3), row(8, "Jon Hopkins", "born", 5, 7, generation=4)]
+    for r in rows[:-1]:
+        r.alive = False
+    return T.Tree(Path("."), 1, rows, rec or L.Record(), None)
+
+
+def filled(tree, typed=None, rec=None, **kw) -> dict[str, str]:
+    values = T.autofill(tree, now(tree), typed or {}, rec or tree.record, **kw)
+    return {tree.by_id[i].name.split()[0]: last for i, last in values.items()}
+
+
+@pytest.mark.parametrize("rule, cid, gus, jon", [("father", "Hopkins", "Hopkins", "Hopkins"),
+                                                 ("mother", "Ali", "Qin", "Wan")])
+def test_a_rule_reaches_every_generation_the_dead_too(rule, cid, gus, jon):
+    got = filled(dead_line(L.Record(rule=rule), kid="Cid Beck", grandkid="Gus Lyons"))
+    assert (got["Cid"], got["Dee"], got["Gus"], got["Jon"]) == (cid, cid, gus, jon)
+    assert (got["Ann"], got["Bob"], got["Eve"], got["Kim"]) == ("Ali", "Hopkins", "Qin", "Wan"), "they bring their own"
+
+
+def test_a_name_typed_for_the_founder_reaches_the_living_through_the_dead():
+    got = filled(dead_line(), {2: "Sterling"}, given=frozenset({5}))
+    assert got["Cid"] == got["Dee"] == got["Gus"] == got["Jon"] == "Sterling"
+
+
+def test_brothers_and_sisters_share_the_name_one_of_them_is_given():
+    got = filled(dead_line(), {3: "Beck"})
+    assert got["Dee"] == got["Gus"] == got["Jon"] == "Beck" and got["Bob"] == "Hopkins"
+    # one given in an earlier visit: a sister's by the rules is right as well as his
+    tree = dead_line(kid="Cid Beck")
+    assert wrong(tree, {3})["Dee"] == "Beck"
+    assert T.wrong_last_names(tree, {**now(tree), 6: "Hopkins", 5: "Beck", 8: "Beck"}, tree.record, {3}) == {}
+
+
+def test_held_rows_stay_and_give_their_name_to_nobody():
+    got = filled(dead_line(kid="Cid Beck"), held=frozenset({3}))
+    assert got["Cid"] == "Beck" and got["Dee"] == "Hopkins" and got["Gus"] == "Beck"
+
+
+def test_suggest_by_the_rules_puts_unrelated_random_names_right_in_every_generation():
+    tree = dead_line(kid="Cid Beck", grandkid="Gus Lyons")
+    got = T.by_the_rules(tree, now(tree), {}, tree.record)
+    assert T.wrong_last_names(tree, got, tree.record) == {} and got[3] == got[6] == got[5] == got[8] == "Hopkins"
+    bare = dead_line()
+    got = T.by_the_rules(bare, {i: "" for i in now(bare)}, {}, bare.record)
+    assert all(got.values()) and got[2] == got[3] == got[5] == got[8] != got[1], "one line from the founder down"
+
+
+def test_random_last_names_keeps_the_family_connected_unless_asked_not_to(app, folder):  # noqa: F811
+    dialog = app.last_names()
+    sub = dialog._vf2_random_dialog()
+    assert sub._vf2_families_var.get() == "family"
+    sub._vf2_use()
+    tree = dialog._vf2_state["tree"]
+    assert T.wrong_last_names(tree, dialog._vf2_values(), tree.record) == {}, "not one name breaks the rules"
+    children = {r.id for r in tree.rows if T.in_the_family(r)}
+    assert dialog._vf2_state["given"] and not dialog._vf2_state["given"] & children, "a child's is not the player's own"
+    dialog._vf2_rule_var.set("mother")
+    rec = L.Record(rule="mother")
+    assert T.wrong_last_names(tree, dialog._vf2_values(), rec) == {}, "another rule: every generation follows"
+    dialog.destroy()

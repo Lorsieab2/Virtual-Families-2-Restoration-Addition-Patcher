@@ -216,7 +216,10 @@ def test_one_name_set_autofills_the_descendants_and_a_typed_box_stays(folder):
     seven = named(tree, "Seven")
     values = T.autofill(tree, base, {crimson.id: "Lee", seven.id: "Zed"}, tree.record)
     assert values[crimson.id] == "Lee"
-    assert all(values[k.id] == "Lee" for k in kids if k.id != seven.id), "his children: From the father"
+    assert all(values[k.id] == "Zed" for k in kids), "Seven's brothers and sisters share Seven's (with_siblings)"
+    values = T.autofill(tree, base, {crimson.id: "Lee"}, tree.record)
+    assert all(values[k.id] == "Lee" for k in kids), "his children: From the father"
+    values = T.autofill(tree, base, {crimson.id: "Lee", seven.id: "Zed"}, tree.record)
     assert values[seven.id] == "Zed", "a box the player typed is never filled over"
     assert values[named(tree, "Jessiana").id] == "", "a founder's spouse is not derived from the founder"
     grandchildren = [row for row in tree.rows if row.generation == 3 and row.how == "born"]
@@ -391,7 +394,7 @@ def test_set_one_name_and_the_rest_autofill_in_red_bold_typed_boxes_kept(app, fo
     values = dialog._vf2_values()
     tree = T.read_tree(folder, 1)
     kids = [row for row in tree.rows if row.father == married.id]
-    assert all(values[k.id] == "Lee" for k in kids if k.name != "Pennette")
+    assert all(values[k.id] == "Zed" for k in kids), "Pennette's brothers and sisters share the name typed for her"
     assert values[rows["Pennette"][0].id] == "Zed"
     import tkinter.font as tkfont
     label = dialog._vf2_state["widgets"][kids[0].id][0]
@@ -415,7 +418,9 @@ def test_by_generation_sets_generation_2_and_generation_3_follows(app, folder):
     state_rows = dialog._vf2_state["rows"]
     assert all(values[row.id] == "Lee" for row, _o, _v in state_rows if row.generation == 2)
     gen3 = [row for row, _o, _v in state_rows if row.generation == 3 and row.how == "born"]
-    assert all(values[row.id] == ("Mine" if row.name == "Balory" else "Lee") for row in gen3)
+    balory = rows["Balory"][0]
+    kin = {row.id for row in gen3 if (row.father, row.mother) == (balory.father, balory.mother)}
+    assert all(values[row.id] == ("Mine" if row.id in kin else "Lee") for row in gen3)
     assert all(values[row.id] == "" for row, _o, _v in state_rows if row.generation == 4 and row.how == "born")
     dialog._vf2_random_generation()
     drawn = dialog._vf2_generation_last_var.get()

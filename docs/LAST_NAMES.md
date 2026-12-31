@@ -150,6 +150,11 @@ as a short form) is greyed out and listed under the rows, never skipped silently
   (`adopted_last_name`) -- and so on down the generations. A founder's or married-in spouse's box is never derived
   (a spouse is not given the founder's name); a "Random from the list" or "Random from the names the family has used"
   rule takes nothing from the parents, so it fills nothing in.
+- **Every generation is connected** (the owner, 2026-12-30: "the generations aren't considered "connected" so everyone
+  not in the current gen disobeys the set rules"; the Virtual Villagers patcher's `by_rule` and `with_siblings`).
+  Setting a box, or picking another rule, goes over the whole family tree, living and dead, oldest generation first:
+  each child's last name comes from their parents' new ones, and one the rules already allow stays. Brothers and
+  sisters (the same two parents) share the name the player gives one of them, unless they have one of their own.
 - **By generation** (the owner: "i would also like to pick last names per generation, 1-30", "and for every
   individual in that generation"): pick a generation (1 to 30; only the generations the family has are offered) to
   list only its people, each with their own box and Random button; **Set for the whole generation** (a name typed or
@@ -160,14 +165,17 @@ as a short form) is greyed out and listed under the rows, never skipped silently
   not place keeps the Family Tree's own generation (`vf2_tree_last_names.generation_numbers`).
 - **Random last names...** (the Virtual Villagers patcher's `random_dialog` / `random_last_names`): **Who**: only
   people with no last name, or everyone (replacing what they have; asked again before it is used); **Families**:
-  fully random per person, or each family shares one random name (founders, married-in spouses and anyone whose family
+  each family shares one random name (the default), or fully random per person, which does not follow the family rules.
+  One name per family: a child's name is the rules', not the player's own, so it follows the next change (founders, married-in spouses and anyone whose family
   is not recorded draw one; children take a parent's by the parents' own rules, else the family's, from the parents'
   NEW names; adopted children the family's); a **Seed** (the same seed always gives the same names) and **Reroll**.
   Names come from the pool, preferring one that fits the 18 bytes a name keeps and one nobody else has. A box the
   player typed is kept. Those none fits are listed. The contradiction rule: when an earlier record (a dead person of
   the same first name and looks) gives a living person with no last name one, the player is asked (Yes: the random
   name; No: left as they are), never overridden. **Cancel** puts every box back.
-- **Suggest by the rules** fills in the living members' last names by the rules (`vf2_last_names.proposed`).
+- **Suggest by the rules** gives everyone, every generation, living or dead, the last name the rules give
+  (`vf2_tree_last_names.by_the_rules`): a founder or spouse keeps theirs or gets one from the list, and every child
+  follows their parents, also one named at random or by hand in an earlier visit. A box typed in this visit is kept.
 - **Wrong last names** (the Virtual Villagers patcher's): a last name in a box that is not the one the rules give is
   marked beside it, with the one they do ("the rule gives Hopkins", "the rule gives Hopkins or Ali" under 50:50, or
   "should be Ali: a parent's own rule, From the mother, applies"), and counted under the list. **Fix wrong last names**
