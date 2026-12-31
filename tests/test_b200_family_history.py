@@ -1629,6 +1629,8 @@ MUTATIONS = [
     ("no birth record", '        Write(slot, "Birth", Body);', "        (void)Body;", "scenario_twins"),
     ("multiples not marked", 'n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet"', '"Single birth"',
      "scenario_triplets"),
+    ("a mixed birth without its Birth type line", "        if (n > 1) AlikeLine", "        if (n > 9) AlikeLine",
+     "scenario_a_mixed_birth_says_who_is_identical"),
     ("no conception record", '    Write(slot, "Conception", Body);', "    (void)Body;",
      "scenario_conception_and_birth_single"),
     ("the father lost at birth", "    int known = Father(m, f);", "    int known = Father(m, f) && !slot;",

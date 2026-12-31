@@ -415,7 +415,7 @@ def test_the_gui_keeps_the_numbers_and_passes_them(tmp_path):
     # rows; Learning Skills Never Fails is ticked (tests/test_difficulty_presets.py)
     assert gui.SELECT_ALL_SLIDER_SETTING_IDS == {"sickness_slider", "food_eaten_slider"}
     assert gui.SELECT_ALL_OFF_SETTING_IDS == (frozenset(ds.SETTING_IDS) - {"sickness_slider", "food_eaten_slider"}) | {
-        "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
+        "fraternal_twins", "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
     assert ds.NEVER_FAILS_SETTING_ID not in gui.SELECT_ALL_OFF_SETTING_IDS
     # Enable all Optional Content keeps its rule: no slider, no Never Fails
     assert gui.CATEGORY_SELECT_OFF_SETTING_IDS == frozenset(ds.SETTING_IDS) | {ds.NEVER_FAILS_SETTING_ID}

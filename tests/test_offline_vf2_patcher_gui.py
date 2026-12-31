@@ -1748,7 +1748,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         self.app.select_default_settings()
         self.root.update()
         expected = self.ids - self.CHEATS - {"up_to_28_children", "invisible_furniture_transparent_graphics",
-                                             "no_ai_icons", "use_unicode_font", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
+                                             "no_ai_icons", "use_unicode_font", "fraternal_twins", "skin_tones", "change_sex_and_gender", "sharp_picture", "all_children_collect_together",
                                              "content_filters", "content_notes",
                                              "more_events", "every_event_can_happen", "family_event_packs",
                                              # off by default and in Owner's Defaults, as VV's STORED row (Q55)
@@ -1811,7 +1811,7 @@ class PresetButtonAndSelectionWindowTests(unittest.TestCase):
         # of the two exclusive text settings Select All keeps the default one; as the Virtual Villagers patcher's
         # Select All it leaves Skin Tones, Change Sex and Gender Presentation, Content Notes and Content Filters off, and
         # of the sliders ticks only Sickness Speed and Food Eaten (owner, 2026-12-08: "use the same defaults as vv")
-        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font", "skin_tones", "change_sex_and_gender",
+        self.assertEqual(self.ticked(), self.ids - experimental - {"use_unicode_font", "fraternal_twins", "skin_tones", "change_sex_and_gender",
                                                                    "content_notes", "content_filters"}
                          - (self.SLIDERS - {"sickness_slider", "food_eaten_slider"}))
         self.assertIn("learning_skills_never_fails", self.ticked())

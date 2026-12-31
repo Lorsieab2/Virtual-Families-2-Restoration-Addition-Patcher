@@ -814,7 +814,9 @@ class HistoryWorld:
                 reserved = {s32(e.r32(self.state + S.GAME_STATE_RESERVED_BABY + 4 * k)) for k in range(3)}
                 for slot in range(30):
                     if not self.active(slot) and slot not in reserved and slot not in self.spawned:
-                        self.set_villager(slot, f"Baby {slot}", slot % 2, active=0, age=0)
+                        # the copy (its one argument the first baby) is of the first one's sex, as InitTwin makes it
+                        sex = e.r32(emu.arg(0) + S.VILLAGER_GENDER) if pop == 4 else slot % 2
+                        self.set_villager(slot, f"Baby {slot}", sex, active=0, age=0)
                         self.spawned.append(slot)
                         return slot, pop
                 return INVALID, pop
@@ -1232,6 +1234,30 @@ def scenario_triplets(w: HistoryWorld):
     assert [h for h, _ in rec[-3:]] == ["Birth 1", "Birth 2", "Birth 3"]
     assert all("  Born as: Triplet" in lines for _, lines in rec[-3:])
     assert all(w.active(s) for s in w.spawned)
+    assert not any(line.startswith("  Birth type:") for _, lines in rec for line in lines)     # all alike: no line
+
+
+def scenario_a_mixed_birth_says_who_is_identical(w: HistoryWorld):
+    """Fraternal Twins/Triplets: with babies that are not all alike, each record says who is identical to whom."""
+    founded(w)
+
+    def born(rolls, heads):
+        assert w.impregnate(0, 1, rolls) == 1 and len(w.spawned) == len(heads)
+        for slot, head in zip(w.spawned, heads):
+            w.e.w32(w.villager(slot) + S.VILLAGER_HEAD, head)
+        names = [w.e.cstr(w.villager(slot) + S.VILLAGER_NAME) for slot in w.spawned]
+        w.deliver(0)
+        got = []
+        for _, lines in w.records()[-len(heads):]:
+            at = next(i for i, line in enumerate(lines) if line.startswith("  Born as:"))
+            assert lines[at + 1].startswith("  Birth type: ")
+            got.append(lines[at + 1][14:])
+        return names, got
+    (a, b, c), got = born((0, 0), (3, 3, 9))
+    assert got == [f"Identical to {b}; fraternal to {c}", f"Identical to {a}; fraternal to {c}",
+                   f"Fraternal to {a} and {b}"]
+    (a, b), got = born((0, 99), (3, 9))
+    assert got == [f"Fraternal to {b}", f"Fraternal to {a}"]
 
 
 def death_lines(name, age, sex, cause, role, widowed=None):
@@ -2980,7 +3006,7 @@ ALL = [scenario_cheats_and_exact_values_are_logged, scenario_add_children_writes
        scenario_a_namesake_childs_death_is_not_the_divorced_spouses,
        scenario_a_marriage_before_the_generation_began_is_not_an_earlier_spouse,
        scenario_new_family_and_marriage, scenario_conception_and_birth_single, scenario_the_father_after_a_load,
-       scenario_twins, scenario_triplets, scenario_skin_tones_twins_outcome_in_the_records,
+       scenario_twins, scenario_triplets, scenario_a_mixed_birth_says_who_is_identical, scenario_skin_tones_twins_outcome_in_the_records,
        scenario_skin_tones_event_babies_not_from_their_parents, scenario_child_dies,
        scenario_a_mother_who_dies_expecting_loses_the_babies, scenario_spouse_dies_and_remarriage,
        scenario_spouse_with_a_child_dies_and_remarriage, scenario_head_dies_and_the_widow_remarries,

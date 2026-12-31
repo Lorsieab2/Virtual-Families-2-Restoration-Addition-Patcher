@@ -109,6 +109,9 @@ DLL source and its tests stay; set the switch to False to offer Skin Tones again
   in the entry's second tree place's place number while that place's generation is 0 ("no place"; `MarkTwins` /
   `twins_mark`). That is a valid entry for every reader, an older DLL included, so the file format and version stay
   as they were; the baby's second real tree place (long after the birth) replaces it.
+  Fraternal Twins/Triplets: "Same tone" is for babies identical to each other. A fraternal one gets its own tone by the
+  baby rule, and one identical to nobody in the birth is recorded as "Each inherits". The other two outcomes are
+  unchanged.
   *Superseded (same day):* "the first baby always gets the baby rule" and "the Birth record names it only within the
   session" were this PR's first version.
 - **Random inheritance**: a tick and a "Chance of random skin tone" slider (1-100) in the Settings window, written as

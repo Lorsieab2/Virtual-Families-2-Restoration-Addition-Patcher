@@ -147,7 +147,7 @@ DIFFICULTY_SLIDER_LOG_DELAY_MS = 800
 # (0.1-10x Meals)) and changes no number; Learning Skills Never Fails is ticked, as VV's Select All ticks it.
 SELECT_ALL_SLIDER_SETTING_IDS = frozenset({"sickness_slider", "food_eaten_slider"})
 SELECT_ALL_OFF_SETTING_IDS = (frozenset(difficulty_sliders.SETTING_IDS) - SELECT_ALL_SLIDER_SETTING_IDS) | {
-    "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
+    "fraternal_twins", "skin_tones", "change_sex_and_gender", "content_notes", "content_filters"}
 # Enable all Optional Content (one section) leaves the Difficulty Sliders and Learning Skills Never Fails off, as it
 # always has: Owner's Defaults or the player's own tick turns them on.
 CATEGORY_SELECT_OFF_SETTING_IDS = frozenset(difficulty_sliders.SETTING_IDS) | {

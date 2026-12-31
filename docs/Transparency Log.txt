@@ -6073,3 +6073,24 @@ B222, added the same day: 4 GB of memory, and how much the game needs
   may not be enough.
 - Tests: work/test_offline_vf2_patcher.py, tests/test_b200_hd_renderer.py.
   Tried in a running game with everything placed above 2 GB.
+
+B222, added after the release: Fraternal Twins/Triplets
+-------------------------------------------------------
+- Request: the owner, 2026-12-30: an optional patch, on in Owner's Defaults
+  only, that lets twins and triplets be fraternal, identical or a mix.
+- The original game's twins and triplets are copies of the first baby
+  (CVillager::InitTwin, reached by Impregnate's two later spawns).
+- vf2twins_b200.dll (new; fraternal_twins, off by default; needs Fix Vanilla
+  Game Bugs) retargets Impregnate's three spawns, all or none, each found once
+  by its own bytes in all 32 published executables. A fraternal baby is made
+  by the first baby's own call again with a random sex.
+- Twins: 50% identical, 50% fraternal. Triplets: 50% all identical, 25% two
+  identical and one fraternal, 25% all fraternal. How often twins and triplets
+  come is unchanged. Next Babies Male and Female hold for every baby.
+- vf2skin_b200.dll: identical babies share a tone; a fraternal one gets its own.
+- vf2history_b200.dll: a mixed birth's records say who is identical to whom.
+- The rule is runtime/native/shared/fraternal_twins.h, the same file as the
+  Virtual Families 1 Fun Patcher's.
+- No executable change.
+- Tests: tests/test_b200_fraternal_twins.py. Tried in a running game: 299
+  triplet and 62 twin conceptions, and a mixed triplet birth with its records.

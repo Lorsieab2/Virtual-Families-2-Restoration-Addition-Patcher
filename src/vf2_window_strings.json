@@ -2578,6 +2578,30 @@
    ]
   },
   {
+   "name": "setting.fraternal_twins.description.1",
+   "english": "Twins and triplets can be fraternal. In the original game every twin and triplet is an identical copy of the first baby. With this patch, half of the twin and triplet births are identical and half are not. Twins: 50% identical, 50% fraternal. Triplets: 50% all identical, 25% two identical and one fraternal, 25% all fraternal. A fraternal baby is a baby of its own from the same two parents: its own sex (boy or girl, 50% each), head, body, likes and dislikes.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fraternal_twins.description.2",
+   "english": "With Skin Tones on, a fraternal baby also gets its own skin tone from the parents, unless its Twins and triplets sliders pick random tones. How often twins and triplets come is not changed, and babies already on the way or born stay as they are. Cheat Upgrades' Next Babies Male and Female still hold for every baby. With the Family History log on, each Birth record of such a birth says who is identical to whom. The save stays the original game's. Needs Fix Vanilla Game Bugs.",
+   "room": 1000,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
+   "name": "setting.fraternal_twins.label",
+   "english": "Fraternal Twins/Triplets",
+   "room": 80,
+   "where": [
+    "work/export_offline_patch_bundle.py"
+   ]
+  },
+  {
    "name": "setting.free_guaranteed_cheats.description.1",
    "english": "Cheat, off by default.",
    "room": 80,

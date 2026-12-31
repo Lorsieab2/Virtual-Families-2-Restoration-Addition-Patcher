@@ -790,6 +790,15 @@ SETTINGS = [
         "category": "main",
     },
     {
+        "id": "fraternal_twins",
+        "label": "Fraternal Twins/Triplets",
+        "description": "Twins and triplets can be fraternal. In the original game every twin and triplet is an identical copy of the first baby. With this patch, half of the twin and triplet births are identical and half are not. Twins: 50% identical, 50% fraternal. Triplets: 50% all identical, 25% two identical and one fraternal, 25% all fraternal. A fraternal baby is a baby of its own from the same two parents: its own sex (boy or girl, 50% each), head, body, likes and dislikes. With Skin Tones on, a fraternal baby also gets its own skin tone from the parents, unless its Twins and triplets sliders pick random tones. How often twins and triplets come is not changed, and babies already on the way or born stay as they are. Cheat Upgrades' Next Babies Male and Female still hold for every baby. With the Family History log on, each Birth record of such a birth says who is identical to whom. The save stays the original game's. Needs Fix Vanilla Game Bugs.",
+        # The owner, 2026-12-30: "default on in owner's defaults only", so Select All leaves it off, as Change Sex and
+        # Gender Presentation. vf2twins_b200.dll, started by vf2outfits_b200.dll; no executable byte of its own.
+        "default": False,
+        "category": "main",
+    },
+    {
         "id": "change_sex_and_gender",
         "label": "Change Sex and Gender Presentation",
         "description": "Adds Change sex... and Gender presentation: use the other sex's look to Change Appearance (the Details screen's Upgrade Me!, with Details Screen Upgrades) and, with Cheat Upgrades, to a Looks area on the Story / Cheat Upgrades page for the family member picked there, as the Virtual Villagers patcher's Change Appearance has them. Change sex changes the sex the game keeps for them, after a Yes / No question (No the default) that says what changes and what does not; it is done at once, and pressing it again changes it back. The game then draws them with the other sex's hairstyles and outfits (the same head and body numbers). The name, the head and body numbers, the skills, the career, the marriage and every parent record stay as they are, and children keep them as the parent recorded at their birth; the current generation's Family Tree entries of that person follow the new sex. A pregnant family member stays pregnant and the baby is born as before. Babies follow the game's own rule, which reads the sex it keeps: the game gives a couple a baby only when one of them is female and the other male; the patcher adds no rule and removes none. Gender presentation draws them with the other sex's look while the sex the game keeps stays as it is (only the drawing changes: the house, the Details screen and the Random Event pictures). Each change is written to a Sex Changes file and, with the Family History log on, as an Appearance changed record; Up to 28 Children, Skin Tones and Original Looks follow the person. The files are beside the save, in the save slot's own Virtual Families 2 Patcher\\Save N\\Data folder (Copy, Move and Delete Player Slot and Back Up Saves carry them). The sex Change sex sets is the game's own and is kept in the save. **Needs Fix Vanilla Game Bugs (its DLL starts this patch's DLL); Change Appearance needs Details Screen Upgrades too.** Off by default and in Select All; Owner's Defaults ticks it, as in the Virtual Villagers patcher. Not yet tested in a running game. Installs a small companion DLL and a one-line switch in the Virtual Families 2 Patcher Files folder next to the game, started by the Fix Vanilla Game Bugs DLL (and loaded by the Story / Cheat Upgrades DLL when Cheat Upgrades is on); unticking the setting removes them.",
@@ -3740,6 +3749,47 @@ def custom_likes_asset_patches(
         "requires": ["core_executable", "fix_vanilla_game_bugs", "custom_likes"],
         "note": "Custom Stuff: the player's own likes and dislikes join the game's; started by vf2outfits_b200.dll. "
                 "Disabling Custom Stuff: Your Own Likes and Dislikes or Fix Vanilla Game Bugs removes only this exact file.",
+    }]
+
+
+FRATERNAL_TWINS_DLL_NAME = "vf2twins_b200.dll"
+
+
+def fraternal_twins_asset_patches(
+    bundle_dir: Path,
+    dll_path: Path | None,
+    build_manifest_data: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Fraternal Twins/Triplets: vf2twins_b200.dll beside the game only while its own setting and Fix Vanilla Game Bugs
+    are on. No executable byte of its own: vf2outfits_b200.dll loads and starts it. A build without the Outfit Pictures
+    loader (no OutfitPictures contract) gets no records."""
+    if not isinstance(build_manifest_data.get("OutfitPictures"), dict):
+        return []
+    if dll_path is None:
+        raise ValueError(
+            "This build has the Outfit Pictures loader; pass --fraternal-twins-dll with the built "
+            f"{FRATERNAL_TWINS_DLL_NAME} (runtime\\native\\build_b200twins.bat) or the setting would do nothing."
+        )
+    if not dll_path.is_file() or dll_path.name != FRATERNAL_TWINS_DLL_NAME:
+        raise ValueError(f"--fraternal-twins-dll must be an existing {FRATERNAL_TWINS_DLL_NAME}: {dll_path}")
+    require_vf2_pe32_x86(dll_path, label=FRATERNAL_TWINS_DLL_NAME)
+    if b"B200Twins_Startup" not in dll_path.read_bytes():
+        raise ValueError(f"{FRATERNAL_TWINS_DLL_NAME} must be the shipped build (exports B200Twins_Startup).")
+    payload_dir = bundle_dir / "payload" / "FraternalTwins"
+    payload_dir.mkdir(parents=True, exist_ok=True)
+    staged = payload_dir / FRATERNAL_TWINS_DLL_NAME
+    staged.write_bytes(dll_path.read_bytes())
+    return [{
+        "file_path": f"{TIME_CONTROLS_PATCHER_FOLDER}/{staged.name}",
+        "source_path": relative_posix(staged.relative_to(bundle_dir)),
+        "source_sha256": sha256_file(staged),
+        "source_size": staged.stat().st_size,
+        "overwrite_existing": True,
+        "allow_missing_target": True,
+        "remove_when_disabled": True,
+        "requires": ["core_executable", "fix_vanilla_game_bugs", "fraternal_twins"],
+        "note": "Fraternal Twins/Triplets: twins and triplets can be fraternal; started by vf2outfits_b200.dll. "
+                "Disabling Fraternal Twins/Triplets or Fix Vanilla Game Bugs removes only this exact file.",
     }]
 
 
@@ -7768,6 +7818,11 @@ def build_manifest(args: argparse.Namespace) -> dict[str, Any]:
             Path(args.custom_likes_dll).resolve() if getattr(args, "custom_likes_dll", None) else None,
             build_manifest_data,
         ))
+        asset_patches.extend(fraternal_twins_asset_patches(
+            bundle_dir,
+            Path(args.fraternal_twins_dll).resolve() if getattr(args, "fraternal_twins_dll", None) else None,
+            build_manifest_data,
+        ))
         asset_patches.extend(mail_hint_asset_patches(
             bundle_dir,
             Path(args.mail_hint_dll).resolve() if getattr(args, "mail_hint_dll", None) else None,
@@ -8426,6 +8481,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--revive-dll", help="The built vf2revive_b200.dll (runtime\\native\\build_b200revive.bat) to ship behind the revive setting. Required when the build has the Revive loader.")
     parser.add_argument("--custom-names-dll", help="The built vf2custom_b200.dll (runtime\\native\\build_b200custom.bat) to ship behind the custom_names setting.")
     parser.add_argument("--custom-likes-dll", help="The built vf2likes_b200.dll (runtime\\native\\build_b200likes.bat) to ship behind the custom_likes setting.")
+    parser.add_argument("--fraternal-twins-dll", help="The built vf2twins_b200.dll (runtime\\native\\build_b200twins.bat) to ship behind the fraternal_twins setting.")
     parser.add_argument("--number-names-dll", help="The built vf2numbers_b200.dll (runtime\\native\\build_b200numbers.bat) to ship behind the number_names_automatically setting (vf2lastnames_b200.dll loads it, so it adds no executable byte). Required when the build has the Last Names loader.")
     parser.add_argument("--last-names-dll", help="The built vf2lastnames_b200.dll (runtime\\native\\build_b200lastnames.bat) to ship behind the last_names setting. Required when the build has the Last Names loader.")
     parser.add_argument("--story-dll", help="The built vf2story_b200.dll (runtime\\native\\build_b200story.bat) to ship behind the cheat_upgrades setting (Story / Cheat Upgrades). Required when the build has the Story / Cheat Upgrades loader.")
