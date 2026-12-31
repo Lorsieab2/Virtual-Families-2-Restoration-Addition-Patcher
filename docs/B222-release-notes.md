@@ -27,6 +27,7 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 ## What was fixed
 
 - **"Collecting an item for the scientists" is now "Collecting another item"** (added December 30, 2026, to this same version). It is what a family member says when they pick up a collectible you already have. The original game has that line, left over from Virtual Villagers. **Fix Vanilla Game Bugs** changes it; keep it ticked.
+- **Last names: every generation now follows the rules** (added December 30, 2026, to this same version). **Random last names...** gave each person in the earlier generations an unrelated name, a new rule did not reach them, and **Suggest by the rules** named only the living. Now, when you set a last name or pick another rule in **Last Names...**, everyone in the family tree follows, living and dead, from the oldest generation down, as in the Virtual Villagers patcher. Brothers and sisters share a name you give one of them. **To repair a family you already have:** open **Last Names...**, pick the family and its rule, click **Suggest by the rules**, then **Apply**. Names that will change show in red first.
 - **The game may now use 4 GB of memory instead of 2 GB** (added December 30, 2026, to this same version). With 4x HD Graphics or 2x HD Graphics and a big house it ran short, and pictures were released and loaded again while you played. 64-bit Windows gives it the 4 GB; 32-bit Windows still gives 2 GB. Closing the game frees all of it.
 - **HD Graphics is more careful with memory** (added December 30, 2026, to this same version). It now counts the pictures still waiting to load, so it can't take the memory the game itself needs. It should also show its art on Intel graphics whose driver refused it before; that was found by the Virtual Villagers Fun Patcher and is not tried on such a PC here.
 - **The patcher says how much memory the game needs** (added December 30, 2026, to this same version). When you click **Enable/Disable Patches**, the question also shows what the game uses with your HD Graphics choice, how much memory this PC has and how much is free, and warns you if that may not be enough.
@@ -39,7 +40,7 @@ An event that uses "set to" starts with `Version: 3`. B221 and older leave the w
 
 ## Updating
 
-Already have B222 from earlier on December 30? Download it again, unzip it and click **Enable/Disable Patches** to get the new line and the memory changes. Your B222 saves stay where they are.
+Already have B222 from earlier on December 30? Download it again, unzip it and click **Enable/Disable Patches** to get the new line, the memory changes and the last-names fix. Your B222 saves stay where they are.
 
 1. Unzip the whole `VF2-B222-Release.zip`, and keep its folders as they are.
 2. **B222 saves to its own folder**, `Documents\LDW\Virtual Families 2 - Modded B222`, because Virtual Families 2 names its save folder after the executable. To bring your B221 families along, copy everything in `Documents\LDW\Virtual Families 2 - Modded B221` except the `Backups` folder into it. If B221 was using your own save folder, do the same inside that folder's `LDW` folder, then pick the same folder in B222's Save Folder window.

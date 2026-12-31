@@ -142,6 +142,11 @@ def test_the_window_highlights_marks_fixes_and_empties(app, folder):  # noqa: F8
     # the state a save opened with a wrong name has: a last name nobody typed
     state["base"][kid.id] = "Wan"
     dialog._vf2_rule_var.set("father")
+    assert dialog._vf2_values()[kid.id] == "", "picking a rule puts it right at once"
+    state["base"][kid.id] = "Wan"
+    state["held"].add(kid.id)
+    other = next(v for r, _o, v in state["rows"] if r.how == "married in" and not r.problem and r.id != kid.mother)
+    other.set(other.get())                                   # the boxes are filled in again
     assert "the rule gives" in state["marks"][kid.id].get() and "not what the rules give" in dialog._vf2_wrong_var.get()
     assert str(label(kid.id).cget("background")) != tools.NO_LAST_NAME_BACKGROUND
     dialog._vf2_fix_wrong()
@@ -246,3 +251,139 @@ def test_from_the_mother_with_no_mother_recorded_gives_none():
     tree = family("Cid", "Gus", rec=L.Record("mother"))
     tree.by_id[3].mother = None
     assert "Cid" not in wrong(tree) and T.expected(tree.by_id, tree.by_id[3], now(tree), tree.record).names == ("",)
+
+
+# ---- the owner, 2026-12-30: "there's a bug when setting last names retroactively to dead/past generations. the
+# generations aren't considered "connected" so everyone not in the current gen disobeys the set rules".
+def dead_line(rec=None, kid="Cid", grandkid="Gus") -> T.Tree:
+    """Bob Hopkins + Ann Ali; Cid and Dee; Cid + Eve Qin; Gus; Gus + Kim Wan; Jon, the only one alive."""
+    rows = [row(1, "Ann Ali", "married in", sex="Female", generation=1), row(2, "Bob Hopkins", "founder", generation=1),
+            row(3, kid, "born", 2, 1), row(6, "Dee", "born", 2, 1, sex="Female"),
+            row(4, "Eve Qin", "married in", sex="Female"), row(5, grandkid, "born", 3, 4, generation=3),
+            row(7, "Kim Wan", "married in", sex="Female", generation=3), row(8, "Jon Hopkins", "born", 5, 7, generation=4)]
+    for r in rows[:-1]:
+        r.alive = False
+    return T.Tree(Path("."), 1, rows, rec or L.Record(), None)
+
+
+def filled(tree, typed=None, rec=None, **kw) -> dict[str, str]:
+    values = T.autofill(tree, now(tree), typed or {}, rec or tree.record, **kw)
+    return {tree.by_id[i].name.split()[0]: last for i, last in values.items()}
+
+
+@pytest.mark.parametrize("rule, cid, gus, jon", [("father", "Hopkins", "Hopkins", "Hopkins"),
+                                                 ("mother", "Ali", "Qin", "Wan")])
+def test_a_rule_reaches_every_generation_the_dead_too(rule, cid, gus, jon):
+    got = filled(dead_line(L.Record(rule=rule), kid="Cid Beck", grandkid="Gus Lyons"))
+    assert (got["Cid"], got["Dee"], got["Gus"], got["Jon"]) == (cid, cid, gus, jon)
+    assert (got["Ann"], got["Bob"], got["Eve"], got["Kim"]) == ("Ali", "Hopkins", "Qin", "Wan"), "they bring their own"
+
+
+def test_a_name_typed_for_the_founder_reaches_the_living_through_the_dead():
+    got = filled(dead_line(), {2: "Sterling"}, given=frozenset({5}))
+    assert got["Cid"] == got["Dee"] == got["Gus"] == got["Jon"] == "Sterling"
+
+
+def test_brothers_and_sisters_share_the_name_one_of_them_is_given():
+    got = filled(dead_line(), {3: "Beck"})
+    assert got["Dee"] == got["Gus"] == got["Jon"] == "Beck" and got["Bob"] == "Hopkins"
+    # one given in an earlier visit: a sister's by the rules is right as well as his
+    tree = dead_line(kid="Cid Beck")
+    assert wrong(tree, {3})["Dee"] == "Beck"
+    assert T.wrong_last_names(tree, {**now(tree), 6: "Hopkins", 5: "Beck", 8: "Beck"}, tree.record, {3}) == {}
+
+
+def test_held_rows_stay_and_give_their_name_to_nobody():
+    got = filled(dead_line(kid="Cid Beck"), held=frozenset({3}))
+    assert got["Cid"] == "Beck" and got["Dee"] == "Hopkins" and got["Gus"] == "Beck"
+
+
+def test_suggest_by_the_rules_puts_unrelated_random_names_right_in_every_generation():
+    tree = dead_line(kid="Cid Beck", grandkid="Gus Lyons")
+    got = T.by_the_rules(tree, now(tree), {}, tree.record)
+    assert T.wrong_last_names(tree, got, tree.record) == {} and got[3] == got[6] == got[5] == got[8] == "Hopkins"
+    bare = dead_line()
+    got = T.by_the_rules(bare, {i: "" for i in now(bare)}, {}, bare.record)
+    assert all(got.values()) and got[2] == got[3] == got[5] == got[8] != got[1], "one line from the founder down"
+
+
+def test_random_last_names_keeps_the_family_connected_unless_asked_not_to(app, folder):  # noqa: F811
+    dialog = app.last_names()
+    sub = dialog._vf2_random_dialog()
+    assert sub._vf2_families_var.get() == "family"
+    sub._vf2_use()
+    tree = dialog._vf2_state["tree"]
+    assert T.wrong_last_names(tree, dialog._vf2_values(), tree.record) == {}, "not one name breaks the rules"
+    children = {r.id for r in tree.rows if T.in_the_family(r)}
+    assert dialog._vf2_state["given"] and not dialog._vf2_state["given"] & children, "a child's is not the player's own"
+    dialog._vf2_rule_var.set("mother")
+    rec = L.Record(rule="mother")
+    assert T.wrong_last_names(tree, dialog._vf2_values(), rec) == {}, "another rule: every generation follows"
+    dialog.destroy()
+
+
+def test_a_rule_that_gives_no_last_name_removes_the_old_one():
+    tree = family(mum="Ann", rec=L.Record(rule="mother"))
+    got = T.autofill(tree, now(tree), {}, tree.record)
+    assert got[3] == "" and got[5] == "Qin" and T.wrong_last_names(tree, got, tree.record) == {}
+
+
+def test_random_for_everyone_frees_every_child_whose_name_stays_the_same_too(app, folder, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(T, "random_last_names", lambda *a, **k: ({}, []))      # nobody's name happens to change
+    dialog = app.last_names()
+    state = dialog._vf2_state
+    children = {r.id for r in state["tree"].rows if T.in_the_family(r) and not r.problem}
+    state["given"] |= children
+    sub = dialog._vf2_random_dialog()
+    sub._vf2_who_var.set("everyone")
+    assert children and not children & (state["given"] | state["held"])
+    sub._vf2_cancel()
+    assert children <= state["given"]
+    dialog.destroy()
+
+
+def test_no_to_an_earlier_records_name_leaves_them_as_they_are(app, folder, monkeypatch):  # noqa: F811
+    import vf2_tools_gui as tools
+    dialog = app.last_names()
+    tree = dialog._vf2_state["tree"]
+    monkeypatch.setattr(tools.messagebox, "askyesnocancel", lambda *a, **k: False)
+    sub = dialog._vf2_random_dialog()
+    kid = next(r for r in tree.rows if T.in_the_family(r) and not r.problem and dialog._vf2_values()[r.id])
+    tree.earlier[kid.id] = ["Wilde"]
+    sub._vf2_use()
+    assert dialog._vf2_values()[kid.id] == "" and kid.id not in dialog._vf2_state["given"]
+    other = next(v for r, _o, v in dialog._vf2_state["rows"]
+                 if r.how == "married in" and not r.problem and r.id not in (kid.father, kid.mother))
+    other.set("Quinn")
+    assert dialog._vf2_values()[kid.id] == "", "still, after another box is set"
+    dialog.destroy()
+
+
+@pytest.mark.parametrize("rule", ["father", "mother", "random"])
+def test_random_names_of_any_length_then_another_rule_leaves_nothing_wrong(folder, rule):
+    tree = T.read_tree(folder, 1)
+    rec = L.Record(rule=rule)
+    for seed in range(40):
+        drawn, _unfit = T.random_last_names(tree, seed, "everyone", True, None, tree.record)
+        got = T.autofill(tree, {**now(tree), **drawn}, {}, rec)
+        assert T.wrong_last_names(tree, got, rec) == {}, seed
+
+
+@pytest.mark.parametrize("families", ["family", "each"])
+def test_random_starts_from_the_names_a_rule_just_filled_in(app, folder, families):  # noqa: F811
+    dialog = app.last_names()
+    dialog._vf2_suggest()                                    # everyone has a last name, from the fathers
+    state = dialog._vf2_state
+    for row, _o, _v in state["rows"]:
+        state["start"][row.id] = state["base"][row.id]
+    dialog._vf2_rule_var.set("mother")
+    shown = dict(dialog._vf2_values())
+    assert shown != state["base"], "the rule filled names in"
+    sub = dialog._vf2_random_dialog()
+    sub._vf2_families_var.set(families)
+    missing = {i for i, last in shown.items() if not last}
+    kept = {i: last for i, last in dialog._vf2_values().items() if i not in missing}
+    assert kept == {i: last for i, last in shown.items() if i not in missing}, "nobody with a name is changed"
+    sub._vf2_use()
+    assert {i: last for i, last in dialog._vf2_values().items() if i not in missing} == kept
+    dialog.destroy()
