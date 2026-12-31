@@ -1134,6 +1134,8 @@ extern "C" __declspec(dllexport) void __cdecl B200Outfits_Startup() {
     StartFixCompanion(L"vf2custom_b200.dll", "B200Custom_Startup");
     // Custom Stuff: Your Own Likes and Dislikes: the same.
     StartFixCompanion(L"vf2likes_b200.dll", "B200Likes_Startup");
+    // Fraternal Twins/Triplets: beside this DLL only while its own setting is on (and this one's).
+    StartFixCompanion(L"vf2twins_b200.dll", "B200Twins_Startup");
     InstallPatchFixes();                 // after Scrollable Item Slots, whose tray it asks
 #endif
     bool on = SettingOn();

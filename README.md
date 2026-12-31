@@ -765,6 +765,15 @@ verified against the shipped `manifest.json`.
   inside the window the same way, and puts both lines of a child's name on the Family Tree screen below the portrait,
   on a slightly taller label. `tests/test_b200_details_names.py`.
 - **Add visible mobile version purchases** - Brokerage Account, Food Club, Health Plan, and Lucky Rock rows under Special Upgrades.
+- **Fraternal Twins/Triplets** (`fraternal_twins`, **off by default** and in Select All, Owner's Defaults ticks it,
+  **needs Fix Vanilla Game Bugs**, DLL only) - the original game's twins and triplets are copies of the first baby
+  (`CVillager::InitTwin`). With this on, twins are 50% identical and 50% fraternal; triplets 50% all identical, 25% two
+  identical and one fraternal, 25% all fraternal. A fraternal baby is made by the first baby's own call again with a
+  random sex, so it has its own sex, head, body, likes and dislikes from the same parents, and Skin Tones rolls its tone
+  from the parents. The odds of twins and triplets do not change. `vf2twins_b200.dll`
+  (`runtime\native\build_b200twins.bat`, started by `vf2outfits_b200.dll`) holds no game address and finds its places
+  once by their own bytes, or does nothing. See `runtime/native/shared/fraternal_twins.h`, the same file as the Virtual
+  Families 1 patcher's.
 - **Change Sex and Gender Presentation** (`change_sex_and_gender`, a Main patch since the owner's answer of 2026-12-13, as in Virtual Families 1's
   patcher; **off by default** and in Select All, Owner's Defaults ticks it, as in the Virtual Villagers patcher, **needs Fix Vanilla Game Bugs** and, since the owner's answer of 2026-12-13, no Cheat Upgrades; **DLL only: no executable byte, no matrix rebuild for it**) -
   the Virtual Villagers patcher's Change sex and Gender presentation in Change Appearance (the Details screen's Upgrade

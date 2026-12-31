@@ -43,6 +43,7 @@
 #include "b200names_file.h"      // the Names file: header, CRC-32, one record (the Unicode text DLL writes it)
 #include "b200unicode_text.h"    // the stored form and characters, as the Unicode text DLL reads the Names file
 #include "../b200stats/family_stats_live.h"   // Family Statistics: what this DLL hands vf2stats_b200.dll at a save
+#include "../shared/baby_alike.h"
 #include "../common/save_layout.h"   // where the Names file is (the one native router)
 
 // Names (docs/UNICODE_TEXT.md, "Names up to 1,200 bytes"; runtime/native/b200unicode/b200names.inc): with a Unicode
@@ -2808,6 +2809,32 @@ static Text &PartnerName(Text &t, int known, const Person &f) {
     return known == FATHER_LOGGED ? t.Utf8(LoggedFatherName, kNameBytes) : t.Whole(f.name, 25);
 }
 
+// "Identical to Ann; fraternal to Bob": a baby of a birth with Fraternal Twins/Triplets, for its Birth record; nothing
+// when every baby of the birth is alike, as the game's own twins are (the record is then as it always was).
+static bool Alike(int a, int b) {                        // InitTwin copies the likes at +1BC34h
+    return BabiesAlike(Villager(a), Villager(b), HIST_VILLAGER_GENDER, HIST_VILLAGER_HEAD, HIST_VILLAGER_BODY, 0x1BC34);
+}
+static void AlikeLine(Text &t, const int *born, int n, int i) {
+    bool mixed = false;
+    for (int j = 1; j < n; ++j) mixed = mixed || !Alike(born[0], born[j]);
+    if (!mixed) return;
+    t.S("  Birth type: ");
+    bool any = false;
+    for (int pass = 0; pass < 2; ++pass) {
+        bool begun = false;
+        for (int j = 0; j < n; ++j) {
+            if (j == i || Alike(born[i], born[j]) != (pass == 0)) continue;
+            Person o;
+            Capture(Villager(born[j]), o);
+            if (begun) t.S(" and ");
+            else t.S(pass == 0 ? "Identical to " : any ? "; fraternal to " : "Fraternal to ");
+            t.Whole(o.name, 25);
+            begun = any = true;
+        }
+    }
+    t.NL();
+}
+
 static void OnBirths(int mother) {
     int slot = CurrentSlot();
     const unsigned char *gs = GameState();
@@ -2854,6 +2881,7 @@ static void OnBirths(int mother) {
             else Field(t, "  ", "Father", "(unknown)");
         }
         Field(t, "  ", "Born as", n == 1 ? "Single birth" : n == 2 ? "Twin" : "Triplet");
+        if (n > 1) AlikeLine(t, born, n, i);
         Generation(t, Generations());
         if (bySex) {
             t.S("  Note: Carried by ").Whole(m.name, 25).S(", who is male (named as the Father; ");

@@ -176,6 +176,10 @@ def main() -> int:
     parser.add_argument("--custom-likes-dll",
                         default=str(ROOT / "runtime" / "build" / "vf2likes_b200.dll"),
                         help="Built vf2likes_b200.dll shipped behind the custom_likes setting")
+    # Fraternal Twins/Triplets: the same (build_b200twins.bat).
+    parser.add_argument("--fraternal-twins-dll",
+                        default=str(ROOT / "runtime" / "build" / "vf2twins_b200.dll"),
+                        help="Built vf2twins_b200.dll shipped behind the fraternal_twins setting")
     # Fix Vanilla Game Bugs' e-mail hint: vf2outfits_b200.dll starts it too (build_b200mailhint.bat); no executable
     # byte of its own.
     parser.add_argument("--mail-hint-dll",
@@ -312,6 +316,7 @@ def main() -> int:
                         ("--details-names-dll", args.details_names_dll),
                         ("--custom-names-dll", args.custom_names_dll),
                         ("--custom-likes-dll", args.custom_likes_dll),
+                        ("--fraternal-twins-dll", args.fraternal_twins_dll),
                         ("--mail-hint-dll", args.mail_hint_dll),
                         ("--red-ball-dll", args.red_ball_dll),
                         ("--details-upgrades-dll", args.details_upgrades_dll),

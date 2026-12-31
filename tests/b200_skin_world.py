@@ -850,10 +850,10 @@ class SkinWorld:
         return list(self.blits)
 
     # ------------------------------------------------------------------ conception and renames
-    def conceive(self, mother_slot, father_slot, babies, via="CALL_CONCEIVE_MAIN") -> int:
+    def conceive(self, mother_slot, father_slot, babies, via="CALL_CONCEIVE_MAIN", alike="AAA") -> int:
         """The game's conception call (theMainScene's or the plans'), entered at its call instruction with the
         arguments the game pushes; Impregnate's body is a seam that makes the babies' records hidden in the reserved
-        slots, as the game does."""
+        slots, as the game does: copies of the first, or (Fraternal Twins/Triplets) alike where `alike` has one letter."""
         e = self.e
         site = self.s(via)
         target = (site + 5 + e.r32(site + 1)) & 0xFFFFFFFF
@@ -863,7 +863,7 @@ class SkinWorld:
         def impregnate(emu):
             self.conceptions.append((emu.ecx, emu.arg(2), emu.arg(3)))
             for k, slot in enumerate(babies):
-                self.set_villager(slot, f"Baby{k}", k % 2, active=0, age=0, head=1, body=2)
+                self.set_villager(slot, f"Baby{k}", 0, active=0, age=0, head=ord(alike[k]) - 64, body=2)
             self.reserve_babies(*babies)
             m = self.villager(mother_slot)
             emu.w32(m + S.VILLAGER_PREGNANT, 1)

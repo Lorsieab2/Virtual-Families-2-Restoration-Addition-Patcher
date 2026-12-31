@@ -87,6 +87,7 @@
 
 #include "b200skin_sites.h"
 #include "../common/save_layout.h"   // where a save's file is read and written (the one native router)
+#include "../shared/baby_alike.h"
 #include "b200skin_spawn.h"
 #include "../b200lastnames/b200lastnames_staff.h"     // the visiting workers' site (runtime/b200_staff_sites.py)      // the random new people's site (runtime/b200_skin_spawn_sites.py)
 #include "skin_masks.h"
@@ -2956,6 +2957,11 @@ static int ConceptionBabies(int motherSlot, int babies[3]) {
     return n;
 }
 
+// Whether two babies of the birth are identical, as the game's own twins are (InitTwin copies the likes at +1BC34h).
+static bool Alike(int a, int b) {
+    return BabiesAlike(Villager(a), Villager(b), SKIN_VILLAGER_GENDER, SKIN_VILLAGER_HEAD, SKIN_VILLAGER_BODY, 0x1BC34);
+}
+
 static int BabiesMade(const unsigned char *mother, int father, int outcome) {
     const unsigned char *gs = GameState();
     if (!gs || Suspended) return 0;
@@ -2963,16 +2969,26 @@ static int BabiesMade(const unsigned char *mother, int father, int outcome) {
     int m = KnownTone(motherSlot >= 0 ? Person(motherSlot) : 0);
     int babies[3];
     const int n = ConceptionBabies(motherSlot, babies);
-    int first = 0;
+    int tones[3] = { 0, 0, 0 };
     for (int i = 0; i < n; ++i) {
+        // Same tone is for identical babies. With Fraternal Twins/Triplets a baby like none before it has a tone of its
+        // own, as a baby born alone; one like nobody in the birth is kept as Each inherits, which its record then says.
+        int like = -1, others = 0;
+        for (int j = 0; j < n; ++j) {
+            if (j == i || !Alike(babies[i], babies[j])) continue;
+            ++others;
+            if (j < i && like < 0) like = j;
+        }
+        const int own = n > 1 && outcome == TWINS_SAME && !others ? TWINS_INHERIT : outcome;
         // the first baby by the baby rule, the others by the birth's one outcome; Each random: every baby of twins or
         // triplets random, the first one too (the owner's rule, as Virtual Families 1)
-        int tone = i == 0 && !(n > 1 && outcome == TWINS_RANDOM) ? Newborn(father, m) : ExtraBaby(outcome, first, father, m);
-        if (i == 0) first = tone;
+        int tone = like < 0 && !(n > 1 && outcome == TWINS_RANDOM)
+            ? Newborn(father, m) : ExtraBaby(outcome, like < 0 ? 0 : tones[like], father, m);
+        tones[i] = tone;
         Entry *e = Bind(babies[i], tone, tone, 0);
         if (n > 1) {
-            BabyOutcome[babies[i]] = (unsigned char)outcome;
-            if (e) MarkTwins(*e, outcome);     // kept in the file: the birth is logged with it after a load too
+            BabyOutcome[babies[i]] = (unsigned char)own;
+            if (e) MarkTwins(*e, own);     // kept in the file: the birth is logged with it after a load too
         }
         ++B200Skin_Status.babies;
     }
@@ -3524,8 +3540,14 @@ extern "C" __declspec(dllexport) int __cdecl B200Skin_ToneOf(int slot) {
 // after-call will give the babies no tones from their parents (B200Skin_EventTonesRefused): then no outcome is used.
 extern "C" __declspec(dllexport) int __cdecl B200Skin_ConceptionTwins(int motherSlot) {
     if (!B200Skin_Status.installed || Suspended || motherSlot < 0) return 0;
-    if (motherSlot == ConceivingMother) return ConceivingOutcome;
-    return motherSlot == PendingMother && !PendingRefusal(motherSlot) ? PendingOutcome : 0;
+    const int outcome = motherSlot == ConceivingMother ? ConceivingOutcome
+        : motherSlot == PendingMother && !PendingRefusal(motherSlot) ? PendingOutcome : 0;
+    // Same tone, and no two of the babies identical (Fraternal Twins/Triplets): each inherits (BabiesMade)
+    int babies[3];
+    const int n = outcome == TWINS_SAME ? ConceptionBabies(motherSlot, babies) : 0;
+    if (n < 2 || Alike(babies[0], babies[1]) || (n > 2 && (Alike(babies[0], babies[2]) || Alike(babies[1], babies[2]))))
+        return outcome;
+    return TWINS_INHERIT;
 }
 // The outcome that gave the twin or triplet in household slot `slot` their tone (for the Birth record): this
 // session's, else the one kept in the file with them since the conception (MarkTwins); 0 for a single birth or anyone

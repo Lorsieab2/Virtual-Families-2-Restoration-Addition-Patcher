@@ -944,10 +944,16 @@ def facts() -> list[Fact]:
     add(_f(PREGNANCY, "Twins and triplets: twins 5.25%, triplets 1.75%, one baby 93%; each parent's fertility over 85 "
                       "adds its excess, in points, to both rolls. Twins need 2 free child places, triplets 3.", C,
            "spec 6: Impregnate 0x4BB920"))
+    add(_f(PREGNANCY, "Twins and triplets are identical: each one after the first copies its sex, head, body, likes and "
+                      "dislikes, and gets a first name of its own.", C, "Impregnate 0x4BB920 -> InitTwin"))
+    add(_f(PREGNANCY, "Patcher option \"Fraternal Twins/Triplets\", off by default: half of the twins are fraternal. "
+                      "Triplets: half all identical, a quarter two identical and one fraternal, a quarter all "
+                      "fraternal. A fraternal baby gets its own sex (50% each), head, body, likes and dislikes from "
+                      "the same parents.", C, "runtime/native/shared/fraternal_twins.h: FtRoll, FtNextBaby"))
     add(_f(PREGNANCY, "Patcher option \"Skin Tones\": a baby's skin tone is chosen once, when it is conceived. The "
                       "eleven tones stand on one scale, Default/Base Game (the game's own skin) first, then Porcelain "
                       "to Ebony. 95% of babies get their parents' average place on it, or one lighter or darker at "
-                      "random; 5% any of the eleven; twins and triplets share one. With its Random inheritance on, "
+                      "random; 5% any of the eleven; identical twins and triplets share one. With its Random inheritance on, "
                       "that chance (1 to 100%) of babies get any of the eleven instead (Owner's Defaults: 100%).", C,
            "runtime/native/b200skin/b200skin.cpp: BabiesMade -> Newborn, Inherit, Rank, ToneAt"))
     add(_f(PREGNANCY, "A family has room for 6 children per generation.", C, "spec 10: AddOffspring"))

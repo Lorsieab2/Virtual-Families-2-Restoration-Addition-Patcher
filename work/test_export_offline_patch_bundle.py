@@ -180,7 +180,7 @@ class EveryPatchDefaultsOn(unittest.TestCase):
     # All Children Collect Together (owner, 2026-12-07, every Virtual Villagers and Virtual Families game): "a new
     # patch row, default OFF, Owner's Defaults ON" (tests/test_collect_together.py).
     OWNERS_DEFAULTS_ONLY = frozenset({
-        "skin_tones", "change_sex_and_gender", "all_children_collect_together",
+        "fraternal_twins", "skin_tones", "change_sex_and_gender", "all_children_collect_together",
         "prices_slider", "sickness_slider", "food_eaten_slider", "career_progress_slider", "salary_slider",
         "bank_interest_rate", "food_gain_slider", "age_speed_slider", "skill_success_slider",
         "event_frequency_slider", "collectible_frequency_slider",

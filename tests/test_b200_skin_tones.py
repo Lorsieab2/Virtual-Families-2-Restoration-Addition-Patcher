@@ -1264,7 +1264,7 @@ def test_the_event_conception_export_only_tones_babies():
     assert len(re.findall(r"\(ImpregnateFn\)", src)) == 1
 
 
-def event_conception(w, mother, partner, babies, during=None):
+def event_conception(w, mother, partner, babies, during=None, alike="AAA"):
     """The Custom Events pregnancy effect's conception: the game's Impregnate made the babies' records, hidden in the
     reserved slots, and the carrier expecting (as the world's conception seam does), WITHOUT the two conception calls
     this DLL retargets; then the effect's call of B200Skin_EventConception. `during`: called as the game's Impregnate
@@ -1272,7 +1272,7 @@ def event_conception(w, mother, partner, babies, during=None):
     (their own names), as the game's are."""
     w.stamp = getattr(w, "stamp", 600) + 30            # her age unit at the conception: each conception its own
     for k, slot in enumerate(babies):
-        w.set_villager(slot, f"Baby{w.stamp}x{k}", k % 2, active=0, age=0, head=1, body=2)
+        w.set_villager(slot, f"Baby{w.stamp}x{k}", 0, active=0, age=0, head=ord(alike[k]) - 64, body=2)
     w.reserve_babies(*babies)
     m = w.villager(mother)
     w.e.w32(m + S.VILLAGER_PREGNANT, w.stamp)
@@ -1321,6 +1321,26 @@ def test_event_twins_roll_the_outcome_and_are_marked(built):
     assert w.tone_of(11) & 0xFF == t                       # Same tone (the default weights 100 0 0)
     assert [w.twins_outcome(s) for s in (10, 11)] == [1, 1]
     assert w.status()["twinBirths"] == 1
+
+
+@pytest.mark.parametrize("alike", ["AB", "AAB", "ABA", "ABB", "ABC"])
+def test_a_fraternal_baby_has_a_tone_of_its_own_and_identical_ones_share(built, alike):
+    """Fraternal Twins/Triplets with Same tone (the default weights): the identical babies share one tone; a baby
+    like nobody in the birth gets its own from its parents, and its record says Each inherits (2)."""
+    slots, tones = [10, 11, 12][:len(alike)], []
+    w = two_women(built, (10, 2, 6))
+    for _ in range(24):
+        asked = []
+        event_begin(w, 1, 2)
+        assert event_conception(w, 1, 2, slots, during=lambda: asked.append(w.twins_now(1)), alike=alike) == len(slots)
+        assert asked == [1 if len(set(alike)) < len(alike) else 2]
+        got = dict(zip(range(len(slots)), (w.tone_of(s) & 0xFF for s in slots)))
+        for i, letter in enumerate(alike):
+            assert got[i] == got[alike.index(letter)] and is_tone(got[i])
+            assert w.twins_outcome(slots[i]) == (1 if alike.count(letter) > 1 else 2)
+        tones.append(len(set(got.values())))
+        w.e.w32(w.villager(1) + S.VILLAGER_PREGNANT, 0)
+    assert max(tones) == len(set(alike)) and min(tones) >= 1
 
 
 def test_an_unknown_partner_counts_as_the_carrier(built):
