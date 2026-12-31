@@ -76,8 +76,8 @@
    "sheet_size": 1176964,
    "sheet_fnv1a64": "e599cb17016e73a9",
    "sheet_sha256": "79f58f4cada872862c656cebb60395bc3806961de3cb8149242ad7ecde99cb3c",
-   "mask_sha256": "95c41b1c45b692f70bf861755b486490bbeb5de06d531fbd240ebac7a8c96334",
-   "skin_pixels": 142327
+   "mask_sha256": "19a8e11dbbe76c26df84de25d3be98575ab058f868ea8c77e1e876a9c544fe21",
+   "skin_pixels": 140959
   },
   {
    "sheet": "male_heads10.png",
@@ -141,8 +141,8 @@
    "sheet_size": 2677491,
    "sheet_fnv1a64": "7ee4c667705c9c48",
    "sheet_sha256": "5683a24cb17381b2b62370bbe25f021cca7b65a1a56685847c8fb32a85835232",
-   "mask_sha256": "c29e66cf80208f54bc8fce73fe5ec393cf36658c9c5ec8d7fb1d13bd129d92cc",
-   "skin_pixels": 235678
+   "mask_sha256": "cc746eb123b337e2c2219308fa3fdd4baa08046ef89ddac24dd84b7832b199b1",
+   "skin_pixels": 235325
   },
   {
    "sheet": "bigheads10.png",

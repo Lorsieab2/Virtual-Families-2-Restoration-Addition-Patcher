@@ -512,6 +512,12 @@ hair edges). The list `FACE_SPOTS` (`runtime/tools/skin_face_spots_list.py`) kee
 52 young and 42 old, female heads 8 and 11, big heads 3 and 12), and `apply_rules` tones them after the forehead light
 pass, before BOTH EYES ALIKE. Tests: `tests/test_skin_face_spots.py`.
 
+BLOND DREADLOCKS (the owner, 2026-12-30): man 44 (blond dreadlocks, `male_heads00` and `bigheads00` row 44) had
+his dreadlocks toned, half the hair in the side views. Man 12 is the same drawing with brown hair and man 44 old
+(`male_heads10`) the same with gray, so hair is what is dark brown on 12 and gray on the old 44; those pixels,
+and pieces that touch no skin of man 12's mask, are out of the mask. Edited in the shipped masks: a new mask from
+the workbench must leave them out too.
+
 ## The skin's see-through outline (2026-12-13)
 
 The owner's rule: every light skin pixel gets toned, except eyes, brows, lips and hair. On Virtual Families 1 the main
